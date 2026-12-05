@@ -21,11 +21,27 @@ from sqlalchemy.orm import Session
 from starlette.middleware.httpsredirect import HTTPSRedirectMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from app.config import Settings, get_settings
-from app.api.operations import build_operations_router
+from app.api.auth import build_auth_router
+from app.api.administration import build_administration_router
+from app.api.dependencies import (
+    _reject_caller_ownership,
+    enforce_operator_access,
+    enforce_write_access,
+    get_mobile_auth_service,
+    get_mt5_profile_service,
+    get_trading_service,
+    require_csrf,
+    require_current_principal,
+)
 from app.api.dashboard import build_dashboard_router
+from app.api.execution import build_execution_router
+from app.api.market_intelligence import build_market_intelligence_router
+from app.api.operations import build_operations_router
 from app.api.positions import build_positions_router
 from app.api.research import build_research_router
+from app.api.risk import build_risk_router
+from app.api.strategies import build_strategies_router
+from app.config import Settings, get_settings
 from app.database import SessionLocal, ensure_database_schema, get_db
 from app.models import TenantAuditEvent, TenantPrivacyRequest
 from app.schemas import EmergencyStopUpdateRequest, MLPredictRequest, MLTrainRequest, MobileAuthLoginRequest, MobileAuthRegisterRequest, Mt5ProfileActivateRequest, Mt5ProfileCreateRequest, OwnerScopedRequest, ProAnalysisExecuteRequest, ProAnalysisRequest, ResearchIngestRequest, StrategyLifecycleTransitionRequest, StrategyScorecardCreateRequest
@@ -651,149 +667,51 @@ def create_app() -> FastAPI:
             trading_dependency=get_trading_service,
         )
     )
+    app.include_router(
+        build_execution_router(
+            write_dependency=enforce_write_access,
+            database_dependency=get_db,
+            trading_dependency=get_trading_service,
+        )
+    )
+    app.include_router(
+        build_risk_router(
+            write_dependency=enforce_write_access,
+            database_dependency=get_db,
+        )
+    )
+    app.include_router(
+        build_strategies_router(
+            write_dependency=enforce_write_access,
+            database_dependency=get_db,
+            trading_dependency=get_trading_service,
+        )
+    )
+    app.include_router(
+        build_market_intelligence_router(
+            write_dependency=enforce_write_access,
+            trading_dependency=get_trading_service,
+        )
+    )
+    app.include_router(
+        build_administration_router(
+            write_dependency=enforce_write_access,
+            database_dependency=get_db,
+            trading_dependency=get_trading_service,
+            profile_dependency=get_mt5_profile_service,
+        )
+    )
+    app.include_router(
+        build_auth_router(
+            write_dependency=enforce_write_access,
+            database_dependency=get_db,
+        )
+    )
     _configure_http_middleware(app, settings)
 
     @app.get("/login", response_class=HTMLResponse, include_in_schema=False)
     async def login_page(request: Request) -> HTMLResponse:
         return templates.TemplateResponse(request=request, name="login.html", context={"request": request, "settings": request.app.state.settings})
-
-    @app.post("/api/auth/register")
-    async def web_register(
-        request: Request,
-        payload: MobileAuthRegisterRequest,
-        db: Session = Depends(get_db),
-        auth: MobileAuthService = Depends(get_mobile_auth_service),
-    ) -> JSONResponse:
-        if not request.app.state.settings.saas_registration_enabled:
-            raise HTTPException(status_code=403, detail="Public registration is disabled.")
-        try:
-            result = auth.register_user(db, payload)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        return _web_session_response(request, result)
-
-    @app.post("/api/auth/login")
-    async def web_login(
-        request: Request,
-        payload: MobileAuthLoginRequest,
-        db: Session = Depends(get_db),
-        auth: MobileAuthService = Depends(get_mobile_auth_service),
-    ) -> JSONResponse:
-        limiter: AuthRateLimiter = request.app.state.auth_rate_limiter
-        key = _build_auth_rate_limit_key(request, "web-login", payload.email)
-        limiter.check(db, key)
-        try:
-            result = auth.login_user(db, payload)
-        except ValueError as exc:
-            limiter.record_failure(db, key)
-            raise HTTPException(status_code=401, detail="Invalid email or password.") from exc
-        limiter.reset(db, key)
-        return _web_session_response(request, result)
-
-    @app.post("/api/auth/logout")
-    async def web_logout(
-        request: Request,
-        principal: CurrentPrincipal = Depends(require_csrf),
-        db: Session = Depends(get_db),
-        auth: MobileAuthService = Depends(get_mobile_auth_service),
-    ) -> JSONResponse:
-        raw_token = request.cookies.get(request.app.state.settings.saas_cookie_name, "")
-        if raw_token:
-            auth.revoke_session(db, raw_token)
-        response = JSONResponse({"status": "logged_out"})
-        response.delete_cookie(request.app.state.settings.saas_cookie_name, path="/")
-        return response
-
-    @app.get("/api/me")
-    async def current_user(principal: CurrentPrincipal = Depends(require_current_principal)) -> dict[str, Any]:
-        return {
-            "user_id": principal.user_public_id,
-            "email": principal.email,
-            "display_name": principal.display_name,
-            "role": principal.role,
-        }
-
-    @app.get("/api/me/sessions")
-    async def current_user_sessions(
-        principal: CurrentPrincipal = Depends(require_current_principal),
-        db: Session = Depends(get_db),
-        auth: MobileAuthService = Depends(get_mobile_auth_service),
-    ) -> dict[str, Any]:
-        return {"items": auth.list_sessions(db, principal)}
-
-    @app.post("/api/me/sessions/revoke-others")
-    async def revoke_other_sessions(
-        principal: CurrentPrincipal = Depends(require_csrf),
-        db: Session = Depends(get_db),
-        auth: MobileAuthService = Depends(get_mobile_auth_service),
-    ) -> dict[str, Any]:
-        return {"revoked": auth.revoke_all_sessions(db, principal, except_session_id=principal.session_id)}
-
-    @app.get("/api/me/audit")
-    async def current_user_audit(
-        principal: CurrentPrincipal = Depends(require_current_principal),
-        db: Session = Depends(get_db),
-    ) -> dict[str, Any]:
-        from sqlalchemy import select
-        rows = db.scalars(select(TenantAuditEvent).where(TenantAuditEvent.tenant_id == principal.tenant_id).order_by(TenantAuditEvent.created_at.desc()).limit(200)).all()
-        return {"items": [{"action": row.action, "resource_type": row.resource_type, "resource_id": row.resource_id, "result": row.result, "request_id": row.request_id, "created_at": row.created_at.isoformat()} for row in rows]}
-
-    @app.post("/api/me/privacy-requests")
-    async def create_privacy_request(
-        request: Request,
-        principal: CurrentPrincipal = Depends(require_csrf),
-        db: Session = Depends(get_db),
-    ) -> dict[str, Any]:
-        payload = await request.json()
-        request_type = str(payload.get("request_type", "")).strip().upper()
-        if request_type not in {"EXPORT", "DELETE"}:
-            raise HTTPException(status_code=422, detail="request_type must be EXPORT or DELETE.")
-        item = TenantPrivacyRequest(tenant_id=principal.tenant_id, requested_by_user_id=principal.user_id, request_type=request_type, status="PENDING")
-        db.add(item)
-        db.commit()
-        db.refresh(item)
-        record_tenant_audit(db, principal.scope, action=f"PRIVACY_{request_type}_REQUESTED", resource_type="PRIVACY_REQUEST", resource_id=item.id)
-        return {"id": item.id, "request_type": item.request_type, "status": item.status, "requested_at": item.requested_at.isoformat()}
-
-    @app.get("/api/me/privacy-requests")
-    async def list_privacy_requests(
-        principal: CurrentPrincipal = Depends(require_current_principal),
-        db: Session = Depends(get_db),
-    ) -> dict[str, Any]:
-        from sqlalchemy import select
-        rows = db.scalars(select(TenantPrivacyRequest).where(TenantPrivacyRequest.tenant_id == principal.tenant_id, TenantPrivacyRequest.requested_by_user_id == principal.user_id).order_by(TenantPrivacyRequest.requested_at.desc())).all()
-        return {"items": [{"id": row.id, "request_type": row.request_type, "status": row.status, "requested_at": row.requested_at.isoformat(), "completed_at": row.completed_at.isoformat() if row.completed_at else None} for row in rows]}
-
-    @app.get("/api/tenant/runtime")
-    async def tenant_runtime_state(
-        request: Request,
-        principal: CurrentPrincipal = Depends(require_current_principal),
-        db: Session = Depends(get_db),
-    ) -> dict[str, Any]:
-        return request.app.state.tenant_runtime.get_state(db, principal.scope)
-
-    @app.get("/api/tenant/commands")
-    async def tenant_commands(
-        request: Request,
-        limit: int = Query(default=100, ge=1, le=200),
-        principal: CurrentPrincipal = Depends(require_current_principal),
-        db: Session = Depends(get_db),
-    ) -> dict[str, Any]:
-        return {"items": request.app.state.tenant_runtime.list_commands(db, principal.scope, limit)}
-
-    @app.post("/api/tenant/commands")
-    async def create_tenant_command(
-        request: Request,
-        principal: CurrentPrincipal = Depends(require_csrf),
-        db: Session = Depends(get_db),
-        x_idempotency_key: str | None = Header(default=None, alias="X-Idempotency-Key"),
-    ) -> dict[str, Any]:
-        payload = await request.json()
-        command_type = str(payload.pop("command_type", ""))
-        try:
-            return request.app.state.tenant_runtime.enqueue(db, principal.scope, command_type, payload, x_idempotency_key)
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @app.get("/legacy-dashboard", response_class=HTMLResponse, include_in_schema=False)
     async def dashboard(
