@@ -40,6 +40,8 @@ from app.services.strategy_attribution import StrategyAttributionService, Strate
 from app.services.trade_accounting import TradeAccountingService
 from app.domain.trading import MarketSnapshot, ExecutionBlockedError
 from app.domain.trading.execution import ExecutionService
+from app.domain.trading.risk import RiskService
+from app.domain.trading.reconciliation import ReconciliationService
 
 
 class TradingService:
@@ -78,6 +80,8 @@ class TradingService:
         self._mt5_live_order_enabled_symbols: set[str] = set(settings.effective_mt5_live_order_enabled_symbols)
         # Domain services (lazy initialization to avoid circular deps)
         self._execution: ExecutionService | None = None
+        self._risk: RiskService | None = None
+        self._reconciliation: ReconciliationService | None = None
 
     @property
     def execution(self) -> ExecutionService:
@@ -92,11 +96,36 @@ class TradingService:
                 self.strategy_attribution,
                 self.strategy_calibrator,
                 self.position_management,
-        self.central_risk,
-        self.emergency_stop,
-        self,  # trading_service for callbacks
-    )
+                self.central_risk,
+                self.emergency_stop,
+                self,  # trading_service for callbacks
+            )
         return self._execution
+
+    @property
+    def risk(self) -> RiskService:
+        if self._risk is None:
+            self._risk = RiskService(
+                self.settings,
+                self.mt5,
+                self.binance,
+                self.central_risk,
+                self.emergency_stop,
+                self.risk_ledger,
+                self,  # trading_service for callbacks
+            )
+        return self._risk
+
+    @property
+    def reconciliation(self) -> ReconciliationService:
+        if self._reconciliation is None:
+            self._reconciliation = ReconciliationService(
+                self.settings,
+                self.mt5,
+                self.binance,
+                self,  # trading_service for callbacks
+            )
+        return self._reconciliation
 
     def _should_apply_pro_analysis_execution_plan(self, execution_symbol: str, selected_provider: str) -> bool:
         if not self.settings.pro_analysis_execution_enabled:

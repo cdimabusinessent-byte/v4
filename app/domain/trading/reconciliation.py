@@ -11,14 +11,24 @@ from sqlalchemy.orm import Session
 from app.config import Settings
 from app.models import BrokerFillJournal, BrokerPositionJournal, Trade
 
-from .snapshots import MarketSnapshot
-
 
 class ReconciliationService:
-    def __init__(self, settings: Settings, mt5_client: Any, binance_client: Any):
+    def __init__(self, settings: Settings, mt5_client: Any, binance_client: Any, trading_service: Any = None):
         self.settings = settings
         self.mt5 = mt5_client
         self.binance = binance_client
+        self._trading_service = trading_service
+
+    def _get_trading_service(self) -> Any:
+        if self._trading_service is None:
+            raise RuntimeError("ReconciliationService requires trading_service for callbacks")
+        return self._trading_service
+
+    async def _get_authoritative_live_position_quantity(self, execution_symbol: str):
+        return await self._get_trading_service()._get_authoritative_live_position_quantity(execution_symbol)
+
+    async def _latest_price_for_symbol(self, symbol: str) -> float:
+        return await self._get_trading_service()._latest_price_for_symbol(symbol)
 
     async def reconcile_broker_state(self, db: Session) -> dict[str, Any]:
         if not self.settings.can_place_live_orders:
@@ -79,9 +89,3 @@ class ReconciliationService:
         if not self.settings.can_place_live_orders:
             return {"status": "skipped", "reason": "live-orders-disabled"}
         return await self.reconcile_broker_state(db)
-
-    async def _get_authoritative_live_position_quantity(self, execution_symbol: str):
-        raise NotImplementedError("Must be implemented by TradingService")
-
-    async def _latest_price_for_symbol(self, symbol: str) -> float:
-        raise NotImplementedError("Must be implemented by TradingService")
