@@ -38,53 +38,7 @@ from app.services.risk_ledger import RiskLedgerService
 from app.services.strategy_engine import StrategyDecision, StrategyEngine
 from app.services.strategy_attribution import StrategyAttributionService, StrategyProbabilityCalibrator
 from app.services.trade_accounting import TradeAccountingService
-
-
-@dataclass(slots=True)
-class MarketSnapshot:
-    signal_symbol: str
-    market_data_symbol: str
-    execution_symbol: str
-    market_data_provider: str
-    latest_price: float
-    rsi: float
-    position_quantity: float
-    suggested_action: str
-    rules: SymbolRules
-    strategy_vote_action: str = "HOLD"
-    last_candle_open_time: int | None = None
-    confidence: float = 0.0
-    stop_loss: float | None = None
-    take_profit: float | None = None
-    regime: str = ""
-    strategy_names: list[str] = field(default_factory=list)
-    strategy_details: list[dict[str, Any]] = field(default_factory=list)
-    strategy_weights: dict[str, float] = field(default_factory=dict)
-    ml_probability_up: float | None = None
-    ml_action: str | None = None
-    pre_candle_close_action: str | None = None
-    candle_close_gate_blocked: bool = False
-    candle_close_gate_enabled: bool = False
-    seconds_until_candle_close: int | None = None
-    pre_confidence_action: str | None = None
-    confidence_gate_blocked: bool = False
-    confidence_gate_threshold: float = 0.0
-    pro_analysis_vote_action: str | None = None
-    pro_analysis_final_action: str | None = None
-    pro_analysis_gate_blocked: bool = False
-    pro_analysis_gate_reasons: list[str] = field(default_factory=list)
-    pro_analysis_session_name: str | None = None
-    pro_analysis_session_allowed: bool = True
-    pro_analysis_quality_gate_passed: bool = True
-    pro_analysis_rr: float | None = None
-
-    @property
-    def symbol(self) -> str:
-        return self.signal_symbol
-
-
-class ExecutionBlockedError(RuntimeError):
-    pass
+from app.domain.trading.snapshots import MarketSnapshot, ExecutionBlockedError
 
 
 class TradingService:

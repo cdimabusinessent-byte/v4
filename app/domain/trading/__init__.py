@@ -11,13 +11,39 @@ This package contains the decomposed trading logic organized by responsibility:
 - service: TradingService facade orchestrating all components
 """
 
+# Core types always available
 from .snapshots import MarketSnapshot, ExecutionBlockedError, trade_to_dict
-from .execution import ExecutionService
-from .risk import RiskService
-from .reconciliation import ReconciliationService
-from .symbols import SymbolService
-from .backtesting import BacktestingService
-from .service import TradingService
+
+# Optional services - imported lazily or when implemented
+try:
+    from .execution import ExecutionService
+except ImportError:
+    ExecutionService = None
+
+try:
+    from .risk import RiskService
+except ImportError:
+    RiskService = None
+
+try:
+    from .reconciliation import ReconciliationService
+except ImportError:
+    ReconciliationService = None
+
+try:
+    from .symbols import SymbolService
+except ImportError:
+    SymbolService = None
+
+try:
+    from .backtesting import BacktestingService
+except ImportError:
+    BacktestingService = None
+
+try:
+    from .service import TradingService
+except ImportError:
+    TradingService = None
 
 __all__ = [
     "MarketSnapshot",
