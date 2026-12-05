@@ -1,0 +1,211 @@
+from __future__ import annotations
+
+import hashlib
+import hmac
+from typing import Any
+
+from fastapi import Depends, Header, HTTPException, Request
+from fastapi.responses import JSONResponse
+from sqlalchemy.orm import Session
+
+from app.config import Settings
+from app.database import get_db
+from app.schemas import Mt5ProfileCreateRequest, OwnerScopedRequest
+from app.services.auth import MobileAuthService
+from app.services.tenancy import CurrentPrincipal, TenantScope
+
+
+def get_trading_service(request: Request) -> Any:
+    return request.app.state.trading_service
+
+
+def get_mt5_profile_service(request: Request) -> Any:
+    return request.app.state.mt5_profile_service
+
+
+def get_mobile_auth_service(request: Request) -> MobileAuthService:
+    return request.app.state.mobile_auth_service
+
+
+def enforce_write_access(
+    request: Request,
+    x_control_key: str | None = Header(default=None, alias="X-Control-Key"),
+) -> None:
+    settings: Settings = request.app.state.settings
+    client_host = request.client.host if request.client else ""
+
+    if client_host not in settings.effective_control_allowed_ips:
+        raise HTTPException(status_code=403, detail="Write access denied for this client IP.")
+
+    if settings.control_api_key_is_configured and x_control_key != settings.control_api_key:
+        raise HTTPException(status_code=401, detail="Invalid control API key.")
+
+
+def enforce_operator_access(
+    request: Request,
+    x_control_key: str | None = Header(default=None, alias="X-Control-Key"),
+) -> None:
+    enforce_write_access(request, x_control_key)
+
+
+def _build_auth_rate_limit_key(request: Request, action: str, identifier: str | None = None) -> str:
+    client_host = request.client.host if request.client else "unknown"
+    normalized_identifier = (identifier or "").strip().lower() or "anonymous"
+    return f"{action}:{client_host}:{normalized_identifier}"
+
+
+def _extract_session_token(
+    x_session_token: str | None = Header(default=None, alias="X-Session-Token"),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+) -> str:
+    direct_token = (x_session_token or "").strip()
+    if direct_token:
+        return direct_token
+    auth_header = (authorization or "").strip()
+    if auth_header.lower().startswith("bearer "):
+        return auth_header[7:].strip()
+    raise HTTPException(status_code=401, detail="Session token is required.")
+
+
+def _csrf_token(settings: Settings, raw_session_token: str) -> str:
+    key = settings.saas_csrf_signing_key.strip() or settings.mt5_profile_encryption_key.strip() or "development-only-beacon-csrf-key"
+    return hmac.new(key.encode("utf-8"), raw_session_token.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def require_current_principal(
+    request: Request,
+    db: Session = Depends(get_db),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    x_session_token: str | None = Header(default=None, alias="X-Session-Token"),
+) -> CurrentPrincipal:
+    settings: Settings = request.app.state.settings
+    raw_token = (x_session_token or "").strip()
+    if not raw_token and (authorization or "").lower().startswith("bearer "):
+        raw_token = (authorization or "")[7:].strip()
+    if not raw_token:
+        raw_token = request.cookies.get(settings.saas_cookie_name, "").strip()
+    if not raw_token:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    try:
+        context = request.app.state.mobile_auth_service.get_session_context(db, raw_token)
+    except ValueError as exc:
+        raise HTTPException(status_code=401, detail="Invalid or expired session.") from exc
+    principal = context.get("principal")
+    if not isinstance(principal, CurrentPrincipal):
+        user = context["user"]
+        session = context["session"]
+        principal = CurrentPrincipal(
+            user_id=int(user.get("internal_id") or 0),
+            user_public_id=str(user.get("user_id") or user.get("owner_id")),
+            tenant_id=str(context.get("tenant_id") or context.get("owner_id")),
+            role="OWNER",
+            session_id=int(session.get("session_id") or 0),
+            email=str(user.get("email") or ""),
+            display_name=str(user.get("display_name") or ""),
+        )
+    resolved = CurrentPrincipal(
+        user_id=principal.user_id,
+        user_public_id=principal.user_public_id,
+        tenant_id=principal.tenant_id,
+        role=principal.role,
+        session_id=principal.session_id,
+        email=principal.email,
+        display_name=principal.display_name,
+        request_id=request.headers.get("X-Request-Id"),
+    )
+    request.state.principal = resolved
+    return resolved
+
+
+def require_csrf(
+    request: Request,
+    principal: CurrentPrincipal = Depends(require_current_principal),
+    x_csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
+) -> CurrentPrincipal:
+    settings: Settings = request.app.state.settings
+    cookie_token = request.cookies.get(settings.saas_cookie_name, "").strip()
+    if not cookie_token:
+        return principal
+    expected = _csrf_token(settings, cookie_token)
+    if not x_csrf_token or not hmac.compare_digest(expected, x_csrf_token.strip()):
+        raise HTTPException(status_code=403, detail="CSRF validation failed.")
+    return principal
+
+
+def _reject_caller_ownership(payload: OwnerScopedRequest | Mt5ProfileCreateRequest) -> None:
+    return None
+
+
+def _build_mobile_profile_contract(
+    request: Request,
+    db: Session,
+    mt5_profile_service: Any,
+    owner_id: str,
+) -> dict[str, Any]:
+    items = mt5_profile_service.list_profiles(db, TenantScope(tenant_id=owner_id))
+    active_profile = next((item for item in items if item.get("is_active")), None)
+    settings: Settings = request.app.state.settings
+    runtime_symbol = settings.mt5_symbol
+    runtime_symbols = settings.effective_mt5_symbols
+    runtime_volume_lots = settings.mt5_volume_lots
+    runtime_has_credentials = settings.has_mt5_credentials
+
+    if active_profile:
+        runtime_symbols = active_profile.get("symbols") or settings.effective_mt5_symbols
+        runtime_symbol = active_profile.get("primary_symbol") or (runtime_symbols[0] if runtime_symbols else settings.mt5_symbol)
+        runtime_volume_lots = float(active_profile.get("volume_lots") or settings.mt5_volume_lots)
+        runtime_has_credentials = bool(active_profile.get("password_configured") and active_profile.get("login") and active_profile.get("server"))
+
+    return {
+        "owner_id": owner_id,
+        "runtime_source": "active_profile" if active_profile else "env",
+        "encryption_ready": mt5_profile_service.encryption_ready,
+        "active_profile": active_profile,
+        "profiles": items,
+        "mt5_runtime": {
+            "symbol": runtime_symbol,
+            "symbols": runtime_symbols,
+            "volume_lots": runtime_volume_lots,
+            "has_credentials": runtime_has_credentials,
+        },
+    }
+
+
+def require_mobile_session(
+    token: str = Depends(_extract_session_token),
+    db: Session = Depends(get_db),
+    mobile_auth_service: MobileAuthService = Depends(get_mobile_auth_service),
+) -> dict[str, Any]:
+    try:
+        return mobile_auth_service.get_session_context(db, token)
+    except ValueError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+
+
+def _mobile_scope(session_context: dict[str, Any]) -> TenantScope:
+    principal = session_context.get("principal")
+    if isinstance(principal, CurrentPrincipal):
+        return principal.scope
+    return TenantScope(tenant_id=str(session_context["owner_id"]))
+
+
+def _web_session_response(request: Request, result: dict[str, Any]) -> JSONResponse:
+    settings: Settings = request.app.state.settings
+    raw_token = str(result["session"]["token"])
+    response = JSONResponse(
+        {
+            "user": result["user"],
+            "csrf_token": _csrf_token(settings, raw_token),
+            "expires_at": result["session"]["expires_at"],
+        }
+    )
+    response.set_cookie(
+        settings.saas_cookie_name,
+        raw_token,
+        httponly=True,
+        secure=settings.saas_cookie_secure,
+        samesite="lax",
+        path="/",
+        max_age=max(1, int(settings.mobile_session_days)) * 86400,
+    )
+    return response
