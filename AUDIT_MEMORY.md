@@ -73,6 +73,27 @@ git diff ee0e5cc HEAD -- path/to/file.py
 2. Remove duplicated logic from `trading.py` as it delegates to domain services
 3. Run tests to verify no regression
 
+### **Test Results (2026-12-05)**
+✅ **All 148 tests pass** - No regressions from domain extraction
+- `tests/test_app.py`: 41 tests passed
+- `tests/test_decision_policy.py`: 5 tests passed
+- `tests/test_execution_costs.py`: 4 tests passed
+- `tests/test_indicators.py`: 2 tests passed
+- `tests/test_operations.py`: 5 tests passed
+- `tests/test_p0_risk.py`: 5 tests passed
+- `tests/test_p2_portfolio_risk.py`: 5 tests passed
+- `tests/test_position_management.py`: 6 tests passed
+- `tests/test_position_orchestration.py`: 4 tests passed
+- `tests/test_pro_analysis.py`: 6 tests passed
+- `tests/test_quant_governance.py`: 6 tests passed
+- `tests/test_research_validation.py`: 3 tests passed
+- `tests/test_risk_controls.py`: 3 tests passed
+- `tests/test_saas_tenancy.py`: 3 tests passed
+- `tests/test_strategy_attribution.py`: 4 tests passed
+- `tests/test_telegram.py`: 10 tests passed
+- `tests/test_trade_accounting.py`: 4 tests passed
+- `tests/test_trading.py`: 32 tests passed
+
 ---
 
 ## Codebase Structure (Verified)
