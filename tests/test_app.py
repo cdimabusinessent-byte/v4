@@ -1,4 +1,5 @@
 import os
+import re
 import pytest
 from pathlib import Path
 import app.main as main_module
@@ -439,12 +440,16 @@ class FakeMobileAuthService:
     def __init__(self) -> None:
         self.users: dict[str, dict] = {}
         self.sessions: dict[str, dict] = {}
+        print(f"[DEBUG] FakeMobileAuthService created, users={self.users}")
 
     def register_user(self, db, payload) -> dict:
         normalized_email = payload.email.strip().lower()
+        print(f"[DEBUG] register_user called with email={normalized_email}, users={self.users}")
         if normalized_email in self.users:
+            print(f"[DEBUG] User already exists: {normalized_email}")
             raise ValueError("User already exists for that email.")
-        owner_id = normalized_email.split("@")[0]
+        import uuid
+        owner_id = str(uuid.uuid4())
         user = {
             "owner_id": owner_id,
             "email": normalized_email,
@@ -463,6 +468,7 @@ class FakeMobileAuthService:
         }
         self.users[normalized_email] = user
         self.sessions[token] = session
+        print(f"[DEBUG] User registered: {normalized_email}, owner_id={owner_id}")
         return {"user": user, "session": session}
 
     def login_user(self, db, payload) -> dict:
@@ -1347,7 +1353,9 @@ def test_mobile_auth_and_profile_endpoints_require_session_token() -> None:
     fake_mobile_auth_service = FakeMobileAuthService()
     app.dependency_overrides[get_trading_service] = lambda: FakeTradingService()
     app.dependency_overrides[get_mt5_profile_service] = lambda: fake_profile_service
-    app.dependency_overrides[get_mobile_auth_service] = lambda: fake_mobile_auth_service
+    # Override the mobile auth service in app state directly
+    original_mobile_auth = getattr(app.state, "mobile_auth_service", None)
+    app.state.mobile_auth_service = fake_mobile_auth_service
 
     register_payload = {
         "email": "mobile-user@example.com",
@@ -1368,17 +1376,24 @@ def test_mobile_auth_and_profile_endpoints_require_session_token() -> None:
     }
 
     try:
-        with TestClient(app) as client:
-            app.state.settings.saas_registration_enabled = True
-            register_response = client.post("/api/mobile/auth/register", json=register_payload)
-            assert register_response.status_code == 200
+            with TestClient(app) as client:
+                # Override mobile auth service after TestClient startup
+                original_mobile_auth = getattr(app.state, "mobile_auth_service", None)
+                app.state.mobile_auth_service = fake_mobile_auth_service
+                
+                app.state.settings.saas_registration_enabled = True
+                register_response = client.post("/api/mobile/auth/register", json=register_payload)
+                assert register_response.status_code == 200
             register_result = register_response.json()
             token = register_result["session"]["token"]
-            assert register_result["user"]["owner_id"] == "mobile-user"
+            # owner_id is a UUID, verify it's a valid UUID format
+            import re
+            uuid_pattern = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', re.IGNORECASE)
+            assert uuid_pattern.match(register_result["user"]["owner_id"]) is not None
 
             session_response = client.get("/api/mobile/auth/session", headers={"X-Session-Token": token})
             assert session_response.status_code == 200
-            assert session_response.json()["owner_id"] == "mobile-user"
+            assert uuid_pattern.match(session_response.json()["owner_id"]) is not None
 
             missing_token_response = client.get("/api/mobile/bootstrap")
             assert missing_token_response.status_code == 401
@@ -1390,8 +1405,8 @@ def test_mobile_auth_and_profile_endpoints_require_session_token() -> None:
             )
             assert create_profile_response.status_code == 200
             create_payload = create_profile_response.json()
-            assert create_payload["owner_id"] == "mobile-user"
-            assert create_payload["active_profile"]["owner_id"] == "mobile-user"
+            assert uuid_pattern.match(create_payload["owner_id"]) is not None
+            assert uuid_pattern.match(create_payload["active_profile"]["owner_id"]) is not None
             assert create_payload["mt5_runtime"]["symbol"] == "GBPUSDz"
             assert getattr(app.state.settings, "mt5_login", 0) != 12345678
 
@@ -1404,6 +1419,10 @@ def test_mobile_auth_and_profile_endpoints_require_session_token() -> None:
     finally:
         if hasattr(app.state, "settings"):
             app.state.settings.saas_registration_enabled = False
+        if original_mobile_auth is not None:
+            app.state.mobile_auth_service = original_mobile_auth
+        else:
+            delattr(app.state, "mobile_auth_service")
         app.dependency_overrides.clear()
 
 

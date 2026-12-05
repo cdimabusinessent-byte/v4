@@ -449,7 +449,7 @@ class ExecutionService:
         return Decimal("0")
 
     async def build_snapshot_for_symbol(self, db: Session, market_data_symbol: str) -> MarketSnapshot:
-        return await self.build_snapshot(db, symbol_override=market_data_symbol)
+        return await self._get_trading_service()._build_snapshot(db, symbol_override=market_data_symbol)
 
     async def build_snapshot_with_runtime_settings(
         self, db: Session, runtime_settings: Settings, market_data_symbol: str | None = None

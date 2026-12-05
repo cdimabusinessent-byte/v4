@@ -1,0 +1,72 @@
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text
+from sqlalchemy.orm import Mapped, mapped_column
+
+from .tenancy import Base
+
+
+class Trade(Base):
+    __tablename__ = "trades"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    tenant_id: Mapped[str] = mapped_column(String(36), index=True, default="local")
+    symbol: Mapped[str] = mapped_column(String(20), index=True)
+    signal_symbol: Mapped[str | None] = mapped_column(String(20), nullable=True, index=True)
+    execution_symbol: Mapped[str | None] = mapped_column(String(20), nullable=True, index=True)
+    side: Mapped[str] = mapped_column(String(8), index=True)
+    quantity: Mapped[float] = mapped_column(Float)
+    price: Mapped[float] = mapped_column(Float)
+    quote_amount: Mapped[float] = mapped_column(Float)
+    rsi_value: Mapped[float] = mapped_column(Float)
+    signal: Mapped[str] = mapped_column(String(12))
+    status: Mapped[str] = mapped_column(String(20))
+    exchange_order_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    broker_position_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    intended_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    fill_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    slippage_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    fee_amount: Mapped[float | None] = mapped_column(Float, nullable=True)
+    entry_stop_loss: Mapped[float | None] = mapped_column(Float, nullable=True)
+    entry_take_profit: Mapped[float | None] = mapped_column(Float, nullable=True)
+    strategy_weights: Mapped[str | None] = mapped_column(Text, nullable=True)
+    confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    equity_before: Mapped[float | None] = mapped_column(Float, nullable=True)
+    equity_after: Mapped[float | None] = mapped_column(Float, nullable=True)
+    realized_pnl: Mapped[float | None] = mapped_column(Float, nullable=True)
+    realized_pnl_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    outcome: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    reconciliation_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    is_dry_run: Mapped[bool] = mapped_column(Boolean, default=True)
+    notes: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True
+    )
+
+
+class PositionManagementState(Base):
+    __tablename__ = "position_management_state"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    tenant_id: Mapped[str] = mapped_column(String(36), index=True, default="local")
+    entry_trade_id: Mapped[int] = mapped_column(ForeignKey("trades.id"), unique=True, index=True)
+    execution_symbol: Mapped[str] = mapped_column(String(32), index=True)
+    stage: Mapped[str] = mapped_column(String(32), index=True)
+    entry_price: Mapped[float] = mapped_column(Float)
+    initial_stop: Mapped[float] = mapped_column(Float)
+    current_stop: Mapped[float] = mapped_column(Float)
+    take_profit: Mapped[float | None] = mapped_column(Float, nullable=True)
+    initial_quantity: Mapped[float] = mapped_column(Float)
+    remaining_quantity: Mapped[float] = mapped_column(Float)
+    highest_price: Mapped[float] = mapped_column(Float)
+    policy_json: Mapped[str] = mapped_column(Text)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True
+    )
+    closed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, index=True
+    )
