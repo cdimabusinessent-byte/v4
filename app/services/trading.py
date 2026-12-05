@@ -32,7 +32,7 @@ from app.services.okx import OkxMarketDataClient
 from app.services.performance import calculate_performance
 from app.services.position_sizing import Mt5PositionSizer
 from app.services.position_management import PositionManagementService
-from app.services.pro_analysis import ProfessionalAnalysisService
+from app.domain.analysis import ProfessionalAnalysisService
 from app.services.risk_controls import EmergencyStopService
 from app.services.risk_ledger import RiskLedgerService
 from app.services.strategy_attribution import StrategyAttributionService, StrategyProbabilityCalibrator

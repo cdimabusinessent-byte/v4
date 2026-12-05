@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.api.dependencies import enforce_write_access, get_trading_service
 from app.schemas import ProAnalysisExecuteRequest, ProAnalysisRequest
-from app.services.pro_analysis import ProfessionalAnalysisService
+from app.domain.analysis import ProfessionalAnalysisService
 
 
 def build_market_intelligence_router(
