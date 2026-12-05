@@ -1,0 +1,56 @@
+from __future__ import annotations
+
+from typing import Any, Callable
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+
+from app.api.dependencies import enforce_write_access, get_trading_service
+from app.schemas import ProAnalysisExecuteRequest, ProAnalysisRequest
+from app.services.pro_analysis import ProfessionalAnalysisService
+
+
+def build_market_intelligence_router(
+    *,
+    write_dependency: Callable[..., Any],
+    trading_dependency: Callable[..., Any],
+) -> APIRouter:
+    router = APIRouter(tags=["market_intelligence"])
+
+    @router.post("/api/analysis/pro")
+    async def run_professional_analysis(
+        payload: ProAnalysisRequest,
+        request: Request,
+        trading_service: Any = Depends(trading_dependency),
+    ) -> dict[str, Any]:
+        settings = request.app.state.settings
+        service = ProfessionalAnalysisService(settings, trading_service.mt5, trading_service.strategy_engine)
+        try:
+            return await service.generate_report(
+                symbols=payload.symbols,
+                account_size=payload.account_size,
+                risk_tolerance=payload.risk_tolerance,
+                trading_style=payload.trading_style,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @router.post("/api/analysis/pro/execute")
+    async def execute_professional_analysis(
+        payload: ProAnalysisExecuteRequest,
+        request: Request,
+        _: None = Depends(write_dependency),
+        db: Any = None,
+        trading_service: Any = Depends(trading_dependency),
+    ) -> dict[str, Any]:
+        try:
+            return await trading_service.run_professional_analysis_execution(
+                db,
+                symbol=payload.symbol,
+                account_size=payload.account_size,
+                risk_tolerance=payload.risk_tolerance,
+                trading_style=payload.trading_style,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return router
