@@ -51,6 +51,30 @@ git diff ee0e5cc HEAD -- path/to/file.py
 
 ---
 
+## ✅ Phase 1 Progress (2026-12-05)
+
+**Commit**: `126d0f0` | **Tag**: `phase1-domain-extracted-2026-12-05`
+
+### **Completed**
+- Created `app/domain/trading/` package with 7 modules:
+  - `snapshots.py` - `MarketSnapshot`, `ExecutionBlockedError`, `trade_to_dict` (extracted from trading.py)
+  - `execution.py` - `ExecutionService` with idempotency, BUY/SELL execution logic
+  - `risk.py` - `RiskService` with reconciliation, position limits, market guards, daily loss limits
+  - `reconciliation.py` - `ReconciliationService` for broker state sync
+  - `symbols.py` - `SymbolService` for execution symbol/volume management
+  - `backtesting.py` - `BacktestingService` stub (full impl remains in trading.py for now)
+  - `service.py` - `TradingService` facade delegating to domain services
+
+- Added imports in `app/domain/trading/__init__.py` for public API
+- Original `trading.py` imports from new domain modules (pending full delegation)
+
+### **Next Steps (Phase 1 Continuation)**
+1. Complete `TradingService` delegation in original `trading.py` to use domain services
+2. Remove duplicated logic from `trading.py` as it delegates to domain services
+3. Run tests to verify no regression
+
+---
+
 ## Codebase Structure (Verified)
 
 ```
