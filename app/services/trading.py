@@ -35,7 +35,6 @@ from app.services.position_management import PositionManagementService
 from app.services.pro_analysis import ProfessionalAnalysisService
 from app.services.risk_controls import EmergencyStopService
 from app.services.risk_ledger import RiskLedgerService
-from app.services.strategy_engine import StrategyDecision, StrategyEngine
 from app.services.strategy_attribution import StrategyAttributionService, StrategyProbabilityCalibrator
 from app.services.trade_accounting import TradeAccountingService
 from app.domain.trading import MarketSnapshot, ExecutionBlockedError
@@ -44,6 +43,8 @@ from app.domain.trading.risk import RiskService
 from app.domain.trading.reconciliation import ReconciliationService
 from app.domain.trading.symbols import SymbolService
 from app.domain.trading.backtesting import BacktestingService
+from app.domain.strategy.engine import StrategyEngine
+from app.services.strategy_engine import StrategyDecision
 
 
 class TradingService:
