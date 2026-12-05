@@ -42,6 +42,8 @@ from app.domain.trading import MarketSnapshot, ExecutionBlockedError
 from app.domain.trading.execution import ExecutionService
 from app.domain.trading.risk import RiskService
 from app.domain.trading.reconciliation import ReconciliationService
+from app.domain.trading.symbols import SymbolService
+from app.domain.trading.backtesting import BacktestingService
 
 
 class TradingService:
@@ -82,6 +84,8 @@ class TradingService:
         self._execution: ExecutionService | None = None
         self._risk: RiskService | None = None
         self._reconciliation: ReconciliationService | None = None
+        self._symbols: SymbolService | None = None
+        self._backtesting: BacktestingService | None = None
 
     @property
     def execution(self) -> ExecutionService:
@@ -126,6 +130,18 @@ class TradingService:
                 self,  # trading_service for callbacks
             )
         return self._reconciliation
+
+    @property
+    def symbols(self) -> SymbolService:
+        if self._symbols is None:
+            self._symbols = SymbolService(self.settings)
+        return self._symbols
+
+    @property
+    def backtesting(self) -> BacktestingService:
+        if self._backtesting is None:
+            self._backtesting = BacktestingService(self.settings, self.strategy_engine, self._market_data_clients)
+        return self._backtesting
 
     def _should_apply_pro_analysis_execution_plan(self, execution_symbol: str, selected_provider: str) -> bool:
         if not self.settings.pro_analysis_execution_enabled:
