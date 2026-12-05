@@ -140,8 +140,83 @@ class TradingService:
     @property
     def backtesting(self) -> BacktestingService:
         if self._backtesting is None:
-            self._backtesting = BacktestingService(self.settings, self.strategy_engine, self._market_data_clients)
+            self._backtesting = BacktestingService(self.settings, self.strategy_engine, self._market_data_clients, self)
         return self._backtesting
+
+    # --- Delegation methods for public API ---
+
+    async def build_snapshot(self, db: Session) -> MarketSnapshot:
+        return await self.execution.build_snapshot(db)
+
+    async def build_snapshot_for_symbol(self, db: Session, market_data_symbol: str) -> MarketSnapshot:
+        return await self.execution.build_snapshot_for_symbol(db, market_data_symbol)
+
+    async def build_snapshot_with_runtime_settings(
+        self, db: Session, runtime_settings: Settings, market_data_symbol: str | None = None
+    ) -> MarketSnapshot:
+        return await self.execution.build_snapshot_with_runtime_settings(db, runtime_settings, market_data_symbol)
+
+    async def run_auto_cycle(self, db: Session, request_id: str | None = None) -> dict[str, Any]:
+        return await self.execution.run_auto_cycle(db, request_id=request_id)
+
+    async def run_cycle(self, db: Session, request_id: str | None = None) -> dict[str, Any]:
+        return await self.execution.run_cycle(db, request_id=request_id)
+
+    async def run_backtest(
+        self,
+        history_limit: int = 1000,
+        initial_balance: float = 1000.0,
+        trade_amount: float | None = None,
+        fee_rate: float | None = None,
+        market_data_symbol: str | None = None,
+    ) -> dict[str, Any]:
+        return await self.backtesting.run_backtest(
+            history_limit=history_limit,
+            initial_balance=initial_balance,
+            trade_amount=trade_amount,
+            fee_rate=fee_rate,
+            market_data_symbol=market_data_symbol,
+        )
+
+    async def run_portfolio_backtest(
+        self,
+        symbols: list[str],
+        history_limit: int = 1000,
+        initial_balance: float = 1000.0,
+    ) -> dict[str, Any]:
+        return await self.backtesting.run_portfolio_backtest(
+            symbols=symbols,
+            history_limit=history_limit,
+            initial_balance=initial_balance,
+        )
+
+    async def reconcile_broker_state(self, db: Session) -> dict[str, Any]:
+        return await self.reconciliation.reconcile_broker_state(db)
+
+    async def hydrate_authoritative_state(self, db: Session) -> dict[str, Any]:
+        return await self.reconciliation.hydrate_authoritative_state(db)
+
+    # Symbol management delegation
+    def get_available_execution_symbols(self) -> list[str]:
+        return self.symbols.get_available_execution_symbols()
+
+    def get_selected_execution_symbols(self) -> list[str]:
+        return self.symbols.get_selected_execution_symbols()
+
+    def set_selected_execution_symbols(self, symbols: list[str]) -> list[str]:
+        return self.symbols.set_selected_execution_symbols(symbols)
+
+    def get_symbol_execution_volumes(self) -> dict[str, float]:
+        return self.symbols.get_symbol_execution_volumes()
+
+    def set_symbol_execution_volume(self, symbol: str, volume_lots: float) -> dict[str, float]:
+        return self.symbols.set_symbol_execution_volume(symbol, volume_lots)
+
+    def get_mt5_live_order_toggle_states(self) -> list[dict[str, Any]]:
+        return self.symbols.get_mt5_live_order_toggle_states()
+
+    def set_mt5_live_order_symbol_enabled(self, symbol: str, enabled: bool) -> dict[str, Any]:
+        return self.symbols.set_mt5_live_order_symbol_enabled(symbol, enabled)
 
     def _should_apply_pro_analysis_execution_plan(self, execution_symbol: str, selected_provider: str) -> bool:
         if not self.settings.pro_analysis_execution_enabled:

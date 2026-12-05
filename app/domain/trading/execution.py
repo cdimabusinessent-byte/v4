@@ -447,3 +447,21 @@ class ExecutionService:
             if balance["asset"] == asset:
                 return Decimal(balance["free"])
         return Decimal("0")
+
+    async def build_snapshot_for_symbol(self, db: Session, market_data_symbol: str) -> MarketSnapshot:
+        return await self.build_snapshot(db, symbol_override=market_data_symbol)
+
+    async def build_snapshot_with_runtime_settings(
+        self, db: Session, runtime_settings: Settings, market_data_symbol: str | None = None
+    ) -> MarketSnapshot:
+        # This creates a temporary service with runtime settings
+        # For now, delegate to the trading service's method
+        return await self._get_trading_service().build_snapshot_with_runtime_settings(
+            db, runtime_settings, market_data_symbol
+        )
+
+    async def run_auto_cycle(self, db: Session, request_id: str | None = None) -> dict[str, Any]:
+        return await self._get_trading_service().run_auto_cycle(db, request_id=request_id)
+
+    async def run_cycle(self, db: Session, request_id: str | None = None) -> dict[str, Any]:
+        return await self._get_trading_service().run_cycle(db, request_id=request_id)
