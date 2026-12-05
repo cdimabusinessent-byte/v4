@@ -1,0 +1,110 @@
+- generic [active] [ref=f1e1]:
+  - link "Skip to main content" [ref=f1e2] [cursor=pointer]:
+    - /url: "#main-content"
+  - generic [ref=f1e3]:
+    - complementary "Primary navigation" [ref=f1e4]:
+      - link "Beacon Institutional" [ref=f1e5] [cursor=pointer]:
+        - /url: /
+        - generic [aria-hidden] [ref=f1e6]: B
+      - generic [ref=f1e8]: Workspaces
+      - navigation [ref=f1e9]:
+        - list [ref=f1e10]:
+          - listitem [ref=f1e11]:
+            - link "Command Center" [ref=f1e12] [cursor=pointer]:
+              - /url: /
+          - listitem [ref=f1e15]:
+            - link "Market Intelligence" [ref=f1e16] [cursor=pointer]:
+              - /url: /ui/market-intelligence
+          - listitem [ref=f1e19]:
+            - link "Strategies" [ref=f1e20] [cursor=pointer]:
+              - /url: /ui/strategies
+          - listitem [ref=f1e23]:
+            - link "Portfolio & Risk" [ref=f1e24] [cursor=pointer]:
+              - /url: /ui/portfolio-risk
+          - listitem [ref=f1e27]:
+            - link "Positions & Execution" [ref=f1e28] [cursor=pointer]:
+              - /url: /ui/positions-execution
+          - listitem [ref=f1e31]:
+            - link "Research Lab" [ref=f1e32] [cursor=pointer]:
+              - /url: /ui/research-lab
+          - listitem [ref=f1e35]:
+            - link "Operations" [ref=f1e36] [cursor=pointer]:
+              - /url: /ui/operations
+          - listitem [ref=f1e39]:
+            - link "Administration" [ref=f1e40] [cursor=pointer]:
+              - /url: /ui/administration
+    - generic [ref=f1e43]:
+      - banner "System status" [ref=f1e44]:
+        - generic [ref=f1e45]:
+          - generic [ref=f1e46]: DEVELOPMENT
+          - generic [ref=f1e47]: DRY RUN
+          - generic [ref=f1e48]: Risk controls normal
+          - generic [ref=f1e49]: DB sqlite
+          - generic [ref=f1e50]: Reconciliation NOT_RUN
+        - generic [ref=f1e51]:
+          - generic "Control-key protected operator session" [ref=f1e52]: Operator role
+          - generic [ref=f1e53]: Control API key
+          - textbox "Control API key" [ref=f1e54]:
+            - /placeholder: Control key
+      - status [ref=f1e55]:
+        - strong [ref=f1e56]: ATTENTION
+        - generic [ref=f1e57]: "Could not load live market data: mt5: MT5 initialize failed (-6): Terminal: Authorization failed"
+      - main [ref=f1e58]:
+        - generic [ref=f1e59]:
+          - generic [ref=f1e60]:
+            - generic [ref=f1e61]: Market intelligence
+            - heading "Hierarchical decision context" [level=1] [ref=f1e62]
+            - paragraph [ref=f1e63]: Higher timeframes establish bias, intermediate layers identify opportunity, and lower layers confirm and execute. Universal agreement is not required.
+          - generic [ref=f1e64]: Unavailable
+        - alert [ref=f1e65]:
+          - strong [ref=f1e66]: Market Data Error
+          - generic [ref=f1e67]: "Could not load live market data: mt5: MT5 initialize failed (-6): Terminal: Authorization failed"
+        - generic [ref=f1e68]:
+          - generic [ref=f1e70]:
+            - heading "Multi-timeframe hierarchy" [level=2] [ref=f1e71]
+            - generic [ref=f1e72]: Distinct responsibility by analysis layer.
+          - generic [ref=f1e74]:
+            - article [ref=f1e75]:
+              - heading "1D" [level=3] [ref=f1e76]
+              - generic [ref=f1e77]: Overall market direction
+              - generic [ref=f1e78]: BIAS
+            - article [ref=f1e79]:
+              - heading "4H" [level=3] [ref=f1e80]
+              - generic [ref=f1e81]: Market structure and trend
+              - generic [ref=f1e82]: STRUCTURE
+            - article [ref=f1e83]:
+              - heading "1H" [level=3] [ref=f1e84]
+              - generic [ref=f1e85]: Trading opportunity identification
+              - generic [ref=f1e86]: OPPORTUNITY
+            - article [ref=f1e87]:
+              - heading "15M" [level=3] [ref=f1e88]
+              - generic [ref=f1e89]: Setup confirmation
+              - generic [ref=f1e90]: CONFIRMATION
+            - article [ref=f1e91]:
+              - heading "5M" [level=3] [ref=f1e92]
+              - generic [ref=f1e93]: Entry execution
+              - generic [ref=f1e94]: EXECUTION
+            - article [ref=f1e95]:
+              - heading "1M" [level=3] [ref=f1e96]
+              - generic [ref=f1e97]: Optional execution refinement
+              - generic [ref=f1e98]: REFINEMENT
+        - generic [ref=f1e99]:
+          - generic [ref=f1e100]:
+            - generic [ref=f1e101]:
+              - heading "Instrument opportunity monitor" [level=2] [ref=f1e102]
+              - generic [ref=f1e103]: Direction, regime, execution confidence, and invalidation context.
+            - textbox "Filter instruments" [ref=f1e104]
+          - table [ref=f1e106]:
+            - rowgroup [ref=f1e107]:
+              - row [ref=f1e108]:
+                - columnheader "Instrument" [ref=f1e109]
+                - columnheader "Action" [ref=f1e110]
+                - columnheader "Regime" [ref=f1e111]
+                - columnheader "Confidence" [ref=f1e112]
+                - columnheader "Price" [ref=f1e113]
+                - columnheader "Stop" [ref=f1e114]
+                - columnheader "Target" [ref=f1e115]
+                - columnheader "Session" [ref=f1e116]
+            - rowgroup [ref=f1e117]:
+              - row [ref=f1e118]:
+                - cell "No synchronized market snapshot is available." [ref=f1e119]

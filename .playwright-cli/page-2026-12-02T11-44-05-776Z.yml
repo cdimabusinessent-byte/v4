@@ -1,0 +1,130 @@
+- generic [active] [ref=f5e1]:
+  - link "Skip to main content" [ref=f5e2] [cursor=pointer]:
+    - /url: "#main-content"
+  - generic [ref=f5e3]:
+    - complementary "Primary navigation" [ref=f5e4]:
+      - link "Beacon Institutional" [ref=f5e5] [cursor=pointer]:
+        - /url: /
+        - generic [aria-hidden] [ref=f5e6]: B
+      - generic [ref=f5e8]: Workspaces
+      - navigation [ref=f5e9]:
+        - list [ref=f5e10]:
+          - listitem [ref=f5e11]:
+            - link "Command Center" [ref=f5e12] [cursor=pointer]:
+              - /url: /
+          - listitem [ref=f5e15]:
+            - link "Market Intelligence" [ref=f5e16] [cursor=pointer]:
+              - /url: /ui/market-intelligence
+          - listitem [ref=f5e19]:
+            - link "Strategies" [ref=f5e20] [cursor=pointer]:
+              - /url: /ui/strategies
+          - listitem [ref=f5e23]:
+            - link "Portfolio & Risk" [ref=f5e24] [cursor=pointer]:
+              - /url: /ui/portfolio-risk
+          - listitem [ref=f5e27]:
+            - link "Positions & Execution" [ref=f5e28] [cursor=pointer]:
+              - /url: /ui/positions-execution
+          - listitem [ref=f5e31]:
+            - link "Research Lab" [ref=f5e32] [cursor=pointer]:
+              - /url: /ui/research-lab
+          - listitem [ref=f5e35]:
+            - link "Operations" [ref=f5e36] [cursor=pointer]:
+              - /url: /ui/operations
+          - listitem [ref=f5e39]:
+            - link "Administration" [ref=f5e40] [cursor=pointer]:
+              - /url: /ui/administration
+    - generic [ref=f5e43]:
+      - banner "System status" [ref=f5e44]:
+        - generic [ref=f5e45]:
+          - generic [ref=f5e46]: DEVELOPMENT
+          - generic [ref=f5e47]: DRY RUN
+          - generic [ref=f5e48]: Risk controls normal
+          - generic [ref=f5e49]: DB sqlite
+          - generic [ref=f5e50]: Reconciliation NOT_RUN
+        - generic [ref=f5e51]:
+          - generic "Control-key protected operator session" [ref=f5e52]: Operator role
+          - generic [ref=f5e53]: Control API key
+          - textbox "Control API key" [ref=f5e54]:
+            - /placeholder: Control key
+      - status [ref=f5e55]:
+        - strong [ref=f5e56]: ATTENTION
+        - generic [ref=f5e57]: "Could not load live market data: mt5: MT5 initialize failed (-6): Terminal: Authorization failed"
+      - main [ref=f5e58]:
+        - generic [ref=f5e59]:
+          - generic [ref=f5e60]:
+            - generic [ref=f5e61]: Quantitative research
+            - heading "Evidence-first research lab" [level=1] [ref=f5e62]
+            - paragraph [ref=f5e63]: Every result discloses data splits, sample size, transaction-cost source, sensitivity, and immutable artifact identity.
+          - generic [ref=f5e64]: 0 experiments
+        - generic [ref=f5e65]:
+          - article [ref=f5e66]:
+            - generic [ref=f5e68]:
+              - heading "Backtest launcher" [level=2] [ref=f5e69]
+              - generic [ref=f5e70]: Live order placement is never invoked.
+            - generic [ref=f5e72]:
+              - generic [ref=f5e73]:
+                - generic [ref=f5e74]: Market symbol
+                - textbox "Market symbol" [ref=f5e75]: EURUSDm
+              - generic [ref=f5e76]:
+                - generic [ref=f5e77]: History candles
+                - spinbutton "History candles" [ref=f5e78]: "1000"
+              - generic [ref=f5e79]:
+                - generic [ref=f5e80]: Initial balance
+                - spinbutton "Initial balance" [ref=f5e81]: "1000"
+              - generic [ref=f5e82]:
+                - generic [ref=f5e83]: Trade amount
+                - spinbutton "Trade amount" [ref=f5e84]: "50"
+              - generic [ref=f5e85]:
+                - generic [ref=f5e86]: Fee override (optional)
+                - spinbutton "Fee override (optional)" [ref=f5e87]
+              - generic [ref=f5e88]:
+                - generic [ref=f5e89]: Action
+                - button "Run deterministic backtest" [ref=f5e90] [cursor=pointer]
+          - complementary [ref=f5e91]:
+            - heading "Research safeguards" [level=2] [ref=f5e94]
+            - list [ref=f5e96]:
+              - listitem [ref=f5e97]:
+                - generic [ref=f5e98]: Split
+                - generic [ref=f5e99]: Train, validation, and untouched OOS capital remain independent.
+              - listitem [ref=f5e100]:
+                - generic [ref=f5e101]: Costs
+                - generic [ref=f5e102]: Empirical costs require the configured minimum sample; otherwise fallback is labeled.
+              - listitem [ref=f5e103]:
+                - generic [ref=f5e104]: Bias
+                - generic [ref=f5e105]: Same-bar exits use conservative stop-first ordering.
+        - generic [ref=f5e106]:
+          - generic [ref=f5e107]:
+            - generic [ref=f5e108]:
+              - heading "Immutable experiment catalog" [level=2] [ref=f5e109]
+              - generic [ref=f5e110]: Dataset and artifact fingerprints support reproducibility.
+            - textbox "Filter experiments" [ref=f5e111]
+          - table [ref=f5e113]:
+            - rowgroup [ref=f5e114]:
+              - row [ref=f5e115]:
+                - columnheader "Created" [ref=f5e116]
+                - columnheader "Strategy" [ref=f5e117]
+                - columnheader "Stage" [ref=f5e118]
+                - columnheader "Dataset fingerprint" [ref=f5e119]
+                - columnheader "Artifact hash" [ref=f5e120]
+                - columnheader "Scorecard" [ref=f5e121]
+            - rowgroup [ref=f5e122]:
+              - row [ref=f5e123]:
+                - cell "No experiments have been recorded. Strategy performance remains insufficient evidence." [ref=f5e124]
+        - generic [ref=f5e125]:
+          - generic [ref=f5e127]:
+            - heading "Empirical transaction-cost profiles" [level=2] [ref=f5e128]
+            - generic [ref=f5e129]: Provider, instrument, session, sample count, and observation window.
+          - table [ref=f5e131]:
+            - rowgroup [ref=f5e132]:
+              - row [ref=f5e133]:
+                - columnheader "Provider" [ref=f5e134]
+                - columnheader "Symbol" [ref=f5e135]
+                - columnheader "Session" [ref=f5e136]
+                - columnheader "Samples" [ref=f5e137]
+                - columnheader "Spread bps" [ref=f5e138]
+                - columnheader "Slippage bps" [ref=f5e139]
+                - columnheader "Fee bps" [ref=f5e140]
+                - columnheader "Window" [ref=f5e141]
+            - rowgroup [ref=f5e142]:
+              - row [ref=f5e143]:
+                - cell "No empirical profile has reached the database. Backtests explicitly use configured fallback assumptions." [ref=f5e144]

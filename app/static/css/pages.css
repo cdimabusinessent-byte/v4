@@ -1,0 +1,24 @@
+.workspace-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); gap: var(--space-4); }
+.risk-limit-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.risk-limit { padding: 12px; background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.risk-limit strong { display: block; margin-top: 5px; font: 700 17px var(--font-mono); }
+.timeframe-grid { display: grid; grid-template-columns: repeat(6, minmax(150px, 1fr)); gap: 10px; overflow-x: auto; }
+.timeframe-card { min-height: 150px; padding: 14px; background: var(--surface-subtle); border: 1px solid var(--border); border-top: 3px solid var(--blue); border-radius: var(--radius-md); }
+.timeframe-card h3 { font: 750 21px var(--font-mono); }
+.timeframe-role { margin-top: 10px; color: var(--text-muted); }
+.timeframe-layer { margin-top: 18px; color: var(--blue); font-size: 10px; font-weight: 750; letter-spacing: .1em; }
+.lifecycle { display: flex; align-items: center; gap: 7px; min-width: 720px; }
+.lifecycle-step { flex: 1; padding: 9px; color: var(--text-muted); background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius-sm); text-align: center; font-size: 10px; font-weight: 750; letter-spacing: .04em; }
+.lifecycle-step.is-current { color: var(--text); background: var(--blue-soft); border-color: var(--blue); }
+.signal-card { display: grid; grid-template-columns: 110px 1fr auto; gap: 14px; align-items: center; padding: 14px; background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.signal-price { font: 750 18px var(--font-mono); }
+.config-warning { padding: 12px; color: #ffe7bd; background: var(--amber-soft); border: 1px solid #705024; border-radius: var(--radius-sm); }
+.hash { display: inline-block; max-width: 170px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+@media (max-width: 1200px) { .workspace-grid { grid-template-columns: 1fr; } .risk-limit-grid { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 600px) { .risk-limit-grid { grid-template-columns: 1fr; } .signal-card { grid-template-columns: 1fr; } }
+@media print {
+  .nav-rail, .topbar-actions, .btn, .toast-region, dialog { display: none !important; }
+  .app-body { margin: 0 !important; }
+  body { background: #fff; color: #111; }
+  .panel, .metric-card, .risk-limit { break-inside: avoid; border-color: #999; }
+}

@@ -1,0 +1,11 @@
+import sqlite3
+conn = sqlite3.connect('beacon.db')
+cursor = conn.cursor()
+cursor.execute("SELECT COUNT(*) FROM trades WHERE side='SELL'")
+print('SELL_TRADES_TOTAL:', cursor.fetchone()[0])
+cursor.execute("SELECT COUNT(*) FROM execution_requests WHERE action='SELL'")
+print('SELL_REQUESTS_TOTAL:', cursor.fetchone()[0])
+cursor.execute("SELECT id, action, status, error FROM execution_requests WHERE action='SELL' ORDER BY created_at DESC LIMIT 10")
+rows = cursor.fetchall()
+print('RECENT_SELL_REQUESTS:', rows)
+conn.close()

@@ -1,0 +1,147 @@
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models import PositionManagementState, Trade
+
+
+@dataclass(frozen=True, slots=True)
+class ManagementAction:
+    action: str
+    state_id: int
+    expected_version: int
+    new_stop: float | None = None
+    exit_quantity: float = 0.0
+    reason: str = ""
+
+
+class PositionManagementService:
+    def register_entry(self, db: Session, trade: Trade) -> PositionManagementState:
+        existing = db.scalar(
+            select(PositionManagementState).where(PositionManagementState.entry_trade_id == trade.id)
+        )
+        if existing is not None:
+            return existing
+        entry = float(trade.fill_price or trade.price)
+        stop = float(trade.entry_stop_loss or (entry * 0.98))
+        if stop >= entry:
+            raise ValueError("Long position management requires an initial stop below entry.")
+        state = PositionManagementState(
+            entry_trade_id=trade.id,
+            execution_symbol=str(trade.execution_symbol or trade.symbol),
+            stage="PENDING_ENTRY" if trade.status == "QUEUED" else "OPEN",
+            entry_price=entry,
+            initial_stop=stop,
+            current_stop=stop,
+            take_profit=trade.entry_take_profit,
+            initial_quantity=float(trade.quantity),
+            remaining_quantity=float(trade.quantity),
+            highest_price=entry,
+            policy_json=json.dumps(
+                {
+                    "break_even_r": 1.0,
+                    "partial_target_r": 2.0,
+                    "partial_fraction": 0.5,
+                    "trailing_distance_r": 1.0,
+                    "maximum_holding_minutes": 1440,
+                }
+            ),
+            version=1,
+            opened_at=trade.created_at or datetime.now(UTC),
+        )
+        db.add(state)
+        db.commit()
+        db.refresh(state)
+        return state
+
+    def activate(self, db: Session, entry_trade_id: int) -> None:
+        state = db.scalar(select(PositionManagementState).where(PositionManagementState.entry_trade_id == entry_trade_id))
+        if state is not None and state.stage == "PENDING_ENTRY":
+            state.stage = "OPEN"
+            state.version += 1
+            state.updated_at = datetime.now(UTC)
+            db.commit()
+
+    def plan(self, state: PositionManagementState, current_price: float, now: datetime | None = None) -> ManagementAction:
+        if state.stage in {"CLOSED", "EXIT_PENDING", "ENTRY_FAILED", "PENDING_ENTRY"}:
+            return ManagementAction("NONE", state.id, state.version, reason=f"State is {state.stage}.")
+        timestamp = now or datetime.now(UTC)
+        opened_at = state.opened_at if state.opened_at.tzinfo else state.opened_at.replace(tzinfo=UTC)
+        policy = json.loads(state.policy_json)
+        risk = state.entry_price - state.initial_stop
+        if current_price <= state.current_stop:
+            return ManagementAction("EXIT_ALL", state.id, state.version, exit_quantity=state.remaining_quantity, reason="Stop invalidation.")
+        if timestamp - opened_at >= timedelta(minutes=int(policy["maximum_holding_minutes"])):
+            return ManagementAction("EXIT_ALL", state.id, state.version, exit_quantity=state.remaining_quantity, reason="Maximum holding time reached.")
+        if risk <= 0:
+            return ManagementAction("EXIT_ALL", state.id, state.version, exit_quantity=state.remaining_quantity, reason="Invalid risk geometry.")
+        r_multiple = (current_price - state.entry_price) / risk
+        if r_multiple >= float(policy["partial_target_r"]) and state.stage != "PARTIAL_PROFIT":
+            trailing = max(state.current_stop, current_price - (risk * float(policy["trailing_distance_r"])))
+            return ManagementAction(
+                "PARTIAL_AND_AMEND",
+                state.id,
+                state.version,
+                new_stop=trailing,
+                exit_quantity=state.remaining_quantity * float(policy["partial_fraction"]),
+                reason="Two-R partial profit and structure-preserving trail.",
+            )
+        if r_multiple >= float(policy["break_even_r"]) and state.current_stop < state.entry_price:
+            return ManagementAction(
+                "AMEND_STOP",
+                state.id,
+                state.version,
+                new_stop=state.entry_price,
+                reason="One-R break-even protection.",
+            )
+        if state.stage == "PARTIAL_PROFIT":
+            trailing = max(state.current_stop, current_price - risk)
+            if trailing > state.current_stop:
+                return ManagementAction("AMEND_STOP", state.id, state.version, new_stop=trailing, reason="Volatility trail.")
+        return ManagementAction("NONE", state.id, state.version, reason="No management transition required.")
+
+    def apply(self, db: Session, action: ManagementAction, observed_price: float) -> PositionManagementState:
+        state = db.get(PositionManagementState, action.state_id)
+        if state is None:
+            raise ValueError("Position management state no longer exists.")
+        if state.version != action.expected_version:
+            raise ValueError("Position management state changed; discard stale broker action.")
+        state.highest_price = max(state.highest_price, observed_price)
+        if action.action == "AMEND_STOP" and action.new_stop is not None:
+            state.current_stop = max(state.current_stop, action.new_stop)
+            state.stage = "BREAK_EVEN" if state.current_stop <= state.entry_price else state.stage
+        elif action.action == "PARTIAL_AND_AMEND":
+            state.remaining_quantity = max(0.0, state.remaining_quantity - action.exit_quantity)
+            if action.new_stop is not None:
+                state.current_stop = max(state.current_stop, action.new_stop)
+            state.stage = "PARTIAL_PROFIT"
+        elif action.action == "EXIT_ALL":
+            state.stage = "EXIT_PENDING"
+        state.version += 1
+        state.updated_at = datetime.now(UTC)
+        db.commit()
+        db.refresh(state)
+        return state
+
+    def close_symbol(self, db: Session, execution_symbol: str) -> None:
+        states = db.scalars(
+            select(PositionManagementState).where(
+                PositionManagementState.execution_symbol == execution_symbol,
+                PositionManagementState.stage.not_in(["CLOSED", "ENTRY_FAILED"]),
+            )
+        ).all()
+        now = datetime.now(UTC)
+        for state in states:
+            state.stage = "CLOSED"
+            state.remaining_quantity = 0.0
+            state.closed_at = now
+            state.updated_at = now
+            state.version += 1
+            db.add(state)
+        if states:
+            db.commit()

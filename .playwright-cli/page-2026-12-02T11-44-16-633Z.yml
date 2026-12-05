@@ -1,0 +1,242 @@
+- generic [active] [ref=f7e1]:
+  - link "Skip to main content" [ref=f7e2] [cursor=pointer]:
+    - /url: "#main-content"
+  - generic [ref=f7e3]:
+    - complementary "Primary navigation" [ref=f7e4]:
+      - link "Beacon Institutional" [ref=f7e5] [cursor=pointer]:
+        - /url: /
+        - generic [aria-hidden] [ref=f7e6]: B
+      - generic [ref=f7e8]: Workspaces
+      - navigation [ref=f7e9]:
+        - list [ref=f7e10]:
+          - listitem [ref=f7e11]:
+            - link "Command Center" [ref=f7e12] [cursor=pointer]:
+              - /url: /
+          - listitem [ref=f7e15]:
+            - link "Market Intelligence" [ref=f7e16] [cursor=pointer]:
+              - /url: /ui/market-intelligence
+          - listitem [ref=f7e19]:
+            - link "Strategies" [ref=f7e20] [cursor=pointer]:
+              - /url: /ui/strategies
+          - listitem [ref=f7e23]:
+            - link "Portfolio & Risk" [ref=f7e24] [cursor=pointer]:
+              - /url: /ui/portfolio-risk
+          - listitem [ref=f7e27]:
+            - link "Positions & Execution" [ref=f7e28] [cursor=pointer]:
+              - /url: /ui/positions-execution
+          - listitem [ref=f7e31]:
+            - link "Research Lab" [ref=f7e32] [cursor=pointer]:
+              - /url: /ui/research-lab
+          - listitem [ref=f7e35]:
+            - link "Operations" [ref=f7e36] [cursor=pointer]:
+              - /url: /ui/operations
+          - listitem [ref=f7e39]:
+            - link "Administration" [ref=f7e40] [cursor=pointer]:
+              - /url: /ui/administration
+    - generic [ref=f7e43]:
+      - banner "System status" [ref=f7e44]:
+        - generic [ref=f7e45]:
+          - generic [ref=f7e46]: DEVELOPMENT
+          - generic [ref=f7e47]: DRY RUN
+          - generic [ref=f7e48]: Risk controls normal
+          - generic [ref=f7e49]: DB sqlite
+          - generic [ref=f7e50]: Reconciliation NOT_RUN
+        - generic [ref=f7e51]:
+          - generic "Control-key protected operator session" [ref=f7e52]: Operator role
+          - generic [ref=f7e53]: Control API key
+          - textbox "Control API key" [ref=f7e54]:
+            - /placeholder: Control key
+      - status [ref=f7e55]:
+        - strong [ref=f7e56]: ATTENTION
+        - generic [ref=f7e57]: "Could not load live market data: mt5: MT5 initialize failed (-6): Terminal: Authorization failed"
+      - main [ref=f7e58]:
+        - generic [ref=f7e59]:
+          - generic [ref=f7e60]:
+            - generic [ref=f7e61]: Configuration administration
+            - heading "Execution permissions and profiles" [level=1] [ref=f7e62]
+            - paragraph [ref=f7e63]: Testing, saving, activation, and deletion are separate audited actions. Credentials are masked and write-only.
+          - generic [ref=f7e64]: Encrypted storage ready
+        - generic [ref=f7e65]:
+          - generic [ref=f7e67]:
+            - heading "Execution pair permissions" [level=2] [ref=f7e68]
+            - generic [ref=f7e69]: Saving selection does not start automation or place orders.
+          - generic [ref=f7e70]:
+            - generic [ref=f7e71]:
+              - generic [ref=f7e72]:
+                - checkbox "EURUSDm" [checked] [ref=f7e73]
+                - text: EURUSDm
+              - button "−" [ref=f7e74] [cursor=pointer]
+              - generic [ref=f7e75]: "0.01"
+              - button "+" [ref=f7e76] [cursor=pointer]
+              - generic [ref=f7e77]:
+                - checkbox "GBPUSDm" [checked] [ref=f7e78]
+                - text: GBPUSDm
+              - button "−" [ref=f7e79] [cursor=pointer]
+              - generic [ref=f7e80]: "0.01"
+              - button "+" [ref=f7e81] [cursor=pointer]
+              - generic [ref=f7e82]:
+                - checkbox "USDJPYm" [checked] [ref=f7e83]
+                - text: USDJPYm
+              - button "−" [ref=f7e84] [cursor=pointer]
+              - generic [ref=f7e85]: "0.01"
+              - button "+" [ref=f7e86] [cursor=pointer]
+              - generic [ref=f7e87]:
+                - checkbox "USDCHFm" [checked] [ref=f7e88]
+                - text: USDCHFm
+              - button "−" [ref=f7e89] [cursor=pointer]
+              - generic [ref=f7e90]: "0.01"
+              - button "+" [ref=f7e91] [cursor=pointer]
+              - generic [ref=f7e92]:
+                - checkbox "AUDUSDm" [checked] [ref=f7e93]
+                - text: AUDUSDm
+              - button "−" [ref=f7e94] [cursor=pointer]
+              - generic [ref=f7e95]: "0.01"
+              - button "+" [ref=f7e96] [cursor=pointer]
+              - generic [ref=f7e97]:
+                - checkbox "USDCADm" [checked] [ref=f7e98]
+                - text: USDCADm
+              - button "−" [ref=f7e99] [cursor=pointer]
+              - generic [ref=f7e100]: "0.01"
+              - button "+" [ref=f7e101] [cursor=pointer]
+              - generic [ref=f7e102]:
+                - checkbox "NZDUSDm" [checked] [ref=f7e103]
+                - text: NZDUSDm
+              - button "−" [ref=f7e104] [cursor=pointer]
+              - generic [ref=f7e105]: "0.01"
+              - button "+" [ref=f7e106] [cursor=pointer]
+              - generic [ref=f7e107]:
+                - checkbox "EURJPYm" [checked] [ref=f7e108]
+                - text: EURJPYm
+              - button "−" [ref=f7e109] [cursor=pointer]
+              - generic [ref=f7e110]: "0.01"
+              - button "+" [ref=f7e111] [cursor=pointer]
+              - generic [ref=f7e112]:
+                - checkbox "GBPJPYm" [checked] [ref=f7e113]
+                - text: GBPJPYm
+              - button "−" [ref=f7e114] [cursor=pointer]
+              - generic [ref=f7e115]: "0.01"
+              - button "+" [ref=f7e116] [cursor=pointer]
+              - generic [ref=f7e117]:
+                - checkbox "GBPCHFm" [checked] [ref=f7e118]
+                - text: GBPCHFm
+              - button "−" [ref=f7e119] [cursor=pointer]
+              - generic [ref=f7e120]: "0.01"
+              - button "+" [ref=f7e121] [cursor=pointer]
+              - generic [ref=f7e122]:
+                - checkbox "EURAUDm" [checked] [ref=f7e123]
+                - text: EURAUDm
+              - button "−" [ref=f7e124] [cursor=pointer]
+              - generic [ref=f7e125]: "0.01"
+              - button "+" [ref=f7e126] [cursor=pointer]
+              - generic [ref=f7e127]:
+                - checkbox "EURGBPm" [checked] [ref=f7e128]
+                - text: EURGBPm
+              - button "−" [ref=f7e129] [cursor=pointer]
+              - generic [ref=f7e130]: "0.01"
+              - button "+" [ref=f7e131] [cursor=pointer]
+              - generic [ref=f7e132]:
+                - checkbox "AUDJPYm" [checked] [ref=f7e133]
+                - text: AUDJPYm
+              - button "−" [ref=f7e134] [cursor=pointer]
+              - generic [ref=f7e135]: "0.01"
+              - button "+" [ref=f7e136] [cursor=pointer]
+              - generic [ref=f7e137]:
+                - checkbox "AUDCHFm" [checked] [ref=f7e138]
+                - text: AUDCHFm
+              - button "−" [ref=f7e139] [cursor=pointer]
+              - generic [ref=f7e140]: "0.01"
+              - button "+" [ref=f7e141] [cursor=pointer]
+              - generic [ref=f7e142]:
+                - checkbox "CADJPYm" [checked] [ref=f7e143]
+                - text: CADJPYm
+              - button "−" [ref=f7e144] [cursor=pointer]
+              - generic [ref=f7e145]: "0.01"
+              - button "+" [ref=f7e146] [cursor=pointer]
+              - generic [ref=f7e147]:
+                - checkbox "CHFJPYm" [checked] [ref=f7e148]
+                - text: CHFJPYm
+              - button "−" [ref=f7e149] [cursor=pointer]
+              - generic [ref=f7e150]: "0.01"
+              - button "+" [ref=f7e151] [cursor=pointer]
+              - generic [ref=f7e152]:
+                - checkbox "NZDJPYm" [checked] [ref=f7e153]
+                - text: NZDJPYm
+              - button "−" [ref=f7e154] [cursor=pointer]
+              - generic [ref=f7e155]: "0.01"
+              - button "+" [ref=f7e156] [cursor=pointer]
+              - generic [ref=f7e157]:
+                - checkbox "XAUUSDm" [checked] [ref=f7e158]
+                - text: XAUUSDm
+              - button "−" [ref=f7e159] [cursor=pointer]
+              - generic [ref=f7e160]: "0.01"
+              - button "+" [ref=f7e161] [cursor=pointer]
+            - generic [ref=f7e162]:
+              - button "Save pair selection" [ref=f7e163] [cursor=pointer]
+              - button "Disable London/New York overlap" [ref=f7e164] [cursor=pointer]
+        - generic [ref=f7e165]:
+          - article [ref=f7e166]:
+            - generic [ref=f7e168]:
+              - heading "MT5 Profile Intake" [level=2] [ref=f7e169]
+              - generic [ref=f7e170]: Primary Broker Symbol and account mapping.
+            - generic [ref=f7e171]:
+              - generic [ref=f7e172]:
+                - generic [ref=f7e173]:
+                  - generic [ref=f7e174]: Owner ID
+                  - textbox "Owner ID" [ref=f7e175]: local
+                - generic [ref=f7e176]:
+                  - generic [ref=f7e177]: Profile label
+                  - textbox "Profile label" [ref=f7e178]:
+                    - /placeholder: Primary FX account
+                - generic [ref=f7e179]:
+                  - generic [ref=f7e180]: MT5 login
+                  - spinbutton "MT5 login" [ref=f7e181]
+                - generic [ref=f7e182]:
+                  - generic [ref=f7e183]: Password (write-only)
+                  - textbox "Password (write-only)" [ref=f7e184]
+                - generic [ref=f7e185]:
+                  - generic [ref=f7e186]: Broker server
+                  - textbox "Broker server" [ref=f7e187]
+                - generic [ref=f7e188]:
+                  - generic [ref=f7e189]: Terminal path
+                  - textbox "Terminal path" [ref=f7e190]: C:\Program Files\MetaTrader 5\terminal64.exe
+                - generic [ref=f7e191]:
+                  - generic [ref=f7e192]: Primary Broker Symbol
+                  - textbox "Primary Broker Symbol" [ref=f7e193]: EURUSDm
+                - generic [ref=f7e194]:
+                  - generic [ref=f7e195]: Allowed symbols
+                  - textbox "Allowed symbols" [ref=f7e196]: EURUSDm,GBPUSDm,USDJPYm,USDCHFm,AUDUSDm,USDCADm,NZDUSDm,EURJPYm,GBPJPYm,GBPCHFm,EURAUDm,EURGBPm,AUDJPYm,AUDCHFm,CADJPYm,CHFJPYm,NZDJPYm,XAUUSDm
+                - generic [ref=f7e197]:
+                  - generic [ref=f7e198]: Maximum volume lots
+                  - spinbutton "Maximum volume lots" [ref=f7e199]: "0.01"
+              - generic [ref=f7e200]:
+                - button "Test without saving" [ref=f7e201] [cursor=pointer]
+                - button "Save profile" [ref=f7e202] [cursor=pointer]
+          - complementary [ref=f7e203]:
+            - heading "Configuration behavior" [level=2] [ref=f7e206]
+            - list [ref=f7e208]:
+              - listitem [ref=f7e209]:
+                - generic [ref=f7e210]: Test
+                - generic [ref=f7e211]: Validates credentials and symbol mapping without activation.
+              - listitem [ref=f7e212]:
+                - generic [ref=f7e213]: Activate
+                - generic [ref=f7e214]: Changes runtime profile after validation; does not arm live trading.
+              - listitem [ref=f7e215]:
+                - generic [ref=f7e216]: Delete
+                - generic [ref=f7e217]: Requires explicit confirmation and cannot delete an active profile.
+        - generic [ref=f7e218]:
+          - generic [ref=f7e220]:
+            - heading "Saved profiles" [level=2] [ref=f7e221]
+            - generic [ref=f7e222]: Passwords are never returned to the browser.
+          - table [ref=f7e224]:
+            - rowgroup [ref=f7e225]:
+              - row [ref=f7e226]:
+                - columnheader "Label" [ref=f7e227]
+                - columnheader "Login" [ref=f7e228]
+                - columnheader "Server" [ref=f7e229]
+                - columnheader "Symbols" [ref=f7e230]
+                - columnheader "Status" [ref=f7e231]
+                - columnheader "Validation" [ref=f7e232]
+                - columnheader "Actions" [ref=f7e233]
+            - rowgroup [ref=f7e234]:
+              - row [ref=f7e235]:
+                - cell "No saved MT5 profiles." [ref=f7e236]

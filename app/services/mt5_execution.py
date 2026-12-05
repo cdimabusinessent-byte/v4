@@ -1,0 +1,525 @@
+from __future__ import annotations
+
+import asyncio
+import json
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+
+from app.config import Settings
+from app.models import ExecutionRequest, Mt5ExecutionJob, Mt5Profile, Trade
+from app.services.mt5 import Mt5TradingClient
+from app.services.mt5_profiles import Mt5ProfileService
+from app.services.risk_controls import EmergencyStopService
+from app.services.position_management import ManagementAction, PositionManagementService
+from app.services.strategy_attribution import StrategyAttributionService
+from app.services.trade_accounting import TradeAccountingService
+from app.services.execution_costs import ExecutionCostService
+from app.services.tenancy import TenantScope, set_database_tenant
+
+
+class Mt5ExecutionService:
+    def __init__(self, settings: Settings, mt5_client: Any | None = None, mt5_client_factory: type[Mt5TradingClient] = Mt5TradingClient):
+        self.settings = settings
+        self.mt5 = mt5_client or mt5_client_factory(settings)
+        self.mt5_client_factory = mt5_client_factory
+        self.emergency_stop = EmergencyStopService()
+        self.position_management = PositionManagementService()
+        self.strategy_attribution = StrategyAttributionService()
+
+    @property
+    def execution_mode(self) -> str:
+        return self.settings.effective_mt5_execution_mode
+
+    async def place_market_buy(
+        self,
+        db: Session,
+        symbol: str,
+        volume: Decimal,
+        stop_loss: float | None = None,
+        take_profit: float | None = None,
+        client_order_id: str | None = None,
+        owner_id: str | None = None,
+        signal_symbol: str | None = None,
+        execution_request_id: int | None = None,
+    ) -> dict[str, Any]:
+        if self.execution_mode == "direct":
+            result = await self.mt5.place_market_buy(
+                symbol,
+                volume,
+                stop_loss=stop_loss,
+                take_profit=take_profit,
+                client_order_id=client_order_id,
+            )
+            return {**result, "execution_mode": "direct", "is_queued": False}
+        return self._queue_job(
+            db,
+            owner_id=owner_id,
+            signal_symbol=signal_symbol,
+            execution_symbol=symbol,
+            action="BUY",
+            volume=volume,
+            stop_loss=stop_loss,
+            take_profit=take_profit,
+            client_order_id=client_order_id,
+            execution_request_id=execution_request_id,
+        )
+
+    async def place_market_sell(
+        self,
+        db: Session,
+        symbol: str,
+        volume: Decimal,
+        stop_loss: float | None = None,
+        take_profit: float | None = None,
+        client_order_id: str | None = None,
+        owner_id: str | None = None,
+        signal_symbol: str | None = None,
+        execution_request_id: int | None = None,
+    ) -> dict[str, Any]:
+        if self.execution_mode == "direct":
+            result = await self.mt5.place_market_sell(
+                symbol,
+                volume,
+                stop_loss=stop_loss,
+                take_profit=take_profit,
+                client_order_id=client_order_id,
+            )
+            return {**result, "execution_mode": "direct", "is_queued": False}
+        return self._queue_job(
+            db,
+            owner_id=owner_id,
+            signal_symbol=signal_symbol,
+            execution_symbol=symbol,
+            action="SELL",
+            volume=volume,
+            stop_loss=stop_loss,
+            take_profit=take_profit,
+            client_order_id=client_order_id,
+            execution_request_id=execution_request_id,
+        )
+
+    async def close_position(
+        self,
+        db: Session,
+        symbol: str,
+        volume: Decimal,
+        position_ticket: int,
+        client_order_id: str | None = None,
+        owner_id: str | None = None,
+        signal_symbol: str | None = None,
+        execution_request_id: int | None = None,
+        management_state_id: int | None = None,
+        management_expected_version: int | None = None,
+        management_action: str | None = None,
+        post_close_stop_loss: float | None = None,
+    ) -> dict[str, Any]:
+        if int(position_ticket) <= 0:
+            raise ValueError("A valid MT5 position ticket is required for CLOSE_LONG execution.")
+        if self.execution_mode == "direct":
+            result = await self.mt5.close_position(
+                symbol,
+                volume,
+                position_ticket=int(position_ticket),
+                client_order_id=client_order_id,
+            )
+            return {**result, "execution_mode": "direct", "is_queued": False}
+        return self._queue_job(
+            db,
+            owner_id=owner_id,
+            signal_symbol=signal_symbol,
+            execution_symbol=symbol,
+            action="CLOSE_LONG",
+            volume=volume,
+            stop_loss=post_close_stop_loss,
+            take_profit=None,
+            client_order_id=client_order_id,
+            execution_request_id=execution_request_id,
+            position_ticket=int(position_ticket),
+            management_state_id=management_state_id,
+            management_expected_version=management_expected_version,
+            management_action=management_action,
+        )
+
+    async def amend_position_protection(
+        self,
+        db: Session,
+        symbol: str,
+        position_ticket: int,
+        stop_loss: float,
+        take_profit: float | None = None,
+        client_order_id: str | None = None,
+        owner_id: str | None = None,
+        management_state_id: int | None = None,
+        management_expected_version: int | None = None,
+        management_action: str | None = None,
+    ) -> dict[str, Any]:
+        if self.execution_mode == "direct":
+            result = await self.mt5.modify_position_protection(
+                symbol,
+                position_ticket=position_ticket,
+                stop_loss=stop_loss,
+                take_profit=take_profit,
+            )
+            return {**result, "execution_mode": "direct", "is_queued": False}
+        return self._queue_job(
+            db,
+            owner_id=owner_id,
+            signal_symbol=symbol,
+            execution_symbol=symbol,
+            action="AMEND_PROTECTION",
+            volume=Decimal("0"),
+            stop_loss=stop_loss,
+            take_profit=take_profit,
+            client_order_id=client_order_id,
+            execution_request_id=None,
+            position_ticket=position_ticket,
+            management_state_id=management_state_id,
+            management_expected_version=management_expected_version,
+            management_action=management_action,
+        )
+
+    def _queue_job(
+        self,
+        db: Session,
+        owner_id: str | None,
+        signal_symbol: str | None,
+        execution_symbol: str,
+        action: str,
+        volume: Decimal,
+        stop_loss: float | None,
+        take_profit: float | None,
+        client_order_id: str | None,
+        execution_request_id: int | None,
+        position_ticket: int | None = None,
+        management_state_id: int | None = None,
+        management_expected_version: int | None = None,
+        management_action: str | None = None,
+    ) -> dict[str, Any]:
+        tenant_id = (owner_id or "").strip()
+        if not tenant_id:
+            raise ValueError("Tenant scope is required for queued MT5 execution.")
+        set_database_tenant(db, tenant_id)
+        active_profile = db.scalar(select(Mt5Profile).where(Mt5Profile.tenant_id == tenant_id, Mt5Profile.is_active.is_(True)).limit(1))
+        if active_profile is None:
+            raise ValueError("An active tenant MT5 profile is required before queueing execution.")
+        normalized_client_order_id = (client_order_id or "").strip()
+        if normalized_client_order_id:
+            existing = db.scalar(
+                select(Mt5ExecutionJob).where(
+                    Mt5ExecutionJob.tenant_id == tenant_id,
+                    Mt5ExecutionJob.client_order_id == normalized_client_order_id,
+                    Mt5ExecutionJob.status.in_(["QUEUED", "CLAIMED", "FILLED"]),
+                ).order_by(Mt5ExecutionJob.id.desc()).limit(1)
+            )
+            if existing is not None:
+                return {
+                    "job_id": existing.id,
+                    "order": self.queue_order_reference(existing.id),
+                    "volume": float(existing.volume),
+                    "status": existing.status,
+                    "execution_mode": "queue",
+                    "is_queued": existing.status != "FILLED",
+                    "is_duplicate": True,
+                }
+        job = Mt5ExecutionJob(
+            tenant_id=tenant_id,
+            owner_id=tenant_id,
+            profile_id=active_profile.id,
+            execution_request_id=execution_request_id,
+            client_order_id=normalized_client_order_id or f"queued-{action.lower()}-{datetime.now(UTC).timestamp()}",
+            signal_symbol=(signal_symbol or "").strip() or None,
+            execution_symbol=execution_symbol,
+            action=action,
+            volume=float(volume),
+            stop_loss=stop_loss,
+            take_profit=take_profit,
+            position_ticket=position_ticket,
+            management_state_id=management_state_id,
+            management_expected_version=management_expected_version,
+            management_action=management_action,
+            status="QUEUED",
+        )
+        db.add(job)
+        db.commit()
+        db.refresh(job)
+        return {
+            "job_id": job.id,
+            "order": self.queue_order_reference(job.id),
+            "volume": float(job.volume),
+            "status": "QUEUED",
+            "execution_mode": "queue",
+            "is_queued": True,
+        }
+
+    def queue_order_reference(self, job_id: int) -> str:
+        return f"queue-job-{job_id}"
+
+    def claim_next_job(self, db: Session, scope: TenantScope, profile_id: int) -> Mt5ExecutionJob | None:
+        set_database_tenant(db, scope.tenant_id)
+        self.release_stale_claims(db, scope)
+        statement = select(Mt5ExecutionJob).where(Mt5ExecutionJob.status == "QUEUED", Mt5ExecutionJob.tenant_id == scope.tenant_id, Mt5ExecutionJob.profile_id == profile_id)
+        statement = statement.order_by(Mt5ExecutionJob.submitted_at.asc(), Mt5ExecutionJob.id.asc()).limit(1)
+        job = db.scalar(statement)
+        if job is None:
+            return None
+        job.status = "CLAIMED"
+        job.claimed_at = datetime.now(UTC)
+        db.add(job)
+        db.commit()
+        db.refresh(job)
+        return job
+
+    def release_stale_claims(self, db: Session, scope: TenantScope) -> int:
+        timeout = max(60, int(self.settings.mt5_worker_claim_timeout_seconds))
+        cutoff = datetime.now(UTC) - timedelta(seconds=timeout)
+        rows = db.scalars(
+            select(Mt5ExecutionJob).where(
+                Mt5ExecutionJob.status == "CLAIMED",
+                Mt5ExecutionJob.tenant_id == scope.tenant_id,
+                Mt5ExecutionJob.claimed_at.is_not(None),
+            )
+        ).all()
+        stale = []
+        for row in rows:
+            claimed_at = row.claimed_at
+            if claimed_at is not None and claimed_at.tzinfo is None:
+                claimed_at = claimed_at.replace(tzinfo=UTC)
+            if claimed_at is not None and claimed_at < cutoff:
+                stale.append(row)
+        for row in stale:
+            row.status = "QUEUED"
+            row.claimed_at = None
+            db.add(row)
+        if stale:
+            db.commit()
+        return len(stale)
+
+    async def process_next_job(
+        self,
+        db: Session,
+        runtime_settings: Settings,
+        profile_service: Mt5ProfileService | None = None,
+        scope: TenantScope | None = None,
+        profile_id: int | None = None,
+    ) -> dict[str, Any] | None:
+        if scope is None or profile_id is None:
+            raise ValueError("Tenant scope and profile ID are required for worker execution.")
+        job = self.claim_next_job(db, scope, profile_id)
+        if job is None:
+            return None
+
+        emergency_reason = self.emergency_stop.entry_block_reason(db, job.action)
+        if emergency_reason:
+            error = f"Queued MT5 execution blocked before broker submission: {emergency_reason}"
+            self.fail_job(db, job, error)
+            return {"status": "FAILED", "error": error, "client_order_id": job.client_order_id}
+
+        if profile_service is not None:
+            active_profile = profile_service.get_active_profile(db, scope)
+            if active_profile is not None:
+                if active_profile.id != profile_id:
+                    error = "Queued MT5 execution blocked: worker profile lease is no longer active."
+                    self.fail_job(db, job, error)
+                    return {"status": "FAILED", "error": error, "client_order_id": job.client_order_id}
+                runtime_settings = profile_service.build_worker_settings(db, profile_id, scope)
+
+        client = self.mt5_client_factory(runtime_settings)
+        max_attempts = max(1, int(getattr(runtime_settings, "mt5_operation_max_retries", 0) or 0) + 1)
+        backoff_seconds = max(0.0, float(getattr(runtime_settings, "mt5_operation_retry_backoff_seconds", 0.0) or 0.0))
+
+        for attempt in range(1, max_attempts + 1):
+            self._heartbeat_claim(db, job)
+            try:
+                volume = Decimal(str(job.volume))
+                if job.action == "BUY":
+                    result = await client.place_market_buy(
+                        job.execution_symbol,
+                        volume,
+                        stop_loss=job.stop_loss,
+                        take_profit=job.take_profit,
+                        client_order_id=job.client_order_id,
+                    )
+                elif job.action == "AMEND_PROTECTION":
+                    if job.position_ticket is None or job.stop_loss is None:
+                        raise RuntimeError("Queued protection amendment is missing its position ticket or stop loss.")
+                    result = await client.modify_position_protection(
+                        job.execution_symbol,
+                        position_ticket=int(job.position_ticket),
+                        stop_loss=float(job.stop_loss),
+                        take_profit=job.take_profit,
+                    )
+                elif job.action == "CLOSE_LONG":
+                    if job.position_ticket is None:
+                        raise RuntimeError("Queued CLOSE_LONG job is missing its MT5 position ticket.")
+                    result = await client.close_position(
+                        job.execution_symbol,
+                        volume,
+                        position_ticket=int(job.position_ticket),
+                        client_order_id=job.client_order_id,
+                    )
+                    if job.management_action == "PARTIAL_AND_AMEND" and job.stop_loss is not None:
+                        protection = await client.modify_position_protection(
+                            job.execution_symbol,
+                            position_ticket=int(job.position_ticket),
+                            stop_loss=float(job.stop_loss),
+                            take_profit=job.take_profit,
+                        )
+                        result = {**result, "protection": protection}
+                else:
+                    result = await client.place_market_sell(
+                        job.execution_symbol,
+                        volume,
+                        stop_loss=job.stop_loss,
+                        take_profit=job.take_profit,
+                        client_order_id=job.client_order_id,
+                    )
+                try:
+                    result = {**result, "_tca_market_state": await client.get_symbol_market_state(job.execution_symbol)}
+                except Exception:
+                    pass
+                self.complete_job(db, job, result)
+                return result
+            except Exception as exc:
+                transient = self._is_transient_execution_error(exc)
+                if transient and attempt < max_attempts:
+                    if backoff_seconds > 0:
+                        await asyncio.sleep(backoff_seconds * attempt)
+                    continue
+                self.fail_job(db, job, str(exc))
+                raise
+
+        return None
+
+    def _heartbeat_claim(self, db: Session, job: Mt5ExecutionJob) -> None:
+        job.claimed_at = datetime.now(UTC)
+        db.add(job)
+        db.commit()
+        db.refresh(job)
+
+    def _is_transient_execution_error(self, exc: Exception) -> bool:
+        text = str(exc).lower()
+        markers = (
+            "timed out",
+            "timeout",
+            "no connection",
+            "network",
+            "initialize failed",
+            "trade context busy",
+            "temporar",
+            "connection",
+        )
+        return any(marker in text for marker in markers)
+
+    def complete_job(self, db: Session, job: Mt5ExecutionJob, result: dict[str, Any]) -> None:
+        queued_trade = db.scalar(
+            select(Trade).where(Trade.tenant_id == job.tenant_id, Trade.exchange_order_id == self.queue_order_reference(job.id)).limit(1)
+        )
+        job.status = "FILLED"
+        job.result_payload = json.dumps(result, default=str)
+        job.error = None
+        job.completed_at = datetime.now(UTC)
+        db.add(job)
+        self._sync_execution_records(db, job, result=result, failed=False)
+        if queued_trade is not None and not queued_trade.is_dry_run:
+            state = result.get("_tca_market_state") or {}
+            bid, ask = float(state.get("bid") or 0.0), float(state.get("ask") or 0.0)
+            mid = (bid + ask) / 2.0 if bid > 0 and ask > 0 else 0.0
+            ExecutionCostService.record(
+                db,
+                provider="mt5",
+                execution_symbol=str(queued_trade.execution_symbol or queued_trade.symbol),
+                spread_bps=((ask - bid) / mid * 10000.0) if mid > 0 else 0.0,
+                slippage_bps=max(0.0, float(queued_trade.slippage_pct or 0.0) * 100.0),
+                fee_bps=(float(queued_trade.fee_amount or 0.0) / float(queued_trade.quote_amount or 1.0) * 10000.0),
+                source="QUEUED_EXECUTION_TCA",
+            )
+        db.commit()
+        db.refresh(job)
+
+    def fail_job(self, db: Session, job: Mt5ExecutionJob, error: str) -> None:
+        job.status = "FAILED"
+        job.error = error[:255]
+        job.completed_at = datetime.now(UTC)
+        db.add(job)
+        self._sync_execution_records(db, job, result=None, failed=True)
+        db.commit()
+        db.refresh(job)
+
+    def _sync_execution_records(self, db: Session, job: Mt5ExecutionJob, result: dict[str, Any] | None, failed: bool) -> None:
+        if job.execution_request_id is not None:
+            request = db.scalar(select(ExecutionRequest).where(ExecutionRequest.id == job.execution_request_id, ExecutionRequest.tenant_id == job.tenant_id))
+            if request is not None:
+                request.status = "FAILED" if failed else "FILLED"
+                request.error = job.error
+                request.broker_order_id = None if failed else str((result or {}).get("order") or (result or {}).get("deal") or job.id)
+                request.completed_at = datetime.now(UTC)
+                db.add(request)
+
+        if job.management_state_id is not None and job.management_action and not failed:
+            management_action = ManagementAction(
+                action=job.management_action,
+                state_id=int(job.management_state_id),
+                expected_version=int(job.management_expected_version or 0),
+                new_stop=job.stop_loss,
+                exit_quantity=float(job.volume),
+                reason="Confirmed queued broker management action.",
+            )
+            state = self.position_management.apply(
+                db,
+                management_action,
+                float((result or {}).get("price") or 0.0),
+            )
+            if management_action.action == "EXIT_ALL":
+                self.position_management.close_symbol(db, state.execution_symbol)
+
+        trade = db.scalar(select(Trade).where(Trade.tenant_id == job.tenant_id, Trade.exchange_order_id == self.queue_order_reference(job.id)).limit(1))
+        if trade is None:
+            return
+        if failed:
+            trade.status = "FAILED"
+            trade.reconciliation_status = "FAILED"
+            trade.notes = f"{trade.notes or ''} | queue_failed={job.error}".strip(" |")
+            db.add(trade)
+            return
+
+        fill_price = float((result or {}).get("price") or trade.intended_price or trade.price)
+        executed_quantity = float((result or {}).get("volume") or trade.quantity)
+        trade.status = "FILLED"
+        trade.price = fill_price
+        trade.fill_price = fill_price
+        intended_price = float(trade.intended_price or trade.price or fill_price)
+        trade.slippage_pct = abs(fill_price - intended_price) / intended_price * 100.0 if intended_price > 0 else 0.0
+        trade.quantity = executed_quantity
+        trade.quote_amount = fill_price * executed_quantity
+        trade.fee_amount = float((result or {}).get("commission") or (trade.quote_amount * float(self.settings.fee_rate)))
+        trade.exchange_order_id = str((result or {}).get("order") or (result or {}).get("deal") or self.queue_order_reference(job.id))
+        trade.broker_position_id = trade.exchange_order_id
+        trade.reconciliation_status = "PENDING"
+        db.add(trade)
+        if trade.side == "BUY":
+            self.position_management.activate(db, trade.id)
+        elif trade.side == "SELL":
+            trade.realized_pnl, trade.realized_pnl_pct = TradeAccountingService.realized_pnl_for_sell(
+                db,
+                signal_symbol=str(trade.signal_symbol or trade.symbol),
+                execution_symbol=str(trade.execution_symbol or trade.symbol),
+                sell_quantity=executed_quantity,
+                sell_quote_amount=trade.quote_amount,
+                sell_fee_amount=float(trade.fee_amount or 0.0),
+                exclude_trade_id=trade.id,
+            )
+            trade.outcome = (
+                "OPEN"
+                if trade.realized_pnl is None
+                else "PROFIT"
+                if trade.realized_pnl > 0
+                else "LOSS"
+                if trade.realized_pnl < 0
+                else "BREAKEVEN"
+            )
+            self.strategy_attribution.close_open(db, exit_trade=trade)
+            self.position_management.close_symbol(db, str(trade.execution_symbol or trade.symbol))

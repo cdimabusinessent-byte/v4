@@ -1,0 +1,55 @@
+# Development Changelog
+
+## 2026-12-02 — SAAS-P0 through SAAS-P3
+
+- Added authenticated web sessions, `/api/me`, CSRF protection, session/device management, scrypt password migration, and disabled public registration by default.
+- Removed caller-selected MT5 ownership and browser-stored operator credentials; profile access now derives exclusively from `CurrentPrincipal`.
+- Added personal tenants, memberships, entitlements, tenant audit events, privacy requests, tenant runtime state/commands, and tenant keys across private trading records.
+- Added PostgreSQL forced row-level security policy generation and a one-active-profile-per-tenant constraint.
+- Replaced shared web-process MT5 activation with dedicated tenant/profile workers, durable queued jobs, renewable leases, and fencing tokens.
+- Tenant-scoped dashboard projections, journals, exports, positions, risk decisions, experiments, incidents, and alerts.
+- Added two-user IDOR, spoofing, worker-fencing, command-isolation, migration, and regression coverage. Full suite: 148 passing tests.
+
+## 2026-11-18
+
+- Added persistent strategy registry and lifecycle state machine.
+- Added standalone performance scorecards with return, expectancy, Sharpe, Sortino, profit factor, drawdown, win/loss, and loss-streak metrics.
+- Added marginal portfolio-contribution analysis using correlation, Sharpe delta, and drawdown delta.
+- Added activation gates requiring validation and paper-trading evidence.
+- Added role-based 1D/4H/1H/15M/5M/1M decision hierarchy.
+- Excluded incomplete candles from professional multi-timeframe analysis.
+- Added governance operator APIs and Alembic migration `20261118_000005`.
+- Corrected the renamed pattern-heuristic regime-weight mapping.
+- Added quantitative governance, correlation, lifecycle, and timeframe disagreement tests.
+- Added the complete system audit, component classifications, strategy inventory, target architecture, and prioritized roadmap.
+- Made MT5 exposure signed by broker position direction.
+- Added explicit position-ticket-aware `CLOSE_LONG` execution for direct and queued MT5 modes.
+- Changed account position caps and entry risk gates so they cannot block position-reducing exits.
+- Added fail-closed handling for ambiguous multiple-position MT5 exits.
+- Added migration `20261118_000006` for queued position tickets and explicit execution actions.
+
+## 2026-12-01
+
+- Added a durable global emergency entry halt that blocks new exposure while preserving position-reducing exits.
+- Added an append-only risk-control event trail recording actor, reason, previous state, new state, and timestamp.
+- Added protected operator APIs for inspecting, activating, and releasing the emergency halt.
+- Added an MT5 queue-worker recheck so BUY jobs queued before activation cannot bypass the halt.
+- Added migration `20261201_000007` and regression tests for persistence, audit history, entry blocking, and exit preservation.
+- Completed P0 with equity/stop/tick-aware MT5 sizing, broker lot normalization, and fail-closed minimum-volume handling.
+- Added durable daily, weekly, high-water drawdown, and consecutive-loss state in migration `20261201_000008`.
+- Added independent strategy module contracts, normalized ensemble conviction, signal-to-outcome attribution, and sample-gated empirical calibration.
+- Rebuilt research simulation for deterministic costs/fills, conservative same-bar exits, train-only parameter selection, independent OOS capital, rolling walk-forward selection, bootstrap, and sensitivity evidence.
+- Added timestamp-synchronized multi-symbol portfolio backtesting and immutable research experiment ingestion through migrations `000009` and `000010`.
+- Added durable structured risk decisions, signed currency exposure, risk-budget allocation, versioned position-management states, and MT5 protection amendments through migrations `000011` and `000012`.
+- Added PostgreSQL enforcement for live production, modular operations routes, incident/deployment evidence, verified SQLite backup drills, and institutional dashboard summaries through migration `000013`.
+
+## 2026-12-02
+
+- Completed P1 with a shared live/simulator decision policy, empirical session-aware TCA profiles, automatic confirmed-fill ingestion, and broker-neutral FIFO outcome accounting.
+- Completed P2 with live marginal-VaR proposal gates and automated exact-ticket position management for confirmed direct and queued MT5 actions.
+- Completed P3 with modular research/position routers, a dashboard projection service, PostgreSQL readiness, durable alerts, full restore drills, and fingerprint-only secret-rotation evidence.
+- Added migrations `000014` through `000016`, disarmed the development environment, restored nonzero capital limits, and documented the strategy configuration audit and P0-P3 acceptance matrix.
+- Completed UI-P0 through UI-P3 with an eight-workspace institutional shell, external design-system assets, typed/versioned UI projections, global safety and operations status, and responsive monitoring mode.
+- Added Command Center, market hierarchy, lifecycle registry/detail, portfolio risk evidence, exact-ticket execution blotters, research catalog, operations assurance, and separated MT5 profile administration workspaces.
+- Added audited exact-ticket position-management requests, server-side journal pagination/filtering, injection-safe CSV exports, typed confirmation/reason dialogs, and mobile restrictions for capital-impacting controls.
+- Added UI route/projection/static-asset tests and Playwright responsive/keyboard/dialog verification. Lighthouse scored accessibility `1.00` and performance `0.97`; the complete automated suite passes `145` tests.

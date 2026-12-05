@@ -1,0 +1,98 @@
+from __future__ import annotations
+
+import inspect
+from typing import Any, Callable
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy.orm import Session
+
+from app.schemas import ExecutionCostObservationRequest, PortfolioBacktestRequest
+from app.services.execution_costs import ExecutionCostService
+from app.services.trading import TradingService
+
+
+def _accepts_keyword(callable_object: Any, name: str) -> bool:
+    return name in inspect.signature(callable_object).parameters
+
+
+def build_research_router(
+    *,
+    operator_dependency: Callable[..., Any],
+    write_dependency: Callable[..., Any],
+    database_dependency: Callable[..., Any],
+    trading_dependency: Callable[..., Any],
+) -> APIRouter:
+    router = APIRouter(tags=["research"])
+
+    @router.post("/api/backtest/run")
+    async def run_backtest(
+        history_limit: int = 1000,
+        initial_balance: float = 1000.0,
+        trade_amount: float | None = None,
+        fee_rate: float | None = None,
+        market_data_symbol: str | None = None,
+        _: None = Depends(write_dependency),
+        trading_service: TradingService = Depends(trading_dependency),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        try:
+            kwargs = {"history_limit": history_limit, "initial_balance": initial_balance, "trade_amount": trade_amount, "fee_rate": fee_rate, "market_data_symbol": market_data_symbol}
+            if _accepts_keyword(trading_service.run_backtest, "db"):
+                kwargs["db"] = db
+            return await trading_service.run_backtest(**kwargs)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @router.post("/api/backtest/run-mt5-batch")
+    async def run_mt5_batch(
+        request: Request,
+        history_limit: int = 1000,
+        initial_balance: float = 1000.0,
+        trade_amount: float | None = None,
+        fee_rate: float | None = None,
+        symbols: str | None = None,
+        _: None = Depends(write_dependency),
+        trading_service: TradingService = Depends(trading_dependency),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        requested = [item.strip() for item in (symbols or "").split(",") if item.strip()]
+        targets = list(dict.fromkeys(requested)) or request.app.state.settings.effective_mt5_symbols
+        if not targets:
+            raise HTTPException(status_code=400, detail="No MT5 symbols configured.")
+        results, errors = [], {}
+        for symbol in targets:
+            try:
+                kwargs = {"history_limit": history_limit, "initial_balance": initial_balance, "trade_amount": trade_amount, "fee_rate": fee_rate, "market_data_symbol": symbol}
+                if _accepts_keyword(trading_service.run_backtest, "db"):
+                    kwargs["db"] = db
+                results.append(await trading_service.run_backtest(**kwargs))
+            except Exception as exc:
+                errors[symbol] = str(exc)
+        return {"symbols": targets, "results": results, "errors": errors}
+
+    @router.post("/api/backtest/portfolio")
+    async def portfolio_backtest(
+        payload: PortfolioBacktestRequest,
+        _: None = Depends(operator_dependency),
+        trading_service: TradingService = Depends(trading_dependency),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        try:
+            kwargs = {"history_limit": payload.history_limit, "initial_balance": payload.initial_balance}
+            if _accepts_keyword(trading_service.run_portfolio_backtest, "db"):
+                kwargs["db"] = db
+            return await trading_service.run_portfolio_backtest(payload.symbols, **kwargs)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @router.get("/api/research/execution-cost-profiles")
+    async def cost_profiles(_: None = Depends(operator_dependency), db: Session = Depends(database_dependency)) -> list[dict[str, object]]:
+        return [ExecutionCostService.to_dict(item) for item in ExecutionCostService.list_profiles(db)]
+
+    @router.post("/api/research/execution-cost-observations")
+    async def record_cost(payload: ExecutionCostObservationRequest, _: None = Depends(write_dependency), db: Session = Depends(database_dependency)) -> dict[str, object]:
+        profile = ExecutionCostService.record(db, provider=payload.provider, execution_symbol=payload.execution_symbol, session_label=payload.session_label, spread_bps=payload.spread_bps, slippage_bps=payload.slippage_bps, fee_bps=payload.fee_bps, source=payload.source)
+        db.commit()
+        return ExecutionCostService.to_dict(profile)
+
+    return router

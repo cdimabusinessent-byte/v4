@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Administration · {{ settings.app_name }}{% endblock %}
+{% block head %}<script src="/static/js/administration.js" defer></script>{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div><div class="eyebrow">Private configuration</div><h1>Execution permissions and profiles</h1><p>Signed in as {{ current_principal.email }}. Profiles on other accounts are never included in this workspace.</p></div>
+  <span class="badge badge--{{ 'healthy' if mt5_profile_encryption_ready else 'critical' }}">{{ 'Encrypted storage ready' if mt5_profile_encryption_ready else 'Encryption key missing' }}</span>
+</header>
+{% if not mt5_profile_encryption_ready %}<div class="config-warning" role="alert">Configure profile encryption outside the browser before storing credentials.</div>{% endif %}
+<div class="desktop-restricted">
+  <section class="panel">
+    <header class="panel-header"><div><h2 class="panel-title">Execution pair permissions</h2><div class="panel-subtitle">Changes are queued for this tenant's isolated account worker.</div></div></header>
+    <div class="panel-body stack"><div class="button-row">{% for symbol in dashboard_mt5_symbols %}<label class="badge"><input type="checkbox" data-pair-checkbox value="{{ symbol }}" {% if symbol in selected_execution_symbols %}checked{% endif %}>{{ symbol }}</label><button class="btn" type="button" data-volume-adjust="down" data-symbol="{{ symbol }}">−</button><span class="number" data-volume-value="{{ symbol }}">{{ "%.2f"|format(symbol_execution_volumes.get(symbol, settings.mt5_volume_lots)) }}</span><button class="btn" type="button" data-volume-adjust="up" data-symbol="{{ symbol }}">+</button>{% endfor %}</div><div class="button-row"><button class="btn btn--primary" data-action="save-pairs" data-result="#pairs-result">Save pair selection</button></div><div class="result-panel" id="pairs-result" role="status"></div></div>
+  </section>
+  <section class="workspace-grid">
+    <article class="panel"><header class="panel-header"><div><h2 class="panel-title">MT5 profile intake</h2><div class="panel-subtitle">Credentials are write-only and scoped to your personal tenant.</div></div></header><div class="panel-body"><form class="form-grid" id="profile-form">
+      <div class="field"><label for="profile-label">Profile label</label><input class="input" id="profile-label" required placeholder="Primary FX account"></div>
+      <div class="field"><label for="profile-login">MT5 login</label><input class="input" id="profile-login" type="number" min="1" required></div>
+      <div class="field"><label for="profile-password">Password (write-only)</label><input class="input" id="profile-password" type="password" autocomplete="new-password" required></div>
+      <div class="field"><label for="profile-server">Broker server</label><input class="input" id="profile-server" required></div>
+      <div class="field"><label for="profile-primary-symbol">Primary broker symbol</label><input class="input" id="profile-primary-symbol" value="{{ dashboard_mt5_primary_symbol }}"></div>
+      <div class="field"><label for="profile-symbols">Allowed symbols</label><input class="input" id="profile-symbols" value="{{ dashboard_mt5_symbols|join(',') }}"></div>
+      <div class="field"><label for="profile-volume">Maximum volume lots</label><input class="input" id="profile-volume" type="number" min="0.01" step="0.01" value="{{ settings.mt5_volume_lots }}"></div>
+    </form><div class="button-row"><button class="btn" id="profile-test" type="button">Test without saving</button><button class="btn btn--primary" id="profile-save" type="button">Save profile</button></div><div class="result-panel" id="profile-result" role="status"></div></div></article>
+    <aside class="panel"><header class="panel-header"><h2 class="panel-title">Isolation behavior</h2></header><div class="panel-body"><ul class="attention-list"><li class="attention-item" data-severity="INFO"><span class="badge badge--info">Test</span><span>Validates without storing or activating.</span></li><li class="attention-item" data-severity="WARNING"><span class="badge badge--warning">Activate</span><span>Selects the profile for a dedicated tenant worker; it never switches the web process account.</span></li><li class="attention-item" data-severity="CRITICAL"><span class="badge badge--critical">Delete</span><span>Only inactive profiles in this tenant can be deleted.</span></li></ul></div></aside>
+  </section>
+  <section class="panel"><header class="panel-header"><div><h2 class="panel-title">Saved profiles</h2><div class="panel-subtitle">Only profiles owned by {{ current_principal.email }} are returned.</div></div></header><div class="table-shell"><table class="data-table"><thead><tr><th>Label</th><th>Login</th><th>Server</th><th>Symbols</th><th>Status</th><th>Validation</th><th>Actions</th></tr></thead><tbody>{% for item in mt5_profiles %}<tr><td><strong>{{ item.label }}</strong></td><td class="mono">{{ item.login }}</td><td>{{ item.server }}</td><td>{{ item.symbols|join(', ') }}</td><td><span class="badge badge--{{ 'active' if item.is_active else 'info' }}">{{ 'Active' if item.is_active else 'Inactive' }}</span></td><td>{{ 'Passed' if item.last_connection_ok else item.last_connection_error or 'Not tested' }}</td><td><div class="button-row"><button class="btn" type="button" data-profile-test="{{ item.id }}">Test</button><button class="btn" type="button" data-profile-activate="{{ item.id }}" {% if item.is_active %}disabled{% endif %}>Activate</button><button class="btn btn--danger" type="button" data-profile-delete="{{ item.id }}" {% if item.is_active %}disabled{% endif %}>Delete</button></div></td></tr>{% else %}<tr><td colspan="7" class="empty-state">No saved MT5 profiles.</td></tr>{% endfor %}</tbody></table></div></section>
+</div>
+{% endblock %}

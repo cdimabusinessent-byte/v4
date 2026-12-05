@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Command Center · {{ settings.app_name }}{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div><div class="eyebrow">Institutional command center</div><h1>Portfolio control surface</h1><p>Risk posture, market state, execution controls, and operational attention in one view.</p></div>
+  <div class="button-row desktop-restricted">
+    <button class="btn btn--primary" id="run-now" data-action="run-cycle" data-result="#run-result">Run Strategy Now</button>
+    <button class="btn" data-action="auto-trading" data-enabled="true" data-result="#run-result">Start automation</button>
+    <button class="btn btn--ghost" data-action="auto-trading" data-enabled="false" data-result="#run-result">Stop automation</button>
+  </div>
+</header>
+{% if snapshot_error %}
+<section class="safety-banner safety-banner--warning" role="alert"><strong>Market Data Error</strong><span>{{ snapshot_error }}</span></section>
+{% endif %}
+<section class="grid grid--metrics" aria-label="Primary system metrics">
+  <article class="metric-card"><div class="metric-label">Execution posture</div><div class="metric-value">{{ system_health.execution_mode|replace('_', ' ') }}</div><div class="metric-meta">{{ system_health.execution_provider|upper }} · {{ system_health.environment }}</div></article>
+  <article class="metric-card"><div class="metric-label">Managed positions</div><div class="metric-value">{{ portfolio_risk.open_managed_positions }}</div><div class="metric-meta">{{ portfolio_risk.recent_rejections }} recent risk rejections</div></article>
+  <article class="metric-card"><div class="metric-label">Open incidents</div><div class="metric-value">{{ operations_summary.open_incidents }}</div><div class="metric-meta">{{ operations_summary.critical_incidents }} critical · {{ operations_summary.failed_alerts }} failed alerts</div></article>
+  <article class="metric-card"><div class="metric-label">Current opportunity</div><div class="metric-value">{{ snapshot.suggested_action if snapshot else 'UNAVAILABLE' }}</div><div class="metric-meta">{% if snapshot %}{{ snapshot.execution_symbol }} · {{ "%.1f"|format(snapshot.confidence * 100) }}% confidence{% else %}No fresh snapshot{% endif %}</div></article>
+</section>
+<section class="workspace-grid">
+  <div class="stack">
+    <article class="panel">
+      <header class="panel-header"><div><h2 class="panel-title">Attention queue</h2><div class="panel-subtitle">Only control exceptions and required operator decisions.</div></div><span class="badge badge--{{ operations_summary.status|lower }}">{{ operations_summary.status }}</span></header>
+      <div class="panel-body"><ul class="attention-list">{% for item in command_center.attention_items %}<li class="attention-item" data-severity="{{ item.severity }}"><span class="badge badge--{{ 'critical' if item.severity in ['CRITICAL','ERROR'] else 'warning' if item.severity == 'WARNING' else 'info' }}">{{ item.severity }}</span><span>{{ item.message }}</span></li>{% endfor %}</ul></div>
+    </article>
+    <article class="panel">
+      <header class="panel-header"><div><h2 class="panel-title">Open position risk</h2><div class="panel-subtitle">Broker-linked management state; no inferred positions.</div></div><a href="/ui/positions-execution">Open blotter</a></header>
+      <div class="table-shell"><table class="data-table"><thead><tr><th>Symbol</th><th>Stage</th><th>Entry</th><th>Stop</th><th>Remaining</th><th>Version</th></tr></thead><tbody>{% for item in positions[:8] %}<tr><td class="sticky-cell"><strong>{{ item.execution_symbol }}</strong></td><td><span class="badge badge--{{ 'healthy' if item.stage in ['OPEN','BREAK_EVEN'] else 'warning' }}">{{ item.stage }}</span></td><td class="number">{{ item.entry_price }}</td><td class="number">{{ item.current_stop }}</td><td class="number">{{ item.remaining_quantity }}</td><td class="number">{{ item.version }}</td></tr>{% else %}<tr><td colspan="6" class="empty-state">No managed positions. This is not evidence of broker connectivity.</td></tr>{% endfor %}</tbody></table></div>
+    </article>
+    <article class="panel">
+      <header class="panel-header"><div><h2 class="panel-title">Recent execution timeline</h2><div class="panel-subtitle">Submission, fill, and reconciliation remain distinct states.</div></div><a href="/ui/positions-execution">Inspect all</a></header>
+      <div class="table-shell"><table class="data-table"><thead><tr><th>Time</th><th>Symbol</th><th>Side</th><th>Status</th><th>Fill</th><th>Reconciliation</th></tr></thead><tbody>{% for item in executions[:8] %}<tr><td><time datetime="{{ item.created_at }}">{{ item.created_at[:19]|replace('T',' ') }}</time></td><td><strong>{{ item.symbol }}</strong></td><td>{{ item.side }}</td><td><span class="badge badge--{{ 'confirmed' if item.status in ['FILLED','SIMULATED'] else 'pending' }}">{{ item.status }}</span></td><td class="number">{{ item.fill_price if item.fill_price is not none else '—' }}</td><td>{{ item.reconciliation_status or '—' }}</td></tr>{% else %}<tr><td colspan="6" class="empty-state">No execution journal entries.</td></tr>{% endfor %}</tbody></table></div>
+    </article>
+  </div>
+  <aside class="stack">
+    <article class="panel"><header class="panel-header"><div><h2 class="panel-title">Daily risk envelope</h2><div class="panel-subtitle">Hard entry limits</div></div></header><div class="panel-body risk-limit-grid"><div class="risk-limit"><span class="muted">Daily limit</span><strong>{{ portfolio_risk.daily_loss_limit_pct }}%</strong></div><div class="risk-limit"><span class="muted">Daily kill</span><strong>{{ portfolio_risk.daily_kill_pct }}%</strong></div><div class="risk-limit"><span class="muted">Weekly</span><strong>{{ portfolio_risk.weekly_loss_limit_pct }}%</strong></div><div class="risk-limit"><span class="muted">Drawdown</span><strong>{{ portfolio_risk.drawdown_limit_pct }}%</strong></div></div></article>
+    <article class="panel"><header class="panel-header"><div><h2 class="panel-title">Emergency entry control</h2><div class="panel-subtitle">Exits remain available when active.</div></div></header><div class="panel-body stack"><div class="field"><label for="emergency-reason">Mandatory audit reason</label><textarea class="textarea" id="emergency-reason" placeholder="Describe the observed risk or release evidence"></textarea></div><div class="button-row"><button class="btn btn--danger" data-action="emergency-halt" data-enabled="true" data-result="#emergency-result">Activate entry halt</button><button class="btn desktop-restricted" data-action="emergency-halt" data-enabled="false" data-result="#emergency-result">Release halt</button></div><div class="result-panel" id="emergency-result" role="status"></div></div></article>
+    <article class="panel"><header class="panel-header"><div><h2 class="panel-title">Scheduler</h2><div class="panel-subtitle">Current cycle state</div></div></header><div class="panel-body stack"><div><span class="muted">Last run</span><div class="mono" id="last-run" data-last-run>{{ bot_state.last_run or 'Never' }}</div></div><div><span class="muted">Next check</span><div id="next-check-label" data-next-check>Pending first run</div></div><div><span class="muted">Last error</span><div class="danger-text" id="last-error" data-last-error>{{ bot_state.last_error or 'None' }}</div></div><div class="result-panel" id="run-result" role="status"></div></div></article>
+  </aside>
+</section>
+<section class="panel"><header class="panel-header"><div><h2 class="panel-title">MT5 Profile Intake</h2><div class="panel-subtitle">Credential storage and activation are managed separately in Administration.</div></div></header><div class="panel-body"><strong>Primary Broker Symbol:</strong> <span class="mono">{{ dashboard_mt5_primary_symbol }}</span> · <a href="/ui/administration">Open profile administration</a></div></section>
+{% endblock %}

@@ -1,0 +1,134 @@
+- generic [active] [ref=f3e1]:
+  - link "Skip to main content" [ref=f3e2] [cursor=pointer]:
+    - /url: "#main-content"
+  - generic [ref=f3e3]:
+    - complementary "Primary navigation" [ref=f3e4]:
+      - link "Beacon Institutional" [ref=f3e5] [cursor=pointer]:
+        - /url: /
+        - generic [aria-hidden] [ref=f3e6]: B
+      - generic [ref=f3e8]: Workspaces
+      - navigation [ref=f3e9]:
+        - list [ref=f3e10]:
+          - listitem [ref=f3e11]:
+            - link "Command Center" [ref=f3e12] [cursor=pointer]:
+              - /url: /
+          - listitem [ref=f3e15]:
+            - link "Market Intelligence" [ref=f3e16] [cursor=pointer]:
+              - /url: /ui/market-intelligence
+          - listitem [ref=f3e19]:
+            - link "Strategies" [ref=f3e20] [cursor=pointer]:
+              - /url: /ui/strategies
+          - listitem [ref=f3e23]:
+            - link "Portfolio & Risk" [ref=f3e24] [cursor=pointer]:
+              - /url: /ui/portfolio-risk
+          - listitem [ref=f3e27]:
+            - link "Positions & Execution" [ref=f3e28] [cursor=pointer]:
+              - /url: /ui/positions-execution
+          - listitem [ref=f3e31]:
+            - link "Research Lab" [ref=f3e32] [cursor=pointer]:
+              - /url: /ui/research-lab
+          - listitem [ref=f3e35]:
+            - link "Operations" [ref=f3e36] [cursor=pointer]:
+              - /url: /ui/operations
+          - listitem [ref=f3e39]:
+            - link "Administration" [ref=f3e40] [cursor=pointer]:
+              - /url: /ui/administration
+    - generic [ref=f3e43]:
+      - banner "System status" [ref=f3e44]:
+        - generic [ref=f3e45]:
+          - generic [ref=f3e46]: DEVELOPMENT
+          - generic [ref=f3e47]: DRY RUN
+          - generic [ref=f3e48]: Risk controls normal
+          - generic [ref=f3e49]: DB sqlite
+          - generic [ref=f3e50]: Reconciliation NOT_RUN
+        - generic [ref=f3e51]:
+          - generic "Control-key protected operator session" [ref=f3e52]: Operator role
+          - generic [ref=f3e53]: Control API key
+          - textbox "Control API key" [ref=f3e54]:
+            - /placeholder: Control key
+      - status [ref=f3e55]:
+        - strong [ref=f3e56]: ATTENTION
+        - generic [ref=f3e57]: "Could not load live market data: mt5: MT5 initialize failed (-6): Terminal: Authorization failed"
+      - main [ref=f3e58]:
+        - generic [ref=f3e59]:
+          - generic [ref=f3e60]:
+            - generic [ref=f3e61]: Central risk control
+            - heading "Portfolio risk and proposal gates" [level=1] [ref=f3e62]
+            - paragraph [ref=f3e63]: Risk decisions remain independent of strategy confidence and show passed, failed, and unevaluated rules.
+          - generic [ref=f3e64]: HEALTHY
+        - region "Configured portfolio risk limits" [ref=f3e65]:
+          - article [ref=f3e66]:
+            - text: Correlation cap
+            - strong [ref=f3e67]: "0.85"
+          - article [ref=f3e68]:
+            - text: VaR limit
+            - strong [ref=f3e69]: 2.0%
+          - article [ref=f3e70]:
+            - text: Expected shortfall
+            - strong [ref=f3e71]: 3.0%
+          - article [ref=f3e72]:
+            - text: Marginal VaR increase
+            - strong [ref=f3e73]: 0.5%
+          - article [ref=f3e74]:
+            - text: Daily loss
+            - strong [ref=f3e75]: 3.0%
+          - article [ref=f3e76]:
+            - text: Weekly loss
+            - strong [ref=f3e77]: 6.0%
+          - article [ref=f3e78]:
+            - text: Total drawdown
+            - strong [ref=f3e79]: 10.0%
+          - article [ref=f3e80]:
+            - text: Loss streak
+            - strong [ref=f3e81]: "5"
+        - generic [ref=f3e82]:
+          - article [ref=f3e83]:
+            - generic [ref=f3e85]:
+              - heading "Current exposure" [level=2] [ref=f3e86]
+              - generic [ref=f3e87]: Gross open notional from durable managed-position state.
+            - table [ref=f3e89]:
+              - rowgroup [ref=f3e90]:
+                - row [ref=f3e91]:
+                  - columnheader "Instrument" [ref=f3e92]
+                  - columnheader "Gross notional" [ref=f3e93]
+                  - columnheader "Evidence" [ref=f3e94]
+              - rowgroup [ref=f3e95]:
+                - row [ref=f3e96]:
+                  - cell "No open managed exposure. This does not infer zero broker exposure without reconciliation." [ref=f3e97]
+          - article [ref=f3e98]:
+            - generic [ref=f3e100]:
+              - heading "Portfolio model evidence" [level=2] [ref=f3e101]
+              - generic [ref=f3e102]: Limits are distinct from current measured consumption.
+            - generic [ref=f3e103]:
+              - generic [ref=f3e104]:
+                - strong [ref=f3e105]: Largest measured exposure
+                - paragraph [ref=f3e106]: Unavailable
+              - generic [ref=f3e107]:
+                - strong [ref=f3e108]: Correlation matrix
+                - paragraph [ref=f3e109]:
+                  - generic [ref=f3e110]: INSUFFICIENT EVIDENCE
+                  - text: Requires synchronized portfolio returns.
+              - generic [ref=f3e111]:
+                - strong [ref=f3e112]: Current VaR / expected shortfall
+                - paragraph [ref=f3e113]:
+                  - generic [ref=f3e114]: INSUFFICIENT EVIDENCE
+                  - text: Limits are configured; current metrics are not fabricated.
+        - generic [ref=f3e115]:
+          - generic [ref=f3e116]:
+            - generic [ref=f3e117]:
+              - heading "Pre-trade risk decisions" [level=2] [ref=f3e118]
+              - generic [ref=f3e119]: Structured rule evaluation for every directional proposal.
+            - textbox "Filter risk decisions" [ref=f3e120]:
+              - /placeholder: Filter decisions
+          - table [ref=f3e122]:
+            - rowgroup [ref=f3e123]:
+              - row [ref=f3e124]:
+                - columnheader "Time" [ref=f3e125]
+                - columnheader "Scope" [ref=f3e126]
+                - columnheader "Instrument" [ref=f3e127]
+                - columnheader "Action" [ref=f3e128]
+                - columnheader "Decision" [ref=f3e129]
+                - columnheader "Failed rule / reason" [ref=f3e130]
+            - rowgroup [ref=f3e131]:
+              - row [ref=f3e132]:
+                - cell "No risk decisions have been recorded. This is insufficient evidence, not a zero-risk state." [ref=f3e133]

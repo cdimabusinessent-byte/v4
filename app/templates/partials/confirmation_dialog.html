@@ -1,0 +1,18 @@
+<dialog class="dialog" id="confirmation-dialog" aria-labelledby="confirmation-title">
+  <div class="dialog-header"><h2 id="confirmation-title" data-dialog-title>Confirm action</h2></div>
+  <div class="dialog-body">
+    <p data-dialog-message></p>
+    <div class="field" data-dialog-phrase-field hidden>
+      <label for="confirmation-phrase">Confirmation phrase</label>
+      <input class="input mono" id="confirmation-phrase" data-dialog-phrase-input autocomplete="off">
+    </div>
+    <div class="field" data-dialog-reason-field hidden>
+      <label for="confirmation-reason">Audit reason</label>
+      <textarea class="textarea" id="confirmation-reason" data-dialog-reason-input maxlength="500"></textarea>
+    </div>
+  </div>
+  <div class="dialog-actions">
+    <button class="btn btn--ghost" type="button" data-dialog-cancel>Cancel</button>
+    <button class="btn btn--primary" type="button" data-dialog-confirm>Confirm</button>
+  </div>
+</dialog>

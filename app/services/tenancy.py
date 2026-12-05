@@ -1,0 +1,118 @@
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import event, select, text
+from sqlalchemy.orm import Session
+
+from app.models import TenantAuditEvent, TenantEntitlement, TenantMembership
+
+
+@dataclass(frozen=True, slots=True)
+class TenantScope:
+    tenant_id: str
+    actor_user_id: int | None = None
+    actor_public_id: str | None = None
+    session_id: int | None = None
+    role: str = "OWNER"
+    request_id: str | None = None
+
+    def __post_init__(self) -> None:
+        if not self.tenant_id or not self.tenant_id.strip():
+            raise ValueError("A tenant scope is required.")
+
+
+@dataclass(frozen=True, slots=True)
+class CurrentPrincipal:
+    user_id: int
+    user_public_id: str
+    tenant_id: str
+    role: str
+    session_id: int
+    email: str
+    display_name: str
+    request_id: str | None = None
+
+    @property
+    def scope(self) -> TenantScope:
+        return TenantScope(
+            tenant_id=self.tenant_id,
+            actor_user_id=self.user_id,
+            actor_public_id=self.user_public_id,
+            session_id=self.session_id,
+            role=self.role,
+            request_id=self.request_id,
+        )
+
+
+def set_database_tenant(db: Session, tenant_id: str) -> None:
+    """Set the transaction-local PostgreSQL RLS tenant without leaking across pooled connections."""
+    db.info["tenant_id"] = tenant_id
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(text("SELECT set_config('app.tenant_id', :tenant_id, true)"), {"tenant_id": tenant_id})
+
+
+@event.listens_for(Session, "before_flush")
+def _stamp_tenant_rows(session: Session, flush_context: Any, instances: Any) -> None:
+    tenant_id = session.info.get("tenant_id")
+    if not tenant_id:
+        return
+    for row in session.new:
+        if hasattr(row, "tenant_id") and getattr(row, "tenant_id", None) in {None, "", "local"}:
+            setattr(row, "tenant_id", tenant_id)
+
+
+def require_active_membership(db: Session, *, tenant_id: str, user_id: int) -> TenantMembership:
+    membership = db.scalar(
+        select(TenantMembership).where(
+            TenantMembership.tenant_id == tenant_id,
+            TenantMembership.user_id == user_id,
+            TenantMembership.status == "ACTIVE",
+        )
+    )
+    if membership is None:
+        raise ValueError("Active tenant membership is required.")
+    return membership
+
+
+def require_entitlement(db: Session, scope: TenantScope, *, capability: str) -> TenantEntitlement:
+    entitlement = db.get(TenantEntitlement, scope.tenant_id)
+    if entitlement is None:
+        raise ValueError("Tenant entitlement is unavailable.")
+    if capability == "live_execution" and not entitlement.live_execution_allowed:
+        raise PermissionError("The tenant plan does not permit live execution.")
+    return entitlement
+
+
+def record_tenant_audit(
+    db: Session,
+    scope: TenantScope,
+    *,
+    action: str,
+    resource_type: str,
+    resource_id: str | int | None = None,
+    result: str = "SUCCESS",
+    details: dict[str, Any] | None = None,
+    commit: bool = True,
+) -> TenantAuditEvent:
+    safe_details = {key: value for key, value in (details or {}).items() if key not in {"password", "token", "ciphertext", "credentials"}}
+    event = TenantAuditEvent(
+        tenant_id=scope.tenant_id,
+        actor_user_id=scope.actor_user_id,
+        session_id=scope.session_id,
+        action=action[:80],
+        resource_type=resource_type[:80],
+        resource_id=str(resource_id)[:80] if resource_id is not None else None,
+        result=result[:20],
+        request_id=(scope.request_id or "")[:80] or None,
+        details_json=json.dumps(safe_details, sort_keys=True, default=str),
+        created_at=datetime.now(UTC),
+    )
+    db.add(event)
+    if commit:
+        db.commit()
+        db.refresh(event)
+    return event

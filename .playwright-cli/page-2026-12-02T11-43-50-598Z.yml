@@ -1,0 +1,233 @@
+- generic [active] [ref=f2e1]:
+  - link "Skip to main content" [ref=f2e2] [cursor=pointer]:
+    - /url: "#main-content"
+  - generic [ref=f2e3]:
+    - complementary "Primary navigation" [ref=f2e4]:
+      - link "Beacon Institutional" [ref=f2e5] [cursor=pointer]:
+        - /url: /
+        - generic [aria-hidden] [ref=f2e6]: B
+      - generic [ref=f2e8]: Workspaces
+      - navigation [ref=f2e9]:
+        - list [ref=f2e10]:
+          - listitem [ref=f2e11]:
+            - link "Command Center" [ref=f2e12] [cursor=pointer]:
+              - /url: /
+          - listitem [ref=f2e15]:
+            - link "Market Intelligence" [ref=f2e16] [cursor=pointer]:
+              - /url: /ui/market-intelligence
+          - listitem [ref=f2e19]:
+            - link "Strategies" [ref=f2e20] [cursor=pointer]:
+              - /url: /ui/strategies
+          - listitem [ref=f2e23]:
+            - link "Portfolio & Risk" [ref=f2e24] [cursor=pointer]:
+              - /url: /ui/portfolio-risk
+          - listitem [ref=f2e27]:
+            - link "Positions & Execution" [ref=f2e28] [cursor=pointer]:
+              - /url: /ui/positions-execution
+          - listitem [ref=f2e31]:
+            - link "Research Lab" [ref=f2e32] [cursor=pointer]:
+              - /url: /ui/research-lab
+          - listitem [ref=f2e35]:
+            - link "Operations" [ref=f2e36] [cursor=pointer]:
+              - /url: /ui/operations
+          - listitem [ref=f2e39]:
+            - link "Administration" [ref=f2e40] [cursor=pointer]:
+              - /url: /ui/administration
+    - generic [ref=f2e43]:
+      - banner "System status" [ref=f2e44]:
+        - generic [ref=f2e45]:
+          - generic [ref=f2e46]: DEVELOPMENT
+          - generic [ref=f2e47]: DRY RUN
+          - generic [ref=f2e48]: Risk controls normal
+          - generic [ref=f2e49]: DB sqlite
+          - generic [ref=f2e50]: Reconciliation NOT_RUN
+        - generic [ref=f2e51]:
+          - generic "Control-key protected operator session" [ref=f2e52]: Operator role
+          - generic [ref=f2e53]: Control API key
+          - textbox "Control API key" [ref=f2e54]:
+            - /placeholder: Control key
+      - status [ref=f2e55]:
+        - strong [ref=f2e56]: ATTENTION
+        - generic [ref=f2e57]: "Could not load live market data: mt5: MT5 initialize failed (-6): Terminal: Authorization failed"
+      - main [ref=f2e58]:
+        - generic [ref=f2e59]:
+          - generic [ref=f2e60]:
+            - generic [ref=f2e61]: Strategy intelligence
+            - heading "Lifecycle and evidence registry" [level=1] [ref=f2e62]
+            - paragraph [ref=f2e63]: Standalone performance is separated from portfolio contribution. Missing evidence is never displayed as zero performance.
+          - generic [ref=f2e64]: 11 registered
+        - generic [ref=f2e65]:
+          - generic [ref=f2e67]:
+            - heading "Deployment lifecycle" [level=2] [ref=f2e68]
+            - generic [ref=f2e69]: Activation requires validation and paper-trading scorecards.
+          - generic "Strategy lifecycle" [ref=f2e71]:
+            - generic [ref=f2e72]: Research
+            - generic [aria-hidden] [ref=f2e73]: →
+            - generic [ref=f2e74]: Backtesting
+            - generic [aria-hidden] [ref=f2e75]: →
+            - generic [ref=f2e76]: Validation
+            - generic [aria-hidden] [ref=f2e77]: →
+            - generic [ref=f2e78]: Paper Trading
+            - generic [aria-hidden] [ref=f2e79]: →
+            - generic [ref=f2e80]: Active
+        - generic [ref=f2e81]:
+          - generic [ref=f2e82]:
+            - generic [ref=f2e83]:
+              - heading "Strategy scorecards" [level=2] [ref=f2e84]
+              - generic [ref=f2e85]: Evidence stage, sample size, expectancy, drawdown, and marginal contribution.
+            - textbox "Filter strategies" [ref=f2e86]
+          - table [ref=f2e88]:
+            - rowgroup [ref=f2e89]:
+              - row [ref=f2e90]:
+                - columnheader "Strategy" [ref=f2e91]
+                - columnheader "Lifecycle" [ref=f2e92]
+                - columnheader "Signal status" [ref=f2e93]
+                - columnheader "Evidence" [ref=f2e94]
+                - columnheader "Sample" [ref=f2e95]
+                - columnheader "Expectancy" [ref=f2e96]
+                - columnheader "Drawdown" [ref=f2e97]
+                - columnheader "Portfolio impact" [ref=f2e98]
+            - rowgroup [ref=f2e99]:
+              - row [ref=f2e100]:
+                - cell "Breakout breakout" [ref=f2e101]:
+                  - link [ref=f2e102] [cursor=pointer]:
+                    - /url: /ui/strategies/breakout
+                    - strong [ref=f2e103]: Breakout
+                  - generic [ref=f2e104]: breakout
+                - cell "RESEARCH" [ref=f2e105]
+                - cell "Disabled" [ref=f2e107]
+                - cell "INSUFFICIENT_EVIDENCE" [ref=f2e108]
+                - cell "0" [ref=f2e109]
+                - cell "Insufficient evidence" [ref=f2e110]
+                - cell "—" [ref=f2e111]
+                - cell "Not evaluated" [ref=f2e112]
+              - row [ref=f2e113]:
+                - cell "Grid grid" [ref=f2e114]:
+                  - link [ref=f2e115] [cursor=pointer]:
+                    - /url: /ui/strategies/grid
+                    - strong [ref=f2e116]: Grid
+                  - generic [ref=f2e117]: grid
+                - cell "RESEARCH" [ref=f2e118]
+                - cell "Disabled" [ref=f2e120]
+                - cell "INSUFFICIENT_EVIDENCE" [ref=f2e121]
+                - cell "0" [ref=f2e122]
+                - cell "Insufficient evidence" [ref=f2e123]
+                - cell "—" [ref=f2e124]
+                - cell "Not evaluated" [ref=f2e125]
+              - row [ref=f2e126]:
+                - cell "Mean Reversion mean-reversion" [ref=f2e127]:
+                  - link [ref=f2e128] [cursor=pointer]:
+                    - /url: /ui/strategies/mean-reversion
+                    - strong [ref=f2e129]: Mean Reversion
+                  - generic [ref=f2e130]: mean-reversion
+                - cell "RESEARCH" [ref=f2e131]
+                - cell "Disabled" [ref=f2e133]
+                - cell "INSUFFICIENT_EVIDENCE" [ref=f2e134]
+                - cell "0" [ref=f2e135]
+                - cell "Insufficient evidence" [ref=f2e136]
+                - cell "—" [ref=f2e137]
+                - cell "Not evaluated" [ref=f2e138]
+              - row [ref=f2e139]:
+                - cell "Momentum momentum" [ref=f2e140]:
+                  - link [ref=f2e141] [cursor=pointer]:
+                    - /url: /ui/strategies/momentum
+                    - strong [ref=f2e142]: Momentum
+                  - generic [ref=f2e143]: momentum
+                - cell "RESEARCH" [ref=f2e144]
+                - cell "Disabled" [ref=f2e146]
+                - cell "INSUFFICIENT_EVIDENCE" [ref=f2e147]
+                - cell "0" [ref=f2e148]
+                - cell "Insufficient evidence" [ref=f2e149]
+                - cell "—" [ref=f2e150]
+                - cell "Not evaluated" [ref=f2e151]
+              - row [ref=f2e152]:
+                - cell "Multi Timeframe Confluence multi-timeframe-confluence" [ref=f2e153]:
+                  - link [ref=f2e154] [cursor=pointer]:
+                    - /url: /ui/strategies/multi-timeframe-confluence
+                    - strong [ref=f2e155]: Multi Timeframe Confluence
+                  - generic [ref=f2e156]: multi-timeframe-confluence
+                - cell "RESEARCH" [ref=f2e157]
+                - cell "Disabled" [ref=f2e159]
+                - cell "INSUFFICIENT_EVIDENCE" [ref=f2e160]
+                - cell "0" [ref=f2e161]
+                - cell "Insufficient evidence" [ref=f2e162]
+                - cell "—" [ref=f2e163]
+                - cell "Not evaluated" [ref=f2e164]
+              - row [ref=f2e165]:
+                - cell "Pattern Heuristic pattern-heuristic" [ref=f2e166]:
+                  - link [ref=f2e167] [cursor=pointer]:
+                    - /url: /ui/strategies/pattern-heuristic
+                    - strong [ref=f2e168]: Pattern Heuristic
+                  - generic [ref=f2e169]: pattern-heuristic
+                - cell "RESEARCH" [ref=f2e170]
+                - cell "Disabled" [ref=f2e172]
+                - cell "INSUFFICIENT_EVIDENCE" [ref=f2e173]
+                - cell "0" [ref=f2e174]
+                - cell "Insufficient evidence" [ref=f2e175]
+                - cell "—" [ref=f2e176]
+                - cell "Not evaluated" [ref=f2e177]
+              - row [ref=f2e178]:
+                - cell "Pivot Breakout pivot-breakout" [ref=f2e179]:
+                  - link [ref=f2e180] [cursor=pointer]:
+                    - /url: /ui/strategies/pivot-breakout
+                    - strong [ref=f2e181]: Pivot Breakout
+                  - generic [ref=f2e182]: pivot-breakout
+                - cell "RESEARCH" [ref=f2e183]
+                - cell "Disabled" [ref=f2e185]
+                - cell "INSUFFICIENT_EVIDENCE" [ref=f2e186]
+                - cell "0" [ref=f2e187]
+                - cell "Insufficient evidence" [ref=f2e188]
+                - cell "—" [ref=f2e189]
+                - cell "Not evaluated" [ref=f2e190]
+              - row [ref=f2e191]:
+                - cell "Scalping scalping" [ref=f2e192]:
+                  - link [ref=f2e193] [cursor=pointer]:
+                    - /url: /ui/strategies/scalping
+                    - strong [ref=f2e194]: Scalping
+                  - generic [ref=f2e195]: scalping
+                - cell "RESEARCH" [ref=f2e196]
+                - cell "Disabled" [ref=f2e198]
+                - cell "INSUFFICIENT_EVIDENCE" [ref=f2e199]
+                - cell "0" [ref=f2e200]
+                - cell "Insufficient evidence" [ref=f2e201]
+                - cell "—" [ref=f2e202]
+                - cell "Not evaluated" [ref=f2e203]
+              - row [ref=f2e204]:
+                - cell "Sentiment Bias sentiment-bias" [ref=f2e205]:
+                  - link [ref=f2e206] [cursor=pointer]:
+                    - /url: /ui/strategies/sentiment-bias
+                    - strong [ref=f2e207]: Sentiment Bias
+                  - generic [ref=f2e208]: sentiment-bias
+                - cell "RESEARCH" [ref=f2e209]
+                - cell "Disabled" [ref=f2e211]
+                - cell "INSUFFICIENT_EVIDENCE" [ref=f2e212]
+                - cell "0" [ref=f2e213]
+                - cell "Insufficient evidence" [ref=f2e214]
+                - cell "—" [ref=f2e215]
+                - cell "Not evaluated" [ref=f2e216]
+              - row [ref=f2e217]:
+                - cell "Smart Money Concepts smart-money-concepts" [ref=f2e218]:
+                  - link [ref=f2e219] [cursor=pointer]:
+                    - /url: /ui/strategies/smart-money-concepts
+                    - strong [ref=f2e220]: Smart Money Concepts
+                  - generic [ref=f2e221]: smart-money-concepts
+                - cell "RESEARCH" [ref=f2e222]
+                - cell "Disabled" [ref=f2e224]
+                - cell "INSUFFICIENT_EVIDENCE" [ref=f2e225]
+                - cell "0" [ref=f2e226]
+                - cell "Insufficient evidence" [ref=f2e227]
+                - cell "—" [ref=f2e228]
+                - cell "Not evaluated" [ref=f2e229]
+              - row [ref=f2e230]:
+                - cell "Trend Following trend-following" [ref=f2e231]:
+                  - link [ref=f2e232] [cursor=pointer]:
+                    - /url: /ui/strategies/trend-following
+                    - strong [ref=f2e233]: Trend Following
+                  - generic [ref=f2e234]: trend-following
+                - cell "RESEARCH" [ref=f2e235]
+                - cell "Disabled" [ref=f2e237]
+                - cell "INSUFFICIENT_EVIDENCE" [ref=f2e238]
+                - cell "0" [ref=f2e239]
+                - cell "Insufficient evidence" [ref=f2e240]
+                - cell "—" [ref=f2e241]
+                - cell "Not evaluated" [ref=f2e242]

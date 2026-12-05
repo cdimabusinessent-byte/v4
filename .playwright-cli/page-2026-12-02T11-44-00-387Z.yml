@@ -1,0 +1,104 @@
+- generic [active] [ref=f4e1]:
+  - link "Skip to main content" [ref=f4e2] [cursor=pointer]:
+    - /url: "#main-content"
+  - generic [ref=f4e3]:
+    - complementary "Primary navigation" [ref=f4e4]:
+      - link "Beacon Institutional" [ref=f4e5] [cursor=pointer]:
+        - /url: /
+        - generic [aria-hidden] [ref=f4e6]: B
+      - generic [ref=f4e8]: Workspaces
+      - navigation [ref=f4e9]:
+        - list [ref=f4e10]:
+          - listitem [ref=f4e11]:
+            - link "Command Center" [ref=f4e12] [cursor=pointer]:
+              - /url: /
+          - listitem [ref=f4e15]:
+            - link "Market Intelligence" [ref=f4e16] [cursor=pointer]:
+              - /url: /ui/market-intelligence
+          - listitem [ref=f4e19]:
+            - link "Strategies" [ref=f4e20] [cursor=pointer]:
+              - /url: /ui/strategies
+          - listitem [ref=f4e23]:
+            - link "Portfolio & Risk" [ref=f4e24] [cursor=pointer]:
+              - /url: /ui/portfolio-risk
+          - listitem [ref=f4e27]:
+            - link "Positions & Execution" [ref=f4e28] [cursor=pointer]:
+              - /url: /ui/positions-execution
+          - listitem [ref=f4e31]:
+            - link "Research Lab" [ref=f4e32] [cursor=pointer]:
+              - /url: /ui/research-lab
+          - listitem [ref=f4e35]:
+            - link "Operations" [ref=f4e36] [cursor=pointer]:
+              - /url: /ui/operations
+          - listitem [ref=f4e39]:
+            - link "Administration" [ref=f4e40] [cursor=pointer]:
+              - /url: /ui/administration
+    - generic [ref=f4e43]:
+      - banner "System status" [ref=f4e44]:
+        - generic [ref=f4e45]:
+          - generic [ref=f4e46]: DEVELOPMENT
+          - generic [ref=f4e47]: DRY RUN
+          - generic [ref=f4e48]: Risk controls normal
+          - generic [ref=f4e49]: DB sqlite
+          - generic [ref=f4e50]: Reconciliation NOT_RUN
+        - generic [ref=f4e51]:
+          - generic "Control-key protected operator session" [ref=f4e52]: Operator role
+          - generic [ref=f4e53]: Control API key
+          - textbox "Control API key" [ref=f4e54]:
+            - /placeholder: Control key
+      - status [ref=f4e55]:
+        - strong [ref=f4e56]: ATTENTION
+        - generic [ref=f4e57]: "Could not load live market data: mt5: MT5 initialize failed (-6): Terminal: Authorization failed"
+      - main [ref=f4e58]:
+        - generic [ref=f4e59]:
+          - generic [ref=f4e60]:
+            - generic [ref=f4e61]: Trade operations
+            - heading "Positions and execution" [level=1] [ref=f4e62]
+            - paragraph [ref=f4e63]: Exact-ticket identity, management stages, fill quality, and reconciliation are shown independently.
+          - button "Evaluate management actions" [disabled] [ref=f4e64]
+        - generic [ref=f4e65]:
+          - generic [ref=f4e66]:
+            - generic [ref=f4e67]:
+              - heading "Open-position blotter" [level=2] [ref=f4e68]
+              - generic [ref=f4e69]: Versioned broker protection and exit state.
+            - textbox "Filter positions" [ref=f4e70]
+          - table [ref=f4e72]:
+            - rowgroup [ref=f4e73]:
+              - row [ref=f4e74]:
+                - columnheader "State" [ref=f4e75]
+                - columnheader "Broker identity" [ref=f4e76]
+                - columnheader "Symbol" [ref=f4e77]
+                - columnheader "Stage" [ref=f4e78]
+                - columnheader "Entry" [ref=f4e79]
+                - columnheader "Current stop" [ref=f4e80]
+                - columnheader "Target" [ref=f4e81]
+                - columnheader "Remaining" [ref=f4e82]
+                - columnheader "Risk / unit" [ref=f4e83]
+                - columnheader "Version" [ref=f4e84]
+            - rowgroup [ref=f4e85]:
+              - row [ref=f4e86]:
+                - cell "No managed positions." [ref=f4e87]
+        - generic [ref=f4e88]:
+          - generic [ref=f4e89]:
+            - generic [ref=f4e90]:
+              - heading "Order and fill journal" [level=2] [ref=f4e91]
+              - generic [ref=f4e92]: API acceptance is never presented as fill confirmation.
+            - textbox "Filter executions" [ref=f4e93]
+          - table [ref=f4e95]:
+            - rowgroup [ref=f4e96]:
+              - row [ref=f4e97]:
+                - columnheader "Time" [ref=f4e98]
+                - columnheader "Ticket / position" [ref=f4e99]
+                - columnheader "Symbol" [ref=f4e100]
+                - columnheader "Side" [ref=f4e101]
+                - columnheader "Order state" [ref=f4e102]
+                - columnheader "Quantity" [ref=f4e103]
+                - columnheader "Intended" [ref=f4e104]
+                - columnheader "Fill" [ref=f4e105]
+                - columnheader "Slippage" [ref=f4e106]
+                - columnheader "Fees" [ref=f4e107]
+                - columnheader "Reconciliation" [ref=f4e108]
+                - columnheader "Mode" [ref=f4e109]
+            - rowgroup [ref=f4e110]:
+              - row [ref=f4e111]:
+                - cell "No order or fill events have been recorded." [ref=f4e112]

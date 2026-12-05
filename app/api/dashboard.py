@@ -1,0 +1,215 @@
+from __future__ import annotations
+
+import csv
+import io
+import json
+from typing import Any, Callable
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import HTMLResponse, Response
+from fastapi.templating import Jinja2Templates
+from sqlalchemy.orm import Session
+
+from app.services.dashboard import DashboardService
+from app.services.mt5_profiles import Mt5ProfileService
+from app.services.trading import TradingService
+from app.services.tenancy import CurrentPrincipal
+
+
+templates = Jinja2Templates(directory="app/templates")
+
+
+def _snapshot_dict(snapshot: Any) -> dict[str, Any]:
+    return {
+        "symbol": snapshot.symbol,
+        "signal_symbol": snapshot.signal_symbol,
+        "execution_symbol": snapshot.execution_symbol,
+        "market_data_symbol": snapshot.market_data_symbol,
+        "market_data_provider": snapshot.market_data_provider,
+        "latest_price": snapshot.latest_price,
+        "rsi": snapshot.rsi,
+        "position_quantity": snapshot.position_quantity,
+        "suggested_action": snapshot.suggested_action,
+        "strategy_vote_action": snapshot.strategy_vote_action,
+        "confidence": snapshot.confidence,
+        "regime": snapshot.regime,
+        "stop_loss": snapshot.stop_loss,
+        "take_profit": snapshot.take_profit,
+        "strategy_names": snapshot.strategy_names,
+        "strategy_details": snapshot.strategy_details,
+        "pro_analysis_gate_blocked": snapshot.pro_analysis_gate_blocked,
+        "pro_analysis_gate_reasons": snapshot.pro_analysis_gate_reasons,
+        "pro_analysis_session_name": snapshot.pro_analysis_session_name,
+        "pro_analysis_rr": snapshot.pro_analysis_rr,
+    }
+
+
+async def _page_context(
+    request: Request,
+    db: Session,
+    trading_service: TradingService,
+    profile_service: Mt5ProfileService,
+    active_page: str,
+) -> dict[str, Any]:
+    settings = request.app.state.settings
+    principal = getattr(request.state, "principal", None)
+    if not isinstance(principal, CurrentPrincipal):
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    context = DashboardService.ui_context(db, request.app.state, principal.tenant_id)
+    snapshot = None
+    snapshot_error = None
+    symbol_indications: list[dict[str, Any]] = []
+    try:
+        snapshot = _snapshot_dict(await trading_service.build_snapshot(db))
+    except Exception as exc:
+        snapshot_error = f"Could not load live market data: {str(exc).strip() or exc.__class__.__name__}"
+        request.app.state.bot_state["last_error"] = snapshot_error
+
+    selected_symbols = (
+        trading_service.get_selected_execution_symbols()
+        if hasattr(trading_service, "get_selected_execution_symbols")
+        else list(settings.effective_mt5_symbols)
+    )
+    if snapshot_error is None and settings.effective_market_data_provider == "mt5" and hasattr(trading_service, "build_snapshot_for_symbol"):
+        for symbol in settings.effective_mt5_symbols:
+            try:
+                symbol_indications.append(_snapshot_dict(await trading_service.build_snapshot_for_symbol(db, symbol)))
+            except Exception as exc:
+                symbol_indications.append({"symbol": symbol, "suggested_action": "UNAVAILABLE", "error": str(exc)})
+
+    profiles = profile_service.list_profiles(db, principal.scope)
+    active_profile = next((item for item in profiles if item.get("is_active")), None)
+    runtime_symbols = (active_profile or {}).get("symbols") or settings.effective_mt5_symbols
+    runtime_symbol = (active_profile or {}).get("primary_symbol") or (runtime_symbols[0] if runtime_symbols else settings.mt5_symbol)
+    context.update(
+        {
+            "request": request,
+            "settings": settings,
+            "bot_state": request.app.state.bot_state,
+            "active_page": active_page,
+            "snapshot": snapshot,
+            "snapshot_error": snapshot_error,
+            "symbol_indications": symbol_indications,
+            "strategy_catalog": trading_service.get_strategy_catalog() if hasattr(trading_service, "get_strategy_catalog") else [],
+            "selected_execution_symbols": selected_symbols,
+            "symbol_execution_volumes": trading_service.get_symbol_execution_volumes() if hasattr(trading_service, "get_symbol_execution_volumes") else {},
+            "dashboard_mt5_symbols": runtime_symbols,
+            "dashboard_mt5_primary_symbol": runtime_symbol,
+            "mt5_profiles": profiles,
+            "mt5_profile_encryption_ready": profile_service.encryption_ready,
+            "current_principal": principal,
+        }
+    )
+    return context
+
+
+def build_dashboard_router(
+    *,
+    operator_dependency: Callable[..., Any],
+    database_dependency: Callable[..., Any],
+    trading_dependency: Callable[..., Any],
+    profile_dependency: Callable[..., Any],
+) -> APIRouter:
+    router = APIRouter(tags=["institutional-ui"])
+
+    pages = {
+        "/": ("command-center", "pages/command_center.html"),
+        "/ui/market-intelligence": ("market-intelligence", "pages/market_intelligence.html"),
+        "/ui/strategies": ("strategies", "pages/strategies.html"),
+        "/ui/portfolio-risk": ("portfolio-risk", "pages/portfolio_risk.html"),
+        "/ui/positions-execution": ("positions-execution", "pages/positions_execution.html"),
+        "/ui/research-lab": ("research-lab", "pages/research_lab.html"),
+        "/ui/operations": ("operations", "pages/operations.html"),
+        "/ui/administration": ("administration", "pages/administration.html"),
+    }
+
+    async def render_page(
+        page_id: str,
+        template_name: str,
+        request: Request,
+        db: Session,
+        trading_service: TradingService,
+        profile_service: Mt5ProfileService,
+    ) -> HTMLResponse:
+        context = await _page_context(request, db, trading_service, profile_service, page_id)
+        return templates.TemplateResponse(request=request, name=template_name, context=context)
+
+    for path, (page_id, template_name) in pages.items():
+        async def page(
+            request: Request,
+            _: None = Depends(operator_dependency),
+            db: Session = Depends(database_dependency),
+            trading_service: TradingService = Depends(trading_dependency),
+            profile_service: Mt5ProfileService = Depends(profile_dependency),
+            _page_id: str = page_id,
+            _template_name: str = template_name,
+        ) -> HTMLResponse:
+            return await render_page(_page_id, _template_name, request, db, trading_service, profile_service)
+
+        router.add_api_route(path, page, methods=["GET"], response_class=HTMLResponse, name=f"ui-{page_id}")
+
+    @router.get("/api/ui/summary")
+    async def ui_summary(request: Request, _: None = Depends(operator_dependency), db: Session = Depends(database_dependency)) -> dict[str, Any]:
+        return DashboardService.ui_context(db, request.app.state, request.state.principal.tenant_id)
+
+    @router.get("/api/ui/workspaces/{workspace}")
+    async def workspace_summary(workspace: str, request: Request, _: None = Depends(operator_dependency), db: Session = Depends(database_dependency)) -> dict[str, Any]:
+        projection = DashboardService.ui_context(db, request.app.state, request.state.principal.tenant_id)
+        mapping = {
+            "command-center": ["command_center", "positions", "executions"],
+            "market-intelligence": ["timeframe_hierarchy"],
+            "strategies": ["strategies"],
+            "portfolio-risk": ["portfolio_risk", "portfolio_exposures", "risk_decisions"],
+            "positions-execution": ["positions", "executions"],
+            "research-lab": ["experiments", "execution_cost_profiles"],
+            "operations": ["operations_summary", "incidents", "alerts", "deployment_evidence", "restore_drills", "secret_rotations"],
+            "administration": ["system_health"],
+        }
+        keys = mapping.get(workspace, [])
+        return {"workspace": workspace, "as_of": projection["system_health"]["as_of"], **{key: projection[key] for key in keys}}
+
+    @router.get("/ui/strategies/{strategy_id}", response_class=HTMLResponse, name="ui-strategy-detail")
+    async def strategy_detail(strategy_id: str, request: Request, _: None = Depends(operator_dependency), db: Session = Depends(database_dependency), trading_service: TradingService = Depends(trading_dependency), profile_service: Mt5ProfileService = Depends(profile_dependency)) -> HTMLResponse:
+        context = await _page_context(request, db, trading_service, profile_service, "strategies")
+        strategy = next((item for item in context["strategies"] if item["strategy_id"] == strategy_id), None)
+        if strategy is None:
+            raise HTTPException(status_code=404, detail="Strategy not found.")
+        score = strategy["latest_scorecard"]
+        measured_stages = {score.get("evaluation_stage")} if score.get("evaluation_stage") else set()
+        required = {"VALIDATION", "PAPER_TRADING"}
+        context.update({"strategy": strategy, "activation_ready": required.issubset(measured_stages) and score.get("improves_portfolio") is True, "missing_activation_evidence": sorted(required - measured_stages)})
+        return templates.TemplateResponse(request=request, name="pages/strategy_detail.html", context=context)
+
+    @router.get("/api/ui/journals/{dataset}")
+    async def paged_journal(dataset: str, request: Request, limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0), q: str = Query("", max_length=100), _: None = Depends(operator_dependency), db: Session = Depends(database_dependency)) -> dict[str, Any]:
+        projection = DashboardService.ui_context(db, request.app.state, request.state.principal.tenant_id)
+        allowed = {"executions", "risk_decisions", "incidents", "alerts", "experiments"}
+        if dataset not in allowed:
+            raise HTTPException(status_code=404, detail="Unknown journal dataset.")
+        items = projection[dataset]
+        if q.strip():
+            needle = q.casefold()
+            items = [item for item in items if needle in json.dumps(item, default=str).casefold()]
+        return {"schema_version": projection["schema_version"], "dataset": dataset, "total": len(items), "limit": limit, "offset": offset, "items": items[offset:offset + limit]}
+
+    @router.get("/api/ui/export/{dataset}.csv")
+    async def export_journal(dataset: str, request: Request, _: None = Depends(operator_dependency), db: Session = Depends(database_dependency)) -> Response:
+        projection = DashboardService.ui_context(db, request.app.state, request.state.principal.tenant_id)
+        allowed = {"executions", "risk_decisions", "incidents", "alerts", "experiments"}
+        if dataset not in allowed:
+            raise HTTPException(status_code=404, detail="Unknown export dataset.")
+        rows = projection[dataset]
+        output = io.StringIO(newline="")
+        fields = sorted({key for row in rows for key in row}) if rows else ["status"]
+        writer = csv.DictWriter(output, fieldnames=fields, extrasaction="ignore")
+        writer.writeheader()
+        for row in rows:
+            safe = {}
+            for key in fields:
+                value = row.get(key, "")
+                cell = json.dumps(value, sort_keys=True) if isinstance(value, (dict, list)) else str(value if value is not None else "")
+                safe[key] = "'" + cell if cell.startswith(("=", "+", "-", "@")) else cell
+            writer.writerow(safe)
+        return Response(output.getvalue(), media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="beacon-{dataset}.csv"'})
+
+    return router

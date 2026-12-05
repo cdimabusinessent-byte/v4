@@ -1,0 +1,101 @@
+# Beacon Quantitative Architecture
+
+## Multi-user SaaS boundary
+
+Beacon now uses `CurrentPrincipal -> TenantScope -> tenant-qualified service query` as the mandatory private-data path. Personal tenants, memberships, entitlements, audit events, runtime state, privacy requests, MT5 profile/job ownership, and worker leases are durable database records. PostgreSQL production adds forced row-level security using a transaction-local tenant setting.
+
+The web process does not activate an MT5 account. Profile selection creates durable tenant state; a dedicated `app.mt5_worker` process acquires a fenced `(tenant_id, profile_id)` lease, builds process-local settings, and consumes only matching commands/jobs. This prevents the MetaTrader5 package's process-global session from crossing customer boundaries.
+
+See `SAAS_SECURITY.md` for the threat model and deployment invariants.
+
+## Strategy governance
+
+Every registered strategy has a persistent lifecycle:
+
+`RESEARCH -> BACKTESTING -> VALIDATION -> PAPER_TRADING -> ACTIVE`
+
+Active strategies can move to `UNDERPERFORMING`, `SUSPENDED`, and finally `RETIRED`. Lifecycle transitions are validated by `StrategyGovernanceService`; a strategy cannot become active without current validation and paper-trading scorecards containing at least 30 observations, positive expectancy, acceptable profit factor, and positive marginal portfolio contribution.
+
+The strategy registry stores the hypothesis, supported timeframes, suitable regimes, deployment status, and latest scorecard. Scorecards keep standalone performance separate from portfolio impact. No performance is fabricated during registration; untested strategies have a null scorecard and remain in research.
+
+## Multi-timeframe hierarchy
+
+`MultiTimeframeDecisionEngine` assigns distinct responsibilities:
+
+| Timeframe | Responsibility |
+|---|---|
+| 1D | Overall market direction |
+| 4H | Market structure and trend |
+| 1H | Trading opportunity identification |
+| 15M | Setup confirmation |
+| 5M | Entry execution |
+| 1M | Optional execution refinement |
+
+The 1D/4H layers establish bias, 1H must present an aligned opportunity, and either 15M or 5M must confirm it. The optional 1M layer adjusts confidence but cannot veto an otherwise valid setup. An actively opposing 15M setup blocks entry. Only completed candles are passed into professional multi-timeframe analysis.
+
+## Portfolio contribution
+
+`PortfolioContributionEvaluator` compares a strategy's standalone metrics with the portfolio before and after a proposed allocation. It measures correlation, marginal Sharpe, and marginal drawdown. A profitable strategy can therefore be rejected when it duplicates existing exposures or worsens portfolio risk-adjusted performance.
+
+## Operator APIs
+
+- `GET /api/strategies/governance`
+- `POST /api/strategies/{strategy_id}/scorecards`
+- `POST /api/strategies/{strategy_id}/lifecycle`
+
+Write operations use the existing operator access controls. Submitted return streams must be aligned and net of the costs being assessed. Raw research artifacts should remain immutable outside the operational database.
+
+## Safety behavior
+
+Newly discovered strategies enter `RESEARCH`, disabled for signals. When governance is loaded at application startup, only strategies in `ACTIVE` are passed to the strategy engine. If none are active, the engine returns `HOLD` with regime `governance-hold`.
+
+## MT5 execution intent
+
+MT5 position state is signed: long volume is positive and short volume is negative. A strategy `SELL` is currently an explicit `CLOSE_LONG` intent, not permission to originate a short. Direct and queued closes must carry the broker position ticket through to the MT5 `position` request field. Automatic closure fails closed when broker state contains zero or multiple positions for the symbol, requiring reconciliation instead of risking an unintended hedge or reversal.
+
+Account position caps, entry cooldowns, daily-loss entry gates, and entry spread limits apply to risk-increasing BUY orders. Position-reducing exits retain idempotency, pending-request, broker-state, and reconciliation protections but are not blocked by entry limits.
+
+## Durable emergency entry halt
+
+The global emergency control is persisted in `risk_control_state`; every activation, confirmation, and release is appended to `risk_control_events` with the reason, operator identity, prior state, and timestamp. The control blocks all new `BUY` exposure before broker submission in dry-run and live modes. Queue workers re-check the durable state immediately before submission, so jobs queued before activation are failed safely. It deliberately does not block `SELL`/`CLOSE_LONG` position reductions.
+
+- `GET /api/risk/emergency-stop`
+- `POST /api/risk/emergency-stop` with `{"enabled": true|false, "reason": "..."}`
+
+Both routes use operator access controls; changing state uses the stricter write control. This is an entry halt, not an automatic liquidation command.
+
+## P0 position sizing and durable loss limits
+
+Live MT5 BUY volume is calculated from account equity, configured risk percentage, entry-to-stop distance, broker tick size/value, and broker lot constraints. The configured per-symbol lot value is a maximum ceiling. If the broker minimum would exceed the risk budget, execution fails closed.
+
+`account_risk_ledger` persists daily and ISO-week equity anchors, account high-water equity, current equity, and consecutive realized losses by execution account scope. Daily loss, daily kill, weekly loss, total drawdown, and loss-streak limits are evaluated before every risk-increasing live order. Position-reducing exits bypass these entry limits.
+
+## Research evidence and attribution
+
+Strategies execute through a common `StrategyModule` contract. Every contributing BUY signal is persisted in `strategy_trade_attribution` and closed against realized exit P&L. Empirical win probabilities use a Jeffreys-prior calibration and cannot replace execution confidence until each contributor has the configured minimum closed sample.
+
+Research runs are seeded and deterministic, use stop-first same-bar ordering, select confidence thresholds only on training data, keep validation/OOS capital independent, and emit walk-forward, Monte Carlo, bootstrap, parameter-sensitivity, and synchronized portfolio evidence. Accepted artifacts are immutable and content-addressed in `research_experiments` before scorecard creation.
+
+## Portfolio risk and position management
+
+Every directional execution attempt produces a durable `RiskDecision` with passed, failed, and unevaluated rules. `PortfolioRiskAllocator` represents FX/crypto exposures as signed base/quote currency legs and assigns risk budgets using quality divided by volatility.
+
+Each entry has a versioned management state covering pending entry, open, break-even, partial profit, trailing protection, exit pending, failure, and closure. Stale management actions fail optimistic-version checks. MT5 stop amendments carry the exact broker position ticket in both direct and queued modes.
+
+## Production operations
+
+Live production startup requires PostgreSQL. SQLite remains supported for local research and development. Operational incidents and ordered deployment-stage evidence are durable, domain APIs use modular routers, backup copies receive an integrity check, and the dashboard exposes emergency, lifecycle, research, incident, risk-decision, and managed-position state.
+
+Research, position-management, and operations endpoints now live in independent routers; institutional dashboard projections are isolated from HTTP orchestration. Alerts retain delivery attempts and errors, restore drills compare restored table counts and integrity, and secret rotations store only SHA-256 fingerprints and external evidence references. Migration head `20261202_000016` contains the P0-P3 persistence model.
+
+Confirmed fills feed provider/symbol/session execution-cost profiles. Backtests use those medians after the configured sample floor and otherwise label configured costs as a fallback. Live snapshots and simulations share the same deterministic confidence, candle, session, quality, and naked-exit decision policy.
+
+Position management is evaluated before new auto-cycle risk. Exact-ticket MT5 amendments and partial/full exits apply local state only after direct confirmation; queued actions carry state ID and expected version, are deduplicated, and advance state when the worker confirms broker completion.
+
+## Institutional operator interface
+
+The UI is a progressive-enhancement FastAPI/Jinja application with eight independent workspaces under a shared shell. `app/api/dashboard.py` owns page routes, versioned summary projections, paginated journal reads, and CSV exports. `UiProjectionService` converts durable domain state into JSON-safe typed contracts; new templates never receive ORM rows.
+
+Static design tokens, components, page CSS, API normalization, dialogs, filtering, and page controllers live under `app/static`. Global status exposes execution mode, emergency state, database readiness, reconciliation, incidents, and failed alerts. Mobile is monitoring-first: complex configuration and capital-impacting controls are removed below 768px, while emergency-halt activation remains available.
+
+No UI action arms live trading. Position management requires an exact current broker-ticket set, typed confirmation, and an audit reason; the server rejects stale ticket scopes and writes an operational audit event. Strategy screens separate standalone metrics from marginal portfolio contribution and do not expose lifecycle transitions when evidence is incomplete.

@@ -1,0 +1,184 @@
+- generic [active] [ref=e1]:
+  - link "Skip to main content" [ref=e2] [cursor=pointer]:
+    - /url: "#main-content"
+  - generic [ref=e3]:
+    - complementary "Primary navigation" [ref=e4]:
+      - link "Beacon Institutional" [ref=e5] [cursor=pointer]:
+        - /url: /
+        - generic [aria-hidden] [ref=e6]: B
+      - generic [ref=e8]: Workspaces
+      - navigation [ref=e9]:
+        - list [ref=e10]:
+          - listitem [ref=e11]:
+            - link "Command Center" [ref=e12] [cursor=pointer]:
+              - /url: /
+          - listitem [ref=e15]:
+            - link "Market Intelligence" [ref=e16] [cursor=pointer]:
+              - /url: /ui/market-intelligence
+          - listitem [ref=e19]:
+            - link "Strategies" [ref=e20] [cursor=pointer]:
+              - /url: /ui/strategies
+          - listitem [ref=e23]:
+            - link "Portfolio & Risk" [ref=e24] [cursor=pointer]:
+              - /url: /ui/portfolio-risk
+          - listitem [ref=e27]:
+            - link "Positions & Execution" [ref=e28] [cursor=pointer]:
+              - /url: /ui/positions-execution
+          - listitem [ref=e31]:
+            - link "Research Lab" [ref=e32] [cursor=pointer]:
+              - /url: /ui/research-lab
+          - listitem [ref=e35]:
+            - link "Operations" [ref=e36] [cursor=pointer]:
+              - /url: /ui/operations
+          - listitem [ref=e39]:
+            - link "Administration" [ref=e40] [cursor=pointer]:
+              - /url: /ui/administration
+    - generic [ref=e43]:
+      - banner "System status" [ref=e44]:
+        - generic [ref=e45]:
+          - generic [ref=e46]: DEVELOPMENT
+          - generic [ref=e47]: DRY RUN
+          - generic [ref=e48]: Risk controls normal
+          - generic [ref=e49]: DB sqlite
+          - generic [ref=e50]: Reconciliation NOT_RUN
+        - generic [ref=e51]:
+          - generic "Control-key protected operator session" [ref=e52]: Operator role
+          - generic [ref=e53]: Control API key
+          - textbox "Control API key" [ref=e54]:
+            - /placeholder: Control key
+      - status [ref=e55]:
+        - strong [ref=e56]: DEVELOPMENT SAFE MODE
+        - generic [ref=e57]: Live execution is disarmed. No institutional control exceptions are active.
+      - main [ref=e58]:
+        - generic [ref=e59]:
+          - generic [ref=e60]:
+            - generic [ref=e61]: Institutional command center
+            - heading "Portfolio control surface" [level=1] [ref=e62]
+            - paragraph [ref=e63]: Risk posture, market state, execution controls, and operational attention in one view.
+          - generic [ref=e64]:
+            - button "Run Strategy Now" [ref=e65] [cursor=pointer]
+            - button "Start automation" [ref=e66] [cursor=pointer]
+            - button "Stop automation" [ref=e67] [cursor=pointer]
+        - alert [ref=e68]:
+          - strong [ref=e69]: Market Data Error
+          - generic [ref=e70]: "Could not load live market data: mt5: MT5 initialize failed (-6): Terminal: Authorization failed"
+        - region "Primary system metrics" [ref=e71]:
+          - article [ref=e72]:
+            - generic [ref=e73]: Execution posture
+            - generic [ref=e74]: DRY RUN
+            - generic [ref=e75]: MT5 · DEVELOPMENT
+          - article [ref=e76]:
+            - generic [ref=e77]: Managed positions
+            - generic [ref=e78]: "0"
+            - generic [ref=e79]: 0 recent risk rejections
+          - article [ref=e80]:
+            - generic [ref=e81]: Open incidents
+            - generic [ref=e82]: "0"
+            - generic [ref=e83]: 0 critical · 0 failed alerts
+          - article [ref=e84]:
+            - generic [ref=e85]: Current opportunity
+            - generic [ref=e86]: UNAVAILABLE
+            - generic [ref=e87]: No fresh snapshot
+        - generic [ref=e88]:
+          - generic [ref=e89]:
+            - article [ref=e90]:
+              - generic [ref=e91]:
+                - generic [ref=e92]:
+                  - heading "Attention queue" [level=2] [ref=e93]
+                  - generic [ref=e94]: Only control exceptions and required operator decisions.
+                - generic [ref=e95]: HEALTHY
+              - list [ref=e97]:
+                - listitem [ref=e98]:
+                  - generic [ref=e99]: INFO
+                  - generic [ref=e100]: No active institutional control exceptions.
+            - article [ref=e101]:
+              - generic [ref=e102]:
+                - generic [ref=e103]:
+                  - heading "Open position risk" [level=2] [ref=e104]
+                  - generic [ref=e105]: Broker-linked management state; no inferred positions.
+                - link "Open blotter" [ref=e106] [cursor=pointer]:
+                  - /url: /ui/positions-execution
+              - table [ref=e108]:
+                - rowgroup [ref=e109]:
+                  - row [ref=e110]:
+                    - columnheader "Symbol" [ref=e111]
+                    - columnheader "Stage" [ref=e112]
+                    - columnheader "Entry" [ref=e113]
+                    - columnheader "Stop" [ref=e114]
+                    - columnheader "Remaining" [ref=e115]
+                    - columnheader "Version" [ref=e116]
+                - rowgroup [ref=e117]:
+                  - row [ref=e118]:
+                    - cell "No managed positions. This is not evidence of broker connectivity." [ref=e119]
+            - article [ref=e120]:
+              - generic [ref=e121]:
+                - generic [ref=e122]:
+                  - heading "Recent execution timeline" [level=2] [ref=e123]
+                  - generic [ref=e124]: Submission, fill, and reconciliation remain distinct states.
+                - link "Inspect all" [ref=e125] [cursor=pointer]:
+                  - /url: /ui/positions-execution
+              - table [ref=e127]:
+                - rowgroup [ref=e128]:
+                  - row [ref=e129]:
+                    - columnheader "Time" [ref=e130]
+                    - columnheader "Symbol" [ref=e131]
+                    - columnheader "Side" [ref=e132]
+                    - columnheader "Status" [ref=e133]
+                    - columnheader "Fill" [ref=e134]
+                    - columnheader "Reconciliation" [ref=e135]
+                - rowgroup [ref=e136]:
+                  - row [ref=e137]:
+                    - cell "No execution journal entries." [ref=e138]
+          - complementary [ref=e139]:
+            - article [ref=e140]:
+              - generic [ref=e142]:
+                - heading "Daily risk envelope" [level=2] [ref=e143]
+                - generic [ref=e144]: Hard entry limits
+              - generic [ref=e145]:
+                - generic [ref=e146]:
+                  - text: Daily limit
+                  - strong [ref=e147]: 3.0%
+                - generic [ref=e148]:
+                  - text: Daily kill
+                  - strong [ref=e149]: 4.0%
+                - generic [ref=e150]:
+                  - text: Weekly
+                  - strong [ref=e151]: 6.0%
+                - generic [ref=e152]:
+                  - text: Drawdown
+                  - strong [ref=e153]: 10.0%
+            - article [ref=e154]:
+              - generic [ref=e156]:
+                - heading "Emergency entry control" [level=2] [ref=e157]
+                - generic [ref=e158]: Exits remain available when active.
+              - generic [ref=e159]:
+                - generic [ref=e160]:
+                  - generic [ref=e161]: Mandatory audit reason
+                  - textbox "Mandatory audit reason" [ref=e162]:
+                    - /placeholder: Describe the observed risk or release evidence
+                - generic [ref=e163]:
+                  - button "Activate entry halt" [ref=e164] [cursor=pointer]
+                  - button "Release halt" [ref=e165] [cursor=pointer]
+            - article [ref=e166]:
+              - generic [ref=e168]:
+                - heading "Scheduler" [level=2] [ref=e169]
+                - generic [ref=e170]: Current cycle state
+              - generic [ref=e171]:
+                - generic [ref=e172]:
+                  - text: Last run
+                  - generic [ref=e173]: Never
+                - generic [ref=e174]:
+                  - text: Next check
+                  - generic [ref=e175]: Pending first run
+                - generic [ref=e176]:
+                  - text: Last error
+                  - generic [ref=e177]: "Could not load live market data: mt5: MT5 initialize failed (-6): Terminal: Authorization failed"
+        - generic [ref=e178]:
+          - generic [ref=e180]:
+            - heading "MT5 Profile Intake" [level=2] [ref=e181]
+            - generic [ref=e182]: Credential storage and activation are managed separately in Administration.
+          - generic [ref=e183]:
+            - strong [ref=e184]: "Primary Broker Symbol:"
+            - text: EURUSDm ·
+            - link "Open profile administration" [ref=e185] [cursor=pointer]:
+              - /url: /ui/administration

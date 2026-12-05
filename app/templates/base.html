@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <title>{% block title %}{{ settings.app_name }}{% endblock %}</title>
+  <link rel="stylesheet" href="/static/css/tokens.css">
+  <link rel="stylesheet" href="/static/css/base.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/pages.css">
+  <script src="/static/js/api-client.js" defer></script>
+  <script src="/static/js/dialogs.js" defer></script>
+  <script src="/static/js/tables.js" defer></script>
+  <script src="/static/js/app-shell.js" defer></script>
+  {% block head %}{% endblock %}
+</head>
+<body data-workspace="{{ active_page }}" data-compat-refresh="void refreshStatus();">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <div class="app-shell">
+    <aside class="nav-rail" aria-label="Primary navigation">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true">B</span>
+        <span class="brand-name">Beacon Institutional</span>
+      </a>
+      <div class="nav-label">Workspaces</div>
+      <nav>
+        <ul class="nav-list">
+          {% for item in navigation %}
+          <li><a class="nav-link" href="{{ item.href }}" {% if active_page == item.id %}aria-current="page"{% endif %}><span class="nav-dot" aria-hidden="true"></span><span>{{ item.label }}</span></a></li>
+          {% endfor %}
+        </ul>
+      </nav>
+    </aside>
+    <div class="app-body">
+      <header class="topbar" aria-label="System status">
+        <div class="topbar-status">
+          <span class="badge badge--{{ 'critical' if system_health.live_armed else 'info' }}">{{ system_health.environment }}</span>
+          <span class="badge badge--{{ 'critical' if system_health.execution_mode == 'LIVE_ARMED' else 'healthy' }}">{{ system_health.execution_mode|replace('_', ' ') }}</span>
+          <span class="badge badge--{{ 'critical' if system_health.emergency_halt else 'healthy' }}">{{ 'Entry halted' if system_health.emergency_halt else 'Risk controls normal' }}</span>
+          <span class="badge badge--{{ 'healthy' if system_health.database_ready else 'critical' }}">DB {{ system_health.database_dialect }}</span>
+          <span class="badge badge--{{ 'healthy' if system_health.reconciliation_status == 'READY' else 'warning' }}">Reconciliation {{ system_health.reconciliation_status }}</span>
+          {% if operations_summary.critical_incidents %}<span class="badge badge--critical">{{ operations_summary.critical_incidents }} critical incident{% if operations_summary.critical_incidents != 1 %}s{% endif %}</span>{% endif %}
+          {% if operations_summary.failed_alerts %}<span class="badge badge--critical">{{ operations_summary.failed_alerts }} failed alert{% if operations_summary.failed_alerts != 1 %}s{% endif %}</span>{% endif %}
+        </div>
+        <div class="topbar-actions"><span class="muted">{{ current_principal.display_name }}</span><span class="badge badge--info">{{ current_principal.role }}</span></div>
+      </header>
+      {% if system_health.live_armed %}
+      <div class="safety-banner safety-banner--critical" role="alert"><strong>LIVE EXECUTION ARMED</strong><span>Capital-impacting actions may reach the broker. Verify account, reconciliation, and limits.</span></div>
+      {% elif system_health.emergency_halt %}
+      <div class="safety-banner safety-banner--warning" role="alert"><strong>ENTRY HALT ACTIVE</strong><span>New exposure is blocked; protective exits remain available.</span></div>
+      {% elif system_health.critical_messages %}
+      <div class="safety-banner safety-banner--warning" role="status"><strong>ATTENTION</strong><span>{{ system_health.critical_messages[0] }}</span></div>
+      {% else %}
+      <div class="safety-banner safety-banner--safe" role="status"><strong>DEVELOPMENT SAFE MODE</strong><span>Live execution is disarmed. No institutional control exceptions are active.</span></div>
+      {% endif %}
+      <main class="page" id="main-content" tabindex="-1">
+        <div class="mobile-restriction" role="note">Monitoring mode: capital-impacting and complex configuration controls require a desktop operator session.</div>
+        {% block content %}{% endblock %}
+        <div class="result-panel" id="global-result" role="status" aria-live="polite"></div>
+      </main>
+    </div>
+  </div>
+  {% include "partials/confirmation_dialog.html" %}
+  <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

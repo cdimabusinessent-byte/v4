@@ -1,0 +1,117 @@
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime
+from typing import Any
+from uuid import uuid4
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models import TenantCommand, TenantRuntimeState
+from app.services.tenancy import TenantScope, record_tenant_audit, set_database_tenant
+
+
+class TenantRuntimeService:
+    ALLOWED_COMMANDS = {"RUN_CYCLE", "SET_AUTOMATION", "SET_PAIRS", "SET_VOLUME", "EMERGENCY_HALT"}
+
+    def get_state(self, db: Session, scope: TenantScope) -> dict[str, Any]:
+        set_database_tenant(db, scope.tenant_id)
+        state = db.get(TenantRuntimeState, scope.tenant_id)
+        if state is None:
+            state = TenantRuntimeState(tenant_id=scope.tenant_id, auto_trading_enabled=False, emergency_halt_enabled=False, selected_symbols_json="[]", symbol_volumes_json="{}", version=1)
+            db.add(state)
+            db.commit()
+            db.refresh(state)
+        return self._state(state)
+
+    def select_profile(self, db: Session, scope: TenantScope, profile_id: int) -> dict[str, Any]:
+        self.get_state(db, scope)
+        state = db.get(TenantRuntimeState, scope.tenant_id)
+        state.active_profile_id = profile_id
+        state.auto_trading_enabled = False
+        state.version += 1
+        state.updated_at = datetime.now(UTC)
+        db.add(state)
+        db.commit()
+        db.refresh(state)
+        return self._state(state)
+
+    def enqueue(self, db: Session, scope: TenantScope, command_type: str, payload: dict[str, Any], idempotency_key: str | None = None) -> dict[str, Any]:
+        command_type = command_type.strip().upper()
+        if command_type not in self.ALLOWED_COMMANDS:
+            raise ValueError("Unsupported tenant runtime command.")
+        key = (idempotency_key or str(uuid4())).strip()
+        existing = db.scalar(select(TenantCommand).where(TenantCommand.tenant_id == scope.tenant_id, TenantCommand.idempotency_key == key))
+        if existing is not None:
+            return self._command(existing)
+        command = TenantCommand(tenant_id=scope.tenant_id, actor_user_id=int(scope.actor_user_id or 0), command_type=command_type, idempotency_key=key, payload_json=json.dumps(payload, sort_keys=True, default=str), status="QUEUED")
+        db.add(command)
+        db.commit()
+        db.refresh(command)
+        record_tenant_audit(db, scope, action=f"TENANT_COMMAND_{command_type}", resource_type="TENANT_COMMAND", resource_id=command.id)
+        return self._command(command)
+
+    def list_commands(self, db: Session, scope: TenantScope, limit: int = 100) -> list[dict[str, Any]]:
+        rows = db.scalars(select(TenantCommand).where(TenantCommand.tenant_id == scope.tenant_id).order_by(TenantCommand.created_at.desc()).limit(min(max(limit, 1), 200))).all()
+        return [self._command(row) for row in rows]
+
+    async def process_next(self, db: Session, scope: TenantScope, trading_service: Any) -> dict[str, Any] | None:
+        set_database_tenant(db, scope.tenant_id)
+        command = db.scalar(select(TenantCommand).where(TenantCommand.tenant_id == scope.tenant_id, TenantCommand.status == "QUEUED").order_by(TenantCommand.created_at, TenantCommand.id).limit(1))
+        if command is None:
+            return None
+        command.status = "CLAIMED"
+        db.add(command)
+        db.commit()
+        payload = json.loads(command.payload_json or "{}")
+        try:
+            state = db.get(TenantRuntimeState, scope.tenant_id)
+            if state is None:
+                self.get_state(db, scope)
+                state = db.get(TenantRuntimeState, scope.tenant_id)
+            if command.command_type == "RUN_CYCLE":
+                if state.emergency_halt_enabled:
+                    raise PermissionError("Tenant emergency halt blocks new strategy cycles.")
+                result = await trading_service.run_cycle(db, request_id=f"tenant-command-{command.id}")
+            else:
+                if command.command_type == "SET_AUTOMATION":
+                    state.auto_trading_enabled = bool(payload.get("enabled", False))
+                elif command.command_type == "EMERGENCY_HALT":
+                    state.emergency_halt_enabled = bool(payload.get("enabled", True))
+                    if state.emergency_halt_enabled:
+                        state.auto_trading_enabled = False
+                elif command.command_type == "SET_PAIRS":
+                    symbols = [str(item).strip() for item in payload.get("symbols", []) if str(item).strip()]
+                    state.selected_symbols_json = json.dumps(symbols)
+                elif command.command_type == "SET_VOLUME":
+                    volumes = json.loads(state.symbol_volumes_json or "{}")
+                    symbol = str(payload.get("symbol", "")).strip()
+                    volume = float(payload.get("volume_lots", 0))
+                    if not symbol or volume <= 0:
+                        raise ValueError("A symbol and positive volume_lots are required.")
+                    volumes[symbol] = volume
+                    state.symbol_volumes_json = json.dumps(volumes, sort_keys=True)
+                state.version += 1
+                state.updated_at = datetime.now(UTC)
+                db.add(state)
+                result = self._state(state)
+            command.status = "COMPLETED"
+            command.result_json = json.dumps(result, sort_keys=True, default=str)
+            command.completed_at = datetime.now(UTC)
+        except Exception as exc:
+            command.status = "FAILED"
+            command.error = str(exc)[:255]
+            command.completed_at = datetime.now(UTC)
+        db.add(command)
+        db.commit()
+        db.refresh(command)
+        return self._command(command)
+
+    @staticmethod
+    def _state(state: TenantRuntimeState) -> dict[str, Any]:
+        return {"active_profile_id": state.active_profile_id, "auto_trading_enabled": state.auto_trading_enabled, "emergency_halt_enabled": state.emergency_halt_enabled, "selected_symbols": json.loads(state.selected_symbols_json or "[]"), "symbol_volumes": json.loads(state.symbol_volumes_json or "{}"), "version": state.version, "updated_at": state.updated_at.isoformat() if state.updated_at else None}
+
+    @staticmethod
+    def _command(command: TenantCommand) -> dict[str, Any]:
+        return {"id": command.id, "command_type": command.command_type, "status": command.status, "payload": json.loads(command.payload_json or "{}"), "result": json.loads(command.result_json) if command.result_json else None, "error": command.error, "created_at": command.created_at.isoformat() if command.created_at else None, "completed_at": command.completed_at.isoformat() if command.completed_at else None}
