@@ -38,7 +38,8 @@ from app.services.risk_ledger import RiskLedgerService
 from app.services.strategy_engine import StrategyDecision, StrategyEngine
 from app.services.strategy_attribution import StrategyAttributionService, StrategyProbabilityCalibrator
 from app.services.trade_accounting import TradeAccountingService
-from app.domain.trading.snapshots import MarketSnapshot, ExecutionBlockedError
+from app.domain.trading import MarketSnapshot, ExecutionBlockedError
+from app.domain.trading.execution import ExecutionService
 
 
 class TradingService:
@@ -75,6 +76,27 @@ class TradingService:
         self.ml_service = MLSignalService(settings.ml_model_path)
         self._ml_last_retrain_ts: float | None = None
         self._mt5_live_order_enabled_symbols: set[str] = set(settings.effective_mt5_live_order_enabled_symbols)
+        # Domain services (lazy initialization to avoid circular deps)
+        self._execution: ExecutionService | None = None
+
+    @property
+    def execution(self) -> ExecutionService:
+        if self._execution is None:
+            self._execution = ExecutionService(
+                self.settings,
+                self.mt5_execution,
+                self.binance,
+                self.mt5,
+                self.strategy_engine,
+                self.ml_service,
+                self.strategy_attribution,
+                self.strategy_calibrator,
+                self.position_management,
+        self.central_risk,
+        self.emergency_stop,
+        self,  # trading_service for callbacks
+    )
+        return self._execution
 
     def _should_apply_pro_analysis_execution_plan(self, execution_symbol: str, selected_provider: str) -> bool:
         if not self.settings.pro_analysis_execution_enabled:
