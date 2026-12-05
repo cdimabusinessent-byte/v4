@@ -10,7 +10,8 @@ from fastapi.testclient import TestClient
 
 from app.config import get_settings
 from app.database import SessionLocal
-from app.main import app, create_app, get_mobile_auth_service, get_mt5_profile_service, get_trading_service, require_csrf, require_current_principal
+from app.main import app, create_app, get_mobile_auth_service, get_mt5_profile_service, get_trading_service
+from app.api.dependencies import require_csrf, require_current_principal
 from app.models import AuthRateLimitEntry
 from app.services.binance import SymbolRules
 from app.services.rate_limit import AuthRateLimiter
