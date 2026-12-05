@@ -14,6 +14,43 @@ Beacon V4 is a **feature-complete but architecturally strained** FastAPI trading
 
 ---
 
+## 📌 Baseline Commit (Revert Point)
+
+**CRITICAL**: Before any refactoring, a git baseline was created:
+
+| Property | Value |
+|----------|-------|
+| **Commit Hash** | `ee0e5cc` |
+| **Tag** | `baseline-pre-audit-2026-12-05` |
+| **Date** | 2026-12-05 |
+| **Message** | `BASELINE: Pre-audit snapshot 2026-12-05 - Original code before Phase 1 refactoring` |
+| **Files** | 165 files, 33,403 lines |
+
+### **Revert Commands (for future agents)**
+```bash
+# Option 1: Hard reset to baseline (DESTROYS all changes)
+git reset --hard ee0e5cc
+
+# Option 2: Checkout baseline to new branch (SAFE - preserves current work)
+git checkout -b baseline-restore ee0e5cc
+
+# Option 3: Revert specific file to baseline
+git checkout ee0e5cc -- path/to/file.py
+
+# Option 4: View baseline diff vs current
+git diff ee0e5cc HEAD -- path/to/file.py
+```
+
+### **What's Captured in Baseline**
+- All source code (`app/`, `alembic/`, `tests/`, root scripts)
+- Configuration examples (`.env.example`, `.env.production.example`)
+- Documentation (`README.md`, `ARCHITECTURE.md`, `MEMORY.md`, etc.)
+- **NOT captured**: `.env` (contains real credentials - correctly gitignored), `__pycache__/`, `.venv/`, `*.db` files
+
+> **⚠️ WARNING**: If Phase 1+ edits break functionality, use the revert commands above. The baseline represents the last known working state before any refactoring.
+
+---
+
 ## Codebase Structure (Verified)
 
 ```
