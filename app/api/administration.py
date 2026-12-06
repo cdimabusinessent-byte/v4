@@ -16,7 +16,7 @@ from app.api.dependencies import (
     require_mobile_session,
 )
 from app.database import get_db
-from app.schemas import Mt5ProfileActivateRequest, Mt5ProfileCreateRequest, OwnerScopedRequest
+from app.schemas import MobileAuthLoginRequest, MobileAuthRegisterRequest, Mt5ProfileActivateRequest, Mt5ProfileCreateRequest, OwnerScopedRequest
 from app.services.trading import TradingService
 
 
@@ -116,6 +116,7 @@ def build_administration_router(
                 "symbol": snapshot.symbol,
                 "signal_symbol": snapshot.signal_symbol,
                 "execution_symbol": snapshot.execution_symbol,
+                "market_data_symbol": snapshot.market_data_symbol,
                 "strategies": snapshot.strategy_names,
             },
         }
@@ -161,6 +162,7 @@ def build_administration_router(
                 "symbol": snapshot.symbol,
                 "signal_symbol": snapshot.signal_symbol,
                 "execution_symbol": snapshot.execution_symbol,
+                "market_data_symbol": snapshot.market_data_symbol,
                 "strategies": snapshot.strategy_names,
             },
         }
@@ -352,7 +354,7 @@ def build_administration_router(
     @router.post("/api/mobile/auth/register")
     async def mobile_register(
         request: Request,
-        payload: Any,
+        payload: MobileAuthRegisterRequest,
         db: Any = Depends(database_dependency),
         mobile_auth_service: Any = Depends(get_mobile_auth_service),
     ) -> dict[str, Any]:
@@ -372,7 +374,7 @@ def build_administration_router(
     @router.post("/api/mobile/auth/login")
     async def mobile_login(
         request: Request,
-        payload: Any,
+        payload: MobileAuthLoginRequest,
         db: Any = Depends(database_dependency),
         mobile_auth_service: Any = Depends(get_mobile_auth_service),
     ) -> dict[str, Any]:

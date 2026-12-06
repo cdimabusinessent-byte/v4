@@ -1329,10 +1329,14 @@ def test_mobile_mt5_profile_contract_returns_owner_scoped_bootstrap() -> None:
     ]
     app.dependency_overrides[get_trading_service] = lambda: FakeTradingService()
     app.dependency_overrides[get_mt5_profile_service] = lambda: fake_profile_service
-    app.dependency_overrides[get_mobile_auth_service] = lambda: fake_mobile_auth_service
+    # Override the mobile auth service in app state directly
+    original_mobile_auth = getattr(app.state, "mobile_auth_service", None)
+    app.state.mobile_auth_service = fake_mobile_auth_service
 
     try:
         with TestClient(app) as client:
+            # Override mobile auth service after TestClient startup
+            app.state.mobile_auth_service = fake_mobile_auth_service
             response = client.get("/api/mobile/bootstrap", headers={"X-Session-Token": "session-1"})
             assert response.status_code == 200
             payload = response.json()
@@ -1345,6 +1349,10 @@ def test_mobile_mt5_profile_contract_returns_owner_scoped_bootstrap() -> None:
             assert len(payload["profiles"]) == 1
             assert payload["profiles"][0]["server"] == "Broker-MT5Live"
     finally:
+        if original_mobile_auth is not None:
+            app.state.mobile_auth_service = original_mobile_auth
+        else:
+            delattr(app.state, "mobile_auth_service")
         app.dependency_overrides.clear()
 
 
@@ -1473,10 +1481,14 @@ def test_mobile_mt5_snapshot_uses_owner_active_primary_symbol() -> None:
 
     app.dependency_overrides[get_trading_service] = lambda: fake_trading_service
     app.dependency_overrides[get_mt5_profile_service] = lambda: fake_profile_service
-    app.dependency_overrides[get_mobile_auth_service] = lambda: fake_mobile_auth_service
+    # Override the mobile auth service in app state directly
+    original_mobile_auth = getattr(app.state, "mobile_auth_service", None)
+    app.state.mobile_auth_service = fake_mobile_auth_service
 
     try:
         with TestClient(app) as client:
+            # Override mobile auth service after TestClient startup
+            app.state.mobile_auth_service = fake_mobile_auth_service
             response = client.get("/api/mobile/mt5/snapshot", headers={"X-Session-Token": "session-mobile"})
             assert response.status_code == 200
             payload = response.json()
@@ -1487,6 +1499,10 @@ def test_mobile_mt5_snapshot_uses_owner_active_primary_symbol() -> None:
             assert fake_trading_service.last_preview_settings is not None
             assert fake_trading_service.last_preview_settings.mt5_symbol == "GBPUSD+"
     finally:
+        if original_mobile_auth is not None:
+            app.state.mobile_auth_service = original_mobile_auth
+        else:
+            delattr(app.state, "mobile_auth_service")
         app.dependency_overrides.clear()
 
 
