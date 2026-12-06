@@ -460,6 +460,10 @@ class ExecutionService:
             db, runtime_settings, market_data_symbol
         )
 
+    async def build_snapshot(self, db: Session) -> MarketSnapshot:
+        """Build a market snapshot using the current settings."""
+        return await self.build_snapshot_with_runtime_settings(db, self.settings)
+
     async def run_auto_cycle(self, db: Session, request_id: str | None = None) -> dict[str, Any]:
         return await self._get_trading_service().run_auto_cycle(db, request_id=request_id)
 
