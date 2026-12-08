@@ -53,6 +53,7 @@ def require_platform_access(
     db: Session = Depends(get_db),
     authorization: str | None = Header(default=None, alias="Authorization"),
     x_session_token: str | None = Header(default=None, alias="X-Session-Token"),
+    x_control_key: str | None = Header(default=None, alias="X-Control-Key"),
 ) -> PlatformScope:
     """Require platform administrator access.
     
@@ -104,6 +105,52 @@ def require_platform_access(
                 )
     
     raise HTTPException(status_code=401, detail="Platform administrator authentication required.")
+
+
+def require_tenant_or_platform(
+    request: Request,
+    db: Session = Depends(get_db),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    x_session_token: str | None = Header(default=None, alias="X-Session-Token"),
+    x_control_key: str | None = Header(default=None, alias="X-Control-Key"),
+) -> TenantScope | PlatformScope:
+    """Require either tenant session or platform access.
+    
+    In production: requires tenant session OR platform admin session
+    In legacy mode: falls back to control key for platform access
+    """
+    settings: Settings = request.app.state.settings
+    
+    # First try tenant session
+    raw_token = (x_session_token or "").strip()
+    if not raw_token and (authorization or "").lower().startswith("bearer "):
+        raw_token = (authorization or "")[7:].strip()
+    if not raw_token:
+        raw_token = request.cookies.get(settings.saas_cookie_name, "").strip()
+    
+    if raw_token:
+        try:
+            context = request.app.state.mobile_auth_service.get_session_context(db, raw_token)
+        except ValueError as exc:
+            pass  # Fall through to platform access
+        else:
+            principal = context.get("principal")
+            if isinstance(principal, CurrentPrincipal):
+                return principal.scope
+            # Convert to tenant scope
+            user = context["user"]
+            session = context["session"]
+            return TenantScope(
+                tenant_id=str(context.get("tenant_id") or context.get("owner_id")),
+                actor_user_id=int(user.get("internal_id") or 0),
+                actor_public_id=str(user.get("user_id") or user.get("owner_id")),
+                session_id=int(session.get("session_id") or 0),
+                role="OWNER",
+                request_id=request.headers.get("X-Request-Id"),
+            )
+    
+    # Fallback to platform access (with legacy support)
+    return require_platform_access(request, db, authorization, x_session_token, x_control_key)
 
 
 def require_platform_write(

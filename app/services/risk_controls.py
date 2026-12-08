@@ -1,24 +1,44 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from app.models import RiskControlEvent, RiskControlState
+from app.services.tenancy import TenantScope, PlatformScope
 
 
 class EmergencyStopService:
-    """Durable global entry halt with an append-only operator audit trail."""
+    """Durable tenant-scoped entry halt with an append-only operator audit trail.
+    
+    Uses tenant-qualified keys: tenant:{tenant_id}:emergency_entry_halt
+    Platform scope uses: platform:emergency_entry_halt
+    """
 
-    SCOPE = "global"
     CONTROL_NAME = "emergency_entry_halt"
 
-    def get_state(self, db: Session) -> dict[str, object]:
-        state = db.get(RiskControlState, self.SCOPE)
+    def _get_scope_key(self, scope: TenantScope | PlatformScope) -> str:
+        """Generate tenant-qualified scope key."""
+        if isinstance(scope, PlatformScope):
+            return "platform:emergency_entry_halt"
+        return f"tenant:{scope.tenant_id}:emergency_entry_halt"
+
+    def _get_tenant_id(self, scope: TenantScope | PlatformScope) -> str:
+        """Extract tenant_id from scope."""
+        if isinstance(scope, PlatformScope):
+            return "platform"
+        return scope.tenant_id
+
+    def get_state(self, db: Session, scope: TenantScope | PlatformScope) -> dict[str, Any]:
+        scope_key = self._get_scope_key(scope)
+        tenant_id = self._get_tenant_id(scope)
+        state = db.get(RiskControlState, scope_key)
         if state is None:
             return {
-                "scope": self.SCOPE,
+                "scope": scope_key,
+                "tenant_id": tenant_id,
                 "enabled": False,
                 "reason": None,
                 "changed_by": None,
@@ -27,9 +47,12 @@ class EmergencyStopService:
                 "blocks": ["BUY"],
                 "exits_allowed": True,
             }
-        return self._serialize_state(state)
+        return self._serialize_state(state, scope_key, tenant_id)
 
-    def set_state(self, db: Session, *, enabled: bool, reason: str, changed_by: str) -> dict[str, object]:
+    def set_state(self, db: Session, scope: TenantScope | PlatformScope, *, enabled: bool, reason: str, changed_by: str) -> dict[str, Any]:
+        scope_key = self._get_scope_key(scope)
+        tenant_id = self._get_tenant_id(scope)
+        
         normalized_reason = reason.strip()
         normalized_actor = changed_by.strip()
         if not normalized_reason:
@@ -38,11 +61,12 @@ class EmergencyStopService:
             raise ValueError("An operator identity is required for every emergency-stop change.")
 
         now = datetime.now(UTC)
-        state = db.get(RiskControlState, self.SCOPE)
+        state = db.get(RiskControlState, scope_key)
         previous_enabled = bool(state.emergency_stop_enabled) if state is not None else False
         if state is None:
             state = RiskControlState(
-                scope=self.SCOPE,
+                scope=scope_key,
+                tenant_id=tenant_id,
                 emergency_stop_enabled=bool(enabled),
                 reason=normalized_reason,
                 changed_by=normalized_actor[:128],
@@ -58,7 +82,8 @@ class EmergencyStopService:
                 state.activated_at = now
 
         event = RiskControlEvent(
-            scope=self.SCOPE,
+            tenant_id=tenant_id,
+            scope=scope_key,
             control_name=self.CONTROL_NAME,
             previous_enabled=previous_enabled,
             enabled=bool(enabled),
@@ -74,20 +99,23 @@ class EmergencyStopService:
             db.rollback()
             raise
         db.refresh(state)
-        return self._serialize_state(state)
+        return self._serialize_state(state, scope_key, tenant_id)
 
-    def entry_block_reason(self, db: Session, action: str) -> str | None:
+    def entry_block_reason(self, db: Session, action: str, scope: TenantScope | PlatformScope) -> str | None:
         if action.upper() != "BUY":
             return None
-        state = db.get(RiskControlState, self.SCOPE)
+        scope_key = self._get_scope_key(scope)
+        state = db.get(RiskControlState, scope_key)
         if state is None or not state.emergency_stop_enabled:
             return None
         return f"Risk block: emergency entry halt is active. Reason: {state.reason}"
 
-    def list_events(self, db: Session, limit: int = 50) -> list[dict[str, object]]:
+    def list_events(self, db: Session, scope: TenantScope | PlatformScope, limit: int = 50) -> list[dict[str, Any]]:
+        scope_key = self._get_scope_key(scope)
+        tenant_id = self._get_tenant_id(scope)
         events = db.scalars(
             select(RiskControlEvent)
-            .where(RiskControlEvent.scope == self.SCOPE)
+            .where(RiskControlEvent.scope == scope_key, RiskControlEvent.tenant_id == tenant_id)
             .order_by(desc(RiskControlEvent.created_at), desc(RiskControlEvent.id))
             .limit(max(1, min(int(limit), 500)))
         ).all()
@@ -95,6 +123,7 @@ class EmergencyStopService:
             {
                 "id": event.id,
                 "scope": event.scope,
+                "tenant_id": event.tenant_id,
                 "control_name": event.control_name,
                 "previous_enabled": event.previous_enabled,
                 "enabled": event.enabled,
@@ -106,9 +135,10 @@ class EmergencyStopService:
         ]
 
     @staticmethod
-    def _serialize_state(state: RiskControlState) -> dict[str, object]:
+    def _serialize_state(state: RiskControlState, scope_key: str, tenant_id: str) -> dict[str, Any]:
         return {
-            "scope": state.scope,
+            "scope": scope_key,
+            "tenant_id": tenant_id,
             "enabled": state.emergency_stop_enabled,
             "reason": state.reason,
             "changed_by": state.changed_by,

@@ -40,6 +40,8 @@ from app.api.dependencies import (
     require_current_principal,
     require_mobile_session,
     require_platform_access,
+    require_platform_write,
+    require_tenant_or_platform,
 )
 from app.api.dashboard import build_dashboard_router
 from app.api.execution import build_execution_router
@@ -677,7 +679,7 @@ def create_app() -> FastAPI:
     @app.get("/api/status")
     async def get_status(
         request: Request,
-        _: None = Depends(enforce_operator_access),
+        platform_scope: PlatformScope = Depends(require_platform_access),
         db: Session = Depends(get_db),
         trading_service: TradingService = Depends(get_trading_service),
     ) -> dict[str, Any]:
@@ -763,30 +765,29 @@ def create_app() -> FastAPI:
     async def get_emergency_stop(
         request: Request,
         limit: int = Query(default=50, ge=1, le=500),
-        _: None = Depends(enforce_operator_access),
+        principal: CurrentPrincipal = Depends(require_current_principal),
         db: Session = Depends(get_db),
     ) -> dict[str, Any]:
         service: EmergencyStopService = request.app.state.emergency_stop
-        return {"state": service.get_state(db), "events": service.list_events(db, limit=limit)}
+        return {"state": service.get_state(db, principal.scope), "events": service.list_events(db, principal.scope, limit=limit)}
 
     @app.post("/api/risk/emergency-stop")
     async def set_emergency_stop(
         payload: EmergencyStopUpdateRequest,
         request: Request,
-        _: None = Depends(enforce_write_access),
+        principal: CurrentPrincipal = Depends(require_csrf),
         db: Session = Depends(get_db),
     ) -> dict[str, Any]:
         service: EmergencyStopService = request.app.state.emergency_stop
-        client_host = request.client.host if request.client else "unknown"
-        actor = f"platform-operator@{client_host}"
+        actor = f"tenant-operator@{principal.user_public_id}"
         try:
-            state = service.set_state(db, enabled=payload.enabled, reason=payload.reason, changed_by=actor)
+            state = service.set_state(db, principal.scope, enabled=payload.enabled, reason=payload.reason, changed_by=actor)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {"state": state, "message": "Emergency entry halt updated; position-reducing exits remain allowed."}
 
     @app.get("/api/reconciliation/status")
-    async def get_reconciliation_status(request: Request, _: None = Depends(enforce_operator_access)) -> dict[str, Any]:
+    async def get_reconciliation_status(request: Request, principal: CurrentPrincipal = Depends(require_current_principal)) -> dict[str, Any]:
         return {
             "last_run": request.app.state.bot_state.get("reconciliation_last_run"),
             "last_error": request.app.state.bot_state.get("reconciliation_last_error"),
@@ -799,7 +800,7 @@ def create_app() -> FastAPI:
         symbol: str | None = None,
         reconciliation_status: str | None = None,
         since: str | None = None,
-        _: None = Depends(enforce_operator_access),
+        scope: TenantScope | PlatformScope = Depends(require_tenant_or_platform),
         db: Session = Depends(get_db),
         trading_service: TradingService = Depends(get_trading_service),
     ) -> dict[str, Any]:
@@ -860,12 +861,13 @@ def create_app() -> FastAPI:
         }
 
     @app.get("/metrics", response_class=PlainTextResponse)
-    async def metrics(request: Request, _: None = Depends(enforce_operator_access)) -> PlainTextResponse:
+    async def metrics(request: Request, platform_scope: PlatformScope = Depends(require_platform_access)) -> PlainTextResponse:
         observability: ObservabilityStore = request.app.state.observability
         return PlainTextResponse(content=observability.render_prometheus(), media_type="text/plain; version=0.0.4")
 
     @app.get("/api/ml/status")
     async def ml_status(
+        principal: CurrentPrincipal = Depends(require_current_principal),
         trading_service: TradingService = Depends(get_trading_service),
     ) -> dict[str, Any]:
         return trading_service.ml_service.status()
@@ -873,7 +875,7 @@ def create_app() -> FastAPI:
     @app.post("/api/ml/train")
     async def ml_train(
         request: MLTrainRequest,
-        _: None = Depends(enforce_write_access),
+        platform_scope: PlatformScope = Depends(require_platform_write),
         db: Session = Depends(get_db),
         trading_service: TradingService = Depends(get_trading_service),
     ) -> dict[str, Any]:
@@ -896,6 +898,7 @@ def create_app() -> FastAPI:
     @app.post("/api/ml/predict")
     async def ml_predict(
         request: MLPredictRequest,
+        principal: CurrentPrincipal = Depends(require_current_principal),
         trading_service: TradingService = Depends(get_trading_service),
     ) -> dict[str, Any]:
         features = request.model_dump()

@@ -682,8 +682,9 @@ class TradingService:
         db: Session,
         snapshot: MarketSnapshot,
         request_id: str | None = None,
+        scope: TenantScope | None = None,
     ) -> str | None:
-        reason = await self._evaluate_execution_block_reason(db, snapshot, request_id=request_id)
+        reason = await self._evaluate_execution_block_reason(db, snapshot, request_id=request_id, scope=scope)
         decision = self.central_risk.from_block_reason(reason)
         self.central_risk.persist(
             db,
@@ -699,11 +700,17 @@ class TradingService:
         db: Session,
         snapshot: MarketSnapshot,
         request_id: str | None = None,
+        scope: TenantScope | None = None,
     ) -> str | None:
         if snapshot.suggested_action not in {"BUY", "SELL"}:
             return None
 
-        emergency_reason = self.emergency_stop.entry_block_reason(db, snapshot.suggested_action)
+        # Use local tenant scope if not provided (for backward compatibility with web process)
+        from app.services.tenancy import TenantScope
+        if scope is None:
+            scope = TenantScope(tenant_id="local")
+        
+        emergency_reason = self.emergency_stop.entry_block_reason(db, snapshot.suggested_action, scope)
         if emergency_reason:
             return emergency_reason
 
@@ -1498,7 +1505,7 @@ class TradingService:
 
         if snapshot.suggested_action in {"BUY", "SELL"}:
             async with self._get_symbol_lock(snapshot.execution_symbol):
-                block_reason = await self._execution_block_reason(db, snapshot, request_id=request_id)
+                block_reason = await self._execution_block_reason(db, snapshot, request_id=request_id, scope=None)
                 if block_reason:
                     result["execution_block"] = block_reason
                     return result
@@ -1564,7 +1571,7 @@ class TradingService:
             return result
 
         async with self._get_symbol_lock(execution_snapshot.execution_symbol):
-            block_reason = await self._execution_block_reason(db, execution_snapshot, request_id=request_id)
+            block_reason = await self._execution_block_reason(db, execution_snapshot, request_id=request_id, scope=None)
             if block_reason:
                 result["execution_block"] = block_reason
                 return result
@@ -1849,7 +1856,7 @@ class TradingService:
 
         if snapshot.suggested_action in {"BUY", "SELL"}:
             async with self._get_symbol_lock(snapshot.execution_symbol):
-                block_reason = await self._execution_block_reason(db, snapshot, request_id=request_id)
+                block_reason = await self._execution_block_reason(db, snapshot, request_id=request_id, scope=None)
                 if block_reason:
                     result["execution_block"] = block_reason
                     return result

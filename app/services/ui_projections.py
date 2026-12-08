@@ -160,9 +160,11 @@ class UiProjectionService:
     )
 
     def build(self, db: Session, app_state: Any, tenant_id: str = "local") -> dict[str, Any]:
+        from app.services.tenancy import TenantScope
+        tenant_scope = TenantScope(tenant_id=tenant_id)
         settings = app_state.settings
         bot_state = app_state.bot_state
-        emergency = app_state.emergency_stop.get_state(db)
+        emergency = app_state.emergency_stop.get_state(db, tenant_scope)
         database = app_state.operations.database_readiness(
             db, production=str(settings.environment).lower() == "production"
         )

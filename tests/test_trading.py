@@ -1531,6 +1531,7 @@ async def test_queued_mt5_close_preserves_position_ticket_through_worker() -> No
     assert job.position_ticket == 987654321
     service.emergency_stop.set_state(
         db,
+        TenantScope("local"),
         enabled=True,
         reason="Incident entry halt",
         changed_by="queue-test-operator",
@@ -1579,6 +1580,7 @@ async def test_queue_worker_rechecks_emergency_stop_before_submitting_queued_buy
     )
     service.emergency_stop.set_state(
         db,
+        TenantScope("local"),
         enabled=True,
         reason="Broker incident detected after queueing",
         changed_by="queue-test-operator",
@@ -1826,6 +1828,7 @@ async def test_emergency_stop_blocks_new_buy_before_broker_submission() -> None:
     service.strategy_engine = AlwaysBuyEngine()
     service.emergency_stop.set_state(
         db,
+        TenantScope("local"),
         enabled=True,
         reason="Operator safety test",
         changed_by="test-operator",
@@ -1893,6 +1896,7 @@ async def test_mt5_active_position_cap_allows_position_reducing_sell_when_limit_
     service.strategy_engine = AlwaysSellEngine()
     service.emergency_stop.set_state(
         db,
+        TenantScope("local"),
         enabled=True,
         reason="New exposure halted during incident",
         changed_by="test-operator",

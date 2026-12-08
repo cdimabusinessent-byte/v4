@@ -5,11 +5,18 @@ from typing import Any, Callable
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import enforce_write_access, get_trading_service
+from app.api.dependencies import (
+    enforce_write_access,
+    get_trading_service,
+    require_current_principal,
+    require_platform_access,
+    require_platform_write,
+)
 from app.database import get_db
 from app.schemas import ResearchIngestRequest, StrategyLifecycleTransitionRequest, StrategyScorecardCreateRequest
 from app.services.strategy_governance import StrategyGovernanceService, StrategyLifecycle
 from app.services.trading import TradingService
+from app.services.tenancy import CurrentPrincipal, PlatformScope
 
 
 def build_strategies_router(
@@ -23,7 +30,7 @@ def build_strategies_router(
     @router.get("/api/strategies/governance")
     async def strategy_governance(
         request: Request,
-        _: None = Depends(write_dependency),
+        principal: CurrentPrincipal = Depends(require_current_principal),
         db: Session = Depends(database_dependency),
     ) -> dict[str, Any]:
         service: StrategyGovernanceService = request.app.state.strategy_governance
@@ -37,7 +44,7 @@ def build_strategies_router(
         strategy_id: str,
         payload: StrategyScorecardCreateRequest,
         request: Request,
-        _: None = Depends(write_dependency),
+        platform_scope: PlatformScope = Depends(require_platform_write),
         db: Session = Depends(database_dependency),
     ) -> dict[str, Any]:
         service: StrategyGovernanceService = request.app.state.strategy_governance
@@ -63,7 +70,7 @@ def build_strategies_router(
         strategy_id: str,
         payload: ResearchIngestRequest,
         request: Request,
-        _: None = Depends(write_dependency),
+        platform_scope: PlatformScope = Depends(require_platform_write),
         db: Session = Depends(database_dependency),
         trading_service: TradingService = Depends(trading_dependency),
     ) -> dict[str, Any]:
@@ -88,7 +95,7 @@ def build_strategies_router(
         strategy_id: str,
         payload: StrategyLifecycleTransitionRequest,
         request: Request,
-        _: None = Depends(write_dependency),
+        platform_scope: PlatformScope = Depends(require_platform_write),
         db: Session = Depends(database_dependency),
         trading_service: TradingService = Depends(trading_dependency),
     ) -> dict[str, Any]:

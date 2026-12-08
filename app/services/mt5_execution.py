@@ -312,7 +312,7 @@ class Mt5ExecutionService:
         if job is None:
             return None
 
-        emergency_reason = self.emergency_stop.entry_block_reason(db, job.action)
+        emergency_reason = self.emergency_stop.entry_block_reason(db, job.action, scope)
         if emergency_reason:
             error = f"Queued MT5 execution blocked before broker submission: {emergency_reason}"
             self.fail_job(db, job, error)

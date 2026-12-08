@@ -4,9 +4,10 @@ from typing import Any, Callable
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from app.api.dependencies import enforce_write_access, get_trading_service
+from app.api.dependencies import enforce_write_access, get_trading_service, require_current_principal, require_csrf
 from app.schemas import ProAnalysisExecuteRequest, ProAnalysisRequest
 from app.domain.analysis import ProfessionalAnalysisService
+from app.services.tenancy import CurrentPrincipal
 
 
 def build_market_intelligence_router(
@@ -20,6 +21,7 @@ def build_market_intelligence_router(
     async def run_professional_analysis(
         payload: ProAnalysisRequest,
         request: Request,
+        principal: CurrentPrincipal = Depends(require_current_principal),
         trading_service: Any = Depends(trading_dependency),
     ) -> dict[str, Any]:
         settings = request.app.state.settings
@@ -38,7 +40,7 @@ def build_market_intelligence_router(
     async def execute_professional_analysis(
         payload: ProAnalysisExecuteRequest,
         request: Request,
-        _: None = Depends(write_dependency),
+        principal: CurrentPrincipal = Depends(require_csrf),
         db: Any = None,
         trading_service: Any = Depends(trading_dependency),
     ) -> dict[str, Any]:
