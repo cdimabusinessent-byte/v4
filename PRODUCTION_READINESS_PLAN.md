@@ -1,0 +1,536 @@
+# Beacon V4 — Production Readiness Remediation Plan
+
+**Status:** Active — ready for execution
+**Created:** 2026-12-08
+**Baseline:** `master` @ `879b5e9`, migration `20261202_000018`
+**Evidence:** `AUDIT_REPORT_2026-12-06.md` plus the 2026-12-08 code, SQLite, TestClient, and PostgreSQL probes
+**Objective:** Reach a defensible production-ready state for multi-tenant SaaS without breaking existing local/desktop behavior or regressing the current SQLite baseline (148 passed, 10 skipped).
+
+---
+
+## 0. Non-negotiable guardrails
+
+These rules apply to every task in this plan.
+
+1. **No live trading and no public signup** until the release gates in section 8 pass.
+2. **Additive-first.** Add the new path, migrate callers, verify, then remove the old path. Never delete a legacy module, route, or column in the same release that introduces its replacement.
+3. **Compatibility switches, fail closed in production.**
+   - `SAAS_AUTH_REQUIRED` — existing master switch (default `true`). In production it is the enforcement switch; in development the legacy compatibility path below may still be used.
+   - `LEGACY_CONTROL_API_ENABLED` — new boolean. Default `true` in development/CI, forced `false` in production.
+   - `SAAS_PLATFORM_ADMIN_ENABLED` — new boolean. Default `false`; platform-wide routes stay closed until an explicit platform-admin role exists.
+4. **Every change ships with negative tests.** A passing happy-path test is not acceptance evidence for an authorization or isolation change.
+5. **No unscoped private-data query may remain reachable from HTTP.** SQLite tests must assert predicates even though SQLite has no RLS.
+6. **Migrations use expand → backfill → verify → enforce → contract.** Downgrades must be tested. SQLite paths use `batch_alter_table`.
+7. **One workstream at a time.** P0 before P1, P1 before P2. Architecture cleanup (P4) may run in parallel only after P0 is merged and green.
+8. **Tag every milestone** (`production-p0-auth-2026-12-XX`, etc.) and record the tag in `AUDIT_MEMORY.md`.
+9. **Documentation truth.** Update line counts, migration head, test counts, and completion status in the same PR that changes them. No “100%” claim while tests are skipped.
+
+---
+
+## 1. Current architecture snapshot
+
+| Layer | Current implementation | Production gap |
+|---|---|---|
+| Web app | `app/main.py` (892 lines) creates the app, mounts 12 routers, and keeps legacy inline routes | Inline legacy routes use IP/optional control-key auth, not the session principal |
+| New UI | 8 Jinja workspaces under `app/api/dashboard.py`, session-authenticated via `require_current_principal` | Projections include platform-wide evidence/global state; `/legacy-dashboard` is unprotected |
+| Auth | `CurrentPrincipal` → `TenantScope`; scrypt passwords; HttpOnly cookie; CSRF HMAC | Legacy `enforce_operator_access`/`enforce_write_access` only check IP + optional shared key |
+| Tenancy | `tenant_id` on 21 private tables; migration 17/18; forced RLS policies using `app.tenant_id` | No non-bypass app role provisioning; CI uses `postgres` superuser; several services still query globally |
+| Execution | Web queues `Mt5ExecutionJob`; one `app.mt5_worker` process per tenant/profile; lease + fencing token | Lease heartbeat/release omit tenant context; claim has no fencing validation; RLS breaks post-commit refresh |
+| Persistence | SQLite for dev; PostgreSQL required in production | Stale PG tests use removed model fields and the wrong GUC; they do not run |
+| UI projections | Typed Pydantic contracts with `schema_version: "1.0"` | `DeploymentEvidence`, restore drills, secret rotations, and global emergency state are exposed to every tenant |
+| Config/models | Packages exist, but dead `app/config.py` and `app/models.py` duplicates remain | Duplicate field definitions and duplicate placeholder classes create drift risk |
+
+### Critical findings this plan must close
+
+- Anonymous localhost requests can read `/api/status`, `/metrics`, journals, reconciliation, ML status, and operations events, and can write the global emergency stop, pro-analysis setting, and deployment evidence.
+- `/api/positions/manage` is session-protected but not tenant-scoped; tenant A can manage tenant B’s exact ticket.
+- PostgreSQL RLS is vacuous in CI (superuser) and broken for the worker lease/claim lifecycle (transaction-local GUC resets after commit).
+- Tenant summaries expose platform-wide deployment/secret/restore evidence.
+- Risk ledger, execution costs, research uniqueness, and operations records are not fully tenant-qualified.
+- Phase 2 “completion” overstates `main.py`/`trading.py` reduction and leaves dead duplicate modules.
+- The official PostgreSQL suite cannot currently validate any of this.
+
+---
+
+## 2. Target end state
+
+1. **Every private HTTP route** resolves to either:
+   - `CurrentPrincipal` (tenant user), or
+   - an explicit `PlatformPrincipal` (platform operator).
+   There is no third “localhost IP” path in production.
+2. **Every private service method** takes a mandatory `TenantScope`; platform-wide methods take an explicit `PlatformScope` token with an actor and reason. `PlatformScope` maps to the reserved `platform` tenant for platform-only records; cross-tenant aggregation is a separate audited operation, never ambient access.
+3. **RLS is real defense-in-depth:** the application connects as a `NOBYPASSRLS` role, every transaction sets `app.tenant_id`, and the worker uses a tenant-bound session with `expire_on_commit=False`.
+4. **Execution is fenced:** a job can only be claimed by the worker holding the current lease and fencing token; heartbeat/release are tenant-aware and idempotent.
+5. **Tenant projections are clean:** no tenant response contains another tenant’s or platform-wide evidence, costs, risk decisions, alerts, or positions.
+6. **SaaS lifecycle is complete:** privacy export/delete processing, entitlement enforcement, session/device controls, and audit search are operational.
+7. **Architecture debt is reduced without behavior change:** one config/model source of truth, `trading.py` facade ≤ 300 lines, `main.py` < 300 lines, each timeframe analyzer in its own module.
+8. **Verification is honest:** SQLite suite green, PostgreSQL non-superuser RLS suite green, worker-fencing suite green, migration up/down green, two-context browser smoke green.
+
+---
+
+## 3. Auth and route target matrix
+
+This matrix is the contract for P0 and the route-security regression test.
+
+| Route group | Current protection | Target production protection |
+|---|---|---|
+| `/health`, `/login`, `/static/*` | Public | Public |
+| `/api/auth/login`, `/api/auth/register`, `/api/mobile/auth/*` | Public/rate-limited, registration flag | Public, registration disabled unless explicitly enabled |
+| `/`, `/ui/*`, `/api/ui/*`, `/api/me/*` | Session | Session |
+| `/api/mt5/profiles*` | Session | Session + tenant scope |
+| `/api/tenant/runtime`, `/api/tenant/commands` | Session (+CSRF for writes) | Session + CSRF + tenant scope |
+| `/api/positions/manage` | Session + CSRF | Session + CSRF + tenant-scoped ticket query + scoped service call |
+| `/api/analysis/pro`, `/api/ml/predict` | Legacy IP/key or none | Session + tenant profile symbol scope |
+| `/api/status` | Legacy IP/key | Platform operator only, or a new tenant-scoped `/api/ui/summary` |
+| `/legacy-dashboard` | Legacy IP/key | Platform operator only in dev; redirect/410 in production |
+| `/metrics` | Legacy IP/key | Platform operator only, or internal network binding |
+| `/api/journal/executions`, `/api/reconciliation/status` | Legacy IP/key | Tenant session for own data; platform operator for all |
+| `/api/operations/*` | Legacy IP/key | Platform operator for platform operations; tenant session for tenant events/alerts |
+| `/api/risk/emergency-stop` | Legacy IP/key | Tenant session + CSRF for tenant stop; platform operator for platform stop |
+| `/api/strategies/governance` | Legacy IP/key | Tenant read; platform operator for writes/lifecycle |
+| `/api/settings/*`, `/api/ml/train`, deployment evidence, secret rotations | Legacy IP/key | Platform operator only |
+| Dev/CI legacy control-key routes | IP + optional `X-Control-Key` | Same behavior only when `LEGACY_CONTROL_API_ENABLED=true`; otherwise 401 |
+
+**Implementation pattern:** introduce `require_platform_access` and `require_platform_write` dependencies that:
+- resolve the session principal first;
+- require a platform-admin role;
+- fall back to the existing IP/control-key check only when `LEGACY_CONTROL_API_ENABLED` is true;
+- raise 401/403 otherwise.
+
+Keep `enforce_write_access`/`enforce_operator_access` as thin wrappers so existing dev tests do not break.
+
+**Route-security test:** enumerate `app.routes`; assert every `/api/*` route either appears in an explicit `PUBLIC_ROUTE_PATHS` allowlist or its dependency tree contains a session/platform dependency. This prevents future route additions from silently bypassing auth.
+
+---
+
+## 4. Workstreams
+
+### P0 — Close the authorization boundary (priority: blocker)
+
+**Goal:** no anonymous private access, no cross-tenant position mutation, tenant-scoped emergency halt. Target: 2–3 focused days.
+
+#### P0.1 Add security switches and startup validation
+- Reuse the existing `saas_auth_required` switch; add `legacy_control_api_enabled` and `saas_platform_admin_enabled` to the `Settings` class (single definition; see P4.2).
+- In `validate_saas_configuration()`:
+  - production requires `saas_auth_required=true` (already enforced);
+  - production requires `legacy_control_api_enabled=false`;
+  - production rejects an empty `saas_csrf_signing_key`;
+  - production rejects `MT5_EXECUTION_MODE=direct` (already present; fix `.env.production.example` in P3.5).
+- Add tests for each failure mode.
+
+**Files:** `app/config/__init__.py`, `.env.production.example`, `tests/test_config.py` (new).
+
+#### P0.2 Add platform-access dependencies
+- Add `require_platform_access` (read) and `require_platform_write` (mutating) to `app/api/dependencies.py`.
+- Resolve the session principal. Tenant routes accept `OWNER`/`ADMIN`; platform-wide routes require `PLATFORM_ADMIN` **and** `saas_platform_admin_enabled`. An `OWNER` role alone must never unlock platform-wide data.
+- When `legacy_control_api_enabled=true`, preserve the current IP/control-key behavior for dev and CI.
+- When disabled, ignore `X-Control-Key` entirely and return 401 without a session.
+- Bootstrap the first `PLATFORM_ADMIN` through an explicit CLI/seed step, never through public registration. Until one exists, platform routes stay closed; this is intentional fail-closed behavior.
+- Add `require_tenant_session` as an explicit alias for readability.
+
+**Compatibility:** existing tests that use `X-Control-Key` continue to pass because the test environment keeps the legacy flag enabled.
+
+#### P0.3 Protect `/legacy-dashboard`
+- Replace `Depends(enforce_operator_access)` with `Depends(require_platform_access)`.
+- In production (`saas_auth_required=true` and `legacy_control_api_enabled=false`), return `307` to `/` for a valid session or `410` with a deprecation message; never render tenant `"local"` data.
+- In development, keep rendering but derive the tenant from the principal (`principal.tenant_id`). Only when the legacy flag is explicitly enabled and no principal exists may it fall back to `local`, with a deprecation warning; never do that in production.
+- Add a deprecation log line and `Sunset` header.
+
+**Files:** `app/main.py`, `app/templates/dashboard.html`, `tests/test_app.py`.
+
+#### P0.4 Fix `/api/positions/manage` IDOR
+- Add `principal: CurrentPrincipal = Depends(require_csrf)` to the route.
+- Filter both queries by `tenant_id == principal.tenant_id`:
+  - `PositionManagementState.tenant_id`
+  - `Trade.tenant_id`
+- Change `TradingService.manage_open_positions` to accept a mandatory `scope: TenantScope` and use tenant-scoped state/trade queries.
+- For the transition, keep a `manage_open_positions_platform(platform_scope)` method used only by tests/diagnostic CLIs; the HTTP route and workers must never call the global variant.
+- Return generic `404`/`409` without revealing whether a foreign ticket exists.
+
+**Files:** `app/api/positions.py`, `app/services/trading.py`, `app/domain/trading/*` as applicable, `tests/test_saas_tenancy.py`.
+
+#### P0.5 Tenant-scoped emergency stop and execution halt
+- Change `EmergencyStopService` to operate on `(tenant_id, scope)`:
+  - `get_state(db, scope)`
+  - `set_state(db, scope, ...)`
+  - `entry_block_reason(db, action, scope)`
+  - `list_events(db, scope, limit)`
+- **P0 is schema-free:** keep the existing `risk_control_state.scope` PK and use a tenant-qualified key such as `tenant:{tenant_id}:emergency_entry_halt` (and the same key on `RiskControlEvent`). This isolates tenants without a migration. P2 keeps the same key convention; no primary-key swap is required.
+- Keep a read-only fallback to the legacy global row for tenant `local` during transition; platform operators use an explicit platform key.
+- Route `GET/POST /api/risk/emergency-stop` uses `principal.scope`; platform operator may pass the explicit platform scope.
+- `Mt5ExecutionService.process_next_job` checks the tenant scope before claim and again immediately before submission.
+- `TenantRuntimeService.process_next` blocks **all** execution paths when tenant `emergency_halt_enabled` is true, not only `RUN_CYCLE`.
+
+**Acceptance:** tenant A’s halt does not block tenant B; tenant B cannot release tenant A’s halt; an anonymous request gets 401; a queued job for a halted tenant fails closed.
+
+#### P0.6 Legacy route hardening
+Move these routes to platform access or tenant access per the matrix:
+- `/api/status`, `/metrics`, `/api/reconciliation/status`, `/api/journal/executions`
+- `/api/ml/status`, `/api/ml/train`, `/api/ml/predict`
+- `/api/analysis/pro`, `/api/analysis/pro/execute`
+- `/api/operations/*`, `/api/settings/*`, `/api/strategies/governance` writes
+- Duplicate inline `/api/risk/emergency-stop` route in `main.py` (keep one implementation)
+
+Prefer extracting them into `app/api/legacy.py` or the existing domain routers; do not leave duplicate route definitions. For `/api/analysis/pro` and `/api/ml/*`, resolve symbols/settings from the active tenant profile rather than global process settings; if that is not ready, make the route platform-admin-only until it is.
+
+#### P0.7 P0 tests
+- `tests/test_route_security_matrix.py` — every private route has session/platform auth or is explicitly public.
+- `tests/test_tenant_isolation_api.py` — two principals; list/get/create/delete permutations; foreign IDs return 404.
+- `tests/test_positions_isolation.py` — exact-ticket cross-tenant attempt denied.
+- `tests/test_emergency_scope.py` — tenant isolation and queued-job fail-closed.
+- `tests/test_legacy_auth_mode.py` — dev legacy flag works; production flag denies.
+
+**P0 exit gate:** all anonymous probes return 401/403; cross-tenant ticket probe returns 404/409 and performs no action; full existing suite still green.
+
+---
+
+### P1 — Make PostgreSQL RLS real (priority: blocker)
+
+**Goal:** the production database enforces tenant isolation even if an application predicate is missed. Target: 3–5 days.
+
+#### P1.1 Provision a non-bypass application role
+- Add `deploy/postgres/roles.sql`:
+  - `CREATE ROLE beacon_app LOGIN PASSWORD :'app_password' NOBYPASSRLS;`
+  - `GRANT CONNECT ON DATABASE beacon TO beacon_app;`
+  - `GRANT USAGE ON SCHEMA public TO beacon_app;`
+  - `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO beacon_app;`
+  - `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO beacon_app;`
+  - `ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO beacon_app;`
+- Do **not** grant `SUPERUSER`, `BYPASSRLS`, table ownership, or DDL.
+- Run migrations as a separate `beacon_migrator`/owner role.
+- Document the two-role model in `SAAS_SECURITY.md` and `.env.production.example`.
+
+#### P1.2 Startup RLS guard
+- Add `app/services/rls.py` with `assert_rls_ready(db, settings)`:
+  - query `pg_roles` for `rolsuper`/`rolbypassrls`;
+  - in production, raise if the current role is superuser or bypasses RLS;
+  - verify `pg_policies` has policies for every table in the private-table list and that `pg_class.relrowsecurity`/`relforcerowsecurity` are true;
+  - log role name and policy count (never passwords).
+- Call it from `lifespan` after migrations and before serving traffic.
+- Add a unit test with a fake result and a PG integration test.
+
+#### P1.3 Tenant-bound worker sessions
+- Add `get_worker_session()` / `WorkerSessionLocal` with `expire_on_commit=False`.
+- Add a `tenant_transaction(db, tenant_id)` context manager that:
+  - calls `set_database_tenant(db, tenant_id)`;
+  - yields;
+  - commits on success and rolls back on error.
+- Replace `db.refresh()` after `commit()` in worker paths with:
+  - `db.flush()` while the transaction is open, then capture the needed scalar values; or
+  - re-`set_database_tenant` before any post-commit read; or
+  - `expire_on_commit=False` plus a DTO return.
+- Never return a live ORM object whose attributes will lazily refresh outside the tenant transaction.
+
+#### P1.4 Fix lease acquire/heartbeat/release
+- `acquire`: set tenant context, validate profile/quota, create or update lease, `flush`, capture `fencing_token`/timestamps, commit. No post-commit refresh without re-setting the GUC.
+- `heartbeat`: call `set_database_tenant` **before** the SELECT; update; commit; return a DTO or refreshed-with-GUC row.
+- `release`: call `set_database_tenant`; return `False` when no matching lease exists (idempotent), `True` when deleted; never silently leave a live lease behind.
+- Add tests that run these against a non-superuser RLS role with no ambient tenant context.
+
+**Files:** `app/services/mt5_workers.py`, `app/database.py`, `tests/test_worker_leases.py`.
+
+#### P1.5 Fenced job claims
+- Migration 19 adds to `mt5_execution_jobs`:
+  - `claimed_by_worker_id` (string, nullable, indexed)
+  - `lease_fencing_token` (integer, nullable)
+- `claim_next_job(db, scope, profile_id, *, worker_id, fencing_token)`:
+  - set tenant context;
+  - verify a non-expired `Mt5WorkerLease` matches `(tenant_id, profile_id, worker_id, fencing_token)`;
+  - select one `QUEUED` job with `FOR UPDATE SKIP LOCKED` on PostgreSQL (plain select on SQLite);
+  - mark `CLAIMED`, stamp worker/fencing fields, commit;
+  - return `None` if no valid lease or no job.
+- `_heartbeat_claim` validates the lease too; if the lease was lost, fail the job instead of submitting.
+- Update `app/mt5_worker.py` to pass the lease identity into every claim.
+- Add a concurrency test: two workers race; only the current lease holder can claim; a stale fencing token claims nothing.
+
+#### P1.6 Repair the PostgreSQL test suite and CI
+- Rewrite `tests/test_postgres_rls.py` and `tests/test_worker_leases.py` against current models:
+  - remove `Tenant(slug=..., owner_id=...)`, `Mt5Profile(primary_symbol=..., symbols=...)`, `TenantAuditEvent(actor=...)`;
+  - use `SET LOCAL app.tenant_id = :tenant_id` (not `app.current_tenant_id`);
+  - connect as `beacon_app`, not `postgres`;
+  - add negative tests: no GUC → 0 rows; wrong GUC → 0 rows; superuser → startup guard fails.
+- CI:
+  - create `beacon_migrator` and `beacon_app` roles;
+  - run Alembic as migrator;
+  - run `pytest -m postgres` as `beacon_app`;
+  - keep the SQLite job separate.
+- Remove the misleading “tests require Docker” skip narrative; the suite must run in CI.
+
+**P1 exit gate:** PG suite passes as `beacon_app`; worker lease/claim tests pass; no `InvalidRequestError: Could not refresh instance`; no silent lease retention; CI cannot run RLS as superuser.
+
+---
+
+### P2 — Close tenant data gaps (priority: high)
+
+**Goal:** every private read/write is tenant-qualified in the service layer, not only at the route. Target: 3–5 days.
+
+#### P2.1 Migrations 20/21: tenant evidence, ledger, and constraints
+Migration 20 (P2 expand; migration 19 already added worker fencing in P1):
+- add `tenant_id` (nullable in migration 20; backfilled and made non-null in 21) and index to `deployment_evidence`, `restore_drill_records`, `secret_rotation_records`; insert a reserved `platform` tenant row with no memberships, and grant RLS access by exact `tenant_id` equality. Platform-only evidence is never returned to a tenant;
+- keep existing primary keys and use tenant-qualified keys: `tenant:{tenant_id}:emergency_entry_halt` for risk controls and `{tenant_id}:{account_scope}` for the risk ledger. Add indexes on `(tenant_id, scope)` / `(tenant_id, account_scope)`; no PK swap;
+- add unique constraint `(tenant_id, strategy_id, artifact_hash)` on `research_experiments`;
+- add RLS policies for the three evidence tables and any table added to the private list;
+- reserve the `platform` tenant ID in registration and profile creation so a real user can never claim it.
+
+Migration 21 (backfill/verify/enforce):
+- backfill `tenant_id='local'` for existing local rows and `tenant_id='platform'` for platform evidence; rewrite legacy `scope`/`account_scope` values to the tenant-qualified form; verify the reserved tenant row has no memberships/entitlements;
+- verify no orphan rows and validate the new unique constraints;
+- drop the old global research unique constraint only in the later contract revision, after the new path has served a release;
+- provide downgrade paths.
+
+**Rule:** there is no primary-key swap in this plan. Tenant-qualified keys avoid cross-tenant collisions while preserving the existing PK shape and ORM behavior.
+
+#### P2.2 Scope operations and evidence
+- `OperationsService` methods take an explicit `scope: TenantScope | PlatformScope`:
+  - `record_event`, `list_events`, `resolve_event`;
+  - `route_alert`, `list_alerts`;
+  - `record_deployment_evidence`, restore-drill, and secret-rotation methods.
+- Stamp `tenant_id` on writes; tenant queries filter exactly; platform queries require `PlatformScope` and resolve to the reserved `platform` tenant.
+- Deployment-stage sequencing is scoped per tenant; platform evidence uses the reserved `platform` tenant and is never included in a tenant summary. Do not add an ambient “platform admin sees all” RLS bypass; if cross-tenant aggregation is required, implement it as an audited query over per-tenant scopes.
+- `UiProjectionService.build(scope)` removes `deployment_evidence`, `restore_drills`, `secret_rotations`, global strategies, global emergency state, and all cost profiles from tenant output. Add a separate `build_platform(platform_scope)`.
+- `/api/operations/*` routes use `require_platform_access` for platform records; tenant event/alerts routes use the principal scope.
+
+#### P2.3 Scope risk and execution
+- `RiskLedgerService._consecutive_losses(db, tenant_id)` filters `Trade.tenant_id`; `evaluate_entry` passes the scope.
+- `AccountRiskLedger` lookups use `(tenant_id, account_scope)` with tenant-qualified `account_scope` values; existing local rows are rewritten in migration 21.
+- `EmergencyStopService` per P0.5; queued execution checks tenant state.
+- `RiskDecisionRecord` queries already filter tenant; audit all call sites.
+
+#### P2.4 Scope positions, costs, and research
+- `PositionManagementService.register_entry/activate/close_symbol` require `TenantScope` and filter `PositionManagementState.tenant_id`/`Trade.tenant_id`.
+- `ExecutionCostService.list_profiles(db, scope)` returns tenant-owned profiles only; platform/anonymized aggregates use a separate method with a minimum cohort threshold.
+- `ResearchValidationService` and `ResearchExperiment` lookups filter `tenant_id`; the unique constraint includes `tenant_id`.
+- `DashboardService.institutional_context` accepts `scope` and passes it to every service.
+
+#### P2.5 P2 tests
+- Two-tenant matrix over: profiles, runtime, commands, positions, trades, journals, risk decisions, research experiments, cost profiles, operations events/alerts, evidence, projections, CSV exports.
+- Assert tenant B never appears in tenant A’s JSON/HTML/CSV; platform evidence is invisible to tenants.
+- Assert platform routes return only platform-scoped records with an explicit `PlatformScope`; they do not become an ambient all-tenant bypass.
+- Add a static grep/AST test that private service call sites pass a scope (best-effort guard).
+
+**P2 exit gate:** no unscoped `select()` of a private tenant table reachable from HTTP; tenant projections contain no platform-wide records.
+
+---
+
+### P3 — Complete the SaaS lifecycle (priority: high)
+
+**Goal:** the product can operate multi-tenant accounts safely, not just isolate them. Target: ~1 week.
+
+#### P3.1 Privacy export/delete processor
+- Add `app/services/privacy.py` with request state transitions `PENDING → PROCESSING → COMPLETED/FAILED`.
+- Export: produce a tenant-scoped JSON archive (profiles without secrets, trades, positions, risk decisions, audit events); store hash and expiry; never include passwords/ciphertext/session tokens.
+- Delete: soft-delete/anonymize tenant data with retention rules; revoke sessions; preserve audit events required by law; require explicit confirmation and a cooling-off period.
+- Add a CLI/worker entry point and audit events for every transition.
+- Tests: export contains only own tenant; deletion cannot target another tenant; repeat requests are idempotent.
+
+#### P3.2 Entitlement enforcement
+- Enforce `max_profiles`, `max_active_workers`, strategy/research quotas, and API rate limits at the service boundary.
+- Add `require_entitlement(db, scope, capability)` checks for live execution and worker counts.
+- Return 402/403 with a stable error code; never leak another tenant’s usage.
+
+#### P3.3 Session, device, and audit completeness
+- Verify login rotates session tokens and revokes prior sessions as configured.
+- Add session/device list + revoke-all UI wiring; ensure `revoke-others` cannot target another user.
+- Add tenant audit search/filter/export with pagination and redaction.
+- Add rate limits for login/register/password reset; add password reset with single-use tokens.
+- Keep MFA and email delivery as explicit deployment integrations; do not fake them.
+
+#### P3.4 Registration and platform admin
+- Keep `SAAS_REGISTRATION_ENABLED=false` by default.
+- Add invite-code or admin-approval mode before enabling public signup; add abuse controls and email verification hooks.
+- Add a `PLATFORM_ADMIN` role or membership flag with break-glass audit; platform routes require it.
+- Document the bootstrap CLI/seed procedure and require a second approver for granting platform admin.
+- Never grant platform access from an IP allowlist in production.
+
+#### P3.5 Production configuration and secrets
+- Fix `.env.production.example`: `MT5_EXECUTION_MODE=queue` (the current `direct` value fails startup validation).
+- Document `beacon_migrator` vs `beacon_app`, `SAAS_AUTH_REQUIRED=true`, `LEGACY_CONTROL_API_ENABLED=false`, `SAAS_COOKIE_SECURE=true`, random CSRF key.
+- Add a secrets-rotation runbook for the Fernet key and MT5 credentials; rotate the current `.env` credentials before any shared deployment.
+- Add a startup check that refuses production with the development CSRF fallback key.
+
+#### P3.6 P3 tests
+- Privacy export/delete integration tests.
+- Entitlement/quota tests.
+- Session rotation/revocation tests.
+- Registration-disabled and invite-mode tests.
+- Production config matrix tests.
+
+---
+
+### P4 — Architecture cleanup without behavior change (priority: medium, after P0)
+
+**Goal:** remove the debt that makes the security work fragile, without a big-bang rewrite.
+
+#### P4.1 Remove dead duplicate modules
+- Delete `app/config.py` and `app/models.py` **only after**:
+  - `rg` confirms no import path depends on the module file;
+  - `import app.config` / `import app.models` resolve to the packages;
+  - the full suite passes on a branch;
+  - a tag preserves the pre-deletion state.
+- Add `tests/test_import_contract.py` asserting the resolved paths end in `app/config/__init__.py` and `app/models/__init__.py`.
+- Do not delete `app/services/strategy_engine.py` yet: `app/domain/strategy/engine.py`, `composition.py`, and tests still import `StrategySignal`/`StrategyDecision` from it. First move those symbols to `app/domain/strategy/base.py` (or `types.py`), update imports, then deprecate the old module.
+
+#### P4.2 Make config a single source of truth
+- Remove the four duplicate `saas_registration_enabled`/`saas_cookie_secure` field blocks.
+- Remove duplicate placeholder classes (`SaaSSettings`, `RiskSettings`, `MLSettings`, `ProAnalysisSettings`, `TelegramSettings` are defined twice).
+- Keep the flat `Settings` API and environment variable names; add computed properties only where needed.
+- Add `tests/test_config_contract.py`: no duplicate field names, required production validations, and settings snapshot equality for a fixed env.
+
+#### P4.3 Decompose `trading.py` behind a facade
+- Current: 3,030 lines. Target: ≤300-line facade.
+- Sequence:
+  1. Add golden/snapshot tests for `build_snapshot`, execution, risk, reconciliation, symbols, and backtesting responses.
+  2. Move one domain at a time into `app/domain/trading/`; keep the old method as a one-line delegate.
+  3. Switch callers/tests to the domain service.
+  4. Delete the old implementation only after a full release cycle with no references.
+- Do not change public method names or return shapes during the move.
+- Track line counts in the PR description; update `AUDIT_MEMORY.md`.
+
+#### P4.4 Finish pro-analysis decomposition
+- `app/domain/analysis/timeframes/base.py` already contains `TimeframeAnalyzerFactory` plus `TimeframeAnalyzer1m/5m/15m/1h/4h/1d`. Move each class into `analyzer_1m.py` … `analyzer_1d.py`; keep re-exports in `base.py`/`__init__.py`.
+- Point `composition.py` at the new modules; keep `app/services/pro_analysis.py` as a compatibility re-export until tests and `main.py` migrate.
+- Then remove the duplicate 880-line implementation.
+- Add a test that each module exposes the expected analyzer class and the factory returns six distinct types.
+
+#### P4.5 Continue `main.py` router extraction
+- Move `/api/status`, `/api/reconciliation/status`, `/api/journal/executions`, `/metrics`, `/api/ml/*`, and `/legacy-dashboard` into routers.
+- Keep exact paths and response shapes; add deprecation headers where behavior changes.
+- Target < 500 lines after P0, < 300 after cleanup; do not chase < 200 at the cost of compatibility.
+
+#### P4.6 Documentation truth pass
+- Update `ARCHITECTURE.md`, `MEMORY.md`, `AUDIT_MEMORY.md`, and `SAAS_SECURITY.md` with actual line counts, migration head, test results, and open gaps.
+- Add a CI doc check or release checklist item so stale claims are caught.
+
+---
+
+## 5. Migration plan
+
+| Revision | Purpose | Expand/contract | Reversible |
+|---|---|---|---|
+| `20261202_000019_worker_fencing` | Add `claimed_by_worker_id`/`lease_fencing_token` to `mt5_execution_jobs`, indexes; no data loss | Expand only | Yes |
+| `20261202_000020_tenant_evidence_and_keys` | Add nullable evidence tenant columns, reserved `platform` tenant, tenant-qualified key indexes, research uniqueness, RLS policies | Expand only; backfill in 21 | Yes |
+| `20261202_000021_tenant_backfill_and_enforce` | Backfill `local`/`platform`, rewrite legacy scope keys, validate orphans/constraints, enforce NOT NULL where safe | Backfill + verify | Yes |
+| Later contract revision | Drop the legacy global research unique constraint and dead columns | Contract after one release | Yes |
+
+Rules:
+- Existing rows: map to tenant `local` unless they are platform evidence, which maps to the reserved `platform` tenant. Create that tenant row before adding non-null constraints; it must never receive a membership or login.
+- SQLite: use `batch_alter_table`; test upgrade/downgrade on a copy.
+- PostgreSQL: run as `beacon_migrator`; app role gets DML only.
+- Never run destructive DDL while the old app version is still serving.
+- Add a migration test that seeds two tenants, upgrades, and proves RLS counts.
+
+---
+
+## 6. Compatibility and rollback
+
+| Change | Compatibility mechanism | Rollback |
+|---|---|---|
+| New auth enforcement | `SAAS_AUTH_REQUIRED` / `LEGACY_CONTROL_API_ENABLED`; dev keeps legacy path | Flip flag; revert dependency wiring |
+| Tenant-scoped services | Keep old method as delegate during transition; add `_platform` variant | Revert route to old dependency; old method still exists |
+| Emergency stop scope | Read tenant row; fallback to legacy `local`/global for local only | Keep old global row; feature flag per route |
+| Worker claim fencing | New columns nullable; old claims remain readable; worker passes identity | Revert worker/claim code; columns remain |
+| Evidence tenant columns | Nullable in migration 20, non-null after 21 with reserved `platform` tenant; tenant queries filter exactly; platform evidence hidden | Revert projections; columns remain |
+| Dead module deletion | Only after import audit + tag | Restore from tag |
+| `trading.py` facade | One-line delegates preserve public API | Revert individual domain move |
+
+No API response shape changes without a versioned/deprecated alias. No column drops in the first release.
+
+---
+
+## 7. Test and CI matrix
+
+| Suite | Environment | Must cover |
+|---|---|---|
+| Unit/integration | SQLite | Existing 148 + new authz/tenant tests |
+| PostgreSQL RLS | `beacon_app` (NOBYPASSRLS) | No GUC/wrong GUC/correct GUC; foreign CRUD; evidence visibility |
+| Worker leases/fencing | PostgreSQL non-superuser | acquire/heartbeat/release; stale token; concurrent claim; no post-commit refresh |
+| Migrations | SQLite + PostgreSQL | upgrade/downgrade; orphan checks; backfill |
+| Route security matrix | SQLite | Every private route has auth; public allowlist is explicit |
+| Two-tenant API | SQLite + PG | Every private endpoint and export |
+| Browser smoke | Playwright, two contexts | Login, own data only, emergency halt, CSRF, no console errors |
+| Config contract | No DB | Production validation, no duplicate fields, example env boots |
+| Privacy lifecycle | SQLite + PG | Export/delete idempotency, redaction, retention |
+
+CI jobs:
+1. `test-sqlite` — full suite, no skips except explicitly platform-gated.
+2. `test-postgres-rls` — create roles, migrate as migrator, run as app role.
+3. `test-worker-fencing` — PG non-superuser, concurrency.
+4. `test-migrations` — upgrade/downgrade.
+5. `test-browser-smoke` — Playwright config + two contexts (non-blocking until stable, then required).
+
+---
+
+## 8. Release gates
+
+Production release is blocked until all are true:
+
+- [ ] No anonymous access to any private route; route-security matrix green.
+- [ ] Two-tenant API/browser suites pass for every private resource and export.
+- [ ] PostgreSQL RLS runs as `beacon_app` with `NOBYPASSRLS`; wrong-GUC tests return zero rows.
+- [ ] Worker claim requires a valid lease + fencing token; heartbeat/release are tenant-aware.
+- [ ] Tenant projections contain no platform evidence, global emergency state, or foreign costs.
+- [ ] Privacy export/delete and entitlement enforcement are operational.
+- [ ] `SAAS_REGISTRATION_ENABLED=false`, `LIVE_TRADING_ARMED=false`, `AUTO_TRADING_ENABLED=false` by default.
+- [ ] `.env.production.example` validates with `MT5_EXECUTION_MODE=queue`.
+- [ ] Migrations 19–21 upgrade/downgrade tested on a production-like copy.
+- [ ] Docs reflect actual test counts, migration head, and remaining gaps.
+
+Staged rollout: synthetic two-tenant staging → two isolated paper workers → backup/restore drill → controlled paper trading → separate approval for live.
+
+---
+
+## 9. Execution order and milestones
+
+| Milestone | Work | Depends on | Exit evidence |
+|---|---|---|---|
+| M0 | Tag baseline; add switches/dependencies; route matrix test skeleton | — | Tag + test file committed |
+| M1 | P0.3–P0.7: legacy dashboard, positions IDOR, emergency scope, legacy route hardening | M0 | Anonymous/cross-tenant probes pass |
+| M2 | P1.1–P1.6: app role, startup guard, worker sessions, lease/claim fencing, PG suite/CI | M1 | PG non-superuser suite green |
+| M3 | P2.1–P2.5: migrations 20/21, operations/risk/positions/costs/research/projection scoping | M2 | Two-tenant matrix green |
+| M4 | P3.1–P3.6: privacy, entitlements, sessions, registration/admin, production config | M3 | SaaS lifecycle tests green |
+| M5 | P4.1–P4.6: dead modules, config dedupe, trading/pro-analysis/main decomposition, docs | M1 (parallel after) | Line-count targets + full suite |
+| M6 | P5 release gates and staging rollout | M2–M5 | Signed release checklist |
+
+Do not start M5 refactors before M1 is merged. Do not start M3 migrations before M2 proves RLS.
+
+---
+
+## 10. Definition of done
+
+A task is done only when:
+
+1. The new path is implemented behind a compatible switch or additive API.
+2. Positive and negative tests exist and pass.
+3. The full SQLite suite passes (no new skips).
+4. PostgreSQL tests pass as the non-bypass role when the task touches tenant data or workers.
+5. The old path still works or has a documented deprecation window.
+6. Rollback is documented and exercised for migrations.
+7. `MEMORY.md`/`AUDIT_MEMORY.md`/`ARCHITECTURE.md` are updated in the same PR.
+8. No secrets, credentials, session tokens, or tenant identifiers leak into logs/JSON/HTML/errors.
+
+---
+
+## 11. Risk register
+
+| Risk | Mitigation |
+|---|---|
+| Auth change breaks dev/test flows | Feature flags; legacy path preserved in dev; route matrix test |
+| RLS role lacks permissions | Separate migrator/app roles; grant DML only; startup guard with clear error |
+| `expire_on_commit` causes lazy-load failures | Worker session with `expire_on_commit=False`; DTOs; no post-commit refresh |
+| SQLite lacks RLS | Always enforce SQL predicates; PG tests as the real gate |
+| Migration locks large tables | Expand/backfill in batches; run in maintenance window; test on copy |
+| Big-bang trading.py rewrite regresses behavior | One domain at a time; golden tests; delegates; tags |
+| Platform evidence disappears from UI | Add explicit platform-admin projection; keep local fallback during transition |
+| Docs drift again | Same-PR documentation updates; release checklist |
+
+---
+
+## 12. Immediate next actions (start here)
+
+1. Create branch `production-readiness` from `879b5e9`; tag `pre-production-hardening-2026-12-08`.
+2. Implement P0.1/P0.2 (switches + platform dependencies) and the route matrix test skeleton.
+3. Fix P0.3/P0.4 (legacy dashboard + positions IDOR) with the two-tenant tests.
+4. Implement P0.5 (tenant emergency scope) and P0.6 (legacy route hardening).
+5. Only after P0 is green, start P1.1 (PostgreSQL roles) and P1.2 (startup guard).
+
+**Do not** begin with `trading.py` or `main.py` refactors. The security boundary must be closed first; otherwise cleanup work will move code that is still reachable without authorization.
