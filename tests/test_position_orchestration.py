@@ -10,6 +10,7 @@ from app.models import Base, Mt5ExecutionJob, PositionManagementState
 from app.services.mt5_execution import Mt5ExecutionService
 from app.services.position_management import PositionManagementService
 from app.services.trading import TradingService
+from app.services.tenancy import TenantScope
 
 
 def _state(db: Session) -> PositionManagementState:
@@ -58,7 +59,8 @@ async def test_confirmed_broker_amendment_advances_management_state() -> None:
     Base.metadata.create_all(engine)
     with Session(engine) as db:
         state = _state(db)
-        result = await _service({"is_queued": False}).manage_open_positions(db)
+        scope = TenantScope(tenant_id="local")
+        result = await _service({"is_queued": False}).manage_open_positions(db, scope)
         db.refresh(state)
         assert result[0]["status"] == "CONFIRMED"
         assert result[0]["position_ticket"] == 1234
@@ -72,7 +74,8 @@ async def test_queued_broker_action_does_not_claim_local_confirmation() -> None:
     Base.metadata.create_all(engine)
     with Session(engine) as db:
         state = _state(db)
-        result = await _service({"is_queued": True}).manage_open_positions(db)
+        scope = TenantScope(tenant_id="local")
+        result = await _service({"is_queued": True}).manage_open_positions(db, scope)
         db.refresh(state)
         assert result[0]["status"] == "QUEUED"
         assert state.current_stop == 95

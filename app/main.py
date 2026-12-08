@@ -13,7 +13,7 @@ from typing import Any
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -39,6 +39,7 @@ from app.api.dependencies import (
     require_csrf,
     require_current_principal,
     require_mobile_session,
+    require_platform_access,
 )
 from app.api.dashboard import build_dashboard_router
 from app.api.execution import build_execution_router
@@ -62,7 +63,7 @@ from app.services.rate_limit import AuthRateLimiter
 from app.services.research_validation import ResearchValidationService
 from app.services.risk_controls import EmergencyStopService
 from app.services.telegram import TelegramNotifier
-from app.services.tenancy import CurrentPrincipal, TenantScope, record_tenant_audit
+from app.services.tenancy import CurrentPrincipal, PlatformScope, TenantScope, record_tenant_audit
 from app.services.tenant_runtime import TenantRuntimeService
 from app.services.trading import TradingService
 from app.services.strategy_governance import StrategyGovernanceService, StrategyLifecycle
@@ -532,16 +533,40 @@ def create_app() -> FastAPI:
     @app.get("/legacy-dashboard", response_class=HTMLResponse, include_in_schema=False)
     async def dashboard(
         request: Request,
-        _: None = Depends(enforce_operator_access),
+        platform_scope: PlatformScope = Depends(require_platform_access),
         db: Session = Depends(get_db),
         trading_service: TradingService = Depends(get_trading_service),
         mt5_profile_service: Mt5ProfileService = Depends(get_mt5_profile_service),
     ) -> HTMLResponse:
+        settings: Settings = request.app.state.settings
+        
+        # In production (legacy_control_api_enabled=false), redirect to main dashboard or return 410
+        if not settings.legacy_control_api_enabled:
+            # Check if user has a valid session (tenant user)
+            if hasattr(request.state, 'principal') and isinstance(request.state.principal, CurrentPrincipal):
+                # Redirect tenant users to main dashboard
+                from fastapi.responses import RedirectResponse
+                return RedirectResponse(url="/", status_code=307)
+            # No session - return 410 Gone with deprecation message
+            from fastapi.responses import HTMLResponse
+            return HTMLResponse(
+                content="<html><body><h1>Legacy Dashboard Deprecated</h1><p>This endpoint has been removed in production. Please use the main dashboard at <a href='/'>/</a>.</p></body></html>",
+                status_code=410,
+                headers={"Sunset": "Sat, 01 Jan 2027 00:00:00 GMT"}
+            )
+        
+        # Development mode with legacy access - derive tenant from principal if available
+        tenant_id = "local"
+        if hasattr(request.state, 'principal') and isinstance(request.state.principal, CurrentPrincipal):
+            tenant_id = request.state.principal.tenant_id
+            import logging
+            logging.warning(f"Legacy dashboard accessed by tenant {tenant_id} - deprecated, use main dashboard")
+        
         snapshot = None
         snapshot_error = None
         symbol_indications: list[dict[str, Any]] = []
         strategy_catalog = trading_service.get_strategy_catalog() if hasattr(trading_service, "get_strategy_catalog") else []
-        settings: Settings = request.app.state.settings
+        
         if has_deferred_mt5_startup(request):
             snapshot_error = str(request.app.state.bot_state.get("last_error") or build_deferred_mt5_startup_state()["error"])
         else:
@@ -551,7 +576,7 @@ def create_app() -> FastAPI:
                 snapshot_error = build_snapshot_error_message(exc)
                 request.app.state.bot_state["last_error"] = snapshot_error
 
-        local_mt5_contract = _build_mobile_profile_contract(request, db, mt5_profile_service, "local")
+        local_mt5_contract = _build_mobile_profile_contract(request, db, mt5_profile_service, tenant_id)
         dashboard_mt5_symbols = local_mt5_contract["mt5_runtime"]["symbols"] or settings.effective_mt5_symbols
         dashboard_mt5_primary_symbol = local_mt5_contract["mt5_runtime"]["symbol"] or settings.mt5_symbol
         mt5_position_status = build_mt5_position_fallback(settings)
@@ -613,9 +638,11 @@ def create_app() -> FastAPI:
         )
 
         trades = trading_service.list_recent_trades(db)
-        mt5_profiles = mt5_profile_service.list_profiles(db, TenantScope(tenant_id="local"))
+        mt5_profiles = mt5_profile_service.list_profiles(db, TenantScope(tenant_id=tenant_id))
         institutional_context = DashboardService.institutional_context(db, request.app.state)
-        return templates.TemplateResponse(
+        
+        # Add deprecation headers
+        response = templates.TemplateResponse(
             request=request,
             name="dashboard.html",
             context={
@@ -643,6 +670,9 @@ def create_app() -> FastAPI:
                 **institutional_context,
             },
         )
+        response.headers["Sunset"] = "Sat, 01 Jan 2027 00:00:00 GMT"
+        response.headers["Deprecation"] = "true"
+        return response
 
     @app.get("/api/status")
     async def get_status(

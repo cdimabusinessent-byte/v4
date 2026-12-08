@@ -30,6 +30,7 @@ from app.services.mt5_execution import Mt5ExecutionService
 from app.services.mt5 import Mt5TradingClient
 from app.services.okx import OkxMarketDataClient
 from app.services.performance import calculate_performance
+from app.services.tenancy import CurrentPrincipal, PlatformScope, TenantScope
 from app.services.position_sizing import Mt5PositionSizer
 from app.services.position_management import PositionManagementService
 from app.domain.analysis import ProfessionalAnalysisService
@@ -1581,7 +1582,17 @@ class TradingService:
 
     async def run_auto_cycle(self, db: Session, request_id: str | None = None) -> dict[str, Any]:
         # Existing positions are protected before the engine considers new risk.
-        await self.manage_open_positions(db)
+        # For the global background loop, use platform scope to manage all tenants' positions
+        # In a multi-tenant setup, this should iterate over tenants
+        from app.services.tenancy import PlatformScope
+        platform_scope = PlatformScope(
+            actor_user_id=0,
+            actor_public_id="system",
+            session_id=0,
+            request_id=request_id,
+            reason="background_auto_cycle"
+        )
+        await self.manage_open_positions_platform(db, platform_scope)
         await self._maybe_retrain_ml_model(db)
         selected_symbols = self.get_selected_execution_symbols()
         if (
@@ -1615,11 +1626,115 @@ class TradingService:
 
         return await self.run_cycle(db, request_id=request_id)
 
-    async def manage_open_positions(self, db: Session) -> list[dict[str, Any]]:
-        """Execute confirmed MT5 management transitions with exact-ticket semantics.
+    async def manage_open_positions(self, db: Session, scope: TenantScope) -> list[dict[str, Any]]:
+        """Execute confirmed MT5 management transitions with exact-ticket semantics for a specific tenant.
 
         Queue-mode commands remain unapplied until the broker confirms them, which
         prevents local state from claiming a stop/partial exit that is not live.
+        """
+        if not self.settings.can_place_live_orders:
+            return []
+        states = list(
+            db.scalars(
+                select(PositionManagementState).where(
+                    PositionManagementState.stage.in_(["OPEN", "BREAK_EVEN", "PARTIAL_PROFIT"]),
+                    PositionManagementState.tenant_id == scope.tenant_id
+                )
+            )
+        )
+        results: list[dict[str, Any]] = []
+        for state in states:
+            try:
+                current_price = await self._latest_price_for_symbol(state.execution_symbol)
+                action = self.position_management.plan(state, current_price)
+                if action.action == "NONE":
+                    continue
+                if self.settings.effective_execution_provider != "mt5":
+                    results.append(
+                        {
+                            "state_id": state.id,
+                            "action": action.action,
+                            "status": "DEFERRED",
+                            "reason": "Broker-native management adapter is not available for this provider.",
+                        }
+                    )
+                    continue
+
+                position = await self._resolve_mt5_long_position_to_close(state.execution_symbol)
+                position_ticket = int(position["ticket"])
+                client_order_id = self._build_client_order_id(
+                    f"management:{state.id}:{state.version}:{action.action}", "SELL"
+                )
+                broker_results: list[dict[str, Any]] = []
+                if action.action == "AMEND_STOP":
+                    broker_results.append(
+                        await self.mt5_execution.amend_position_protection(
+                            db,
+                            state.execution_symbol,
+                            position_ticket=position_ticket,
+                            stop_loss=float(action.new_stop),
+                            take_profit=state.take_profit,
+                            client_order_id=client_order_id,
+                            owner_id=self.settings.mt5_runtime_owner_id,
+                            management_state_id=state.id,
+                            management_expected_version=state.version,
+                            management_action=action.action,
+                        )
+                    )
+                elif action.action in {"EXIT_ALL", "PARTIAL_AND_AMEND"}:
+                    close_volume = min(float(position["volume"]), float(action.exit_quantity))
+                    close_result = await self.mt5_execution.close_position(
+                        db,
+                        state.execution_symbol,
+                        Decimal(str(close_volume)),
+                        position_ticket=position_ticket,
+                        client_order_id=client_order_id,
+                        owner_id=self.settings.mt5_runtime_owner_id,
+                        signal_symbol=state.execution_symbol,
+                        management_state_id=state.id,
+                        management_expected_version=state.version,
+                        management_action=action.action,
+                        post_close_stop_loss=action.new_stop,
+                    )
+                    broker_results.append(close_result)
+                    if action.action == "PARTIAL_AND_AMEND" and not close_result.get("is_queued"):
+                        broker_results.append(
+                            await self.mt5_execution.amend_position_protection(
+                                db,
+                                state.execution_symbol,
+                                position_ticket=position_ticket,
+                                stop_loss=float(action.new_stop),
+                                take_profit=state.take_profit,
+                                client_order_id=f"{client_order_id}-protect",
+                                owner_id=self.settings.mt5_runtime_owner_id,
+                            )
+                        )
+
+                confirmed = bool(broker_results) and all(not item.get("is_queued") for item in broker_results)
+                if confirmed:
+                    self.position_management.apply(db, action, current_price)
+                    if action.action == "EXIT_ALL":
+                        self.position_management.close_symbol(db, state.execution_symbol)
+                results.append(
+                    {
+                        "state_id": state.id,
+                        "action": action.action,
+                        "status": "CONFIRMED" if confirmed else "QUEUED",
+                        "reason": action.reason,
+                        "position_ticket": position_ticket,
+                    }
+                )
+            except Exception as exc:
+                results.append(
+                    {"state_id": state.id, "action": "ERROR", "status": "FAILED", "reason": str(exc)}
+                )
+        return results
+
+    async def manage_open_positions_platform(self, db: Session, scope: PlatformScope) -> list[dict[str, Any]]:
+        """Platform-wide version for diagnostic/testing purposes only.
+        
+        WARNING: This method bypasses tenant isolation and should only be used
+        by platform administrators for diagnostics or by tests.
         """
         if not self.settings.can_place_live_orders:
             return []
