@@ -26,6 +26,20 @@ class TenantScope:
 
 
 @dataclass(frozen=True, slots=True)
+class PlatformScope:
+    """Platform-wide scope for platform administrators only."""
+    actor_user_id: int
+    actor_public_id: str
+    session_id: int
+    request_id: str | None = None
+    reason: str = "platform_operation"
+
+    @property
+    def tenant_id(self) -> str:
+        return "platform"
+
+
+@dataclass(frozen=True, slots=True)
 class CurrentPrincipal:
     user_id: int
     user_public_id: str

@@ -12,7 +12,7 @@ from app.config import Settings
 from app.database import get_db
 from app.schemas import Mt5ProfileCreateRequest, OwnerScopedRequest
 from app.services.auth import MobileAuthService
-from app.services.tenancy import CurrentPrincipal, TenantScope
+from app.services.tenancy import CurrentPrincipal, TenantScope, PlatformScope
 
 
 def get_trading_service(request: Request) -> Any:
@@ -46,6 +46,85 @@ def enforce_operator_access(
     x_control_key: str | None = Header(default=None, alias="X-Control-Key"),
 ) -> None:
     enforce_write_access(request, x_control_key)
+
+
+def require_platform_access(
+    request: Request,
+    db: Session = Depends(get_db),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    x_session_token: str | None = Header(default=None, alias="X-Session-Token"),
+) -> PlatformScope:
+    """Require platform administrator access.
+    
+    In production (legacy_control_api_enabled=false), this requires a valid session
+    with PLATFORM_ADMIN role. In development, it falls back to IP/control-key check
+    when legacy_control_api_enabled=true.
+    """
+    settings: Settings = request.app.state.settings
+    
+    # First try to get session principal
+    raw_token = (x_session_token or "").strip()
+    if not raw_token and (authorization or "").lower().startswith("bearer "):
+        raw_token = (authorization or "")[7:].strip()
+    if not raw_token:
+        raw_token = request.cookies.get(settings.saas_cookie_name, "").strip()
+    
+    if raw_token:
+        try:
+            context = request.app.state.mobile_auth_service.get_session_context(db, raw_token)
+        except ValueError as exc:
+            raise HTTPException(status_code=401, detail="Invalid or expired session.") from exc
+        
+        principal = context.get("principal")
+        if isinstance(principal, CurrentPrincipal):
+            # Check if user has platform admin role
+            if principal.role == "PLATFORM_ADMIN" and settings.saas_platform_admin_enabled:
+                return PlatformScope(
+                    actor_user_id=principal.user_id,
+                    actor_public_id=principal.user_public_id,
+                    session_id=principal.session_id,
+                    request_id=request.headers.get("X-Request-Id"),
+                    reason="platform_admin_access"
+                )
+            # Non-platform-admin users cannot access platform routes
+            raise HTTPException(status_code=403, detail="Platform administrator access required.")
+    
+    # Fallback to legacy IP/control-key check only in development
+    if settings.legacy_control_api_enabled:
+        client_host = request.client.host if request.client else ""
+        if client_host in settings.effective_control_allowed_ips:
+            if not settings.control_api_key_is_configured or x_control_key == settings.control_api_key:
+                # Create a platform scope for legacy access
+                return PlatformScope(
+                    actor_user_id=0,
+                    actor_public_id="legacy",
+                    session_id=0,
+                    request_id=request.headers.get("X-Request-Id"),
+                    reason="legacy_control_api"
+                )
+    
+    raise HTTPException(status_code=401, detail="Platform administrator authentication required.")
+
+
+def require_platform_write(
+    request: Request,
+    db: Session = Depends(get_db),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    x_session_token: str | None = Header(default=None, alias="X-Session-Token"),
+    x_csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
+) -> PlatformScope:
+    """Require platform administrator write access with CSRF validation."""
+    platform_scope = require_platform_access(request, db, authorization, x_session_token)
+    
+    # Validate CSRF for session-based access
+    settings: Settings = request.app.state.settings
+    cookie_token = request.cookies.get(settings.saas_cookie_name, "").strip()
+    if cookie_token:
+        expected = _csrf_token(settings, cookie_token)
+        if not x_csrf_token or not hmac.compare_digest(expected, x_csrf_token.strip()):
+            raise HTTPException(status_code=403, detail="CSRF validation failed.")
+    
+    return platform_scope
 
 
 def _build_auth_rate_limit_key(request: Request, action: str, identifier: str | None = None) -> str:
@@ -209,3 +288,7 @@ def _web_session_response(request: Request, result: dict[str, Any]) -> JSONRespo
         max_age=max(1, int(settings.mobile_session_days)) * 86400,
     )
     return response
+
+
+# Alias for readability
+require_tenant_session = require_current_principal

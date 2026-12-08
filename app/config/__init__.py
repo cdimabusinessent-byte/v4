@@ -128,6 +128,8 @@ class Settings(BaseSettings):
     saas_cookie_secure: bool = False
     saas_csrf_signing_key: str = ""
     saas_worker_lease_seconds: int = 60
+    legacy_control_api_enabled: bool = True
+    saas_platform_admin_enabled: bool = False
 
     mobile_session_days: int = 30
     mobile_max_active_sessions_per_user: int = 5
@@ -194,168 +196,6 @@ class Settings(BaseSettings):
     telegram_chat_id: str = ""
     telegram_targets: str = ""
     telegram_send_hold: bool = True
-
-    # SaaS settings
-    saas_auth_required: bool = True
-    saas_registration_enabled: bool = False
-    saas_cookie_name: str = "beacon_session"
-    saas_cookie_secure: bool = False
-    saas_csrf_signing_key: str = ""
-    saas_worker_lease_seconds: int = 60
-
-    mobile_session_days: int = 30
-    mobile_max_active_sessions_per_user: int = 5
-    mobile_session_retention_days: int = 7
-    mobile_auth_rate_limit_window_seconds: int = 60
-    mobile_auth_rate_limit_max_attempts: int = 10
-
-    # Risk limits
-    risk_max_spread_pips: float = 0.0
-    risk_daily_loss_limit_pct: float = 3.0
-    risk_daily_loss_kill_switch_pct: float = 4.0
-    risk_weekly_loss_limit_pct: float = 6.0
-    risk_total_drawdown_limit_pct: float = 10.0
-    risk_max_consecutive_losses: int = 5
-    risk_mt5_per_trade_pct: float = 0.5
-    risk_mt5_max_active_positions: int = 5
-    strict_no_reentry_enabled: bool = True
-    strict_candle_close_enabled: bool = False
-    risk_min_seconds_between_trades: int = 0
-    risk_max_quote_exposure_pct: float = 0.0
-    risk_max_loss_per_trade_pct: float = 0.0
-    risk_max_position_size_quote: float = 0.0
-    risk_max_portfolio_exposure_quote: float = 0.0
-    risk_max_concurrent_positions: int = 0
-    risk_max_spread_pct: float = 0.0
-    risk_max_slippage_pct: float = 0.0
-    risk_correlation_cap: float = 0.0
-    risk_portfolio_var_limit_pct: float = 0.0
-    risk_portfolio_es_limit_pct: float = 0.0
-    risk_max_marginal_var_increase_pct: float = 0.5
-    risk_var_confidence: float = 0.95
-    risk_var_lookback_candles: int = 120
-    risk_volatility_target_pct: float = 0.0
-    risk_vol_lookback_candles: int = 30
-
-    # ML settings
-    ml_enabled: bool = False
-    ml_override_strategy: bool = False
-    ml_auto_retrain_enabled: bool = False
-    ml_retrain_interval_seconds: int = 3600
-    ml_training_trade_limit: int = 2000
-    ml_min_training_samples: int = 40
-    ml_training_epochs: int = 250
-    ml_learning_rate: float = 0.15
-    ml_buy_probability_threshold: float = 0.58
-    ml_sell_probability_threshold: float = 0.42
-    ml_confirmation_threshold: float = 0.55
-    ml_model_path: str = "./artifacts/ml_model.json"
-
-    # Pro Analysis settings
-    pro_analysis_execution_enabled: bool = False
-    pro_analysis_execution_min_vote_confidence: float = 0.68
-    pro_analysis_execution_min_rr: float = 2.0
-    pro_analysis_execution_trading_style: str = "DAY TRADING"
-    pro_analysis_execution_risk_tolerance: str = "LOW"
-    pro_analysis_execution_require_session_filter: bool = True
-    pro_analysis_execution_disable_overlap: bool = False
-    pro_analysis_execution_require_higher_timeframe_alignment: bool = True
-    pro_analysis_execution_require_vwap_alignment: bool = True
-
-    # Telegram settings
-    telegram_enabled: bool = False
-    telegram_bot_token: str = ""
-    telegram_chat_id: str = ""
-    telegram_targets: str = ""
-    telegram_send_hold: bool = True
-
-    # SaaS settings
-    saas_auth_required: bool = True
-    saas_registration_enabled: bool = False
-    saas_cookie_name: str = "beacon_session"
-    saas_cookie_secure: bool = False
-    saas_csrf_signing_key: str = ""
-    saas_worker_lease_seconds: int = 60
-
-    mobile_session_days: int = 30
-    mobile_max_active_sessions_per_user: int = 5
-    mobile_session_retention_days: int = 7
-    mobile_auth_rate_limit_window_seconds: int = 60
-    mobile_auth_rate_limit_max_attempts: int = 10
-
-    # Risk limits (duplicate names but same values)
-    risk_max_spread_pips: float = 0.0
-    risk_daily_loss_limit_pct: float = 3.0
-    risk_daily_loss_kill_switch_pct: float = 4.0
-    risk_weekly_loss_limit_pct: float = 6.0
-    risk_total_drawdown_limit_pct: float = 10.0
-    risk_max_consecutive_losses: int = 5
-    risk_mt5_per_trade_pct: float = 0.5
-    risk_mt5_max_active_positions: int = 5
-    strict_no_reentry_enabled: bool = True
-    strict_candle_close_enabled: bool = False
-    risk_min_seconds_between_trades: int = 0
-    risk_max_quote_exposure_pct: float = 0.0
-    risk_max_loss_per_trade_pct: float = 0.0
-    risk_max_position_size_quote: float = 0.0
-    risk_max_portfolio_exposure_quote: float = 0.0
-    risk_max_concurrent_positions: int = 0
-    risk_max_spread_pct: float = 0.0
-    risk_max_slippage_pct: float = 0.0
-    risk_correlation_cap: float = 0.0
-    risk_portfolio_var_limit_pct: float = 0.0
-    risk_portfolio_es_limit_pct: float = 0.0
-    risk_max_marginal_var_increase_pct: float = 0.5
-    risk_var_confidence: float = 0.95
-    risk_var_lookback_candles: int = 120
-    risk_volatility_target_pct: float = 0.0
-    risk_vol_lookback_candles: int = 30
-
-    # ML settings (duplicate names)
-    ml_enabled: bool = False
-    ml_override_strategy: bool = False
-    ml_auto_retrain_enabled: bool = False
-    ml_retrain_interval_seconds: int = 3600
-    ml_training_trade_limit: int = 2000
-    ml_min_training_samples: int = 40
-    ml_training_epochs: int = 250
-    ml_learning_rate: float = 0.15
-    ml_buy_probability_threshold: float = 0.58
-    ml_sell_probability_threshold: float = 0.42
-    ml_confirmation_threshold: float = 0.55
-    ml_model_path: str = "./artifacts/ml_model.json"
-
-    # Pro Analysis settings (duplicate names)
-    pro_analysis_execution_enabled: bool = False
-    pro_analysis_execution_min_vote_confidence: float = 0.68
-    pro_analysis_execution_min_rr: float = 2.0
-    pro_analysis_execution_trading_style: str = "DAY TRADING"
-    pro_analysis_execution_risk_tolerance: str = "LOW"
-    pro_analysis_execution_require_session_filter: bool = True
-    pro_analysis_execution_disable_overlap: bool = False
-    pro_analysis_execution_require_higher_timeframe_alignment: bool = True
-    pro_analysis_execution_require_vwap_alignment: bool = True
-
-    # Telegram settings
-    telegram_enabled: bool = False
-    telegram_bot_token: str = ""
-    telegram_chat_id: str = ""
-    telegram_targets: str = ""
-    telegram_send_hold: bool = True
-
-    # SaaS settings (duplicate names)
-    saas_auth_required: bool = True
-    saas_registration_enabled: bool = False
-    saas_cookie_name: str = "beacon_session"
-    saas_cookie_secure: bool = False
-    saas_csrf_signing_key: str = ""
-    saas_worker_lease_seconds: int = 60
-
-    mobile_session_days: int = 30
-    mobile_max_active_sessions_per_user: int = 5
-    mobile_session_retention_days: int = 7
-    mobile_auth_rate_limit_window_seconds: int = 60
-    mobile_auth_rate_limit_max_attempts: int = 10
 
     model_config = SettingsConfigDict(
         env_file=str(ENV_FILE_PATH),
@@ -538,6 +378,8 @@ class Settings(BaseSettings):
             raise ValueError("Production SaaS requires PostgreSQL for tenant row-level security.")
         if self.effective_mt5_execution_mode != "queue":
             raise ValueError("Production SaaS requires queued MT5 execution through isolated account workers.")
+        if self.legacy_control_api_enabled:
+            raise ValueError("Production SaaS requires LEGACY_CONTROL_API_ENABLED=false.")
 
     @property
     def telegram_is_configured(self) -> bool:
@@ -622,31 +464,6 @@ class TradingSettings:
 
 class MT5Settings:
     """MT5 settings (accessed via flat Settings)."""
-    pass
-
-
-class SaaSSettings:
-    """SaaS settings (accessed via flat Settings)."""
-    pass
-
-
-class RiskSettings:
-    """Risk settings (accessed via flat Settings)."""
-    pass
-
-
-class MLSettings:
-    """ML settings (accessed via flat Settings)."""
-    pass
-
-
-class ProAnalysisSettings:
-    """Pro Analysis settings (accessed via flat Settings)."""
-    pass
-
-
-class TelegramSettings:
-    """Telegram settings (accessed via flat Settings)."""
     pass
 
 
