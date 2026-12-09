@@ -18,6 +18,7 @@ from app.models import (
     Trade,
 )
 from app.services.execution_costs import ExecutionCostService
+from app.services.tenancy import PlatformScope, TenantScope
 
 
 EvidenceStatus = Literal["HEALTHY", "DEGRADED", "CRITICAL", "UNAVAILABLE", "INSUFFICIENT_EVIDENCE"]
@@ -159,24 +160,25 @@ class UiProjectionService:
         {"timeframe": "1M", "role": "Optional execution refinement", "layer": "REFINEMENT"},
     )
 
-    def build(self, db: Session, app_state: Any, tenant_id: str = "local") -> dict[str, Any]:
-        from app.services.tenancy import TenantScope
-        tenant_scope = TenantScope(tenant_id=tenant_id)
+    def build(self, db: Session, app_state: Any, scope: TenantScope | PlatformScope) -> dict[str, Any]:
+        """Build tenant-scoped projection. Platform evidence is excluded."""
+        tenant_id = scope.tenant_id
         settings = app_state.settings
         bot_state = app_state.bot_state
-        emergency = app_state.emergency_stop.get_state(db, tenant_scope)
+        emergency = app_state.emergency_stop.get_state(db, scope)
         database = app_state.operations.database_readiness(
             db, production=str(settings.environment).lower() == "production"
         )
-        incidents = app_state.operations.list_events(db, limit=100, tenant_id=tenant_id)
-        alerts = app_state.operations.list_alerts(db, limit=100, tenant_id=tenant_id)
+        incidents = app_state.operations.list_events(db, scope, limit=100)
+        alerts = app_state.operations.list_alerts(db, scope, limit=100)
         strategies = app_state.strategy_governance.list_strategies(db)
         positions = self._positions(db, tenant_id)
         risk_decisions = self._risk_decisions(db, tenant_id)
         executions = self._executions(db, tenant_id)
         experiments = self._experiments(db, tenant_id)
-        deployment = db.scalar(select(DeploymentEvidence).order_by(desc(DeploymentEvidence.created_at)).limit(1))
-        cost_profiles = [ExecutionCostService.to_dict(row) for row in ExecutionCostService.list_profiles(db)]
+        # Deployment evidence: only tenant's own evidence (platform tenant sees platform evidence via build_platform)
+        deployment = db.scalar(select(DeploymentEvidence).where(DeploymentEvidence.tenant_id == tenant_id).order_by(desc(DeploymentEvidence.created_at)).limit(1))
+        cost_profiles = [ExecutionCostService.to_dict(row) for row in ExecutionCostService.list_profiles(db, scope)]
 
         reconciliation_error = bot_state.get("reconciliation_last_error")
         reconciliation_status = "FAILED" if reconciliation_error else "READY" if bot_state.get("reconciliation_last_run") else "NOT_RUN"
@@ -265,9 +267,123 @@ class UiProjectionService:
             "experiments": experiments,
             "incidents": incidents,
             "alerts": alerts,
-            "deployment_evidence": self._deployment_evidence(db),
-            "restore_drills": self._restore_drills(db),
-            "secret_rotations": self._secret_rotations(db),
+            # Platform-wide evidence excluded for tenant scope
+            "deployment_evidence": self._deployment_evidence(db, tenant_id) if tenant_id != "platform" else [],
+            "restore_drills": self._restore_drills(db, tenant_id) if tenant_id != "platform" else [],
+            "secret_rotations": self._secret_rotations(db, tenant_id) if tenant_id != "platform" else [],
+            "execution_cost_profiles": cost_profiles,
+            "timeframe_hierarchy": list(self.TIMEFRAME_HIERARCHY),
+        }
+
+    def build_platform(self, db: Session, app_state: Any, platform_scope: PlatformScope) -> dict[str, Any]:
+        """Build platform-scoped projection with platform-wide evidence."""
+        tenant_id = platform_scope.tenant_id  # "platform"
+        settings = app_state.settings
+        bot_state = app_state.bot_state
+        emergency = app_state.emergency_stop.get_state(db, platform_scope)
+        database = app_state.operations.database_readiness(
+            db, production=str(settings.environment).lower() == "production"
+        )
+        incidents = app_state.operations.list_events(db, platform_scope, limit=100)
+        alerts = app_state.operations.list_alerts(db, platform_scope, limit=100)
+        strategies = app_state.strategy_governance.list_strategies(db)
+        positions = self._positions(db, tenant_id)
+        risk_decisions = self._risk_decisions(db, tenant_id)
+        executions = self._executions(db, tenant_id)
+        experiments = self._experiments(db, tenant_id)
+        deployment = db.scalar(select(DeploymentEvidence).where(DeploymentEvidence.tenant_id == tenant_id).order_by(desc(DeploymentEvidence.created_at)).limit(1))
+        cost_profiles = [ExecutionCostService.to_dict(row) for row in ExecutionCostService.list_profiles(db, platform_scope)]
+
+        reconciliation_error = bot_state.get("reconciliation_last_error")
+        reconciliation_status = "FAILED" if reconciliation_error else "READY" if bot_state.get("reconciliation_last_run") else "NOT_RUN"
+        critical_messages: list[str] = []
+        if settings.can_place_live_orders:
+            critical_messages.append("Live order placement is armed.")
+        if emergency["enabled"]:
+            critical_messages.append(f"Emergency entry halt: {emergency.get('reason')}")
+        if not database["ready"]:
+            critical_messages.append("Database is not ready for this environment.")
+        if reconciliation_error:
+            critical_messages.append(f"Reconciliation failed: {reconciliation_error}")
+        if bot_state.get("last_error"):
+            critical_messages.append(str(bot_state["last_error"]))
+        system_status: EvidenceStatus = "CRITICAL" if settings.can_place_live_orders or reconciliation_error else "DEGRADED" if critical_messages else "HEALTHY"
+
+        system = SystemHealthSummary(
+            status=system_status,
+            freshness_seconds=_freshness(self._parse_datetime(bot_state.get("last_run"))),
+            environment=str(settings.environment).upper(),
+            execution_mode=str(bot_state.get("mode") or "UNKNOWN"),
+            live_armed=bool(settings.live_trading_armed),
+            auto_trading=bool(bot_state.get("auto_trading_enabled")),
+            emergency_halt=bool(emergency["enabled"]),
+            market_data_provider=settings.effective_market_data_provider,
+            execution_provider=settings.effective_execution_provider,
+            database_dialect=str(database["dialect"]),
+            database_ready=bool(database["ready"]),
+            reconciliation_status=reconciliation_status,
+            last_cycle=bot_state.get("last_run"),
+            last_error=bot_state.get("last_error"),
+            critical_messages=critical_messages,
+        )
+        recent_rejections = sum(1 for item in risk_decisions if not item["approved"])
+        risk = PortfolioRiskSummary(
+            status="DEGRADED" if recent_rejections else "HEALTHY",
+            daily_loss_limit_pct=float(settings.risk_daily_loss_limit_pct),
+            daily_kill_pct=float(settings.risk_daily_loss_kill_switch_pct),
+            weekly_loss_limit_pct=float(settings.risk_weekly_loss_limit_pct),
+            drawdown_limit_pct=float(settings.risk_total_drawdown_limit_pct),
+            consecutive_loss_limit=int(settings.risk_max_consecutive_losses),
+            correlation_cap=float(settings.risk_correlation_cap),
+            var_limit_pct=float(settings.risk_portfolio_var_limit_pct),
+            es_limit_pct=float(settings.risk_portfolio_es_limit_pct),
+            marginal_var_limit_pct=float(settings.risk_max_marginal_var_increase_pct),
+            open_managed_positions=sum(1 for item in positions if item["stage"] != "CLOSED"),
+            recent_rejections=recent_rejections,
+            gross_open_notional=sum(abs(item["remaining_quantity"] * item["entry_price"]) for item in positions if item["stage"] != "CLOSED"),
+            largest_exposure_symbol=self._largest_exposure(positions)[0],
+            largest_exposure_notional=self._largest_exposure(positions)[1],
+        )
+        open_incidents = [item for item in incidents if item["status"] == "OPEN"]
+        operations = OperationsSummary(
+            status="CRITICAL" if any(item["severity"] == "CRITICAL" for item in open_incidents) else "DEGRADED" if open_incidents else "HEALTHY",
+            open_incidents=len(open_incidents),
+            critical_incidents=sum(1 for item in open_incidents if item["severity"] == "CRITICAL"),
+            failed_alerts=sum(1 for item in alerts if item["status"] == "FAILED"),
+            deployment_stage=deployment.stage if deployment else None,
+            deployment_status=deployment.status if deployment else None,
+            empirical_cost_profiles=len(cost_profiles),
+        )
+        attention: list[dict[str, str]] = []
+        attention.extend({"severity": "CRITICAL", "message": item} for item in critical_messages)
+        attention.extend(
+            {"severity": item["severity"], "message": item["message"]}
+            for item in open_incidents[:5]
+        )
+        if not attention:
+            attention.append({"severity": "INFO", "message": "No active institutional control exceptions."})
+
+        command = CommandCenterSummary(system=system, risk=risk, operations=operations, attention_items=attention)
+        return {
+            "schema_version": "1.0",
+            "navigation": [
+                {"id": item[0], "label": item[1], "href": item[2]} for item in self.NAVIGATION
+            ],
+            "command_center": command.model_dump(mode="json"),
+            "system_health": system.model_dump(mode="json"),
+            "portfolio_risk": risk.model_dump(mode="json"),
+            "operations_summary": operations.model_dump(mode="json"),
+            "strategies": strategies,
+            "positions": positions,
+            "portfolio_exposures": self._exposures(positions),
+            "risk_decisions": risk_decisions,
+            "executions": executions,
+            "experiments": experiments,
+            "incidents": incidents,
+            "alerts": alerts,
+            "deployment_evidence": self._deployment_evidence(db, tenant_id),
+            "restore_drills": self._restore_drills(db, tenant_id),
+            "secret_rotations": self._secret_rotations(db, tenant_id),
             "execution_cost_profiles": cost_profiles,
             "timeframe_hierarchy": list(self.TIMEFRAME_HIERARCHY),
         }
@@ -369,8 +485,8 @@ class UiProjectionService:
         ]
 
     @staticmethod
-    def _deployment_evidence(db: Session) -> list[dict[str, Any]]:
-        rows = db.scalars(select(DeploymentEvidence).order_by(desc(DeploymentEvidence.created_at)).limit(100)).all()
+    def _deployment_evidence(db: Session, tenant_id: str) -> list[dict[str, Any]]:
+        rows = db.scalars(select(DeploymentEvidence).where(DeploymentEvidence.tenant_id == tenant_id).order_by(desc(DeploymentEvidence.created_at)).limit(100)).all()
         return [
             {
                 "id": row.id,
@@ -385,8 +501,8 @@ class UiProjectionService:
         ]
 
     @staticmethod
-    def _restore_drills(db: Session) -> list[dict[str, Any]]:
-        rows = db.scalars(select(RestoreDrillRecord).order_by(desc(RestoreDrillRecord.created_at)).limit(100)).all()
+    def _restore_drills(db: Session, tenant_id: str) -> list[dict[str, Any]]:
+        rows = db.scalars(select(RestoreDrillRecord).where(RestoreDrillRecord.tenant_id == tenant_id).order_by(desc(RestoreDrillRecord.created_at)).limit(100)).all()
         return [
             {
                 "id": row.id,
@@ -403,8 +519,8 @@ class UiProjectionService:
         ]
 
     @staticmethod
-    def _secret_rotations(db: Session) -> list[dict[str, Any]]:
-        rows = db.scalars(select(SecretRotationRecord).order_by(desc(SecretRotationRecord.rotated_at)).limit(100)).all()
+    def _secret_rotations(db: Session, tenant_id: str) -> list[dict[str, Any]]:
+        rows = db.scalars(select(SecretRotationRecord).where(SecretRotationRecord.tenant_id == tenant_id).order_by(desc(SecretRotationRecord.rotated_at)).limit(100)).all()
         return [
             {
                 "id": row.id,

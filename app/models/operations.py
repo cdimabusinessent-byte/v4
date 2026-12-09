@@ -27,6 +27,7 @@ class DeploymentEvidence(Base):
     __tablename__ = "deployment_evidence"
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    tenant_id: Mapped[str] = mapped_column(String(36), index=True, default="local")
     stage: Mapped[str] = mapped_column(String(40), index=True)
     status: Mapped[str] = mapped_column(String(20), index=True)
     evidence_hash: Mapped[str] = mapped_column(String(64), index=True)
@@ -56,6 +57,7 @@ class RestoreDrillRecord(Base):
     __tablename__ = "restore_drill_records"
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    tenant_id: Mapped[str] = mapped_column(String(36), index=True, default="local")
     status: Mapped[str] = mapped_column(String(20), index=True)
     source_fingerprint: Mapped[str] = mapped_column(String(64))
     backup_fingerprint: Mapped[str] = mapped_column(String(64))
@@ -70,6 +72,7 @@ class SecretRotationRecord(Base):
     __tablename__ = "secret_rotation_records"
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    tenant_id: Mapped[str] = mapped_column(String(36), index=True, default="local")
     secret_name: Mapped[str] = mapped_column(String(80), index=True)
     previous_fingerprint: Mapped[str] = mapped_column(String(64))
     new_fingerprint: Mapped[str] = mapped_column(String(64))

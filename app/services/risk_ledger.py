@@ -1,12 +1,17 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import Union
 
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.models import AccountRiskLedger, Trade
+from app.services.tenancy import PlatformScope, TenantScope
+
+
+Scope = Union[TenantScope, PlatformScope]
 
 
 class RiskLedgerService:
@@ -15,6 +20,7 @@ class RiskLedgerService:
     def evaluate_entry(
         self,
         db: Session,
+        scope: Scope,
         *,
         account_scope: str,
         equity: float,
@@ -24,15 +30,19 @@ class RiskLedgerService:
         if equity <= 0:
             return "Risk block: account equity is unavailable or non-positive."
 
+        # Qualify account_scope with tenant_id for tenant-scoped lookups
+        qualified_account_scope = f"{scope.tenant_id}:{account_scope}" if scope.tenant_id != "platform" else account_scope
+
         timestamp = now or datetime.now(UTC)
         day_key = timestamp.date().isoformat()
         iso_year, iso_week, _ = timestamp.isocalendar()
         week_key = f"{iso_year}-W{iso_week:02d}"
-        row = db.get(AccountRiskLedger, account_scope)
-        losses = self._consecutive_losses(db)
+        row = db.get(AccountRiskLedger, qualified_account_scope)
+        losses = self._consecutive_losses(db, scope)
         if row is None:
             row = AccountRiskLedger(
-                account_scope=account_scope,
+                account_scope=qualified_account_scope,
+                tenant_id=scope.tenant_id,
                 current_day=day_key,
                 current_week=week_key,
                 day_start_equity=equity,
@@ -83,10 +93,11 @@ class RiskLedgerService:
         return max(0.0, ((anchor - equity) / anchor) * 100.0) if anchor > 0 else 0.0
 
     @staticmethod
-    def _consecutive_losses(db: Session) -> int:
+    def _consecutive_losses(db: Session, scope: Scope) -> int:
         rows = db.scalars(
             select(Trade)
             .where(
+                Trade.tenant_id == scope.tenant_id,
                 Trade.side == "SELL",
                 Trade.status.in_(["FILLED", "SIMULATED"]),
                 Trade.realized_pnl.is_not(None),

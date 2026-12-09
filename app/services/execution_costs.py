@@ -1,10 +1,15 @@
 from datetime import UTC, datetime
 from statistics import median
+from typing import Any, Union
 
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from app.models import ExecutionCostObservation, ExecutionCostProfile
+from app.services.tenancy import PlatformScope, TenantScope
+
+
+Scope = Union[TenantScope, PlatformScope]
 
 
 class ExecutionCostService:
@@ -25,8 +30,13 @@ class ExecutionCostService:
         }
 
     @staticmethod
-    def list_profiles(db: Session) -> list[ExecutionCostProfile]:
-        return list(db.scalars(select(ExecutionCostProfile).order_by(ExecutionCostProfile.provider, ExecutionCostProfile.execution_symbol)))
+    def list_profiles(db: Session, scope: Scope) -> list[ExecutionCostProfile]:
+        """List execution cost profiles scoped to the tenant."""
+        if isinstance(scope, PlatformScope):
+            # Platform scope sees all profiles
+            return list(db.scalars(select(ExecutionCostProfile).order_by(ExecutionCostProfile.provider, ExecutionCostProfile.execution_symbol)))
+        # Tenant scope sees only their own profiles
+        return list(db.scalars(select(ExecutionCostProfile).where(ExecutionCostProfile.tenant_id == scope.tenant_id).order_by(ExecutionCostProfile.provider, ExecutionCostProfile.execution_symbol)))
 
     @staticmethod
     def session_for(timestamp: datetime | None = None) -> str:

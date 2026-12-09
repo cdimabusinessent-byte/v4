@@ -803,6 +803,7 @@ class TradingService:
                 equity = await self._estimate_equity(snapshot)
             ledger_reason = self.risk_ledger.evaluate_entry(
                 db,
+                scope,
                 account_scope=account_scope,
                 equity=equity,
                 settings=self.settings,

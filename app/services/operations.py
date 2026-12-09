@@ -6,12 +6,16 @@ import sqlite3
 import shutil
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Union
 
 from sqlalchemy import desc, select, text
 from sqlalchemy.orm import Session
 
 from app.models import AlertDelivery, DeploymentEvidence, OperationalEvent, RestoreDrillRecord, SecretRotationRecord
+from app.services.tenancy import PlatformScope, TenantScope
+
+
+Scope = Union[TenantScope, PlatformScope]
 
 
 class OperationsService:
@@ -23,28 +27,35 @@ class OperationsService:
     def record_event(
         self,
         db: Session,
+        scope: Scope,
         *,
         category: str,
         severity: str,
         message: str,
         actor: str,
         details: dict[str, Any] | None = None,
-        tenant_id: str | None = None,
     ) -> dict[str, Any]:
         if not message.strip():
             raise ValueError("Operational event message is required.")
-        row = OperationalEvent(category=category.strip().upper(), severity=severity.strip().upper(), status="OPEN", message=message.strip(), details_json=json.dumps(details or {}, sort_keys=True, default=str), actor=actor.strip()[:128])
-        if tenant_id is not None:
-            row.tenant_id = tenant_id
+        row = OperationalEvent(
+            tenant_id=scope.tenant_id,
+            category=category.strip().upper(),
+            severity=severity.strip().upper(),
+            status="OPEN",
+            message=message.strip(),
+            details_json=json.dumps(details or {}, sort_keys=True, default=str),
+            actor=actor.strip()[:128],
+        )
         db.add(row)
         db.commit()
         db.refresh(row)
         return self._event(row)
 
-    def resolve_event(self, db: Session, event_id: int, actor: str, tenant_id: str | None = None) -> dict[str, Any]:
-        statement = select(OperationalEvent).where(OperationalEvent.id == event_id)
-        if tenant_id is not None:
-            statement = statement.where(OperationalEvent.tenant_id == tenant_id)
+    def resolve_event(self, db: Session, scope: Scope, event_id: int, actor: str) -> dict[str, Any]:
+        statement = select(OperationalEvent).where(
+            OperationalEvent.id == event_id,
+            OperationalEvent.tenant_id == scope.tenant_id,
+        )
         row = db.scalar(statement)
         if row is None:
             raise ValueError("Operational event not found.")
@@ -55,16 +66,15 @@ class OperationsService:
         db.refresh(row)
         return self._event(row)
 
-    def list_events(self, db: Session, limit: int = 100, tenant_id: str | None = None) -> list[dict[str, Any]]:
-        statement = select(OperationalEvent)
-        if tenant_id is not None:
-            statement = statement.where(OperationalEvent.tenant_id == tenant_id)
+    def list_events(self, db: Session, scope: Scope, limit: int = 100) -> list[dict[str, Any]]:
+        statement = select(OperationalEvent).where(OperationalEvent.tenant_id == scope.tenant_id)
         rows = db.scalars(statement.order_by(desc(OperationalEvent.created_at)).limit(limit)).all()
         return [self._event(row) for row in rows]
 
-    async def route_alert(self, db: Session, *, event_id: int | None, message: str, notifier: Any, tenant_id: str | None = None) -> dict[str, Any]:
+    async def route_alert(self, db: Session, scope: Scope, *, event_id: int | None, message: str, notifier: Any) -> dict[str, Any]:
         destination = "telegram-configured-recipients"
         row = AlertDelivery(
+            tenant_id=scope.tenant_id,
             event_id=event_id,
             channel="TELEGRAM",
             destination_hash=hashlib.sha256(destination.encode()).hexdigest(),
@@ -72,8 +82,6 @@ class OperationsService:
             attempts=0,
             payload_json=json.dumps({"message": message}, sort_keys=True),
         )
-        if tenant_id is not None:
-            row.tenant_id = tenant_id
         db.add(row)
         db.commit()
         db.refresh(row)
@@ -90,14 +98,12 @@ class OperationsService:
         db.refresh(row)
         return self._alert(row)
 
-    def list_alerts(self, db: Session, limit: int = 100, tenant_id: str | None = None) -> list[dict[str, Any]]:
-        statement = select(AlertDelivery)
-        if tenant_id is not None:
-            statement = statement.where(AlertDelivery.tenant_id == tenant_id)
+    def list_alerts(self, db: Session, scope: Scope, limit: int = 100) -> list[dict[str, Any]]:
+        statement = select(AlertDelivery).where(AlertDelivery.tenant_id == scope.tenant_id)
         rows = db.scalars(statement.order_by(desc(AlertDelivery.created_at)).limit(limit)).all()
         return [self._alert(row) for row in rows]
 
-    def record_deployment_evidence(self, db: Session, *, stage: str, status: str, details: dict[str, Any], actor: str) -> dict[str, Any]:
+    def record_deployment_evidence(self, db: Session, scope: Scope, *, stage: str, status: str, details: dict[str, Any], actor: str) -> dict[str, Any]:
         stage = stage.strip().upper()
         status = status.strip().upper()
         if stage not in self.DEPLOYMENT_STAGES or status not in {"PASSED", "FAILED"}:
@@ -105,10 +111,17 @@ class OperationsService:
         index = self.DEPLOYMENT_STAGES.index(stage)
         if status == "PASSED" and index > 0:
             prior = self.DEPLOYMENT_STAGES[index - 1]
-            if db.scalar(select(DeploymentEvidence).where(DeploymentEvidence.stage == prior, DeploymentEvidence.status == "PASSED").limit(1)) is None:
+            if db.scalar(select(DeploymentEvidence).where(DeploymentEvidence.stage == prior, DeploymentEvidence.status == "PASSED", DeploymentEvidence.tenant_id == scope.tenant_id).limit(1)) is None:
                 raise ValueError(f"Deployment stage {prior} must pass first.")
         canonical = json.dumps(details, sort_keys=True, separators=(",", ":"), default=str)
-        row = DeploymentEvidence(stage=stage, status=status, evidence_hash=hashlib.sha256(canonical.encode()).hexdigest(), details_json=canonical, actor=actor.strip()[:128])
+        row = DeploymentEvidence(
+            tenant_id=scope.tenant_id,
+            stage=stage,
+            status=status,
+            evidence_hash=hashlib.sha256(canonical.encode()).hexdigest(),
+            details_json=canonical,
+            actor=actor.strip()[:128],
+        )
         db.add(row)
         db.commit()
         db.refresh(row)
@@ -140,6 +153,7 @@ class OperationsService:
     def run_sqlite_restore_drill(
         self,
         db: Session,
+        scope: Scope,
         *,
         source: Path,
         backup: Path,
@@ -155,6 +169,7 @@ class OperationsService:
         restored_summary = self._sqlite_summary(restore_target)
         status = "PASSED" if source_summary == restored_summary else "FAILED"
         row = RestoreDrillRecord(
+            tenant_id=scope.tenant_id,
             status=status,
             source_fingerprint=self._file_fingerprint(source),
             backup_fingerprint=self._file_fingerprint(backup),
@@ -174,6 +189,7 @@ class OperationsService:
     def record_secret_rotation(
         self,
         db: Session,
+        scope: Scope,
         *,
         secret_name: str,
         previous_fingerprint: str,
@@ -187,6 +203,7 @@ class OperationsService:
         if fingerprints[0] == fingerprints[1]:
             raise ValueError("Secret rotation must change the fingerprint.")
         row = SecretRotationRecord(
+            tenant_id=scope.tenant_id,
             secret_name=secret_name.strip().upper(),
             previous_fingerprint=fingerprints[0],
             new_fingerprint=fingerprints[1],

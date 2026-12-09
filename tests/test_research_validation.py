@@ -5,6 +5,7 @@ from app.models import Base, ResearchExperiment
 from app.services.research_validation import ResearchValidationService
 from app.services.strategy_engine import StrategyEngine
 from app.services.strategy_governance import StrategyGovernanceService, StrategyLifecycle
+from app.services.tenancy import TenantScope
 from app.config import Settings
 
 
@@ -24,10 +25,12 @@ def test_research_artifact_ingestion_creates_scorecard_and_is_immutable() -> Non
         "parameter_sensitivity": [],
         "trust_assessment": {"parameter_set_trusted": True},
     }
+    scope = TenantScope(tenant_id="local")
     with Session(engine) as db:
         governance.ensure_registry(db, StrategyEngine(Settings()).strategy_catalog())
         ingested = service.ingest(
             db,
+            scope,
             strategy_id="trend-following",
             stage=StrategyLifecycle.BACKTESTING,
             backtest_result=result,
@@ -37,6 +40,7 @@ def test_research_artifact_ingestion_creates_scorecard_and_is_immutable() -> Non
         try:
             service.ingest(
                 db,
+                scope,
                 strategy_id="trend-following",
                 stage=StrategyLifecycle.BACKTESTING,
                 backtest_result=result,

@@ -2,13 +2,17 @@ from __future__ import annotations
 
 import hashlib
 import json
-from typing import Any
+from typing import Any, Union
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import ResearchExperiment
 from app.services.strategy_governance import StrategyGovernanceService, StrategyLifecycle
+from app.services.tenancy import PlatformScope, TenantScope
+
+
+Scope = Union[TenantScope, PlatformScope]
 
 
 class ResearchValidationService:
@@ -20,6 +24,7 @@ class ResearchValidationService:
     def ingest(
         self,
         db: Session,
+        scope: Scope,
         *,
         strategy_id: str,
         stage: StrategyLifecycle,
@@ -46,6 +51,7 @@ class ResearchValidationService:
         ).hexdigest()
         existing = db.scalar(
             select(ResearchExperiment).where(
+                ResearchExperiment.tenant_id == scope.tenant_id,
                 ResearchExperiment.strategy_id == strategy_id,
                 ResearchExperiment.artifact_hash == artifact_hash,
             )
@@ -70,6 +76,7 @@ class ResearchValidationService:
             },
         )
         experiment = ResearchExperiment(
+            tenant_id=scope.tenant_id,
             strategy_id=strategy_id,
             evaluation_stage=stage.value,
             dataset_fingerprint=dataset_fingerprint,

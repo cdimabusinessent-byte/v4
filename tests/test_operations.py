@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.config import Settings
 from app.models import Base
 from app.services.operations import OperationsService
+from app.services.tenancy import TenantScope
 
 
 def test_live_production_requires_postgresql() -> None:
@@ -34,14 +35,15 @@ def test_incident_and_ordered_deployment_evidence_are_durable() -> None:
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
     service = OperationsService()
+    scope = TenantScope(tenant_id="local")
     with Session(engine) as db:
-        event = service.record_event(db, category="BROKER", severity="CRITICAL", message="Reconciliation mismatch", actor="operator")
+        event = service.record_event(db, scope, category="BROKER", severity="CRITICAL", message="Reconciliation mismatch", actor="operator")
         assert event["status"] == "OPEN"
-        assert service.resolve_event(db, event["id"], "operator")["status"] == "RESOLVED"
-        first = service.record_deployment_evidence(db, stage="HISTORICAL_BACKTESTING", status="PASSED", details={"suite": "123 passed"}, actor="operator")
+        assert service.resolve_event(db, scope, event["id"], "operator")["status"] == "RESOLVED"
+        first = service.record_deployment_evidence(db, scope, stage="HISTORICAL_BACKTESTING", status="PASSED", details={"suite": "123 passed"}, actor="operator")
         assert len(first["evidence_hash"]) == 64
         try:
-            service.record_deployment_evidence(db, stage="WALK_FORWARD_TESTING", status="PASSED", details={}, actor="operator")
+            service.record_deployment_evidence(db, scope, stage="WALK_FORWARD_TESTING", status="PASSED", details={}, actor="operator")
         except ValueError as exc:
             assert "OUT_OF_SAMPLE_VALIDATION" in str(exc)
         else:
@@ -78,9 +80,10 @@ def test_restore_drill_compares_restored_data_and_records_evidence() -> None:
         connection.close()
         engine = create_engine("sqlite:///:memory:")
         Base.metadata.create_all(engine)
+        scope = TenantScope(tenant_id="local")
         with Session(engine) as db:
             result = OperationsService().run_sqlite_restore_drill(
-                db, source=source, backup=backup, restore_target=restored, actor="operator"
+                db, scope, source=source, backup=backup, restore_target=restored, actor="operator"
             )
             assert result["status"] == "PASSED"
             assert result["source_tables"] == result["restored_tables"] == 1
@@ -94,9 +97,10 @@ def test_secret_rotation_accepts_fingerprints_but_rejects_raw_values() -> None:
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
     service = OperationsService()
+    scope = TenantScope(tenant_id="local")
     with Session(engine) as db:
         result = service.record_secret_rotation(
-            db,
+            db, scope,
             secret_name="MT5_PASSWORD",
             previous_fingerprint=hashlib.sha256(b"old").hexdigest(),
             new_fingerprint=hashlib.sha256(b"new").hexdigest(),
@@ -106,7 +110,7 @@ def test_secret_rotation_accepts_fingerprints_but_rejects_raw_values() -> None:
         assert result["secret_name"] == "MT5_PASSWORD"
         with pytest.raises(ValueError, match="fingerprints"):
             service.record_secret_rotation(
-                db,
+                db, scope,
                 secret_name="BAD",
                 previous_fingerprint="raw-secret",
                 new_fingerprint="other-raw-secret",
@@ -124,13 +128,14 @@ async def test_alert_delivery_is_durable_even_when_channel_disabled() -> None:
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
     service = OperationsService()
+    scope = TenantScope(tenant_id="local")
     with Session(engine) as db:
         result = await service.route_alert(
-            db, event_id=None, message="test alert", notifier=DisabledNotifier()
+            db, scope, event_id=None, message="test alert", notifier=DisabledNotifier()
         )
         assert result["status"] == "SKIPPED_DISABLED"
         assert result["attempts"] == 1
-        assert len(service.list_alerts(db)) == 1
+        assert len(service.list_alerts(db, scope)) == 1
 
 
 def test_database_readiness_fails_production_sqlite() -> None:

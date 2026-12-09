@@ -63,6 +63,7 @@ class ExecutionCostObservation(Base):
     __tablename__ = "execution_cost_observations"
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    tenant_id: Mapped[str] = mapped_column(String(36), index=True, default="local")
     provider: Mapped[str] = mapped_column(String(20), index=True)
     execution_symbol: Mapped[str] = mapped_column(String(32), index=True)
     session_label: Mapped[str] = mapped_column(String(20), default="ALL", index=True)
@@ -76,10 +77,11 @@ class ExecutionCostObservation(Base):
 class ExecutionCostProfile(Base):
     __tablename__ = "execution_cost_profiles"
     __table_args__ = (
-        UniqueConstraint("provider", "execution_symbol", "session_label", name="uq_execution_cost_profile_scope"),
+        UniqueConstraint("tenant_id", "provider", "execution_symbol", "session_label", name="uq_execution_cost_profile_tenant_scope"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    tenant_id: Mapped[str] = mapped_column(String(36), index=True, default="local")
     provider: Mapped[str] = mapped_column(String(20), index=True)
     execution_symbol: Mapped[str] = mapped_column(String(32), index=True)
     session_label: Mapped[str] = mapped_column(String(20), default="ALL", index=True)

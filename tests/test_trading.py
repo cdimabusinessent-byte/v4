@@ -2198,8 +2198,11 @@ async def test_daily_loss_guard_blocks_trade_when_drawdown_exceeds_limit() -> No
     service.strategy_engine = AlwaysBuyEngine()
     # Persist the start-of-day anchor, then simulate the equity decline.
     fake_mt5.equity = 1000.0
+    from app.services.tenancy import TenantScope
+    scope = TenantScope(tenant_id="local")
     service.risk_ledger.evaluate_entry(
         db_session,
+        scope,
         account_scope=service._current_execution_account_scope(),
         equity=1000.0,
         settings=settings,

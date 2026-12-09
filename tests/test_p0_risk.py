@@ -5,9 +5,10 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.models import AccountRiskLedger, Base, Trade
+from app.models import AccountRiskLedger, Trade, Base
 from app.services.position_sizing import Mt5PositionSizer
 from app.services.risk_ledger import RiskLedgerService
+from app.services.tenancy import TenantScope
 
 
 def _session() -> Session:
@@ -68,12 +69,13 @@ def test_risk_ledger_persists_daily_weekly_drawdown_and_loss_streak() -> None:
         risk_max_consecutive_losses=2,
     )
     service = RiskLedgerService()
+    scope = TenantScope(tenant_id="local")
     now = datetime(2026, 12, 1, tzinfo=UTC)
-    assert service.evaluate_entry(db, account_scope="acct", equity=1000, settings=settings, now=now) is None
+    assert service.evaluate_entry(db, scope, account_scope="acct", equity=1000, settings=settings, now=now) is None
     assert "daily loss" in service.evaluate_entry(
-        db, account_scope="acct", equity=969, settings=settings, now=now + timedelta(hours=1)
+        db, scope, account_scope="acct", equity=969, settings=settings, now=now + timedelta(hours=1)
     ).lower()
-    row = db.get(AccountRiskLedger, "acct")
+    row = db.get(AccountRiskLedger, "local:acct")
     assert row is not None and row.day_start_equity == 1000
 
     for index in range(2):
@@ -95,5 +97,5 @@ def test_risk_ledger_persists_daily_weekly_drawdown_and_loss_streak() -> None:
     db.commit()
     row.day_start_equity = 1000
     db.commit()
-    reason = service.evaluate_entry(db, account_scope="acct", equity=1000, settings=settings, now=now + timedelta(hours=2))
+    reason = service.evaluate_entry(db, scope, account_scope="acct", equity=1000, settings=settings, now=now + timedelta(hours=2))
     assert reason is not None and "consecutive losses" in reason.lower()

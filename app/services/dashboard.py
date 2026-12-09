@@ -17,33 +17,10 @@ class DashboardService:
         app_state: Any,
         scope: TenantScope | PlatformScope,
     ) -> dict[str, Any]:
-        tenant_id = scope.tenant_id
-        return {
-            "strategy_governance_items": app_state.strategy_governance.list_strategies(db),
-            "emergency_stop_state": app_state.emergency_stop.get_state(db, scope),
-            "operational_events": app_state.operations.list_events(db, limit=10, tenant_id=tenant_id),
-            "alert_deliveries": app_state.operations.list_alerts(db, limit=10, tenant_id=tenant_id),
-            "database_readiness": app_state.operations.database_readiness(
-                db, production=str(app_state.settings.environment).lower() == "production"
-            ),
-            "execution_cost_profiles": [
-                ExecutionCostService.to_dict(item) for item in ExecutionCostService.list_profiles(db)
-            ],
-            "research_experiment_count": db.query(ResearchExperiment)
-            .filter(ResearchExperiment.tenant_id == tenant_id)
-            .count(),
-            "recent_risk_decisions": db.query(RiskDecisionRecord)
-            .filter(RiskDecisionRecord.tenant_id == tenant_id)
-            .order_by(RiskDecisionRecord.created_at.desc())
-            .limit(10)
-            .all(),
-            "managed_positions": db.query(PositionManagementState)
-            .filter(PositionManagementState.tenant_id == tenant_id)
-            .order_by(PositionManagementState.updated_at.desc())
-            .limit(20)
-            .all(),
-        }
+        return UiProjectionService().build(db, app_state, scope)
 
     @staticmethod
     def ui_context(db: Session, app_state: Any, tenant_id: str = "local") -> dict[str, Any]:
-        return UiProjectionService().build(db, app_state, tenant_id=tenant_id)
+        # Backward compatibility for legacy dashboard
+        from app.services.tenancy import TenantScope
+        return UiProjectionService().build(db, app_state, TenantScope(tenant_id=tenant_id))
