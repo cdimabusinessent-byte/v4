@@ -17,6 +17,7 @@ class TradeAccountingService:
         sell_quote_amount: float,
         sell_fee_amount: float,
         exclude_trade_id: int | None = None,
+        tenant_id: str | None = None,
     ) -> tuple[float | None, float | None]:
         if sell_quantity <= 0:
             return None, None
@@ -26,6 +27,8 @@ class TradeAccountingService:
             Trade.side.in_(["BUY", "SELL"]),
             Trade.status.in_(["FILLED", "SIMULATED"]),
         )
+        if tenant_id is not None:
+            statement = statement.where(Trade.tenant_id == tenant_id)
         if exclude_trade_id is not None:
             statement = statement.where(Trade.id != exclude_trade_id)
         historical = list(db.scalars(statement.order_by(Trade.created_at.asc(), Trade.id.asc())))

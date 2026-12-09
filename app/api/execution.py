@@ -9,7 +9,7 @@ from typing import Any, Callable
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import enforce_write_access, get_trading_service
+from app.api.dependencies import get_trading_service, require_platform_write
 from app.database import SessionLocal, get_db
 from app.services.observability import ObservabilityStore
 from app.services.telegram import TelegramNotifier
@@ -76,7 +76,6 @@ async def _background_reconciliation_loop(app) -> None:
 
 def build_execution_router(
     *,
-    write_dependency: Callable[..., Any],
     database_dependency: Callable[..., Any],
     trading_dependency: Callable[..., Any],
 ) -> APIRouter:
@@ -85,7 +84,7 @@ def build_execution_router(
     @router.post("/api/bot/pairs")
     async def set_execution_pairs(
         request: Request,
-        _: None = Depends(write_dependency),
+        _: None = Depends(require_platform_write),
         trading_service: TradingService = Depends(trading_dependency),
     ) -> dict[str, Any]:
         payload = await request.json()
@@ -113,7 +112,7 @@ def build_execution_router(
     @router.post("/api/bot/pair-volume")
     async def set_execution_pair_volume(
         request: Request,
-        _: None = Depends(write_dependency),
+        _: None = Depends(require_platform_write),
         trading_service: TradingService = Depends(trading_dependency),
     ) -> dict[str, Any]:
         payload = await request.json()
@@ -144,7 +143,7 @@ def build_execution_router(
     @router.post("/api/bot/auto-trading")
     async def set_auto_trading(
         request: Request,
-        _: None = Depends(write_dependency),
+        _: None = Depends(require_platform_write),
         trading_service: TradingService = Depends(trading_dependency),
     ) -> dict[str, Any]:
         settings = request.app.state.settings
@@ -188,7 +187,7 @@ def build_execution_router(
     async def run_bot(
         request: Request,
         x_idempotency_key: str | None = Header(default=None, alias="X-Idempotency-Key"),
-        _: None = Depends(write_dependency),
+        _: None = Depends(require_platform_write),
         db: Session = Depends(database_dependency),
         trading_service: TradingService = Depends(trading_dependency),
     ) -> dict[str, Any]:
@@ -213,7 +212,7 @@ def build_execution_router(
     @router.post("/api/settings/mt5-live-order-symbol")
     async def set_mt5_live_order_symbol(
         request: Request,
-        _: None = Depends(write_dependency),
+        _: None = Depends(require_platform_write),
         trading_service: TradingService = Depends(trading_dependency),
     ) -> dict[str, Any]:
         payload = await request.json()

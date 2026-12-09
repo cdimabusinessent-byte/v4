@@ -1,6 +1,9 @@
 # Beacon SaaS Tenant-Isolation Security Model
 
-Implemented: 2026-12-02. Applies to migration `20261202_000018` and later.
+Design implemented as a foundation: 2026-12-02. Applies to migration `20261202_000018` and later. Enforcement status is stated below.
+
+> **Status (2026-12-09): P0 authorization boundary verified; RLS/worker enforcement still pending.**
+> P0 is complete and its exit gate passed: tenant/position/execution paths are scoped, anonymous private routes fail closed in production posture, emergency and runtime halts are tenant-isolated, and the negative suites pass. PostgreSQL RLS remains **unverified**: the application role must be `NOBYPASSRLS`, the session GUC must be `app.tenant_id`, and worker leases/claims must hold under enforced RLS (P1). Platform-wide projections still expose evidence/global state (P2). Execute `PRODUCTION_READINESS_PLAN.md` P1–P3 before claiming the full boundary is enforced. The deployment rules in this document are mandatory, not optional.
 
 ## Security boundary
 
@@ -15,7 +18,7 @@ Private lookups combine `tenant_id` and resource ID in one query. Missing and fo
 - Session tokens are stored only as SHA-256 hashes and support expiry, logout, revocation, device listing, and revoke-others.
 - Password hashes are versioned scrypt hashes; legacy PBKDF2 values are transparently rehashed after successful login.
 - Login/register rate limiting remains enforced, public registration defaults off, and production configuration fails closed without authentication, Secure cookies, a CSRF signing key, PostgreSQL, and queued MT5 execution.
-- Platform control keys are restricted to platform operations and cannot select or impersonate a tenant.
+- Platform control keys are restricted to platform operations and cannot select or impersonate a tenant. In production `LEGACY_CONTROL_API_ENABLED=false`; the shared key is a development/CI compatibility path, not a production authorization mechanism.
 
 ## MT5 and runtime isolation
 
@@ -40,6 +43,8 @@ Tenant runtime controls are durable commands with tenant-qualified idempotency. 
 
 ## Deployment rules
 
-Public signup and live trading remain disabled by default. Production must use a non-bypass PostgreSQL application role and set `SAAS_AUTH_REQUIRED=true`, `SAAS_COOKIE_SECURE=true`, a random `SAAS_CSRF_SIGNING_KEY`, and `MT5_EXECUTION_MODE=queue`. Launch one `python -m app.mt5_worker --tenant-id ... --profile-id ...` process/container per active account. Never colocate two active MT5 accounts in one worker process.
+Public signup and live trading remain disabled by default. Production must use a non-bypass PostgreSQL application role and set `SAAS_AUTH_REQUIRED=true`, `LEGACY_CONTROL_API_ENABLED=false`, `SAAS_COOKIE_SECURE=true`, a random `SAAS_CSRF_SIGNING_KEY`, and `MT5_EXECUTION_MODE=queue`. Launch one `python -m app.mt5_worker --tenant-id ... --profile-id ...` process/container per active account. Never colocate two active MT5 accounts in one worker process.
+
+Use two PostgreSQL roles: a `beacon_migrator`/owner for Alembic DDL and a `beacon_app` login with `NOBYPASSRLS` and DML-only grants. The application must refuse production startup if it connects as a superuser or a role with `rolbypassrls=true`. Startup must also verify that forced RLS policies exist on every tenant-private table. The planned `deploy/postgres/roles.sql` and `assert_rls_ready()` guard are specified in `PRODUCTION_READINESS_PLAN.md` P1.1/P1.2.
 
 External email verification, password-recovery delivery, billing provider integration, and optional MFA delivery are deployment integrations; they must be connected before enabling public registration. Their absence does not relax profile/session/tenant isolation, and registration remains disabled until they are supplied.

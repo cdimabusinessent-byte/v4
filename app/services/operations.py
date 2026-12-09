@@ -20,17 +20,32 @@ class OperationsService:
         "MONTE_CARLO_STRESS", "PAPER_TRADING", "CONTROLLED_LIVE", "GRADUAL_SCALING",
     )
 
-    def record_event(self, db: Session, *, category: str, severity: str, message: str, actor: str, details: dict[str, Any] | None = None) -> dict[str, Any]:
+    def record_event(
+        self,
+        db: Session,
+        *,
+        category: str,
+        severity: str,
+        message: str,
+        actor: str,
+        details: dict[str, Any] | None = None,
+        tenant_id: str | None = None,
+    ) -> dict[str, Any]:
         if not message.strip():
             raise ValueError("Operational event message is required.")
         row = OperationalEvent(category=category.strip().upper(), severity=severity.strip().upper(), status="OPEN", message=message.strip(), details_json=json.dumps(details or {}, sort_keys=True, default=str), actor=actor.strip()[:128])
+        if tenant_id is not None:
+            row.tenant_id = tenant_id
         db.add(row)
         db.commit()
         db.refresh(row)
         return self._event(row)
 
-    def resolve_event(self, db: Session, event_id: int, actor: str) -> dict[str, Any]:
-        row = db.get(OperationalEvent, event_id)
+    def resolve_event(self, db: Session, event_id: int, actor: str, tenant_id: str | None = None) -> dict[str, Any]:
+        statement = select(OperationalEvent).where(OperationalEvent.id == event_id)
+        if tenant_id is not None:
+            statement = statement.where(OperationalEvent.tenant_id == tenant_id)
+        row = db.scalar(statement)
         if row is None:
             raise ValueError("Operational event not found.")
         row.status = "RESOLVED"
@@ -47,7 +62,7 @@ class OperationsService:
         rows = db.scalars(statement.order_by(desc(OperationalEvent.created_at)).limit(limit)).all()
         return [self._event(row) for row in rows]
 
-    async def route_alert(self, db: Session, *, event_id: int | None, message: str, notifier: Any) -> dict[str, Any]:
+    async def route_alert(self, db: Session, *, event_id: int | None, message: str, notifier: Any, tenant_id: str | None = None) -> dict[str, Any]:
         destination = "telegram-configured-recipients"
         row = AlertDelivery(
             event_id=event_id,
@@ -57,6 +72,8 @@ class OperationsService:
             attempts=0,
             payload_json=json.dumps({"message": message}, sort_keys=True),
         )
+        if tenant_id is not None:
+            row.tenant_id = tenant_id
         db.add(row)
         db.commit()
         db.refresh(row)
@@ -209,7 +226,7 @@ class OperationsService:
 
     @staticmethod
     def _event(row: OperationalEvent) -> dict[str, Any]:
-        return {"id": row.id, "category": row.category, "severity": row.severity, "status": row.status, "message": row.message, "details": json.loads(row.details_json or "{}"), "actor": row.actor, "created_at": row.created_at.isoformat(), "resolved_at": row.resolved_at.isoformat() if row.resolved_at else None}
+        return {"id": row.id, "tenant_id": row.tenant_id, "category": row.category, "severity": row.severity, "status": row.status, "message": row.message, "details": json.loads(row.details_json or "{}"), "actor": row.actor, "created_at": row.created_at.isoformat(), "resolved_at": row.resolved_at.isoformat() if row.resolved_at else None}
 
     @staticmethod
     def _alert(row: AlertDelivery) -> dict[str, Any]:

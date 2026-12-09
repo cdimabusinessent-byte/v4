@@ -8,6 +8,7 @@ import logging
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
 from time import monotonic
+from types import SimpleNamespace
 from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
@@ -38,6 +39,7 @@ from app.api.dependencies import (
     get_trading_service,
     require_csrf,
     require_current_principal,
+    require_legacy_dashboard_access,
     require_mobile_session,
     require_platform_access,
     require_platform_write,
@@ -488,15 +490,14 @@ def create_app() -> FastAPI:
     )
     app.include_router(
         build_execution_router(
-            write_dependency=enforce_write_access,
             database_dependency=get_db,
             trading_dependency=get_trading_service,
         )
     )
     app.include_router(
         build_risk_router(
-            write_dependency=enforce_write_access,
             database_dependency=get_db,
+            trading_dependency=get_trading_service,
         )
     )
     app.include_router(
@@ -535,144 +536,49 @@ def create_app() -> FastAPI:
     @app.get("/legacy-dashboard", response_class=HTMLResponse, include_in_schema=False)
     async def dashboard(
         request: Request,
-        platform_scope: PlatformScope = Depends(require_platform_access),
+        access_principal: CurrentPrincipal | None = Depends(require_legacy_dashboard_access),
         db: Session = Depends(get_db),
-        trading_service: TradingService = Depends(get_trading_service),
-        mt5_profile_service: Mt5ProfileService = Depends(get_mt5_profile_service),
     ) -> HTMLResponse:
         settings: Settings = request.app.state.settings
-        
+        sunset_header = "Sat, 01 Jan 2027 00:00:00 GMT"
+
         # In production (legacy_control_api_enabled=false), redirect to main dashboard or return 410
         if not settings.legacy_control_api_enabled:
-            # Check if user has a valid session (tenant user)
-            if hasattr(request.state, 'principal') and isinstance(request.state.principal, CurrentPrincipal):
+            if isinstance(access_principal, CurrentPrincipal):
                 # Redirect tenant users to main dashboard
                 from fastapi.responses import RedirectResponse
-                return RedirectResponse(url="/", status_code=307)
+                return RedirectResponse(url="/", status_code=307, headers={"Sunset": sunset_header})
             # No session - return 410 Gone with deprecation message
             from fastapi.responses import HTMLResponse
             return HTMLResponse(
                 content="<html><body><h1>Legacy Dashboard Deprecated</h1><p>This endpoint has been removed in production. Please use the main dashboard at <a href='/'>/</a>.</p></body></html>",
                 status_code=410,
-                headers={"Sunset": "Sat, 01 Jan 2027 00:00:00 GMT"}
+                headers={"Sunset": sunset_header}
             )
-        
-        # Development mode with legacy access - derive tenant from principal if available
-        tenant_id = "local"
-        if hasattr(request.state, 'principal') and isinstance(request.state.principal, CurrentPrincipal):
-            tenant_id = request.state.principal.tenant_id
-            import logging
-            logging.warning(f"Legacy dashboard accessed by tenant {tenant_id} - deprecated, use main dashboard")
-        
-        snapshot = None
-        snapshot_error = None
-        symbol_indications: list[dict[str, Any]] = []
-        strategy_catalog = trading_service.get_strategy_catalog() if hasattr(trading_service, "get_strategy_catalog") else []
-        
-        if has_deferred_mt5_startup(request):
-            snapshot_error = str(request.app.state.bot_state.get("last_error") or build_deferred_mt5_startup_state()["error"])
+
+        # Development mode with legacy access: the compatibility page only needs
+        # the shared tenant-scoped projection plus a principal for the top bar.
+        if isinstance(access_principal, CurrentPrincipal):
+            tenant_id = access_principal.tenant_id
+            template_principal: Any = access_principal
+            logging.warning("Legacy dashboard accessed by tenant %s - deprecated, use the main dashboard.", tenant_id)
         else:
-            try:
-                snapshot = await trading_service.build_snapshot(db)
-            except Exception as exc:
-                snapshot_error = build_snapshot_error_message(exc)
-                request.app.state.bot_state["last_error"] = snapshot_error
+            tenant_id = "local"
+            template_principal = SimpleNamespace(display_name="Legacy operator", role="LEGACY")
 
-        local_mt5_contract = _build_mobile_profile_contract(request, db, mt5_profile_service, tenant_id)
-        dashboard_mt5_symbols = local_mt5_contract["mt5_runtime"]["symbols"] or settings.effective_mt5_symbols
-        dashboard_mt5_primary_symbol = local_mt5_contract["mt5_runtime"]["symbol"] or settings.mt5_symbol
-        mt5_position_status = build_mt5_position_fallback(settings)
-        mt5_symbol_readiness: list[dict[str, Any]] = []
-        mt5_live_order_toggles = load_mt5_live_order_toggle_states(settings, trading_service)
-        if snapshot_error is None:
-            mt5_position_status = await load_mt5_position_status(settings, trading_service)
-            mt5_symbol_readiness = await load_mt5_symbol_readiness(settings, trading_service)
-
-        if snapshot_error is None and settings.effective_market_data_provider == "mt5" and hasattr(trading_service, "build_snapshot_for_symbol"):
-            for symbol in dashboard_mt5_symbols:
-                try:
-                    symbol_snapshot = await trading_service.build_snapshot_for_symbol(db, symbol)
-                    symbol_indications.append(
-                        {
-                            "symbol": symbol,
-                            "latest_price": symbol_snapshot.latest_price,
-                            "rsi": symbol_snapshot.rsi,
-                            "suggested_action": symbol_snapshot.suggested_action,
-                            "strategy_vote_action": symbol_snapshot.strategy_vote_action,
-                            "position_quantity": symbol_snapshot.position_quantity,
-                            "confidence": symbol_snapshot.confidence,
-                            "regime": symbol_snapshot.regime,
-                            "stop_loss": symbol_snapshot.stop_loss,
-                            "take_profit": symbol_snapshot.take_profit,
-                            "pro_analysis_gate_blocked": symbol_snapshot.pro_analysis_gate_blocked,
-                            "pro_analysis_gate_reasons": symbol_snapshot.pro_analysis_gate_reasons,
-                            "pro_analysis_vote_action": symbol_snapshot.pro_analysis_vote_action,
-                            "pro_analysis_final_action": symbol_snapshot.pro_analysis_final_action,
-                            "pro_analysis_session_name": symbol_snapshot.pro_analysis_session_name,
-                            "pro_analysis_rr": symbol_snapshot.pro_analysis_rr,
-                            "strategies": symbol_snapshot.strategy_names,
-                            "strategy_details": symbol_snapshot.strategy_details,
-                            "error": None,
-                        }
-                    )
-                except Exception as exc:
-                    symbol_indications.append(
-                        {
-                            "symbol": symbol,
-                            "latest_price": None,
-                            "rsi": None,
-                            "suggested_action": "N/A",
-                            "position_quantity": None,
-                            "confidence": None,
-                            "regime": None,
-                            "stop_loss": None,
-                            "take_profit": None,
-                            "strategies": [],
-                            "strategy_details": [],
-                            "error": str(exc),
-                        }
-                    )
-
-        selected_execution_symbols = (
-            trading_service.get_selected_execution_symbols()
-            if hasattr(trading_service, "get_selected_execution_symbols")
-            else list(dashboard_mt5_symbols)
-        )
-
-        trades = trading_service.list_recent_trades(db)
-        mt5_profiles = mt5_profile_service.list_profiles(db, TenantScope(tenant_id=tenant_id))
-        institutional_context = DashboardService.institutional_context(db, request.app.state)
-        
-        # Add deprecation headers
+        ui_context = DashboardService.ui_context(db, request.app.state, tenant_id)
         response = templates.TemplateResponse(
             request=request,
             name="dashboard.html",
             context={
+                **ui_context,
                 "settings": settings,
                 "bot_state": request.app.state.bot_state,
-                "snapshot": snapshot,
-                "snapshot_error": snapshot_error,
-                "symbol_indications": symbol_indications,
-                "strategy_catalog": strategy_catalog,
-                "trades": trades,
-                "mt5_active_positions": mt5_position_status["active_positions"],
-                "mt5_active_positions_cap": mt5_position_status["cap"],
-                "mt5_symbol_readiness": mt5_symbol_readiness,
-                "mt5_live_order_toggles": mt5_live_order_toggles,
-                "mt5_profiles": mt5_profiles,
-                "mt5_profile_encryption_ready": mt5_profile_service.encryption_ready,
-                "dashboard_mt5_symbols": dashboard_mt5_symbols,
-                "dashboard_mt5_primary_symbol": dashboard_mt5_primary_symbol,
-                "selected_execution_symbols": selected_execution_symbols,
-                "symbol_execution_volumes": (
-                    trading_service.get_symbol_execution_volumes()
-                    if hasattr(trading_service, "get_symbol_execution_volumes")
-                    else {}
-                ),
-                **institutional_context,
+                "active_page": "legacy-dashboard",
+                "current_principal": template_principal,
             },
         )
-        response.headers["Sunset"] = "Sat, 01 Jan 2027 00:00:00 GMT"
+        response.headers["Sunset"] = sunset_header
         response.headers["Deprecation"] = "true"
         return response
 
@@ -818,6 +724,7 @@ def create_app() -> FastAPI:
             symbol=symbol,
             reconciliation_status=reconciliation_status,
             since=parsed_since,
+            tenant_id=None if isinstance(scope, PlatformScope) else scope.tenant_id,
         )
         return {
             "filters": {

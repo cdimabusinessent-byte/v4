@@ -158,12 +158,14 @@ class FakeTradingService:
         symbol: str | None = None,
         reconciliation_status: str | None = None,
         since=None,
+        tenant_id: str | None = None,
     ) -> list:
         self.last_journal_args = {
             "limit": limit,
             "symbol": symbol,
             "reconciliation_status": reconciliation_status,
             "since": since,
+            "tenant_id": tenant_id,
         }
         return []
 
@@ -209,6 +211,7 @@ class FakeTradingService:
         risk_tolerance: str = "MEDIUM",
         trading_style: str = "DAY TRADING",
         request_id: str | None = None,
+        scope=None,
     ) -> dict:
         return {
             "symbol": symbol,

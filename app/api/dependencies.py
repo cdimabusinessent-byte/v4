@@ -34,6 +34,10 @@ def enforce_write_access(
     settings: Settings = request.app.state.settings
     client_host = request.client.host if request.client else ""
 
+    # In production (legacy_control_api_enabled=false), require session auth
+    if not settings.legacy_control_api_enabled:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+
     if client_host not in settings.effective_control_allowed_ips:
         raise HTTPException(status_code=403, detail="Write access denied for this client IP.")
 
@@ -158,10 +162,11 @@ def require_platform_write(
     db: Session = Depends(get_db),
     authorization: str | None = Header(default=None, alias="Authorization"),
     x_session_token: str | None = Header(default=None, alias="X-Session-Token"),
+    x_control_key: str | None = Header(default=None, alias="X-Control-Key"),
     x_csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
 ) -> PlatformScope:
     """Require platform administrator write access with CSRF validation."""
-    platform_scope = require_platform_access(request, db, authorization, x_session_token)
+    platform_scope = require_platform_access(request, db, authorization, x_session_token, x_control_key)
     
     # Validate CSRF for session-based access
     settings: Settings = request.app.state.settings
@@ -241,6 +246,86 @@ def require_current_principal(
     )
     request.state.principal = resolved
     return resolved
+
+
+def optional_current_principal(
+    request: Request,
+    db: Session = Depends(get_db),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    x_session_token: str | None = Header(default=None, alias="X-Session-Token"),
+) -> CurrentPrincipal | None:
+    """Resolve a session principal without requiring one.
+
+    Invalid or expired tokens are treated as anonymous so callers can decide
+    between a redirect, a deprecation response, or a legacy development path.
+    """
+    settings: Settings = request.app.state.settings
+    raw_token = (x_session_token or "").strip()
+    if not raw_token and (authorization or "").lower().startswith("bearer "):
+        raw_token = (authorization or "")[7:].strip()
+    if not raw_token:
+        raw_token = request.cookies.get(settings.saas_cookie_name, "").strip()
+    if not raw_token:
+        return None
+    try:
+        context = request.app.state.mobile_auth_service.get_session_context(db, raw_token)
+    except ValueError:
+        return None
+
+    principal = context.get("principal")
+    if not isinstance(principal, CurrentPrincipal):
+        user = context["user"]
+        session = context["session"]
+        principal = CurrentPrincipal(
+            user_id=int(user.get("internal_id") or 0),
+            user_public_id=str(user.get("user_id") or user.get("owner_id")),
+            tenant_id=str(context.get("tenant_id") or context.get("owner_id")),
+            role="OWNER",
+            session_id=int(session.get("session_id") or 0),
+            email=str(user.get("email") or ""),
+            display_name=str(user.get("display_name") or ""),
+        )
+    resolved = CurrentPrincipal(
+        user_id=principal.user_id,
+        user_public_id=principal.user_public_id,
+        tenant_id=principal.tenant_id,
+        role=principal.role,
+        session_id=principal.session_id,
+        email=principal.email,
+        display_name=principal.display_name,
+        request_id=request.headers.get("X-Request-Id"),
+    )
+    request.state.principal = resolved
+    return resolved
+
+
+def require_legacy_dashboard_access(
+    request: Request,
+    db: Session = Depends(get_db),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    x_session_token: str | None = Header(default=None, alias="X-Session-Token"),
+    x_control_key: str | None = Header(default=None, alias="X-Control-Key"),
+) -> CurrentPrincipal | None:
+    """Dashboard gate that lets the handler choose between 307 and 410 in production.
+
+    In development, an authenticated principal or the legacy IP/control-key path
+    is accepted. In production, the handler receives the principal when one is
+    valid and ``None`` otherwise; it must never render tenant data without a
+    principal.
+    """
+    settings: Settings = request.app.state.settings
+    principal = optional_current_principal(request, db, authorization, x_session_token)
+    if not settings.legacy_control_api_enabled:
+        return principal
+    if principal is not None:
+        return principal
+
+    client_host = request.client.host if request.client else ""
+    if client_host not in settings.effective_control_allowed_ips:
+        raise HTTPException(status_code=403, detail="Dashboard access denied for this client IP.")
+    if settings.control_api_key_is_configured and x_control_key != settings.control_api_key:
+        raise HTTPException(status_code=401, detail="Invalid control API key.")
+    return None
 
 
 def require_csrf(

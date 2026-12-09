@@ -3,8 +3,9 @@ from __future__ import annotations
 from typing import Any, Callable
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy.orm import Session
 
-from app.api.dependencies import enforce_write_access, get_trading_service, require_current_principal, require_csrf
+from app.api.dependencies import enforce_write_access, get_db, get_trading_service, require_current_principal, require_csrf
 from app.schemas import ProAnalysisExecuteRequest, ProAnalysisRequest
 from app.domain.analysis import ProfessionalAnalysisService
 from app.services.tenancy import CurrentPrincipal
@@ -41,7 +42,7 @@ def build_market_intelligence_router(
         payload: ProAnalysisExecuteRequest,
         request: Request,
         principal: CurrentPrincipal = Depends(require_csrf),
-        db: Any = None,
+        db: Session = Depends(get_db),
         trading_service: Any = Depends(trading_dependency),
     ) -> dict[str, Any]:
         try:
@@ -51,6 +52,7 @@ def build_market_intelligence_router(
                 account_size=payload.account_size,
                 risk_tolerance=payload.risk_tolerance,
                 trading_style=payload.trading_style,
+                scope=principal.scope,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc

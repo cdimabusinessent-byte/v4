@@ -34,14 +34,14 @@ def test_position_management_break_even_partial_trailing_and_close() -> None:
 
         break_even = service.plan(state, 105)
         assert break_even.action == "AMEND_STOP" and break_even.new_stop == 100
-        state = service.apply(db, break_even, 105)
+        state = service.apply(db, break_even, 105, tenant_id="local")
         partial = service.plan(state, 110)
         assert partial.action == "PARTIAL_AND_AMEND" and partial.exit_quantity == 0.5
-        state = service.apply(db, partial, 110)
+        state = service.apply(db, partial, 110, tenant_id="local")
         assert state.stage == "PARTIAL_PROFIT" and state.remaining_quantity == 0.5
         trail = service.plan(state, 112)
         assert trail.action == "AMEND_STOP" and trail.new_stop == 107
-        service.close_symbol(db, "EURUSD")
+        service.close_symbol(db, "EURUSD", "local")
         db.refresh(state)
         assert state.stage == "CLOSED" and state.remaining_quantity == 0
 
@@ -73,7 +73,7 @@ def test_position_management_time_exit_and_optimistic_version_guard() -> None:
         state.version += 1
         db.commit()
         try:
-            service.apply(db, action, 10)
+            service.apply(db, action, 10, tenant_id="local")
         except ValueError as exc:
             assert "stale" in str(exc)
         else:

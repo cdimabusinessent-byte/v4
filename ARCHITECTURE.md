@@ -2,11 +2,14 @@
 
 ## Multi-user SaaS boundary
 
-Beacon now uses `CurrentPrincipal -> TenantScope -> tenant-qualified service query` as the mandatory private-data path. Personal tenants, memberships, entitlements, audit events, runtime state, privacy requests, MT5 profile/job ownership, and worker leases are durable database records. PostgreSQL production adds forced row-level security using a transaction-local tenant setting.
+The target private-data path is `CurrentPrincipal -> TenantScope -> tenant-qualified service query`. Personal tenants, memberships, entitlements, audit events, runtime state, privacy requests, MT5 profile/job ownership, and worker leases are durable database records. PostgreSQL production is designed to add forced row-level security using a transaction-local tenant setting.
 
-The web process does not activate an MT5 account. Profile selection creates durable tenant state; a dedicated `app.mt5_worker` process acquires a fenced `(tenant_id, profile_id)` lease, builds process-local settings, and consumes only matching commands/jobs. This prevents the MetaTrader5 package's process-global session from crossing customer boundaries.
+The web process does not activate an MT5 account. Profile selection creates durable tenant state; a dedicated `app.mt5_worker` process is intended to acquire a fenced `(tenant_id, profile_id)` lease, build process-local settings, and consume only matching commands/jobs. This prevents the MetaTrader5 package's process-global session from crossing customer boundaries. The 2026-12-08 audit found the current lease/claim implementation does not hold under enforced RLS; see the status note below.
 
 See `SAAS_SECURITY.md` for the threat model and deployment invariants.
+
+> **Production readiness status (2026-12-09): P0 PASSED; NOT PRODUCTION-READY.**
+> The architecture below describes the intended design. The P0 authorization boundary is complete: private routes resolve a session/platform principal or fail closed, positions/queue/execution paths are tenant-scoped, emergency and runtime halts are tenant-isolated, and `/legacy-dashboard` returns 307/410 in production. PostgreSQL RLS is still not exercised with a non-bypass role, and worker leases/claims still break under enforced RLS; tenant-safe projections and risk/cost scoping remain P2. The active sequence is `PRODUCTION_READINESS_PLAN.md` (P1 RLS/worker fencing → P2 tenant data → P3 SaaS lifecycle → P4 cleanup). Treat this document as design intent until those gates pass. See `AUDIT_MEMORY.md` → “2026-12-09 P0 Closure Re-Audit”.
 
 ## Strategy governance
 
@@ -57,12 +60,12 @@ Account position caps, entry cooldowns, daily-loss entry gates, and entry spread
 
 ## Durable emergency entry halt
 
-The global emergency control is persisted in `risk_control_state`; every activation, confirmation, and release is appended to `risk_control_events` with the reason, operator identity, prior state, and timestamp. The control blocks all new `BUY` exposure before broker submission in dry-run and live modes. Queue workers re-check the durable state immediately before submission, so jobs queued before activation are failed safely. It deliberately does not block `SELL`/`CLOSE_LONG` position reductions.
+The emergency entry halt is persisted in `risk_control_state` using tenant-qualified keys (`tenant:{tenant_id}:emergency_entry_halt` and `platform:emergency_entry_halt`); every activation, confirmation, and release is appended to `risk_control_events` with the reason, operator identity, prior state, and timestamp. The control blocks all new `BUY` exposure before broker submission in dry-run and live modes. Queue workers re-check the durable state immediately before submission, so jobs queued before activation are failed safely. It deliberately does not block `SELL`/`CLOSE_LONG` position reductions. Tenant `local` retains a read/write fallback to the legacy `scope="global"` row so a pre-upgrade halt is not ignored. Entry execution also checks `TenantRuntimeState.emergency_halt_enabled`, so a halt issued through `/api/tenant/commands` blocks both queued runs and direct web execution paths.
 
 - `GET /api/risk/emergency-stop`
 - `POST /api/risk/emergency-stop` with `{"enabled": true|false, "reason": "..."}`
 
-Both routes use operator access controls; changing state uses the stricter write control. This is an entry halt, not an automatic liquidation command.
+The registered `GET`/`POST` handlers resolve the session principal and use `principal.scope` for tenant-scoped state read/write with CSRF on the mutating route. The stale duplicate `app.api.risk` registration was removed in P0, and the legacy `scope="global"` fallback is implemented for tenant `local`. Platform operators can use the explicit platform scope. This is an entry halt, not an automatic liquidation command.
 
 ## P0 position sizing and durable loss limits
 
@@ -86,7 +89,7 @@ Each entry has a versioned management state covering pending entry, open, break-
 
 Live production startup requires PostgreSQL. SQLite remains supported for local research and development. Operational incidents and ordered deployment-stage evidence are durable, domain APIs use modular routers, backup copies receive an integrity check, and the dashboard exposes emergency, lifecycle, research, incident, risk-decision, and managed-position state.
 
-Research, position-management, and operations endpoints now live in independent routers; institutional dashboard projections are isolated from HTTP orchestration. Alerts retain delivery attempts and errors, restore drills compare restored table counts and integrity, and secret rotations store only SHA-256 fingerprints and external evidence references. Migration head `20261202_000016` contains the P0-P3 persistence model.
+Research, position-management, and operations endpoints now live in independent routers; institutional dashboard projections are isolated from HTTP orchestration. Alerts retain delivery attempts and errors, restore drills compare restored table counts and integrity, and secret rotations store only SHA-256 fingerprints and external evidence references. Migration head is `20261202_000018`; the planned `20261202_000019`–`000021` revisions add worker fencing columns and tenant scope for evidence/risk records as part of `PRODUCTION_READINESS_PLAN.md`.
 
 Confirmed fills feed provider/symbol/session execution-cost profiles. Backtests use those medians after the configured sample floor and otherwise label configured costs as a fallback. Live snapshots and simulations share the same deterministic confidence, candle, session, quality, and naked-exit decision policy.
 
@@ -98,4 +101,19 @@ The UI is a progressive-enhancement FastAPI/Jinja application with eight indepen
 
 Static design tokens, components, page CSS, API normalization, dialogs, filtering, and page controllers live under `app/static`. Global status exposes execution mode, emergency state, database readiness, reconciliation, incidents, and failed alerts. Mobile is monitoring-first: complex configuration and capital-impacting controls are removed below 768px, while emergency-halt activation remains available.
 
+**Planned client delivery:** make the web interface installable as a Progressive Web App (root manifest/service worker, standalone launch, icons, bottom-tab app shell) after the P0 authorization boundary and tenant-safe projections are complete. Native/store wrappers are a later decision, not a rewrite. See `PWA_APP_INTERFACE_PLAN.md`.
+
 No UI action arms live trading. Position management requires an exact current broker-ticket set, typed confirmation, and an audit reason; the server rejects stale ticket scopes and writes an operational audit event. Strategy screens separate standalone metrics from marginal portfolio contribution and do not expose lifecycle transitions when evidence is incomplete.
+
+## Production hardening roadmap
+
+The gap between this design and a production-ready deployment is tracked in `PRODUCTION_READINESS_PLAN.md`:
+
+1. **P0 — Authorization boundary:** **complete 2026-12-09** — session/platform dependencies, legacy-route hardening, tenant-scoped positions/queue/execution, tenant-scoped emergency and runtime halts, negative suites green.
+2. **P1 — Real RLS:** non-bypass PostgreSQL app role, startup guard, tenant-bound worker sessions, fenced job claims, repaired PG tests/CI.
+3. **P2 — Tenant data completeness:** evidence/operations/risk/ledger/cost/research scoping; migrations 20/21; tenant-safe projections.
+4. **P3 — SaaS lifecycle:** privacy export/delete processing, entitlements, session/device controls, registration/admin, production config.
+5. **P4 — Architecture cleanup:** remove dead config/model duplicates, finish `trading.py`/`main.py`/pro-analysis decomposition behind compatibility shims.
+6. **P5 — Release gates:** two-tenant API/browser suites, non-superuser RLS, migration up/down, staging rollout.
+
+Do not describe the system as production-ready until the P1/P2 gates and the release checklist in that plan are complete.

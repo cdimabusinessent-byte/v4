@@ -76,7 +76,14 @@ class ExecutionService:
 
     # --- Core execution methods ---
 
-    async def execute_buy(self, db: Session, snapshot: MarketSnapshot, request_id: str | None = None) -> Trade:
+    async def execute_buy(
+        self,
+        db: Session,
+        snapshot: MarketSnapshot,
+        request_id: str | None = None,
+        tenant_id: str | None = None,
+    ) -> Trade:
+        tenant_id = tenant_id or "local"
         rules = snapshot.rules
         quote_amount = await self._resolve_buy_quote_amount(snapshot, rules)
         if self.settings.effective_execution_provider != "mt5" and quote_amount < rules.min_notional:
@@ -114,7 +121,7 @@ class ExecutionService:
                         stop_loss=snapshot.stop_loss,
                         take_profit=snapshot.take_profit,
                         client_order_id=client_order_id,
-                        owner_id=self.settings.mt5_runtime_owner_id,
+                        owner_id=tenant_id,
                         signal_symbol=snapshot.signal_symbol,
                         execution_request_id=execution_request.id,
                     )
@@ -173,6 +180,7 @@ class ExecutionService:
                 is_dry_run = True
 
             trade = Trade(
+                tenant_id=tenant_id,
                 symbol=snapshot.signal_symbol,
                 signal_symbol=snapshot.signal_symbol,
                 execution_symbol=snapshot.execution_symbol,
@@ -291,7 +299,14 @@ class ExecutionService:
                 return Decimal(str(balance.get("free", "0")))
         return Decimal("0")
 
-    async def execute_sell(self, db: Session, snapshot: MarketSnapshot, request_id: str | None = None) -> Trade:
+    async def execute_sell(
+        self,
+        db: Session,
+        snapshot: MarketSnapshot,
+        request_id: str | None = None,
+        tenant_id: str | None = None,
+    ) -> Trade:
+        tenant_id = tenant_id or "local"
         rules = snapshot.rules
         target_quantity = Decimal(str(snapshot.position_quantity))
         idempotency_key = self._build_idempotency_key(snapshot, "SELL", request_id=request_id)
@@ -320,7 +335,7 @@ class ExecutionService:
                         lot_volume,
                         position_ticket=closed_position_ticket,
                         client_order_id=client_order_id,
-                        owner_id=self.settings.mt5_runtime_owner_id,
+                        owner_id=tenant_id,
                         signal_symbol=snapshot.signal_symbol,
                         execution_request_id=execution_request.id,
                     )
@@ -394,6 +409,7 @@ class ExecutionService:
             )
 
             trade = Trade(
+                tenant_id=tenant_id,
                 symbol=snapshot.signal_symbol,
                 signal_symbol=snapshot.signal_symbol,
                 execution_symbol=snapshot.execution_symbol,
@@ -428,7 +444,7 @@ class ExecutionService:
             db.refresh(trade)
             if status != "QUEUED":
                 self.strategy_attribution.close_open(db, exit_trade=trade)
-                self.position_management.close_symbol(db, snapshot.execution_symbol)
+                self.position_management.close_symbol(db, snapshot.execution_symbol, tenant_id)
             self._complete_execution_request(
                 db,
                 execution_request,

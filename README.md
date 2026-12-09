@@ -2,6 +2,8 @@
 
 Multi-user deployments must follow [SAAS_SECURITY.md](SAAS_SECURITY.md). Public registration and live trading are disabled by default; production requires PostgreSQL RLS and one isolated MT5 worker process per active tenant profile.
 
+> **Production status (2026-12-09): P0 passed; not production-ready.** The P0 authorization boundary is complete and the exit gate is green: anonymous private routes fail closed, positions/queue/execution paths are tenant-scoped, emergency/runtime halts are tenant-isolated, journal/operations/analysis/ML are scoped, and `/legacy-dashboard` returns 307/410 in production. Full SQLite suite: `176 passed, 10 skipped` (PostgreSQL/RLS/worker tests). P1 PostgreSQL RLS and worker fencing, P2 tenant-safe projections/data, P3 SaaS lifecycle, and P5 release gates remain open. Follow [PRODUCTION_READINESS_PLAN.md](PRODUCTION_READINESS_PLAN.md) before treating this as a production SaaS deployment.
+
 FastAPI trading bot with a simple RSI strategy, pluggable live market data, SQLite trade persistence, and a small HTML dashboard.
 
 ## Beacon Overview

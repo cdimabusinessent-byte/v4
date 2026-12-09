@@ -17,7 +17,14 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.config import _to_coinbase_product_id, _to_dash_symbol, _to_kraken_symbol
-from app.models import BrokerFillJournal, BrokerPositionJournal, ExecutionRequest, PositionManagementState, Trade
+from app.models import (
+    BrokerFillJournal,
+    BrokerPositionJournal,
+    ExecutionRequest,
+    PositionManagementState,
+    TenantRuntimeState,
+    Trade,
+)
 from app.services.binance import BinanceClient, SymbolRules, decimal_to_string, round_step_size
 from app.services.coinbase import CoinbaseMarketDataClient
 from app.services.central_risk import CentralRiskController
@@ -30,7 +37,7 @@ from app.services.mt5_execution import Mt5ExecutionService
 from app.services.mt5 import Mt5TradingClient
 from app.services.okx import OkxMarketDataClient
 from app.services.performance import calculate_performance
-from app.services.tenancy import CurrentPrincipal, PlatformScope, TenantScope
+from app.services.tenancy import CurrentPrincipal, PlatformScope, TenantScope, set_database_tenant
 from app.services.position_sizing import Mt5PositionSizer
 from app.services.position_management import PositionManagementService
 from app.domain.analysis import ProfessionalAnalysisService
@@ -474,10 +481,17 @@ class TradingService:
             return f"binance:{key_fingerprint}"
         return provider or "default"
 
-    def _pending_execution_request(self, db: Session, execution_symbol: str, account_scope: str) -> ExecutionRequest | None:
+    def _pending_execution_request(
+        self,
+        db: Session,
+        execution_symbol: str,
+        account_scope: str,
+        tenant_id: str = "local",
+    ) -> ExecutionRequest | None:
         statement = (
             select(ExecutionRequest)
             .where(
+                ExecutionRequest.tenant_id == tenant_id,
                 ExecutionRequest.account_scope == account_scope,
                 ExecutionRequest.execution_symbol == execution_symbol,
                 ExecutionRequest.status.in_(["PENDING", "QUEUED"]),
@@ -492,13 +506,15 @@ class TradingService:
         snapshot: MarketSnapshot,
         action: str,
         request_id: str | None = None,
+        tenant_id: str = "local",
     ) -> str:
         account_scope = self._current_execution_account_scope()
+        scope_prefix = account_scope if tenant_id == "local" else f"{tenant_id}:{account_scope}"
         if request_id and request_id.strip():
-            return f"{account_scope}:{request_id.strip()}"
+            return f"{scope_prefix}:{request_id.strip()}"
         decision_nonce = f"{time.time_ns()}:{random.getrandbits(32)}"
         raw = (
-            f"{account_scope}:{action}:{snapshot.execution_symbol}:{snapshot.market_data_provider}:"
+            f"{scope_prefix}:{action}:{snapshot.execution_symbol}:{snapshot.market_data_provider}:"
             f"{snapshot.market_data_symbol}:{snapshot.last_candle_open_time or 'na'}:{decision_nonce}"
         )
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()
@@ -515,9 +531,11 @@ class TradingService:
         account_scope: str,
         idempotency_key: str,
         client_order_id: str,
+        tenant_id: str = "local",
     ) -> ExecutionRequest:
         existing = db.scalar(
             select(ExecutionRequest).where(
+                ExecutionRequest.tenant_id == tenant_id,
                 ExecutionRequest.account_scope == account_scope,
                 ExecutionRequest.idempotency_key == idempotency_key,
             )
@@ -528,6 +546,7 @@ class TradingService:
             )
 
         request = ExecutionRequest(
+            tenant_id=tenant_id,
             account_scope=account_scope,
             idempotency_key=idempotency_key,
             client_order_id=client_order_id,
@@ -705,27 +724,40 @@ class TradingService:
         if snapshot.suggested_action not in {"BUY", "SELL"}:
             return None
 
-        # Use local tenant scope if not provided (for backward compatibility with web process)
-        from app.services.tenancy import TenantScope
+        # Single-user desktop installs still execute as the reserved "local" tenant.
+        # Tenant HTTP paths pass an explicit scope; this fallback exists only for the
+        # local/desktop process and never resolves another tenant's identity.
         if scope is None:
             scope = TenantScope(tenant_id="local")
-        
+        tenant_id = scope.tenant_id
+
         emergency_reason = self.emergency_stop.entry_block_reason(db, snapshot.suggested_action, scope)
         if emergency_reason:
             return emergency_reason
 
+        runtime_state = db.scalar(
+            select(TenantRuntimeState).where(TenantRuntimeState.tenant_id == tenant_id)
+        )
+        if runtime_state is not None and runtime_state.emergency_halt_enabled:
+            return "Risk block: tenant runtime emergency halt is active."
+
         account_scope = self._current_execution_account_scope()
 
-        pending = self._pending_execution_request(db, snapshot.execution_symbol, account_scope=account_scope)
+        pending = self._pending_execution_request(
+            db, snapshot.execution_symbol, account_scope=account_scope, tenant_id=tenant_id
+        )
         if pending is not None:
             return (
                 f"Execution block: pending request {pending.client_order_id} for "
                 f"{snapshot.execution_symbol} requires reconciliation."
             )
 
-        idempotency_key = self._build_idempotency_key(snapshot, snapshot.suggested_action, request_id=request_id)
+        idempotency_key = self._build_idempotency_key(
+            snapshot, snapshot.suggested_action, request_id=request_id, tenant_id=tenant_id
+        )
         existing = db.scalar(
             select(ExecutionRequest).where(
+                ExecutionRequest.tenant_id == tenant_id,
                 ExecutionRequest.account_scope == account_scope,
                 ExecutionRequest.idempotency_key == idempotency_key,
             )
@@ -738,6 +770,7 @@ class TradingService:
             latest_trade = db.scalar(
                 select(Trade)
                 .where(
+                    Trade.tenant_id == tenant_id,
                     func.coalesce(Trade.execution_symbol, Trade.symbol) == snapshot.execution_symbol,
                     Trade.side.in_(["BUY", "SELL"]),
                     Trade.status.in_(["FILLED", "SIMULATED"]),
@@ -1452,6 +1485,7 @@ class TradingService:
         sell_quantity: float,
         sell_quote_amount: float,
         sell_fee_amount: float,
+        tenant_id: str | None = None,
     ) -> tuple[float | None, float | None]:
         return TradeAccountingService.realized_pnl_for_sell(
             db,
@@ -1460,6 +1494,7 @@ class TradingService:
             sell_quantity=sell_quantity,
             sell_quote_amount=sell_quote_amount,
             sell_fee_amount=sell_fee_amount,
+            tenant_id=tenant_id,
         )
 
     def _build_cycle_result(self, snapshot: MarketSnapshot) -> dict[str, Any]:
@@ -1499,23 +1534,29 @@ class TradingService:
             "trade": None,
         }
 
-    async def run_cycle_for_symbol(self, db: Session, symbol: str, request_id: str | None = None) -> dict[str, Any]:
+    async def run_cycle_for_symbol(
+        self,
+        db: Session,
+        symbol: str,
+        request_id: str | None = None,
+        scope: TenantScope | None = None,
+    ) -> dict[str, Any]:
         snapshot = await self.build_snapshot_for_symbol(db, symbol)
         result = self._build_cycle_result(snapshot)
 
         if snapshot.suggested_action in {"BUY", "SELL"}:
             async with self._get_symbol_lock(snapshot.execution_symbol):
-                block_reason = await self._execution_block_reason(db, snapshot, request_id=request_id, scope=None)
+                block_reason = await self._execution_block_reason(db, snapshot, request_id=request_id, scope=scope)
                 if block_reason:
                     result["execution_block"] = block_reason
                     return result
 
                 try:
                     if snapshot.suggested_action == "BUY":
-                        trade = await self._execute_buy(db, snapshot, request_id=request_id)
+                        trade = await self._execute_buy(db, snapshot, request_id=request_id, scope=scope)
                         result["trade"] = trade_to_dict(trade)
                     elif snapshot.suggested_action == "SELL":
-                        trade = await self._execute_sell(db, snapshot, request_id=request_id)
+                        trade = await self._execute_sell(db, snapshot, request_id=request_id, scope=scope)
                         result["trade"] = trade_to_dict(trade)
                 except ExecutionBlockedError as exc:
                     result["execution_block"] = str(exc)
@@ -1530,6 +1571,7 @@ class TradingService:
         risk_tolerance: str = "MEDIUM",
         trading_style: str = "DAY TRADING",
         request_id: str | None = None,
+        scope: TenantScope | None = None,
     ) -> dict[str, Any]:
         normalized_symbol = symbol.strip()
         if not normalized_symbol:
@@ -1571,16 +1613,16 @@ class TradingService:
             return result
 
         async with self._get_symbol_lock(execution_snapshot.execution_symbol):
-            block_reason = await self._execution_block_reason(db, execution_snapshot, request_id=request_id, scope=None)
+            block_reason = await self._execution_block_reason(db, execution_snapshot, request_id=request_id, scope=scope)
             if block_reason:
                 result["execution_block"] = block_reason
                 return result
 
             try:
                 if forced_action == "BUY":
-                    trade = await self._execute_buy(db, execution_snapshot, request_id=request_id)
+                    trade = await self._execute_buy(db, execution_snapshot, request_id=request_id, scope=scope)
                 else:
-                    trade = await self._execute_sell(db, execution_snapshot, request_id=request_id)
+                    trade = await self._execute_sell(db, execution_snapshot, request_id=request_id, scope=scope)
                 result["trade"] = trade_to_dict(trade)
             except ExecutionBlockedError as exc:
                 result["execution_block"] = str(exc)
@@ -1589,19 +1631,25 @@ class TradingService:
 
     async def run_auto_cycle(self, db: Session, request_id: str | None = None) -> dict[str, Any]:
         # Existing positions are protected before the engine considers new risk.
-        # For the global background loop, use platform scope to manage all tenants' positions
-        # In a multi-tenant setup, this should iterate over tenants
-        from app.services.tenancy import PlatformScope
-        platform_scope = PlatformScope(
-            actor_user_id=0,
-            actor_public_id="system",
-            session_id=0,
-            request_id=request_id,
-            reason="background_auto_cycle"
+        # Workers must never manage positions through an unscoped query, so iterate
+        # the tenants that actually own open positions and reuse the tenant-scoped path.
+        tenant_ids = list(
+            db.scalars(
+                select(PositionManagementState.tenant_id)
+                .where(
+                    PositionManagementState.stage.in_(["OPEN", "BREAK_EVEN", "PARTIAL_PROFIT"]),
+                    PositionManagementState.tenant_id.is_not(None),
+                )
+                .distinct()
+            )
         )
-        await self.manage_open_positions_platform(db, platform_scope)
+        for tenant_id in tenant_ids:
+            if not tenant_id:
+                continue
+            await self.manage_open_positions(db, TenantScope(tenant_id=str(tenant_id)))
         await self._maybe_retrain_ml_model(db)
         selected_symbols = self.get_selected_execution_symbols()
+        legacy_scope = TenantScope(tenant_id="local", request_id=request_id)
         if (
             self.settings.effective_market_data_provider == "mt5"
             and self.settings.effective_execution_provider == "mt5"
@@ -1620,7 +1668,9 @@ class TradingService:
                 for symbol in selected_symbols:
                     symbol_request_id = f"{request_id}:{symbol}" if request_id else None
                     try:
-                        results.append(await self.run_cycle_for_symbol(db, symbol, request_id=symbol_request_id))
+                        results.append(
+                            await self.run_cycle_for_symbol(db, symbol, request_id=symbol_request_id, scope=legacy_scope)
+                        )
                     except Exception as exc:
                         errors[symbol] = str(exc)
                 return {
@@ -1629,9 +1679,9 @@ class TradingService:
                     "results": results,
                     "errors": errors,
                 }
-            return await self.run_cycle_for_symbol(db, selected_symbols[0], request_id=request_id)
+            return await self.run_cycle_for_symbol(db, selected_symbols[0], request_id=request_id, scope=legacy_scope)
 
-        return await self.run_cycle(db, request_id=request_id)
+        return await self.run_cycle(db, request_id=request_id, scope=legacy_scope)
 
     async def manage_open_positions(self, db: Session, scope: TenantScope) -> list[dict[str, Any]]:
         """Execute confirmed MT5 management transitions with exact-ticket semantics for a specific tenant.
@@ -1682,7 +1732,7 @@ class TradingService:
                             stop_loss=float(action.new_stop),
                             take_profit=state.take_profit,
                             client_order_id=client_order_id,
-                            owner_id=self.settings.mt5_runtime_owner_id,
+                            owner_id=scope.tenant_id,
                             management_state_id=state.id,
                             management_expected_version=state.version,
                             management_action=action.action,
@@ -1696,7 +1746,7 @@ class TradingService:
                         Decimal(str(close_volume)),
                         position_ticket=position_ticket,
                         client_order_id=client_order_id,
-                        owner_id=self.settings.mt5_runtime_owner_id,
+                        owner_id=scope.tenant_id,
                         signal_symbol=state.execution_symbol,
                         management_state_id=state.id,
                         management_expected_version=state.version,
@@ -1713,15 +1763,15 @@ class TradingService:
                                 stop_loss=float(action.new_stop),
                                 take_profit=state.take_profit,
                                 client_order_id=f"{client_order_id}-protect",
-                                owner_id=self.settings.mt5_runtime_owner_id,
+                                owner_id=scope.tenant_id,
                             )
                         )
 
                 confirmed = bool(broker_results) and all(not item.get("is_queued") for item in broker_results)
                 if confirmed:
-                    self.position_management.apply(db, action, current_price)
+                    self.position_management.apply(db, action, current_price, tenant_id=scope.tenant_id)
                     if action.action == "EXIT_ALL":
-                        self.position_management.close_symbol(db, state.execution_symbol)
+                        self.position_management.close_symbol(db, state.execution_symbol, scope.tenant_id)
                 results.append(
                     {
                         "state_id": state.id,
@@ -1738,106 +1788,41 @@ class TradingService:
         return results
 
     async def manage_open_positions_platform(self, db: Session, scope: PlatformScope) -> list[dict[str, Any]]:
-        """Platform-wide version for diagnostic/testing purposes only.
-        
-        WARNING: This method bypasses tenant isolation and should only be used
-        by platform administrators for diagnostics or by tests.
+        """Diagnostic/test-only platform sweep.
+
+        Tenant isolation is preserved by iterating tenants and reusing the
+        tenant-scoped management path; this method never issues an unscoped
+        position query or stamps a job with the platform owner.
         """
-        if not self.settings.can_place_live_orders:
-            return []
-        states = list(
+        from app.services.tenancy import TenantScope
+
+        tenant_ids = list(
             db.scalars(
-                select(PositionManagementState).where(
-                    PositionManagementState.stage.in_(["OPEN", "BREAK_EVEN", "PARTIAL_PROFIT"])
+                select(PositionManagementState.tenant_id)
+                .where(
+                    PositionManagementState.stage.in_(["OPEN", "BREAK_EVEN", "PARTIAL_PROFIT"]),
+                    PositionManagementState.tenant_id.is_not(None),
                 )
+                .distinct()
             )
         )
         results: list[dict[str, Any]] = []
-        for state in states:
-            try:
-                current_price = await self._latest_price_for_symbol(state.execution_symbol)
-                action = self.position_management.plan(state, current_price)
-                if action.action == "NONE":
-                    continue
-                if self.settings.effective_execution_provider != "mt5":
-                    results.append(
-                        {
-                            "state_id": state.id,
-                            "action": action.action,
-                            "status": "DEFERRED",
-                            "reason": "Broker-native management adapter is not available for this provider.",
-                        }
-                    )
-                    continue
-
-                position = await self._resolve_mt5_long_position_to_close(state.execution_symbol)
-                position_ticket = int(position["ticket"])
-                client_order_id = self._build_client_order_id(
-                    f"management:{state.id}:{state.version}:{action.action}", "SELL"
+        for tenant_id in tenant_ids:
+            if not tenant_id:
+                continue
+            results.extend(
+                await self.manage_open_positions(
+                    db,
+                    TenantScope(
+                        tenant_id=str(tenant_id),
+                        actor_user_id=scope.actor_user_id,
+                        actor_public_id=scope.actor_public_id,
+                        session_id=scope.session_id,
+                        role="PLATFORM_ADMIN",
+                        request_id=scope.request_id,
+                    ),
                 )
-                broker_results: list[dict[str, Any]] = []
-                if action.action == "AMEND_STOP":
-                    broker_results.append(
-                        await self.mt5_execution.amend_position_protection(
-                            db,
-                            state.execution_symbol,
-                            position_ticket=position_ticket,
-                            stop_loss=float(action.new_stop),
-                            take_profit=state.take_profit,
-                            client_order_id=client_order_id,
-                            owner_id=self.settings.mt5_runtime_owner_id,
-                            management_state_id=state.id,
-                            management_expected_version=state.version,
-                            management_action=action.action,
-                        )
-                    )
-                elif action.action in {"EXIT_ALL", "PARTIAL_AND_AMEND"}:
-                    close_volume = min(float(position["volume"]), float(action.exit_quantity))
-                    close_result = await self.mt5_execution.close_position(
-                        db,
-                        state.execution_symbol,
-                        Decimal(str(close_volume)),
-                        position_ticket=position_ticket,
-                        client_order_id=client_order_id,
-                        owner_id=self.settings.mt5_runtime_owner_id,
-                        signal_symbol=state.execution_symbol,
-                        management_state_id=state.id,
-                        management_expected_version=state.version,
-                        management_action=action.action,
-                        post_close_stop_loss=action.new_stop,
-                    )
-                    broker_results.append(close_result)
-                    if action.action == "PARTIAL_AND_AMEND" and not close_result.get("is_queued"):
-                        broker_results.append(
-                            await self.mt5_execution.amend_position_protection(
-                                db,
-                                state.execution_symbol,
-                                position_ticket=position_ticket,
-                                stop_loss=float(action.new_stop),
-                                take_profit=state.take_profit,
-                                client_order_id=f"{client_order_id}-protect",
-                                owner_id=self.settings.mt5_runtime_owner_id,
-                            )
-                        )
-
-                confirmed = bool(broker_results) and all(not item.get("is_queued") for item in broker_results)
-                if confirmed:
-                    self.position_management.apply(db, action, current_price)
-                    if action.action == "EXIT_ALL":
-                        self.position_management.close_symbol(db, state.execution_symbol)
-                results.append(
-                    {
-                        "state_id": state.id,
-                        "action": action.action,
-                        "status": "CONFIRMED" if confirmed else "QUEUED",
-                        "reason": action.reason,
-                        "position_ticket": position_ticket,
-                    }
-                )
-            except Exception as exc:
-                results.append(
-                    {"state_id": state.id, "action": "ERROR", "status": "FAILED", "reason": str(exc)}
-                )
+            )
         return results
 
     async def _maybe_retrain_ml_model(self, db: Session) -> None:
@@ -1850,23 +1835,28 @@ class TradingService:
         self.train_ml_model(db)
         self._ml_last_retrain_ts = now_ts
 
-    async def run_cycle(self, db: Session, request_id: str | None = None) -> dict[str, Any]:
+    async def run_cycle(
+        self,
+        db: Session,
+        request_id: str | None = None,
+        scope: TenantScope | None = None,
+    ) -> dict[str, Any]:
         snapshot = await self.build_snapshot(db)
         result = self._build_cycle_result(snapshot)
 
         if snapshot.suggested_action in {"BUY", "SELL"}:
             async with self._get_symbol_lock(snapshot.execution_symbol):
-                block_reason = await self._execution_block_reason(db, snapshot, request_id=request_id, scope=None)
+                block_reason = await self._execution_block_reason(db, snapshot, request_id=request_id, scope=scope)
                 if block_reason:
                     result["execution_block"] = block_reason
                     return result
 
                 try:
                     if snapshot.suggested_action == "BUY":
-                        trade = await self._execute_buy(db, snapshot, request_id=request_id)
+                        trade = await self._execute_buy(db, snapshot, request_id=request_id, scope=scope)
                         result["trade"] = trade_to_dict(trade)
                     elif snapshot.suggested_action == "SELL":
-                        trade = await self._execute_sell(db, snapshot, request_id=request_id)
+                        trade = await self._execute_sell(db, snapshot, request_id=request_id, scope=scope)
                         result["trade"] = trade_to_dict(trade)
                 except ExecutionBlockedError as exc:
                     result["execution_block"] = str(exc)
@@ -2363,7 +2353,15 @@ class TradingService:
             },
         }
 
-    async def _execute_buy(self, db: Session, snapshot: MarketSnapshot, request_id: str | None = None) -> Trade:
+    async def _execute_buy(
+        self,
+        db: Session,
+        snapshot: MarketSnapshot,
+        request_id: str | None = None,
+        scope: TenantScope | None = None,
+    ) -> Trade:
+        tenant_id = scope.tenant_id if scope is not None else "local"
+        set_database_tenant(db, tenant_id)
         rules = snapshot.rules
         quote_amount = await self._resolve_buy_quote_amount(snapshot, rules)
         if self.settings.effective_execution_provider != "mt5" and quote_amount < rules.min_notional:
@@ -2377,7 +2375,7 @@ class TradingService:
                 f"Computed quantity {decimal_to_string(quantity)} is below minimum lot size {decimal_to_string(rules.min_qty)}."
             )
 
-        idempotency_key = self._build_idempotency_key(snapshot, "BUY", request_id=request_id)
+        idempotency_key = self._build_idempotency_key(snapshot, "BUY", request_id=request_id, tenant_id=tenant_id)
         client_order_id = self._build_client_order_id(idempotency_key, "BUY")
         account_scope = self._current_execution_account_scope()
         execution_request = self._register_execution_request(
@@ -2387,6 +2385,7 @@ class TradingService:
             account_scope=account_scope,
             idempotency_key=idempotency_key,
             client_order_id=client_order_id,
+            tenant_id=tenant_id,
         )
         equity_before = await self._estimate_equity(snapshot)
 
@@ -2401,7 +2400,7 @@ class TradingService:
                         stop_loss=snapshot.stop_loss,
                         take_profit=snapshot.take_profit,
                         client_order_id=client_order_id,
-                        owner_id=self.settings.mt5_runtime_owner_id,
+                        owner_id=tenant_id,
                         signal_symbol=snapshot.signal_symbol,
                         execution_request_id=execution_request.id,
                     )
@@ -2460,6 +2459,7 @@ class TradingService:
                 is_dry_run = True
 
             trade = Trade(
+                tenant_id=tenant_id,
                 symbol=snapshot.signal_symbol,
                 signal_symbol=snapshot.signal_symbol,
                 execution_symbol=snapshot.execution_symbol,
@@ -2572,10 +2572,18 @@ class TradingService:
             raise ExecutionBlockedError("Risk block: quote amount resolved to zero after risk limits.")
         return capped_quote
 
-    async def _execute_sell(self, db: Session, snapshot: MarketSnapshot, request_id: str | None = None) -> Trade:
+    async def _execute_sell(
+        self,
+        db: Session,
+        snapshot: MarketSnapshot,
+        request_id: str | None = None,
+        scope: TenantScope | None = None,
+    ) -> Trade:
+        tenant_id = scope.tenant_id if scope is not None else "local"
+        set_database_tenant(db, tenant_id)
         rules = snapshot.rules
         target_quantity = Decimal(str(snapshot.position_quantity))
-        idempotency_key = self._build_idempotency_key(snapshot, "SELL", request_id=request_id)
+        idempotency_key = self._build_idempotency_key(snapshot, "SELL", request_id=request_id, tenant_id=tenant_id)
         client_order_id = self._build_client_order_id(idempotency_key, "SELL")
         account_scope = self._current_execution_account_scope()
         execution_request = self._register_execution_request(
@@ -2585,6 +2593,7 @@ class TradingService:
             account_scope=account_scope,
             idempotency_key=idempotency_key,
             client_order_id=client_order_id,
+            tenant_id=tenant_id,
         )
         equity_before = await self._estimate_equity(snapshot)
         closed_position_ticket: int | None = None
@@ -2601,7 +2610,7 @@ class TradingService:
                         lot_volume,
                         position_ticket=closed_position_ticket,
                         client_order_id=client_order_id,
-                        owner_id=self.settings.mt5_runtime_owner_id,
+                        owner_id=tenant_id,
                         signal_symbol=snapshot.signal_symbol,
                         execution_request_id=execution_request.id,
                     )
@@ -2672,9 +2681,11 @@ class TradingService:
                 sell_quantity=float(executed_quantity),
                 sell_quote_amount=float(cummulative_quote_qty),
                 sell_fee_amount=fee_amount,
+                tenant_id=tenant_id,
             )
 
             trade = Trade(
+                tenant_id=tenant_id,
                 symbol=snapshot.signal_symbol,
                 signal_symbol=snapshot.signal_symbol,
                 execution_symbol=snapshot.execution_symbol,
@@ -2709,7 +2720,7 @@ class TradingService:
             db.refresh(trade)
             if status != "QUEUED":
                 self.strategy_attribution.close_open(db, exit_trade=trade)
-                self.position_management.close_symbol(db, snapshot.execution_symbol)
+                self.position_management.close_symbol(db, snapshot.execution_symbol, tenant_id)
             self._complete_execution_request(
                 db,
                 execution_request,
@@ -2796,8 +2807,11 @@ class TradingService:
         except Exception as exc:
             return f"stop-watchdog-error:{str(exc)[:80]}"
 
-    def list_recent_trades(self, db: Session, limit: int = 20) -> list[Trade]:
-        statement = select(Trade).order_by(desc(Trade.created_at)).limit(limit)
+    def list_recent_trades(self, db: Session, limit: int = 20, tenant_id: str | None = None) -> list[Trade]:
+        statement = select(Trade)
+        if tenant_id is not None:
+            statement = statement.where(Trade.tenant_id == tenant_id)
+        statement = statement.order_by(desc(Trade.created_at)).limit(limit)
         return list(db.scalars(statement))
 
     def get_ml_status(self) -> dict[str, Any]:
@@ -2830,9 +2844,13 @@ class TradingService:
         symbol: str | None = None,
         reconciliation_status: str | None = None,
         since: datetime | None = None,
+        tenant_id: str | None = None,
     ) -> list[Trade]:
         capped_limit = max(1, min(limit, 500))
         statement = select(Trade)
+
+        if tenant_id is not None:
+            statement = statement.where(Trade.tenant_id == tenant_id)
 
         if symbol:
             symbol_value = symbol.strip()

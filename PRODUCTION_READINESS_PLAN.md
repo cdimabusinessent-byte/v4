@@ -1,10 +1,26 @@
 # Beacon V4 — Production Readiness Remediation Plan
 
-**Status:** Active — ready for execution
+**Status:** Active — P0 exit gate **PASSED** (2026-12-09); P1 next; no production release yet
 **Created:** 2026-12-08
 **Baseline:** `master` @ `879b5e9`, migration `20261202_000018`
-**Evidence:** `AUDIT_REPORT_2026-12-06.md` plus the 2026-12-08 code, SQLite, TestClient, and PostgreSQL probes
-**Objective:** Reach a defensible production-ready state for multi-tenant SaaS without breaking existing local/desktop behavior or regressing the current SQLite baseline (148 passed, 10 skipped).
+**Evidence:** `AUDIT_REPORT_2026-12-06.md` plus the 2026-12-08 and 2026-12-09 code, SQLite, TestClient, and PostgreSQL probes
+**Objective:** Reach a defensible production-ready state for multi-tenant SaaS without breaking existing local/desktop behavior or regressing the SQLite baseline. The current SQLite suite is `176 passed, 10 skipped, 1 warning`; the 10 skips are PostgreSQL/RLS/worker tests gated by `RUN_POSTGRES_TESTS=1`.
+
+**Current execution snapshot (2026-12-09):** P0 is **complete** on branch `production-readiness` (closure tag `production-p0-auth-2026-12-09`). The full SQLite suite is `176 passed, 10 skipped, 1 warning`. The P0 exit gate is met: every anonymous private-route probe returns 401/410 in production posture, cross-tenant position mutations return 404/409 and perform no action, the full suite is green, and the new negative suites are real assertions rather than placeholders. Closure evidence: duplicate emergency-stop route removed; `enforce_write_access` fails closed when `LEGACY_CONTROL_API_ENABLED=false`; `/api/bot/*` and `/api/settings/*` are platform-only; queued jobs, trades, position management, execution requests, journal, ML training, operations, and risk accounting are tenant-scoped; `close_symbol`/`apply`/`activate` require an explicit tenant; legacy-halt fallback works; `TenantRuntimeState` halt now blocks entry execution; `/legacy-dashboard` returns 307 for authenticated sessions and 410 otherwise in production posture; platform admin has an explicit CLI bootstrap; `.env.production.example` uses queue mode and legacy controls off. See `AUDIT_MEMORY.md` → "2026-12-09 P0 Closure Re-Audit" for evidence and residual P1/P2 gaps.
+
+| P0 task | Current status | Remaining blocker |
+|---|---|---|
+| P0.1 | **Complete** | None for P0; production config failure matrix covered in `tests/test_config_validation.py`, template uses queue mode |
+| P0.2 | **Complete** | Platform admin must be bootstrapped explicitly with `python -m app.platform_admin grant --email ...`; no seed automation by design |
+| P0.3 | **Complete** | Production route returns 307/410; dev path uses the tenant-scoped UI projection |
+| P0.4 | **Complete** | HTTP and service paths tenant-scoped; queued jobs stamp the tenant; platform auto-cycle manages positions per tenant |
+| P0.5 | **Complete** | Tenant emergency stop and runtime halt both gate entries; legacy global-row fallback preserved |
+| P0.6 | **Complete** | Journal/ML/operations/analysis/positions hardened; platform routes require platform access |
+| P0.7 | **Complete** | 28 collected tests (23 test functions) across the four new suites; full suite `176 passed, 10 skipped` |
+
+**Residual P0-adjacent gaps (not exit-gate blockers, tracked in P1/P2):** `run_auto_cycle` still opens new trades only for the reserved `local` tenant; per-tenant scheduled cycles are command-driven. PostgreSQL RLS, non-bypass roles, worker lease/fencing, platform-wide projection exposure, and per-tenant risk-ledger/cost accounting remain P1/P2 work. Platform admin routes stay closed until an operator runs the bootstrap CLI.
+
+**Do not start P2/P3 or PWA launch work until P1's PostgreSQL RLS and worker-fencing evidence is green.**
 
 ---
 
@@ -29,9 +45,11 @@ These rules apply to every task in this plan.
 
 ## 1. Current architecture snapshot
 
+> **Status note (2026-12-09):** this table is the plan-creation baseline. P0 closed the authorization boundary and tenant-scoped the execution/position paths described in the first two critical findings; the remaining RLS, worker-fencing, projection, and lifecycle rows are still open and are tracked in P1–P3.
+
 | Layer | Current implementation | Production gap |
 |---|---|---|
-| Web app | `app/main.py` (892 lines) creates the app, mounts 12 routers, and keeps legacy inline routes | Inline legacy routes use IP/optional control-key auth, not the session principal |
+| Web app | `app/main.py` (839 lines) creates the app, mounts 12 routers, and keeps legacy inline routes | Inline legacy routes use IP/optional control-key auth, not the session principal |
 | New UI | 8 Jinja workspaces under `app/api/dashboard.py`, session-authenticated via `require_current_principal` | Projections include platform-wide evidence/global state; `/legacy-dashboard` is unprotected |
 | Auth | `CurrentPrincipal` → `TenantScope`; scrypt passwords; HttpOnly cookie; CSRF HMAC | Legacy `enforce_operator_access`/`enforce_write_access` only check IP + optional shared key |
 | Tenancy | `tenant_id` on 21 private tables; migration 17/18; forced RLS policies using `app.tenant_id` | No non-bypass app role provisioning; CI uses `postgres` superuser; several services still query globally |
@@ -42,8 +60,10 @@ These rules apply to every task in this plan.
 
 ### Critical findings this plan must close
 
-- Anonymous localhost requests can read `/api/status`, `/metrics`, journals, reconciliation, ML status, and operations events, and can write the global emergency stop, pro-analysis setting, and deployment evidence.
-- `/api/positions/manage` is session-protected but not tenant-scoped; tenant A can manage tenant B’s exact ticket.
+> These are the baseline findings at plan creation. The post-commit status snapshot at the top of this document is authoritative for what remains.
+
+- **Closed in P0 (2026-12-09):** Anonymous localhost requests can no longer read private routes or write the global emergency stop, pro-analysis setting, or deployment evidence; legacy writes fail closed when the flag is off.
+- **Closed in P0 (2026-12-09):** `/api/positions/manage` is session- and tenant-scoped, service/queue execution paths stamp and filter by tenant, and `close_symbol` cannot close another tenant's rows.
 - PostgreSQL RLS is vacuous in CI (superuser) and broken for the worker lease/claim lifecycle (transaction-local GUC resets after commit).
 - Tenant summaries expose platform-wide deployment/secret/restore evidence.
 - Risk ledger, execution costs, research uniqueness, and operations records are not fully tenant-qualified.
@@ -71,6 +91,8 @@ These rules apply to every task in this plan.
 ## 3. Auth and route target matrix
 
 This matrix is the contract for P0 and the route-security regression test.
+
+> **Current protection below is the pre-P0 baseline.** P0 closed the authorization boundary on 2026-12-09; the remaining gaps are P1/P2 and are tracked at the top. The target column is the contract.
 
 | Route group | Current protection | Target production protection |
 |---|---|---|
@@ -108,6 +130,8 @@ Keep `enforce_write_access`/`enforce_operator_access` as thin wrappers so existi
 ### P0 — Close the authorization boundary (priority: blocker)
 
 **Goal:** no anonymous private access, no cross-tenant position mutation, tenant-scoped emergency halt. Target: 2–3 focused days.
+
+> **Execution note (2026-12-09):** P0 is complete and the exit gate is green. The task descriptions below are the delivered contract; keep them for regression context. P1 starts from the PostgreSQL RLS workstream.
 
 #### P0.1 Add security switches and startup validation
 - Reuse the existing `saas_auth_required` switch; add `legacy_control_api_enabled` and `saas_platform_admin_enabled` to the `Settings` class (single definition; see P4.2).
@@ -181,6 +205,8 @@ Prefer extracting them into `app/api/legacy.py` or the existing domain routers; 
 - `tests/test_legacy_auth_mode.py` — dev legacy flag works; production flag denies.
 
 **P0 exit gate:** all anonymous probes return 401/403; cross-tenant ticket probe returns 404/409 and performs no action; full existing suite still green.
+
+**Current result (2026-12-09): PASSED.** The full SQLite suite is `176 passed, 10 skipped`. Anonymous production-posture probes return 401/410, tenant owners receive 403 on platform routes, legacy writes require the flag plus the allowed IP and control key, foreign tickets return 404/409 with no state change, tenant runtime halts block only their own tenant, and the authenticated `/legacy-dashboard` redirects with 307. The 28 collected P0 tests (23 test functions) in `tests/test_route_security_matrix.py`, `tests/test_p0_isolation.py`, `tests/test_platform_admin.py`, and `tests/test_config_validation.py` are real assertions; the four PostgreSQL/worker skip groups remain for P1.
 
 ---
 
@@ -484,7 +510,7 @@ Staged rollout: synthetic two-tenant staging → two isolated paper workers → 
 | Milestone | Work | Depends on | Exit evidence |
 |---|---|---|---|
 | M0 | Tag baseline; add switches/dependencies; route matrix test skeleton | — | Tag + test file committed |
-| M1 | P0.3–P0.7: legacy dashboard, positions IDOR, emergency scope, legacy route hardening | M0 | Anonymous/cross-tenant probes pass |
+| M1 | P0.3–P0.7: legacy dashboard, positions IDOR, emergency scope, legacy route hardening | M0 | **Complete 2026-12-09** — tag `production-p0-auth-2026-12-09`; anonymous/cross-tenant probes pass; `176 passed, 10 skipped` |
 | M2 | P1.1–P1.6: app role, startup guard, worker sessions, lease/claim fencing, PG suite/CI | M1 | PG non-superuser suite green |
 | M3 | P2.1–P2.5: migrations 20/21, operations/risk/positions/costs/research/projection scoping | M2 | Two-tenant matrix green |
 | M4 | P3.1–P3.6: privacy, entitlements, sessions, registration/admin, production config | M3 | SaaS lifecycle tests green |
@@ -527,10 +553,10 @@ A task is done only when:
 
 ## 12. Immediate next actions (start here)
 
-1. Create branch `production-readiness` from `879b5e9`; tag `pre-production-hardening-2026-12-08`.
-2. Implement P0.1/P0.2 (switches + platform dependencies) and the route matrix test skeleton.
-3. Fix P0.3/P0.4 (legacy dashboard + positions IDOR) with the two-tenant tests.
-4. Implement P0.5 (tenant emergency scope) and P0.6 (legacy route hardening).
-5. Only after P0 is green, start P1.1 (PostgreSQL roles) and P1.2 (startup guard).
+1. P0 is complete and tagged `production-p0-auth-2026-12-09`; do not reopen it without a failing negative test.
+2. Start P1.1/P1.2: add `deploy/postgres/roles.sql` (migrator + `beacon_app` `NOBYPASSRLS`), align the session GUC on `app.tenant_id`, and add the startup RLS guard.
+3. Repair and run the PostgreSQL suite as the non-bypass role; remove the superuser test connection and the stale `app.current_tenant_id` usage.
+4. Implement P1.3–P1.5: tenant-bound worker sessions (`expire_on_commit=False`), tenant-aware lease heartbeat/release, and fenced job claims.
+5. Only after P1 is green, start P2 migrations and projection/risk-ledger/cost scoping.
 
-**Do not** begin with `trading.py` or `main.py` refactors. The security boundary must be closed first; otherwise cleanup work will move code that is still reachable without authorization.
+**Do not** begin with `trading.py` or `main.py` refactors. P0 closed the security boundary; keep P1 focused on making PostgreSQL RLS and worker fencing real before cleanup or PWA work.

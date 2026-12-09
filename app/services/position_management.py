@@ -23,7 +23,10 @@ class ManagementAction:
 class PositionManagementService:
     def register_entry(self, db: Session, trade: Trade) -> PositionManagementState:
         existing = db.scalar(
-            select(PositionManagementState).where(PositionManagementState.entry_trade_id == trade.id)
+            select(PositionManagementState).where(
+                PositionManagementState.entry_trade_id == trade.id,
+                PositionManagementState.tenant_id == trade.tenant_id,
+            )
         )
         if existing is not None:
             return existing
@@ -32,6 +35,7 @@ class PositionManagementService:
         if stop >= entry:
             raise ValueError("Long position management requires an initial stop below entry.")
         state = PositionManagementState(
+            tenant_id=trade.tenant_id,
             entry_trade_id=trade.id,
             execution_symbol=str(trade.execution_symbol or trade.symbol),
             stage="PENDING_ENTRY" if trade.status == "QUEUED" else "OPEN",
@@ -59,8 +63,13 @@ class PositionManagementService:
         db.refresh(state)
         return state
 
-    def activate(self, db: Session, entry_trade_id: int) -> None:
-        state = db.scalar(select(PositionManagementState).where(PositionManagementState.entry_trade_id == entry_trade_id))
+    def activate(self, db: Session, entry_trade_id: int, tenant_id: str) -> None:
+        state = db.scalar(
+            select(PositionManagementState).where(
+                PositionManagementState.entry_trade_id == entry_trade_id,
+                PositionManagementState.tenant_id == tenant_id,
+            )
+        )
         if state is not None and state.stage == "PENDING_ENTRY":
             state.stage = "OPEN"
             state.version += 1
@@ -105,9 +114,15 @@ class PositionManagementService:
                 return ManagementAction("AMEND_STOP", state.id, state.version, new_stop=trailing, reason="Volatility trail.")
         return ManagementAction("NONE", state.id, state.version, reason="No management transition required.")
 
-    def apply(self, db: Session, action: ManagementAction, observed_price: float) -> PositionManagementState:
+    def apply(
+        self,
+        db: Session,
+        action: ManagementAction,
+        observed_price: float,
+        tenant_id: str,
+    ) -> PositionManagementState:
         state = db.get(PositionManagementState, action.state_id)
-        if state is None:
+        if state is None or state.tenant_id != tenant_id:
             raise ValueError("Position management state no longer exists.")
         if state.version != action.expected_version:
             raise ValueError("Position management state changed; discard stale broker action.")
@@ -128,13 +143,13 @@ class PositionManagementService:
         db.refresh(state)
         return state
 
-    def close_symbol(self, db: Session, execution_symbol: str) -> None:
-        states = db.scalars(
-            select(PositionManagementState).where(
-                PositionManagementState.execution_symbol == execution_symbol,
-                PositionManagementState.stage.not_in(["CLOSED", "ENTRY_FAILED"]),
-            )
-        ).all()
+    def close_symbol(self, db: Session, execution_symbol: str, tenant_id: str) -> None:
+        query = select(PositionManagementState).where(
+            PositionManagementState.execution_symbol == execution_symbol,
+            PositionManagementState.stage.not_in(["CLOSED", "ENTRY_FAILED"]),
+            PositionManagementState.tenant_id == tenant_id,
+        )
+        states = db.scalars(query).all()
         now = datetime.now(UTC)
         for state in states:
             state.stage = "CLOSED"

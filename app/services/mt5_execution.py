@@ -472,9 +472,10 @@ class Mt5ExecutionService:
                 db,
                 management_action,
                 float((result or {}).get("price") or 0.0),
+                tenant_id=job.tenant_id,
             )
             if management_action.action == "EXIT_ALL":
-                self.position_management.close_symbol(db, state.execution_symbol)
+                self.position_management.close_symbol(db, state.execution_symbol, job.tenant_id)
 
         trade = db.scalar(select(Trade).where(Trade.tenant_id == job.tenant_id, Trade.exchange_order_id == self.queue_order_reference(job.id)).limit(1))
         if trade is None:
@@ -501,7 +502,7 @@ class Mt5ExecutionService:
         trade.reconciliation_status = "PENDING"
         db.add(trade)
         if trade.side == "BUY":
-            self.position_management.activate(db, trade.id)
+            self.position_management.activate(db, trade.id, tenant_id=job.tenant_id)
         elif trade.side == "SELL":
             trade.realized_pnl, trade.realized_pnl_pct = TradeAccountingService.realized_pnl_for_sell(
                 db,
@@ -511,6 +512,7 @@ class Mt5ExecutionService:
                 sell_quote_amount=trade.quote_amount,
                 sell_fee_amount=float(trade.fee_amount or 0.0),
                 exclude_trade_id=trade.id,
+                tenant_id=job.tenant_id,
             )
             trade.outcome = (
                 "OPEN"
@@ -522,4 +524,4 @@ class Mt5ExecutionService:
                 else "BREAKEVEN"
             )
             self.strategy_attribution.close_open(db, exit_trade=trade)
-            self.position_management.close_symbol(db, str(trade.execution_symbol or trade.symbol))
+            self.position_management.close_symbol(db, str(trade.execution_symbol or trade.symbol), job.tenant_id)

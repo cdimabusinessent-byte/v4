@@ -57,6 +57,7 @@ def build_positions_router(*, write_dependency: Callable[..., Any], database_dep
             message=payload.reason,
             details={"broker_tickets": sorted(supplied), "action_count": len(actions)},
             actor=getattr(getattr(request.state, "principal", None), "user_public_id", "authenticated-user"),
+            tenant_id=tenant_scope.tenant_id,
         )
         return {"actions": actions, "count": len(actions), "broker_tickets": sorted(supplied), "audit_event_id": audit["id"]}
 

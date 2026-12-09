@@ -1,18 +1,23 @@
 # Beacon V4 — Next Implementation Memory
 
-Last updated: 2026-12-02
+Last updated: 2026-12-09
+
+> **Production status (2026-12-09): P0 PASSED; NOT PRODUCTION-READY.**
+> The P0 authorization boundary is complete and the exit gate is green. Anonymous private routes fail closed in production posture, positions/queue/execution paths are tenant-scoped, emergency and runtime halts are tenant-isolated, journal/operations/analysis/ML are scoped, and `/legacy-dashboard` returns 307/410 in production. Full SQLite suite: `176 passed, 10 skipped` (the skips are PostgreSQL/RLS/worker tests). P1 PostgreSQL RLS and worker fencing, P2 tenant-safe projections/risk accounting, P3 SaaS lifecycle, and P5 release gates remain open. The active plan is **`PRODUCTION_READINESS_PLAN.md`**. Live trading and public signup remain disabled.
 
 ## Current product state
 
-- Institutional backend roadmap P0-P3 is implemented and verified.
-- Live trading is disabled; all strategies remain in `RESEARCH` with insufficient evidence.
-- The interface is currently one large Jinja template (`app/templates/dashboard.html`) containing its CSS, markup, and JavaScript.
-- FastAPI already exposes modular operations, research, and position-management routers.
-- The next development program is an institutional UI/UX redesign. Do not enable live trading as part of UI work.
+- The institutional UI shell, eight workspaces, typed projections, session/CSRF auth, tenant schema, profile encryption, and worker scaffolding exist.
+- P0 closure (2026-12-09): all P0 tasks complete, negative suites green, tag `production-p0-auth-2026-12-09`. Start P1; do not start P2/PWA launch until PostgreSQL RLS and worker fencing are verified.
+- The project is **trusted-local / development only** until P1 and P2 of `PRODUCTION_READINESS_PLAN.md` are complete.
+- Existing strategies remain in `RESEARCH`; there is no live-trading evidence.
+- The next development program is production hardening, not new feature work.
 
 ## UI/UX objective
 
 Build a professional control surface that lets an operator understand portfolio state, market context, strategy health, execution quality, and operational risk in seconds. The interface must prioritize capital preservation, auditability, and unambiguous system state over visual spectacle or trading frequency.
+
+**Client delivery direction (2026-12-08):** ship the existing FastAPI/Jinja UI as an installable PWA before considering native/store wrappers. The plan covers manifest/service worker, standalone launch, bottom-tab mobile shell, install flow, safe-area/touch UX, offline states, and optional push. It is sequenced after the P0 authorization boundary and tenant-safe projections. See `PWA_APP_INTERFACE_PLAN.md`.
 
 ## Non-negotiable product principles
 
@@ -343,29 +348,30 @@ Acceptance:
 
 These require explicit evidence or authorization and must not be assumed during UI-P0.
 
-## UI implementation completion — 2026-12-02
+## UI implementation completion — 2026-12-02 (status revised 2026-12-08)
 
-UI-P0 through UI-P3 are complete and confirmed in code. The implementation preserves FastAPI/Jinja progressive enhancement, introduces eight modular workspaces and typed/versioned projections, and leaves live trading disarmed. No UI database migration was required; the persistence head remains `20261202_000016`.
+UI-P0 through UI-P3 shipped the eight-workspace FastAPI/Jinja interface, typed/versioned projections, and disarmed-by-default controls. The persistence head is now `20261202_000018`, not `20261202_000016`.
 
-Acceptance evidence:
+However, the 2026-12-08 audit does not support the original “complete and verified” wording. **P0 closed on 2026-12-09; the failure bullets below are historical evidence for the P0 regression tests.**
 
-- `145` automated tests pass, including all workspace rendering, projection schema, static asset, pagination/export, and exact-ticket scope checks.
-- Playwright verified every workspace, keyboard skip navigation, confirmation behavior, zero browser-console errors, and responsive layouts at 375, 768, 1024, and 1440 pixels.
-- Lighthouse reports accessibility `1.00` and performance `0.97` on the Command Center; initial HTML is approximately 11 KB and uses no blocking third-party scripts.
-- Mobile provides monitoring and emergency-halt activation while hiding automation, manual cycles, position mutations, halt release, and profile/execution configuration.
-- Current correlation/VaR consumption remains explicitly `INSUFFICIENT_EVIDENCE` when synchronized return observations are unavailable; configured limits are never presented as measured risk.
+- The passing suite was **148 passed with 10 skipped** PostgreSQL/worker tests, not 145 or 148/148. After the original P0 commits it was **152 passed, 10 skipped**; the four added tests were route-registration checks, not negative auth tests. The 2026-12-09 closure suite is **176 passed, 10 skipped** with real negative coverage.
+- No runnable Playwright config/tests were found; only `.playwright-cli` snapshots from 2026-12-02 are present, so browser coverage is not reproducible.
+- `/legacy-dashboard` originally had a `require_platform_access` dependency whose intended 307/410 branch was unreachable and whose dev path called stale unscoped services. **Fixed 2026-12-09:** production returns 307/410; development renders the tenant-scoped projection.
+- `UiProjectionService` exposes platform-wide deployment evidence, restore drills, secret rotations, global strategies, and global emergency state to every authenticated tenant. **Still open (P2).**
+- The header’s emergency/reconciliation values are global, not tenant runtime state. **Still open (P2).**
+- **P0 re-audit (HEAD `6abdd8e`, superseded 2026-12-09): the P0 exit gate failed at that time.** Anonymous `POST /api/bot/pairs` and `/api/settings/pro-analysis-overlap` returned 200 with `LEGACY_CONTROL_API_ENABLED=false`; `GET /api/risk/emergency-stop` returned 500 from a shadowed duplicate; `PositionManagementService.close_symbol` closed both tenants; queued jobs used the global `local` owner; the legacy `scope="global"` halt was ignored. Each item now has a passing negative test.
 
-Remaining operational limitations are evidence boundaries, not incomplete UI phases: the local MT5 terminal currently reports authorization failure and the UI surfaces it globally; production PostgreSQL, broker reconciliation, real backup/restore, external alert delivery, and strategy research/paper evidence still require their target environments. Polling remains the measured low-complexity transport; SSE is deferred until polling load demonstrates a need.
+The UI shell is implemented; tenant-safe projections remain P2 work even though the P0 authorization boundary is closed. Track the remaining work in `PRODUCTION_READINESS_PLAN.md` P2.2/P2.5.
 
 ## Next action
 
-Populate immutable research and paper-trading evidence, validate the target PostgreSQL/broker environment, and submit ordered deployment evidence. Do not authorize live execution from UI completion alone.
+Execute `PRODUCTION_READINESS_PLAN.md` P1 (PostgreSQL RLS/worker fencing) before adding UI features or research evidence. The UI shell is not the blocker; enforced RLS and tenant-safe projections are.
 
 ---
 
 # MULTI-USER SAAS TENANCY AND MT5 PROFILE ISOLATION PLAN
 
-Planned: 2026-12-02. Status: **NOT IMPLEMENTED — REQUIRED BEFORE PUBLIC SAAS EXPOSURE**.
+Planned: 2026-12-02. Status: **FOUNDATION IMPLEMENTED; PRODUCTION HARDENING IN PROGRESS** — see `PRODUCTION_READINESS_PLAN.md`.
 
 ## Objective
 
@@ -582,21 +588,23 @@ Acceptance:
 - Dual-read comparisons may be used temporarily for verification; authorization always uses the new principal/tenant path once enabled. Never fall back to caller-supplied owner data.
 - Keep live trading disabled throughout migration and multi-user worker validation. Advance only through historical, isolated integration, paper, and controlled-live evidence gates.
 
+> **Superseded (2026-12-09):** the original SAAS-P0 “next action” is complete as a foundation, and the route-wide P0 authorization boundary is now closed. Use `PRODUCTION_READINESS_PLAN.md` P1/P2 for the remaining RLS, worker-fencing, and tenant-projection work instead of continuing the original sequence.
+
+## SaaS implementation status — 2026-12-02 (revised 2026-12-09)
+
+The P0–P3 foundations exist at migration `20261202_000018`: `CurrentPrincipal`/`TenantScope`, web/mobile sessions, CSRF, tenant columns, profile quotas/encryption, runtime/commands, worker leases, and audit/privacy request records.
+
+The 2026-12-08 audit found the gaps below; the 2026-12-09 closure fixed the authorization/IDOR rows, and the remaining rows drive P1/P2:
+
+- **Auth boundary (fixed 2026-12-09):** `/api/bot/*`, `/api/settings/*`, `/api/status`, `/metrics`, `/api/ml/train`, and governance writes require platform access; journal/ML/operations/analysis execution are tenant-scoped; legacy controls require the flag + allowed IP + key. The scoped emergency-stop route is the only registered handler.
+- **IDOR (fixed 2026-12-09):** `/api/positions/manage` filters by tenant; `manage_open_positions`, queued jobs, `register_entry`, `activate`, `apply`, and `close_symbol` require/filter an explicit tenant; cross-tenant tickets return 409 with no state change.
+- **RLS (open, P1):** no non-bypass application role is provisioned; CI uses the `postgres` superuser; the PG tests use removed model fields and `app.current_tenant_id` instead of `app.tenant_id`; the suite does not run.
+- **Worker (open, P1):** `acquire()` fails on post-commit refresh under enforced RLS; `heartbeat()`/`release()` omit tenant context; `claim_next_job()` has no lease/fencing validation and can leave a job `CLAIMED`.
+- **Data scope (partially closed, P2):** journal, operations, execution requests, trades, and positions are tenant-qualified. Risk ledger consecutive-loss lookups, execution costs, research uniqueness, evidence tables, and UI projections still need tenant qualification.
+- **Tests (P0 closed, PG open):** the SQLite suite is **176 passed, 10 skipped**; the 10 skips are the PostgreSQL/RLS/worker tests. The P0 negative suites are real, not placeholders, but they do not substitute for non-superuser RLS evidence.
+
+This is a real foundation, not a finished SaaS. Public registration and live trading remain disabled. Execute `PRODUCTION_READINESS_PLAN.md` P1 → P2 → P3 before treating tenant isolation as fully verified.
+
 ## Next implementation action
 
-Begin with SAAS-P0 only: implement `CurrentPrincipal`, web session authentication, authenticated UI routing, and mandatory principal-derived MT5 profile scoping. Add the two-user IDOR regression matrix before any schema-wide tenant migration. Do not expose the current desktop profile routes to the public internet.
-
-## SaaS implementation completion — 2026-12-02
-
-SAAS-P0 through SAAS-P3 are implemented and confirmed in code at migration revision `20261202_000018`.
-
-- P0: web/mobile `CurrentPrincipal`, Secure HttpOnly sessions, CSRF validation, authenticated workspaces, principal-derived MT5 profile access, generic foreign-resource `404`, and removal of `X-Owner-Id`/browser control-key authorization.
-- P1: opaque personal tenants, memberships, tenant keys across private records, entitlements, audit events, one-active-profile constraint, transaction-local PostgreSQL tenant context, and forced RLS policy generation.
-- P2: tenant runtime state and durable commands, tenant/profile execution jobs, process-local worker settings, one account per worker, renewable leases, fencing tokens, and no web-process MT5 account switching.
-- P3: session/device controls, privacy export/deletion request workflow, tenant audit API, quotas, fail-closed production validation, threat model, privacy-safe profile/error payloads, and controlled rollout documentation.
-
-Verification evidence: database revision `20261202_000018`, SQLite integrity `ok`, verified zero orphan rows across tenant-private tables, zero MT5 profiles with null tenant ownership, and `148` automated tests passing including two-user IDOR, spoofed owner inputs, worker fencing, and tenant command separation. Public registration and live trading remain disabled by default. External email/password-recovery/MFA delivery and billing providers are deployment integrations and must be connected before public signup is enabled.
-
-## Next implementation action
-
-Provision the target PostgreSQL environment with a non-bypass application role, execute the RLS integration suite there, connect identity-delivery/billing providers, and deploy one isolated worker container per active paper-trading profile. Do not enable public signup or live trading from local SQLite evidence alone.
+Execute `PRODUCTION_READINESS_PLAN.md` in order: P1 PostgreSQL RLS/worker fencing, P2 tenant data scope, P3 SaaS lifecycle. Do not enable public signup or live trading from local SQLite evidence alone.

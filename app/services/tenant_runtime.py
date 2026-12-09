@@ -70,10 +70,10 @@ class TenantRuntimeService:
             if state is None:
                 self.get_state(db, scope)
                 state = db.get(TenantRuntimeState, scope.tenant_id)
+            if state.emergency_halt_enabled and command.command_type != "EMERGENCY_HALT":
+                raise PermissionError("Tenant emergency halt blocks execution commands until it is released.")
             if command.command_type == "RUN_CYCLE":
-                if state.emergency_halt_enabled:
-                    raise PermissionError("Tenant emergency halt blocks new strategy cycles.")
-                result = await trading_service.run_cycle(db, request_id=f"tenant-command-{command.id}")
+                result = await trading_service.run_cycle(db, request_id=f"tenant-command-{command.id}", scope=scope)
             else:
                 if command.command_type == "SET_AUTOMATION":
                     state.auto_trading_enabled = bool(payload.get("enabled", False))

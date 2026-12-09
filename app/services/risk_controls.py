@@ -36,6 +36,11 @@ class EmergencyStopService:
         tenant_id = self._get_tenant_id(scope)
         state = db.get(RiskControlState, scope_key)
         if state is None:
+            # Fallback to legacy global row for tenant "local"
+            if tenant_id == "local":
+                legacy_state = db.get(RiskControlState, "global")
+                if legacy_state is not None:
+                    return self._serialize_state(legacy_state, "global", "local")
             return {
                 "scope": scope_key,
                 "tenant_id": tenant_id,
@@ -93,6 +98,29 @@ class EmergencyStopService:
         )
         db.add(state)
         db.add(event)
+
+        # Also update legacy global row for tenant "local" for backward compatibility
+        if tenant_id == "local":
+            legacy_state = db.get(RiskControlState, "global")
+            if legacy_state is None:
+                legacy_state = RiskControlState(
+                    scope="global",
+                    tenant_id="local",
+                    emergency_stop_enabled=bool(enabled),
+                    reason=normalized_reason,
+                    changed_by=normalized_actor[:128],
+                    activated_at=now if enabled else None,
+                    changed_at=now,
+                )
+                db.add(legacy_state)
+            else:
+                legacy_state.emergency_stop_enabled = bool(enabled)
+                legacy_state.reason = normalized_reason
+                legacy_state.changed_by = normalized_actor[:128]
+                legacy_state.changed_at = now
+                if enabled and not previous_enabled:
+                    legacy_state.activated_at = now
+
         try:
             db.commit()
         except Exception:
@@ -106,7 +134,14 @@ class EmergencyStopService:
             return None
         scope_key = self._get_scope_key(scope)
         state = db.get(RiskControlState, scope_key)
-        if state is None or not state.emergency_stop_enabled:
+        if state is None:
+            # Fallback to legacy global row for tenant "local"
+            if self._get_tenant_id(scope) == "local":
+                legacy_state = db.get(RiskControlState, "global")
+                if legacy_state is not None and legacy_state.emergency_stop_enabled:
+                    return f"Risk block: emergency entry halt is active. Reason: {legacy_state.reason}"
+            return None
+        if not state.emergency_stop_enabled:
             return None
         return f"Risk block: emergency entry halt is active. Reason: {state.reason}"
 

@@ -1994,7 +1994,7 @@ async def test_run_auto_cycle_uses_selected_execution_symbols_subset() -> None:
     service.set_selected_execution_symbols(["GBPUSDm", "USDJPYm"])
     seen: list[str] = []
 
-    async def fake_run_cycle_for_symbol(db, symbol: str, request_id: str | None = None) -> dict[str, str]:
+    async def fake_run_cycle_for_symbol(db, symbol: str, request_id: str | None = None, scope=None) -> dict[str, str]:
         seen.append(symbol)
         return {"symbol": symbol, "action": "HOLD", "trade": None}
 
