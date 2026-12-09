@@ -66,6 +66,7 @@ from app.services.pro_analysis import ProfessionalAnalysisService
 from app.services.rate_limit import AuthRateLimiter
 from app.services.research_validation import ResearchValidationService
 from app.services.risk_controls import EmergencyStopService
+from app.services.rls import assert_rls_ready
 from app.services.telegram import TelegramNotifier
 from app.services.tenancy import CurrentPrincipal, PlatformScope, TenantScope, record_tenant_audit
 from app.services.tenant_runtime import TenantRuntimeService
@@ -269,6 +270,14 @@ async def lifespan(app: FastAPI):
     settings = get_settings()
     settings.validate_saas_configuration()
     ensure_database_schema()
+    
+    # Verify RLS is ready in production
+    db = SessionLocal()
+    try:
+        assert_rls_ready(db, settings)
+    finally:
+        db.close()
+    
     startup_runtime_ready = True
     app.state.settings = settings
     app.state.trading_service = TradingService(settings)

@@ -88,6 +88,9 @@ class Mt5ExecutionJob(Base):
         onupdate=lambda: datetime.now(UTC),
         index=True,
     )
+    # Worker fencing columns (migration 000019)
+    claimed_by_worker_id: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
+    lease_fencing_token: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class Mt5WorkerLease(Base):

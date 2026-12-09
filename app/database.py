@@ -1,4 +1,5 @@
 from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path
 
 from alembic import command
@@ -8,6 +9,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import get_settings
 from app.models import Base
+from app.services.tenancy import set_database_tenant
 
 
 settings = get_settings()
@@ -18,6 +20,25 @@ _migrated_urls: set[str] = set()
 connect_args = {"check_same_thread": False} if settings.database_url.startswith("sqlite") else {}
 engine = create_engine(settings.database_url, connect_args=connect_args, pool_pre_ping=True)
 SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False, expire_on_commit=False)
+
+# Worker session with expire_on_commit=False to avoid post-commit refresh issues under RLS
+WorkerSessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False, expire_on_commit=False)
+
+
+@contextmanager
+def tenant_transaction(db: Session, tenant_id: str) -> Generator[None, None, None]:
+    """
+    Context manager for tenant-scoped database transactions.
+    Sets the tenant GUC, yields, commits on success, rolls back on error.
+    Does not refresh ORM objects after commit (use DTOs instead).
+    """
+    set_database_tenant(db, tenant_id)
+    try:
+        yield
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
 
 
 def ensure_database_schema() -> None:

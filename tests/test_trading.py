@@ -1202,6 +1202,12 @@ async def test_queue_worker_fails_job_when_active_profile_is_invalid() -> None:
         execution_request_id=None,
     )
 
+    # Acquire worker lease first
+    from app.services.mt5_workers import Mt5WorkerLeaseService
+    from app.services.tenancy import TenantScope
+    lease_service = Mt5WorkerLeaseService(settings.saas_worker_lease_seconds)
+    lease_service.acquire(db, TenantScope("local"), profile_id, "test-worker")
+
     class InvalidProfileService:
         def get_active_profile(self, db, scope):
             return SimpleNamespace(id=profile_id + 1, tenant_id=scope.tenant_id)
@@ -1212,6 +1218,8 @@ async def test_queue_worker_fails_job_when_active_profile_is_invalid() -> None:
         profile_service=InvalidProfileService(),
         scope=TenantScope("local"),
         profile_id=profile_id,
+        worker_id="test-worker",
+        fencing_token=1,
     )
 
     job = db.query(Mt5ExecutionJob).filter(Mt5ExecutionJob.id == queued["job_id"]).one()
@@ -1474,7 +1482,13 @@ async def test_queue_worker_retries_transient_mt5_failure_then_fills() -> None:
         execution_request_id=None,
     )
 
-    result = await execution_service.process_next_job(db, runtime_settings=settings, scope=TenantScope("local"), profile_id=profile_id)
+    # Acquire worker lease first
+    from app.services.mt5_workers import Mt5WorkerLeaseService
+    from app.services.tenancy import TenantScope
+    lease_service = Mt5WorkerLeaseService(settings.saas_worker_lease_seconds)
+    lease_service.acquire(db, TenantScope("local"), profile_id, "test-worker")
+
+    result = await execution_service.process_next_job(db, runtime_settings=settings, scope=TenantScope("local"), profile_id=profile_id, worker_id="test-worker", fencing_token=1)
     job = db.query(Mt5ExecutionJob).filter(Mt5ExecutionJob.id == queued["job_id"]).one()
 
     assert result is not None
@@ -1517,18 +1531,26 @@ async def test_queued_mt5_close_preserves_position_ticket_through_worker() -> No
     )
     service = Mt5ExecutionService(settings, mt5_client_factory=CloseFactory)
 
+    # Queue a CLOSE_LONG job
+    from decimal import Decimal
     queued = await service.close_position(
         db,
-        "GBPUSDm",
-        Decimal("0.03"),
+        symbol="GBPUSDm",
+        volume=Decimal("0.01"),
         position_ticket=987654321,
-        client_order_id="close-ticket-test",
         owner_id="local",
     )
     job = db.get(Mt5ExecutionJob, queued["job_id"])
     assert job is not None
     assert job.action == "CLOSE_LONG"
     assert job.position_ticket == 987654321
+    
+    # Acquire worker lease first
+    from app.services.mt5_workers import Mt5WorkerLeaseService
+    from app.services.tenancy import TenantScope
+    lease_service = Mt5WorkerLeaseService(settings.saas_worker_lease_seconds)
+    lease_service.acquire(db, TenantScope("local"), profile_id, "test-worker")
+
     service.emergency_stop.set_state(
         db,
         TenantScope("local"),
@@ -1537,7 +1559,7 @@ async def test_queued_mt5_close_preserves_position_ticket_through_worker() -> No
         changed_by="queue-test-operator",
     )
 
-    result = await service.process_next_job(db, runtime_settings=settings, scope=TenantScope("local"), profile_id=profile_id)
+    result = await service.process_next_job(db, runtime_settings=settings, scope=TenantScope("local"), profile_id=profile_id, worker_id="test-worker", fencing_token=1)
 
     assert result is not None
     assert result["position"] == 987654321
@@ -1578,6 +1600,13 @@ async def test_queue_worker_rechecks_emergency_stop_before_submitting_queued_buy
         client_order_id="queued-before-emergency-stop",
         execution_request_id=None,
     )
+    
+    # Acquire worker lease first
+    from app.services.mt5_workers import Mt5WorkerLeaseService
+    from app.services.tenancy import TenantScope
+    lease_service = Mt5WorkerLeaseService(settings.saas_worker_lease_seconds)
+    lease_service.acquire(db, TenantScope("local"), profile_id, "test-worker")
+
     service.emergency_stop.set_state(
         db,
         TenantScope("local"),
@@ -1586,7 +1615,7 @@ async def test_queue_worker_rechecks_emergency_stop_before_submitting_queued_buy
         changed_by="queue-test-operator",
     )
 
-    result = await service.process_next_job(db, runtime_settings=settings, scope=TenantScope("local"), profile_id=profile_id)
+    result = await service.process_next_job(db, runtime_settings=settings, scope=TenantScope("local"), profile_id=profile_id, worker_id="test-worker", fencing_token=1)
     job = db.get(Mt5ExecutionJob, queued["job_id"])
 
     assert result is not None

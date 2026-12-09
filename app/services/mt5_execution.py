@@ -10,7 +10,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.models import ExecutionRequest, Mt5ExecutionJob, Mt5Profile, Trade
+from app.models import ExecutionRequest, Mt5ExecutionJob, Mt5Profile, Mt5WorkerLease, Trade
 from app.services.mt5 import Mt5TradingClient
 from app.services.mt5_profiles import Mt5ProfileService
 from app.services.risk_controls import EmergencyStopService
@@ -18,17 +18,25 @@ from app.services.position_management import ManagementAction, PositionManagemen
 from app.services.strategy_attribution import StrategyAttributionService
 from app.services.trade_accounting import TradeAccountingService
 from app.services.execution_costs import ExecutionCostService
+from app.services.mt5_workers import Mt5WorkerLeaseService
 from app.services.tenancy import TenantScope, set_database_tenant
 
 
 class Mt5ExecutionService:
-    def __init__(self, settings: Settings, mt5_client: Any | None = None, mt5_client_factory: type[Mt5TradingClient] = Mt5TradingClient):
+    def __init__(
+        self,
+        settings: Settings,
+        mt5_client: Any | None = None,
+        mt5_client_factory: type[Mt5TradingClient] = Mt5TradingClient,
+        worker_lease_service: Mt5WorkerLeaseService | None = None,
+    ):
         self.settings = settings
         self.mt5 = mt5_client or mt5_client_factory(settings)
         self.mt5_client_factory = mt5_client_factory
         self.emergency_stop = EmergencyStopService()
         self.position_management = PositionManagementService()
         self.strategy_attribution = StrategyAttributionService()
+        self.worker_lease_service = worker_lease_service or Mt5WorkerLeaseService(settings.saas_worker_lease_seconds)
 
     @property
     def execution_mode(self) -> str:
@@ -258,16 +266,48 @@ class Mt5ExecutionService:
     def queue_order_reference(self, job_id: int) -> str:
         return f"queue-job-{job_id}"
 
-    def claim_next_job(self, db: Session, scope: TenantScope, profile_id: int) -> Mt5ExecutionJob | None:
+    def claim_next_job(
+        self,
+        db: Session,
+        scope: TenantScope,
+        profile_id: int,
+        *,
+        worker_id: str,
+        fencing_token: int,
+    ) -> Mt5ExecutionJob | None:
         set_database_tenant(db, scope.tenant_id)
         self.release_stale_claims(db, scope)
-        statement = select(Mt5ExecutionJob).where(Mt5ExecutionJob.status == "QUEUED", Mt5ExecutionJob.tenant_id == scope.tenant_id, Mt5ExecutionJob.profile_id == profile_id)
-        statement = statement.order_by(Mt5ExecutionJob.submitted_at.asc(), Mt5ExecutionJob.id.asc()).limit(1)
+        
+        # Verify worker holds valid lease with matching fencing token
+        lease = db.scalar(
+            select(Mt5WorkerLease).where(
+                Mt5WorkerLease.tenant_id == scope.tenant_id,
+                Mt5WorkerLease.profile_id == profile_id,
+            )
+        )
+        if lease is None or lease.worker_id != worker_id or lease.fencing_token != fencing_token:
+            return None
+        
+        # Use FOR UPDATE SKIP LOCKED on PostgreSQL for concurrent safety
+        statement = (
+            select(Mt5ExecutionJob)
+            .where(
+                Mt5ExecutionJob.status == "QUEUED",
+                Mt5ExecutionJob.tenant_id == scope.tenant_id,
+                Mt5ExecutionJob.profile_id == profile_id,
+            )
+            .order_by(Mt5ExecutionJob.submitted_at.asc(), Mt5ExecutionJob.id.asc())
+            .limit(1)
+            .with_for_update(skip_locked=True)
+        )
         job = db.scalar(statement)
         if job is None:
             return None
+        
         job.status = "CLAIMED"
         job.claimed_at = datetime.now(UTC)
+        job.claimed_by_worker_id = worker_id
+        job.lease_fencing_token = fencing_token
         db.add(job)
         db.commit()
         db.refresh(job)
@@ -305,10 +345,12 @@ class Mt5ExecutionService:
         profile_service: Mt5ProfileService | None = None,
         scope: TenantScope | None = None,
         profile_id: int | None = None,
+        worker_id: str | None = None,
+        fencing_token: int | None = None,
     ) -> dict[str, Any] | None:
-        if scope is None or profile_id is None:
-            raise ValueError("Tenant scope and profile ID are required for worker execution.")
-        job = self.claim_next_job(db, scope, profile_id)
+        if scope is None or profile_id is None or worker_id is None or fencing_token is None:
+            raise ValueError("Tenant scope, profile ID, worker ID, and fencing token are required for worker execution.")
+        job = self.claim_next_job(db, scope, profile_id, worker_id=worker_id, fencing_token=fencing_token)
         if job is None:
             return None
 
@@ -395,6 +437,17 @@ class Mt5ExecutionService:
         return None
 
     def _heartbeat_claim(self, db: Session, job: Mt5ExecutionJob) -> None:
+        # Verify the lease is still valid before continuing
+        if job.claimed_by_worker_id and job.lease_fencing_token:
+            lease = db.scalar(
+                select(Mt5WorkerLease).where(
+                    Mt5WorkerLease.tenant_id == job.tenant_id,
+                    Mt5WorkerLease.profile_id == job.profile_id,
+                )
+            )
+            if lease is None or lease.worker_id != job.claimed_by_worker_id or lease.fencing_token != job.lease_fencing_token:
+                raise PermissionError("Worker lease was lost; failing job to prevent stale execution.")
+        
         job.claimed_at = datetime.now(UTC)
         db.add(job)
         db.commit()
