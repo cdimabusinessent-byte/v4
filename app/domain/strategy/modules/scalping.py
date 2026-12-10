@@ -15,6 +15,17 @@ def create_module() -> CallableStrategyModule:
         ema_fast = _ema(closes, 5)
         ema_slow = _ema(closes, 13)
         vol_ratio = volumes[-1] / max(mean(volumes[-20:]), 1e-9)
+        # Cost guard: a 1m scalp cannot pay a spread that is a big share of ATR.
+        if context.spread_pct is not None and context.spread_pct > atr_pct * 0.25:
+            return _build_signal(
+                "scalping",
+                "HOLD",
+                0.2,
+                closes[-1],
+                atr_pct,
+                "Spread is more than 25% of ATR; the edge cannot cover the cost.",
+                "Wait for a tighter spread or a wider range.",
+            )
         gap = abs(ema_fast - ema_slow) / max(closes[-1], 1e-9)
         # Micro momentum needs separation and volume. Without them a fast EMA
         # cross is noise, so stay flat.

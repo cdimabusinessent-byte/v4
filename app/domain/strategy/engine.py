@@ -34,9 +34,9 @@ class StrategyEngine:
         {"name": "breakout", "description": "Support and resistance breakout detection.", "supported_timeframes": ["15m", "1h", "4h"], "suitable_regimes": ["breakout", "volatile"]},
         {"name": "scalping", "description": "Fast EMA momentum with volume confirmation.", "supported_timeframes": ["1m", "5m", "15m"], "suitable_regimes": ["trend", "balanced"]},
         {"name": "mean-reversion", "description": "RSI plus Bollinger-style reversion setup.", "supported_timeframes": ["15m", "1h", "4h"], "suitable_regimes": ["range"]},
-        {"name": "momentum", "description": "MACD histogram and volume spike momentum.", "supported_timeframes": ["5m", "15m", "1h", "4h"], "suitable_regimes": ["trend", "breakout"]},
+        {"name": "momentum", "description": "MACD histogram and volume spike momentum.", "supported_timeframes": ["1m", "5m", "15m", "1h", "4h"], "suitable_regimes": ["trend", "breakout"]},
         {"name": "smart-money-concepts", "description": "Liquidity grab and rejection logic.", "supported_timeframes": ["15m", "1h", "4h"], "suitable_regimes": ["breakout", "volatile", "transitional"]},
-        {"name": "grid", "description": "Grid boundary entries around fair value.", "supported_timeframes": ["5m", "15m", "1h"], "suitable_regimes": ["range", "low-volatility"]},
+        {"name": "grid", "description": "Grid boundary entries around fair value.", "supported_timeframes": ["1m", "5m", "15m", "1h"], "suitable_regimes": ["range", "low-volatility"]},
         {"name": "sentiment-bias", "description": "Manual sentiment-bias directional filter.", "supported_timeframes": ["1h", "4h", "1d"], "suitable_regimes": ["all"]},
         {"name": "pattern-heuristic", "description": "Heuristic pattern score from drift, volatility, and volume.", "supported_timeframes": ["15m", "1h"], "suitable_regimes": ["experimental"]},
         {"name": "multi-timeframe-confluence", "description": "Legacy single-series EMA stack retained for research only.", "supported_timeframes": ["1h", "4h"], "suitable_regimes": ["experimental"]},
@@ -119,7 +119,12 @@ class StrategyEngine:
         configured = set(self._active_strategy_names)
         self._governed_strategy_names = [name for name in active_strategy_names if name in configured]
 
-    def evaluate(self, series: dict[str, list[float]], timeframe: str) -> StrategyDecision:
+    def evaluate(
+        self,
+        series: dict[str, list[float]],
+        timeframe: str,
+        spread_pct: float | None = None,
+    ) -> StrategyDecision:
         closes = series["closes"]
         highs = series["highs"]
         lows = series["lows"]
@@ -165,7 +170,7 @@ class StrategyEngine:
 
         from app.domain.strategy.modules.base import StrategyContext
         context = StrategyContext(
-            closes, highs, lows, volumes, timeframe, atr_pct, price, series.get("opens")
+            closes, highs, lows, volumes, timeframe, atr_pct, price, series.get("opens"), spread_pct
         )
         eligible_names = [
             name for name in self.active_strategy_names if self.is_eligible(name, timeframe, regime)

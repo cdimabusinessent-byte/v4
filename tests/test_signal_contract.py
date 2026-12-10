@@ -167,12 +167,13 @@ def test_engine_without_eligible_strategies_returns_hold() -> None:
     assert decision.selected_strategies == []
 
 
-def test_one_minute_has_no_second_strategy_so_it_stays_flat() -> None:
+def test_one_minute_stays_flat_when_the_spread_is_wide() -> None:
     engine = StrategyEngine(Settings())
     data = make_series(2, drift=0.0006)
 
-    eligible = [name for name in engine.active_strategy_names if engine.is_eligible(name, "1m", "trend")]
-    actions = {engine.evaluate(window(data, index), "1m").action for index in range(60, 220)}
+    actions = {
+        engine.evaluate(window(data, index), "1m", spread_pct=0.01).action
+        for index in range(60, 220)
+    }
 
-    assert eligible == ["scalping"]
-    assert actions == {"HOLD"}
+    assert "BUY" not in actions and "SELL" not in actions

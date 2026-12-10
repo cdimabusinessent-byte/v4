@@ -1232,7 +1232,25 @@ class TradingService:
         else:
             position_quantity = self._get_journal_position_quantity_for_symbol(db, signal_symbol)
 
-        decision: StrategyDecision = self.strategy_engine.evaluate(series, self.settings.effective_strategy_candle_interval)
+        spread_pct: float | None = None
+        if self.settings.effective_strategy_candle_interval == "1m":
+            # A 1m scalp must know its cost. One extra broker read only on 1m.
+            try:
+                state = await self.mt5.get_symbol_market_state(execution_symbol)
+                bid = float(state.get("bid") or 0.0)
+                ask = float(state.get("ask") or 0.0)
+                mid = (bid + ask) / 2 if bid > 0 and ask > 0 else 0.0
+                if mid > 0:
+                    spread_pct = max(0.0, (ask - bid) / mid)
+            except Exception:
+                spread_pct = None
+
+        evaluate_kwargs: dict[str, float] = {}
+        if spread_pct is not None:
+            evaluate_kwargs["spread_pct"] = spread_pct
+        decision: StrategyDecision = self.strategy_engine.evaluate(
+            series, self.settings.effective_strategy_candle_interval, **evaluate_kwargs
+        )
         strategy_vote_action = decision.action
         suggested_action = strategy_vote_action
         raw_strategy_weights = {

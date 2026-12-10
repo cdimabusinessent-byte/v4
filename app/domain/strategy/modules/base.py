@@ -18,6 +18,8 @@ class StrategyContext:
     # Candle anatomy needs real opens. Feeds that do not supply them fall back
     # to the previous close inside the strategies that need it.
     opens: list[float] | None = None
+    # Live bid/ask spread as a fraction of price, when the caller has it.
+    spread_pct: float | None = None
 
 
 class StrategyModule(Protocol):
