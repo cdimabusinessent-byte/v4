@@ -1,34 +1,13 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 from statistics import mean, pstdev
 from typing import Any
 
 from app.config import Settings
+from app.domain.strategy.types import StrategyDecision, StrategySignal
 from app.services.indicators import calculate_rsi
 
-
-@dataclass(slots=True)
-class StrategySignal:
-    name: str
-    action: str
-    confidence: float
-    entry_price: float | None
-    stop_loss: float | None
-    take_profit: float | None
-    entry_rule: str
-    exit_rule: str
-
-
-@dataclass(slots=True)
-class StrategyDecision:
-    action: str
-    confidence: float
-    stop_loss: float | None
-    take_profit: float | None
-    selected_strategies: list[StrategySignal]
-    all_strategies: list[StrategySignal]
-    regime: str
+__all__ = ["StrategyDecision", "StrategyEngine", "StrategySignal"]
 
 
 class StrategyEngine:
