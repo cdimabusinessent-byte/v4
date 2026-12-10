@@ -4,6 +4,7 @@ from typing import Any
 
 from app.config import Settings
 from app.services.indicators import calculate_rsi
+from app.domain.strategy.regime import RegimeClassifier
 from app.domain.strategy.types import StrategyDecision, StrategySignal
 
 from .modules.base import CallableStrategyModule, StrategyContext
@@ -11,7 +12,6 @@ from .modules.utils import (
     _atr_pct,
     _build_signal,
     _combine_risk_levels,
-    _detect_regime,
     _safe_rsi,
     _weight_by_regime,
 )
@@ -45,6 +45,7 @@ class StrategyEngine:
 
     def __init__(self, settings: Settings):
         self.settings = settings
+        self.regime_classifier = RegimeClassifier()
         self._strategy_modules: dict[str, Any] = self._build_strategy_modules(settings)
         configured = [self.LEGACY_STRATEGY_ALIASES.get(name, name) for name in self.settings.effective_enabled_strategies]
         self._active_strategy_names = configured
@@ -166,7 +167,7 @@ class StrategyEngine:
 
         price = closes[-1]
         atr_pct = _atr_pct(highs, lows, closes)
-        regime = _detect_regime(closes, highs, lows, volumes)
+        regime = self.regime_classifier.classify(series).label
 
         from app.domain.strategy.modules.base import StrategyContext
         context = StrategyContext(

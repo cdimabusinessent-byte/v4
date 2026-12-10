@@ -54,13 +54,6 @@ def _safe_rsi(closes: list[float], period: int) -> float:
     return float(calculate_rsi(closes, period))
 
 
-def _volatility_pct(closes: list[float], period: int = 20) -> float:
-    if len(closes) <= period:
-        return 0.0
-    returns = [((curr / prev) - 1) for prev, curr in zip(closes[-period - 1:-1], closes[-period:]) if prev]
-    return pstdev(returns) if len(returns) >= 2 else 0.0
-
-
 def _build_signal(
     name: str,
     action: str,
@@ -91,24 +84,6 @@ def _build_signal(
         entry_rule=entry_rule,
         exit_rule=exit_rule,
     )
-
-
-def _detect_regime(closes: list[float], highs: list[float], lows: list[float], volumes: list[float]) -> str:
-    ema_fast = _ema(closes, 20)
-    ema_slow = _ema(closes, 50)
-    atr_pct = _atr_pct(highs, lows, closes)
-    volatility = _volatility_pct(closes)
-    volume_spike = volumes[-1] > (mean(volumes[-20:]) * 1.6)
-
-    if volume_spike and atr_pct > 0.004:
-        return "breakout"
-    if abs(ema_fast - ema_slow) / max(closes[-1], 1e-9) > 0.002:
-        return "trend"
-    if volatility < 0.0025:
-        return "range"
-    if atr_pct > 0.006:
-        return "volatile"
-    return "balanced"
 
 
 def _weight_by_regime(signals: list[Any], regime: str) -> list[float]:
