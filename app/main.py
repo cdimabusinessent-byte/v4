@@ -62,7 +62,6 @@ from app.services.dashboard import DashboardService
 from app.services.observability import ObservabilityStore
 from app.services.operations import OperationsService
 from app.services.mt5_profiles import Mt5ProfileService
-from app.services.pro_analysis import ProfessionalAnalysisService
 from app.services.rate_limit import AuthRateLimiter
 from app.services.research_validation import ResearchValidationService
 from app.services.risk_controls import EmergencyStopService

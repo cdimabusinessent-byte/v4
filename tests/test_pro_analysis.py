@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 import pytest
 
 from app.config import Settings
+from app.domain.analysis.timeframes.base import TimeframeAnalyzerFactory
 from app.services.pro_analysis import ProfessionalAnalysisService
 
 
@@ -127,12 +128,12 @@ async def test_generate_report_rejects_symbol_outside_existing_mt5_list() -> Non
 
 def test_incomplete_higher_timeframe_candle_is_excluded() -> None:
     settings = Settings(mt5_symbol="GBPUSD+", mt5_symbols="GBPUSD+")
-    service = ProfessionalAnalysisService(settings, FakeMt5Client(), FakeStrategyEngine())
+    analyzer = TimeframeAnalyzerFactory.create_analyzer("1h", settings, FakeMt5Client(), FakeStrategyEngine())
     now = datetime(2026, 11, 18, 12, 30, tzinfo=UTC)
     rows = [[int(datetime(2026, 11, 18, hour, tzinfo=UTC).timestamp()), 1.0, 1.1, 0.9, 1.0, 100.0] for hour in range(13)]
     historical = [[index * 3600, 1.0, 1.1, 0.9, 1.0, 100.0] for index in range(60)]
     rows = historical + rows[-1:]
 
-    confirmed = service._confirmed_klines(rows, "1h", as_of=now)
+    confirmed = analyzer._confirmed_klines(rows, as_of=now)
 
     assert len(confirmed) == 60

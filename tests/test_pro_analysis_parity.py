@@ -1,18 +1,18 @@
-"""Parity guard while ``services/pro_analysis.py`` is retired.
+"""Contract guard for the professional analysis service.
 
-Both implementations must return the same report for the same market data.
+The service now lives only in ``app.domain.analysis``. This test keeps the report
+shape and the broker load honest: every timeframe must be fetched exactly once.
 """
 
 from __future__ import annotations
 
-import json
 from types import SimpleNamespace
 
 import pytest
 
 from app.config import Settings
-from app.domain.analysis import ProfessionalAnalysisService as DomainService
-from app.services.pro_analysis import ProfessionalAnalysisService as LegacyService
+from app.domain.analysis import ProfessionalAnalysisService
+from app.domain.analysis.timeframes.base import TimeframeAnalysis
 
 
 class FakeMt5Client:
@@ -81,8 +81,8 @@ SETTINGS = Settings(
 )
 
 
-async def run(cls, mt5: FakeMt5Client) -> dict:
-    service = cls(SETTINGS, mt5, FakeStrategyEngine())
+async def run(mt5: FakeMt5Client) -> dict:
+    service = ProfessionalAnalysisService(SETTINGS, mt5, FakeStrategyEngine())
     payload = await service.generate_report(
         symbols=["GBPUSD+"],
         account_size=20000,
@@ -93,23 +93,35 @@ async def run(cls, mt5: FakeMt5Client) -> dict:
     return payload
 
 
-def canonical(payload: dict) -> str:
-    return json.dumps(payload, sort_keys=True, default=str)
+def test_legacy_import_path_points_at_the_domain_service() -> None:
+    from app.services.pro_analysis import ProfessionalAnalysisService as LegacyService
+    from app.services.pro_analysis import TimeframeAnalysis as LegacyTimeframeAnalysis
+
+    assert LegacyService is ProfessionalAnalysisService
+    assert LegacyTimeframeAnalysis is TimeframeAnalysis
 
 
 @pytest.mark.asyncio
-async def test_both_services_return_the_same_report() -> None:
-    legacy_mt5 = FakeMt5Client()
-    domain_mt5 = FakeMt5Client()
+async def test_report_contract_and_one_fetch_per_timeframe() -> None:
+    mt5 = FakeMt5Client()
 
-    legacy_payload = await run(LegacyService, legacy_mt5)
-    domain_payload = await run(DomainService, domain_mt5)
+    payload = await run(mt5)
 
-    assert canonical(legacy_payload) == canonical(domain_payload)
-    intervals = ["15m", "1d", "1h", "1m", "4h", "5m"]
-    assert sorted(legacy_mt5.kline_calls) == intervals
-    # The domain service fetches every interval again inside the analyzer
-    # (12 calls today). Step 4 of the dedupe plan must bring this to one call
-    # per interval; tighten this assertion then.
-    assert set(domain_mt5.kline_calls) == set(intervals)
-    assert len(domain_mt5.kline_calls) >= len(intervals)
+    assert sorted(mt5.kline_calls) == ["15m", "1d", "1h", "1m", "4h", "5m"]
+
+    report = payload["reports"][0]
+    assert report["market_overview"]["headline"] == "GBPUSD+ weighted vote is BUY with 75.0% conviction."
+    assert report["strategy_logic"]["weighted_vote"]["action"] == "BUY"
+    assert report["strategy_logic"]["weighted_vote"]["confidence"] == pytest.approx(0.7501)
+
+    idea = report["trade_ideas"][0]
+    assert idea["direction"] == "BUY"
+    assert idea["entry"] == pytest.approx(1.1349)
+    assert idea["stop_loss"] == pytest.approx(1.1326)
+    assert idea["take_profit_2"] == pytest.approx(1.1418)
+    assert idea["recommended_lots"] == pytest.approx(1.3)
+    assert report["risk_notes"]["account_size"] == pytest.approx(20000.0)
+
+    formatted = report["formatted_report"]
+    for section in ("Market Overview", "Trade Ideas", "Strategy Logic", "Bot Code / Pseudocode", "Risk Notes", "Deployment Guide"):
+        assert section in formatted

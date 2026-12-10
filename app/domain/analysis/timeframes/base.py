@@ -59,17 +59,33 @@ class TimeframeAnalyzer(ABC):
             raise ValueError(f"At least 60 confirmed {self.timeframe} candles are required.")
         return klines
 
-    def _confirmed_klines(self, klines: list[list[Any]]) -> list[list[Any]]:
+    def _confirmed_klines(self, klines: list[list[Any]], as_of: datetime | None = None) -> list[list[Any]]:
         """Filter out unconfirmed (currently forming) candle."""
         if not klines:
             raise ValueError(f"No {self.timeframe} candles were returned.")
         from datetime import UTC, datetime
-        now = datetime.now(UTC).timestamp()
+        now = (as_of or datetime.now(UTC)).timestamp()
         last_open = float(klines[-1][0])
         if last_open > 10_000_000_000:
             last_open /= 1000.0
         duration = self._get_timeframe_seconds()
-        return klines[:-1] if last_open + duration > now else klines
+        confirmed = klines[:-1] if last_open + duration > now else klines
+        if len(confirmed) < 60:
+            raise ValueError(f"At least 60 confirmed {self.timeframe} candles are required.")
+        return confirmed
+
+    def analyze_series(self, series: dict[str, list[float]]) -> TimeframeAnalysis:
+        """Build the timeframe analysis from an already fetched and confirmed series."""
+        decision = self.strategy_engine.evaluate(
+            {
+                "closes": series["closes"],
+                "highs": series["highs"],
+                "lows": series["lows"],
+                "volumes": series["volumes"],
+            },
+            self.timeframe,
+        )
+        return self._build_analysis(series, decision)
 
     @abstractmethod
     def _get_timeframe_seconds(self) -> int:
