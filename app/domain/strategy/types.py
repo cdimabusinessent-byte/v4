@@ -38,3 +38,6 @@ class StrategyDecision:
     selected_strategies: list[StrategySignal]
     all_strategies: list[StrategySignal]
     regime: str
+    # Expected value after costs, in basis points, and why an entry was blocked.
+    ev_bps: float | None = None
+    block_reason: str | None = None

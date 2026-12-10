@@ -23,6 +23,10 @@ class StrategyEngine:
     DIRECTIONAL_AGREEMENT_THRESHOLD: float = 0.35
     # Directional actions need this many contributing strategies.
     MIN_DIRECTIONAL_CONTRIBUTORS: int = 2
+    # An entry must clear this expected value after costs, in basis points.
+    MIN_EV_BPS: float = 2.0
+    # ... and at least this share of the round-trip cost.
+    MIN_EV_COST_FRACTION: float = 0.25
 
     LEGACY_STRATEGY_ALIASES: dict[str, str] = {
         "news-trading": "sentiment-bias",
@@ -125,6 +129,7 @@ class StrategyEngine:
         series: dict[str, list[float]],
         timeframe: str,
         spread_pct: float | None = None,
+        cost_bps: float | None = None,
     ) -> StrategyDecision:
         closes = series["closes"]
         highs = series["highs"]
@@ -220,6 +225,26 @@ class StrategyEngine:
         confidence = round(min(0.99, abs(agreement) * mean_directional_confidence), 4)
         stop_loss, take_profit = _combine_risk_levels(selected, action, price, atr_pct)
 
+        # Cost-aware expected value. p_hit is the mean contributor confidence
+        # until Phase 3 calibration replaces it with a measured probability.
+        ev_bps: float | None = None
+        block_reason: str | None = None
+        effective_cost = self._effective_cost_bps(cost_bps)
+        if action in {"BUY", "SELL"} and stop_loss is not None and take_profit is not None:
+            sl_bps = abs(price - stop_loss) / price * 10000.0
+            tp_bps = abs(take_profit - price) / price * 10000.0
+            p_hit = max(0.0, min(1.0, mean_directional_confidence))
+            ev_bps = (p_hit * tp_bps) - ((1.0 - p_hit) * sl_bps) - effective_cost
+            threshold = max(self.MIN_EV_BPS, self.MIN_EV_COST_FRACTION * effective_cost)
+            if ev_bps < threshold:
+                block_reason = (
+                    f"EV {ev_bps:.1f} bp is below the {threshold:.1f} bp gate "
+                    f"after {effective_cost:.1f} bp of cost."
+                )
+                action = "HOLD"
+                confidence = 0.0
+                stop_loss, take_profit = None, None
+
         return StrategyDecision(
             action=action,
             confidence=confidence,
@@ -228,7 +253,17 @@ class StrategyEngine:
             selected_strategies=selected,
             all_strategies=strategy_signals,
             regime=regime,
+            ev_bps=round(ev_bps, 2) if ev_bps is not None else None,
+            block_reason=block_reason,
         )
+
+    def _effective_cost_bps(self, cost_bps: float | None) -> float:
+        """Round-trip cost: the caller's empirical median, or the configured fallback."""
+        if cost_bps is not None:
+            return max(0.0, float(cost_bps))
+        spread = float(getattr(self.settings, "backtest_spread_bps", 5.0) or 0.0)
+        slippage = float(getattr(self.settings, "backtest_slippage_bps", 3.0) or 0.0)
+        return max(0.0, spread + slippage)
 
     def is_eligible(self, name: str, timeframe: str, regime: str) -> bool:
         """A strategy may only vote inside its declared timeframe and regime."""

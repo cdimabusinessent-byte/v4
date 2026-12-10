@@ -1248,6 +1248,10 @@ class TradingService:
         evaluate_kwargs: dict[str, float] = {}
         if spread_pct is not None:
             evaluate_kwargs["spread_pct"] = spread_pct
+            # The EV gate uses the live spread plus the configured slippage.
+            evaluate_kwargs["cost_bps"] = (spread_pct * 10000.0) + max(
+                0.0, float(self.settings.backtest_slippage_bps)
+            )
         decision: StrategyDecision = self.strategy_engine.evaluate(
             series, self.settings.effective_strategy_candle_interval, **evaluate_kwargs
         )
