@@ -2,8 +2,9 @@
 
 The golden values in ``tests/golden/signal_golden.json`` were captured from
 ``app.domain.strategy.engine`` (the engine used by the live trading service)
-before the duplicate cleanup. A change to these numbers changes live signals,
-so update the goldens only with a reviewed signal change.
+after the Phase 0 signal-contract change (eligibility filter, quorum rule,
+abstention). A change to these numbers changes live signals, so update the
+goldens only with a reviewed signal change.
 """
 
 from __future__ import annotations

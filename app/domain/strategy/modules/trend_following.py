@@ -12,6 +12,18 @@ def create_module() -> CallableStrategyModule:
         ema_fast = _ema(closes, 20)
         ema_slow = _ema(closes, 50)
         trend_strength = abs(ema_fast - ema_slow) / max(closes[-1], 1e-9)
+        # A cross without separation is noise. Require one ATR of gap before
+        # taking a side, so a flat market produces HOLD instead of a coin flip.
+        if trend_strength < (atr_pct * 1.0):
+            return _build_signal(
+                "trend-following",
+                "HOLD",
+                0.2,
+                closes[-1],
+                atr_pct,
+                "No EMA20/EMA50 separation relative to ATR; no trend view.",
+                "Wait for separation of at least 0.5 ATR.",
+            )
         confidence = min(0.95, 0.35 + (trend_strength * 90))
         action = "BUY" if ema_fast > ema_slow else "SELL" if ema_fast < ema_slow else "HOLD"
         return _build_signal(

@@ -15,6 +15,19 @@ def create_module() -> CallableStrategyModule:
         ema_fast = _ema(closes, 5)
         ema_slow = _ema(closes, 13)
         vol_ratio = volumes[-1] / max(mean(volumes[-20:]), 1e-9)
+        gap = abs(ema_fast - ema_slow) / max(closes[-1], 1e-9)
+        # Micro momentum needs separation and volume. Without them a fast EMA
+        # cross is noise, so stay flat.
+        if gap < (atr_pct * 0.25) or vol_ratio < 1.0:
+            return _build_signal(
+                "scalping",
+                "HOLD",
+                0.2,
+                closes[-1],
+                atr_pct,
+                "No micro EMA separation or volume impulse; no scalp view.",
+                "Wait for separation of at least 0.25 ATR with volume above average.",
+            )
         fast_tf_bonus = 0.1 if context.timeframe in {"1m", "5m", "15m"} else 0.0
         confidence = min(0.9, 0.3 + fast_tf_bonus + max(0, vol_ratio - 1.0) * 0.15)
         action = "BUY" if ema_fast > ema_slow else "SELL" if ema_fast < ema_slow else "HOLD"

@@ -1,8 +1,47 @@
 from __future__ import annotations
 
 from app.domain.strategy.modules.base import CallableStrategyModule, StrategyContext
-from app.domain.strategy.modules.utils import _atr_pct, _build_signal, _ema
+from app.domain.strategy.modules.utils import _build_signal, _ema
 from app.domain.strategy.types import StrategySignal
+
+
+def resolve_pivot_action(
+    *,
+    last_open: float,
+    last_high: float,
+    last_low: float,
+    last_close: float,
+    pivot_high: float,
+    pivot_low: float,
+    volume_confirmed: bool,
+) -> tuple[str, float]:
+    """Decide from real candle anatomy: rejection wick vs confirmed break."""
+    if not volume_confirmed:
+        return "HOLD", 0.22
+
+    body = abs(last_close - last_open)
+    lower_wick = min(last_open, last_close) - last_low
+    upper_wick = last_high - max(last_open, last_close)
+
+    if last_low < pivot_low:
+        if last_close > pivot_low and lower_wick > body:
+            # Lower wick rejects support and the close recovers: bullish reversal.
+            return "BUY", 0.70
+        if last_close <= pivot_low:
+            # Close below support: bearish continuation.
+            return "SELL", 0.67
+        return "HOLD", 0.22
+
+    if last_high > pivot_high:
+        if last_close < pivot_high and upper_wick > body:
+            # Upper wick rejects resistance and the close falls back: bearish reversal.
+            return "SELL", 0.70
+        if last_close >= pivot_high:
+            # Close above resistance: bullish continuation.
+            return "BUY", 0.67
+        return "HOLD", 0.22
+
+    return "HOLD", 0.22
 
 
 def create_module() -> CallableStrategyModule:
@@ -29,8 +68,6 @@ def create_module() -> CallableStrategyModule:
 
         # --- find most-recent confirmed pivot high and low ---
         # A pivot is confirmed only when right_bars candles have followed it.
-        # We look at bar index -(right_bars+1) which is the last bar that has
-        # right_bars confirmed bars after it.
         right_bars = 15
         left_bars = 15
         confirmed_end = len(highs) - right_bars  # exclusive upper bound
@@ -57,41 +94,21 @@ def create_module() -> CallableStrategyModule:
             )
 
         price = closes[-1]
-        last_high = highs[-1]
-        last_low = lows[-1]
-        last_open = closes[-2] if len(closes) >= 2 else price
-        last_close = closes[-1]
-
-        vol_thresh = 20.0
-        volume_confirmed = vol_osc > vol_thresh
-
-        if last_low < pivot_low and volume_confirmed:
-            # Wick below support vs full candle break
-            wick_down = last_open - last_close
-            body_up = last_high - last_open
-            if wick_down > 0 and body_up > wick_down:
-                # Wick rejection — bullish reversal (BEAR_WICK_SUPPORT)
-                action = "BUY"
-                confidence = 0.70
-            else:
-                # Support fully broken — bearish continuation
-                action = "SELL"
-                confidence = 0.67
-        elif last_high > pivot_high and volume_confirmed:
-            # Wick above resistance vs full candle break
-            wick_up = last_close - last_open
-            body_down = last_open - last_low
-            if wick_up < 0 and abs(body_down) > abs(wick_up):
-                # Wick rejection — bearish reversal (BULL_WICK_RESISTANCE)
-                action = "SELL"
-                confidence = 0.70
-            else:
-                # Resistance fully broken — bullish continuation
-                action = "BUY"
-                confidence = 0.67
+        opens = context.opens
+        if opens and len(opens) >= 1:
+            last_open = opens[-1]
         else:
-            action = "HOLD"
-            confidence = 0.22
+            last_open = closes[-2] if len(closes) >= 2 else price
+
+        action, confidence = resolve_pivot_action(
+            last_open=last_open,
+            last_high=highs[-1],
+            last_low=lows[-1],
+            last_close=closes[-1],
+            pivot_high=pivot_high,
+            pivot_low=pivot_low,
+            volume_confirmed=vol_osc > 20.0,
+        )
 
         return _build_signal(
             "pivot-breakout",

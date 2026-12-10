@@ -18,6 +18,14 @@ from .modules.utils import (
 
 
 class StrategyEngine:
+    # Net directional agreement needed before the engine returns BUY or SELL.
+    # 0.35 means roughly two thirds of the weighted vote must point one way.
+    DIRECTIONAL_AGREEMENT_THRESHOLD: float = 0.35
+    # Directional actions need this many contributing strategies, unless one
+    # strategy is strong enough to stand alone.
+    MIN_DIRECTIONAL_CONTRIBUTORS: int = 2
+    SINGLE_CONTRIBUTOR_MIN_CONFIDENCE: float = 0.6
+
     LEGACY_STRATEGY_ALIASES: dict[str, str] = {
         "news-trading": "sentiment-bias",
         "ai-pattern-recognition": "pattern-heuristic",
@@ -158,16 +166,43 @@ class StrategyEngine:
         regime = _detect_regime(closes, highs, lows, volumes)
 
         from app.domain.strategy.modules.base import StrategyContext
-        context = StrategyContext(closes, highs, lows, volumes, timeframe, atr_pct, price)
-        strategy_signals = [self._strategy_modules[name].evaluate(context) for name in self.active_strategy_names]
+        context = StrategyContext(
+            closes, highs, lows, volumes, timeframe, atr_pct, price, series.get("opens")
+        )
+        eligible_names = [
+            name for name in self.active_strategy_names if self.is_eligible(name, timeframe, regime)
+        ]
+        strategy_signals = [self._strategy_modules[name].evaluate(context) for name in eligible_names]
+
+        if not strategy_signals:
+            signal = self._build_signal(
+                name="regime-filter",
+                action="HOLD",
+                confidence=0.0,
+                price=price,
+                atr_pct=atr_pct,
+                entry_rule="No active strategy is eligible for this timeframe and regime.",
+                exit_rule="Remain flat until a strategy is eligible again.",
+            )
+            return StrategyDecision("HOLD", 0.0, None, None, [signal], [signal], regime)
 
         weighted_signals = _weight_by_regime(strategy_signals, regime)
-        net_score = sum(weighted_signals) / max(1.0, sum(abs(value) for value in weighted_signals))
+        total_weight = sum(abs(value) for value in weighted_signals)
+        agreement = sum(weighted_signals) / total_weight if total_weight else 0.0
+        directional = [signal for signal in strategy_signals if signal.action in {"BUY", "SELL"}]
+        mean_directional_confidence = (
+            sum(signal.confidence for signal in directional) / len(directional) if directional else 0.0
+        )
 
-        if net_score > 0.20:
-            action = "BUY"
-        elif net_score < -0.20:
-            action = "SELL"
+        # A directional action needs two contributors. When only one strategy is
+        # eligible for the timeframe and regime, it may act alone, but only with
+        # a strong reading.
+        required = min(self.MIN_DIRECTIONAL_CONTRIBUTORS, len(strategy_signals))
+        has_quorum = len(directional) >= required
+        if required == 1 and directional:
+            has_quorum = directional[0].confidence >= self.SINGLE_CONTRIBUTOR_MIN_CONFIDENCE
+        if has_quorum and abs(agreement) >= self.DIRECTIONAL_AGREEMENT_THRESHOLD:
+            action = "BUY" if agreement > 0 else "SELL"
         else:
             action = "HOLD"
 
@@ -177,18 +212,34 @@ class StrategyEngine:
             reverse=True,
         )[:4]
 
-        confidence = 0.5 + (min(1.0, abs(net_score)) * 0.25)
+        # Share of the weighted vote that points one way, scaled by how sure the
+        # directional voters are. No 0.5 floor: a weak reading must be able to
+        # block the entry gate.
+        confidence = round(min(0.99, abs(agreement) * mean_directional_confidence), 4)
         stop_loss, take_profit = _combine_risk_levels(selected, action, price, atr_pct)
 
         return StrategyDecision(
             action=action,
-            confidence=round(confidence, 4),
+            confidence=confidence,
             stop_loss=stop_loss,
             take_profit=take_profit,
             selected_strategies=selected,
             all_strategies=strategy_signals,
             regime=regime,
         )
+
+    def is_eligible(self, name: str, timeframe: str, regime: str) -> bool:
+        """A strategy may only vote inside its declared timeframe and regime."""
+        definition = next((item for item in self.STRATEGY_DEFINITIONS if item["name"] == name), None)
+        if definition is None:
+            return True
+        supported = definition.get("supported_timeframes") or []
+        regimes = definition.get("suitable_regimes") or []
+        if supported and timeframe not in supported:
+            return False
+        if regimes and "all" not in regimes and regime not in regimes:
+            return False
+        return True
 
     def _build_signal(
         self,

@@ -15,6 +15,9 @@ class StrategyContext:
     timeframe: str
     atr_pct: float
     price: float
+    # Candle anatomy needs real opens. Feeds that do not supply them fall back
+    # to the previous close inside the strategies that need it.
+    opens: list[float] | None = None
 
 
 class StrategyModule(Protocol):
