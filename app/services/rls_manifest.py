@@ -1,0 +1,49 @@
+"""Canonical list of tenant-scoped tables protected by PostgreSQL RLS.
+
+Keep this manifest in sync with the migrations that enable row-level security:
+
+* ``20261202_000017_saas_tenancy`` - ``PRIVATE_TABLES``
+* ``20261202_000020_tenant_evidence_and_keys`` - evidence tables
+* ``20261202_000022_execution_cost_tenant`` - execution-cost tables
+
+Every table in this tuple must have a ``tenant_id`` column, ``ENABLE ROW LEVEL
+SECURITY``, ``FORCE ROW LEVEL SECURITY``, and at least one policy. Tables that
+are intentionally outside tenant RLS (the tenant registry itself, auth
+lookups, global strategy catalogs, and rate-limit counters) are not listed.
+
+The startup guard, diagnostics endpoint, and PostgreSQL tests all read this
+single list so the checked schema cannot drift from the deployed policy set.
+"""
+
+from __future__ import annotations
+
+RLS_TENANT_TABLES: tuple[str, ...] = (
+    "account_risk_ledger",
+    "alert_deliveries",
+    "broker_fill_journal",
+    "broker_position_journal",
+    "deployment_evidence",
+    "execution_cost_observations",
+    "execution_cost_profiles",
+    "execution_requests",
+    "mt5_execution_jobs",
+    "mt5_profiles",
+    "mt5_worker_leases",
+    "operational_events",
+    "position_management_state",
+    "research_experiments",
+    "restore_drill_records",
+    "risk_control_events",
+    "risk_control_state",
+    "risk_decisions",
+    "secret_rotation_records",
+    "strategy_trade_attribution",
+    "tenant_audit_events",
+    "tenant_commands",
+    "tenant_entitlements",
+    "tenant_privacy_requests",
+    "tenant_runtime_state",
+    "trades",
+)
+
+__all__ = ["RLS_TENANT_TABLES"]

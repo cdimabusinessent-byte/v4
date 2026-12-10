@@ -69,6 +69,24 @@ def set_database_tenant(db: Session, tenant_id: str) -> None:
         db.execute(text("SELECT set_config('app.tenant_id', :tenant_id, true)"), {"tenant_id": tenant_id})
 
 
+@event.listens_for(Session, "after_begin")
+def _restore_database_tenant(session: Session, transaction: Any, connection: Any) -> None:
+    """Reapply the tenant GUC whenever a new transaction starts.
+
+    ``set_config(..., true)`` is transaction-local. A service method that commits
+    in the middle of a larger operation therefore clears the GUC. Reapplying it
+    from ``session.info`` keeps every subsequent statement tenant-scoped and
+    prevents post-commit reads from silently seeing zero rows under RLS.
+    """
+    tenant_id = session.info.get("tenant_id")
+    if not tenant_id or connection.dialect.name != "postgresql":
+        return
+    connection.execute(
+        text("SELECT set_config('app.tenant_id', :tenant_id, true)"),
+        {"tenant_id": tenant_id},
+    )
+
+
 @event.listens_for(Session, "before_flush")
 def _stamp_tenant_rows(session: Session, flush_context: Any, instances: Any) -> None:
     tenant_id = session.info.get("tenant_id")

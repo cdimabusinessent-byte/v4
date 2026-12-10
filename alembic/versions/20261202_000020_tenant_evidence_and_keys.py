@@ -21,6 +21,19 @@ def upgrade() -> None:
     inspector = sa.inspect(bind)
     tables = set(inspector.get_table_names())
 
+    # Alembic creates alembic_version.version_num as VARCHAR(32), but this
+    # revision and the next two have longer identifiers. Widen it before this
+    # revision is recorded, otherwise PostgreSQL raises StringDataRightTruncation
+    # after the migration body has already run.
+    if bind.dialect.name == "postgresql" and "alembic_version" in tables:
+        op.alter_column(
+            "alembic_version",
+            "version_num",
+            existing_type=sa.String(32),
+            type_=sa.String(255),
+            existing_nullable=False,
+        )
+
     # 1. Add nullable tenant_id columns to evidence tables (expand phase)
     evidence_tables = [
         ("deployment_evidence", "tenant_id"),

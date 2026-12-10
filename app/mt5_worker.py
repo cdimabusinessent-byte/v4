@@ -2,18 +2,21 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import logging
 import os
 import socket
 from uuid import uuid4
 
 from app.config import get_settings
-from app.database import SessionLocal, ensure_database_schema
+from app.database import WorkerSessionLocal, ensure_database_schema
 from app.services.mt5_execution import Mt5ExecutionService
 from app.services.mt5_profiles import Mt5ProfileService
 from app.services.mt5_workers import Mt5WorkerLeaseService
 from app.services.tenancy import TenantScope
 from app.services.tenant_runtime import TenantRuntimeService
 from app.services.trading import TradingService
+
+logger = logging.getLogger("beacon.mt5_worker")
 
 
 async def run_worker_loop(*, tenant_id: str, profile_id: int, worker_id: str | None = None) -> None:
@@ -27,7 +30,7 @@ async def run_worker_loop(*, tenant_id: str, profile_id: int, worker_id: str | N
     profile_service = Mt5ProfileService(base_settings)
     lease_service = Mt5WorkerLeaseService(base_settings.saas_worker_lease_seconds)
 
-    db = SessionLocal()
+    db = WorkerSessionLocal()
     try:
         lease = lease_service.acquire(db, scope, profile_id, worker_id)
         worker_settings = profile_service.build_worker_settings(db, profile_id, scope)
@@ -40,18 +43,31 @@ async def run_worker_loop(*, tenant_id: str, profile_id: int, worker_id: str | N
     poll_seconds = max(1, int(base_settings.mt5_worker_poll_seconds))
     try:
         while True:
-            db = SessionLocal()
+            # Each iteration gets a fresh worker session. Service methods use
+            # tenant_transaction(), and the session hook reapplies the GUC after
+            # every commit so no operation can run without a tenant scope.
+            db = WorkerSessionLocal()
             try:
                 lease = lease_service.heartbeat(db, scope, profile_id, worker_id, lease.fencing_token)
                 await runtime_service.process_next(db, scope, trading_service)
-                await execution_service.process_next_job(db, runtime_settings=worker_settings, profile_service=profile_service, scope=scope, profile_id=profile_id)
+                await execution_service.process_next_job(
+                    db,
+                    runtime_settings=worker_settings,
+                    profile_service=profile_service,
+                    scope=scope,
+                    profile_id=profile_id,
+                    worker_id=worker_id,
+                    fencing_token=lease.fencing_token,
+                )
             finally:
                 db.close()
             await asyncio.sleep(poll_seconds)
     finally:
-        db = SessionLocal()
+        db = WorkerSessionLocal()
         try:
             lease_service.release(db, scope, profile_id, worker_id, lease.fencing_token)
+        except Exception:
+            logger.exception("Failed to release MT5 worker lease for %s/%s", tenant_id, profile_id)
         finally:
             db.close()
 
