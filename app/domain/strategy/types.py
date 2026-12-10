@@ -7,6 +7,7 @@ re-exports these names until the legacy module is retired.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 # Engine-level explanations, not strategies. They must never enter calibration
 # or the attribution ledger.
@@ -41,3 +42,5 @@ class StrategyDecision:
     # Expected value after costs, in basis points, and why an entry was blocked.
     ev_bps: float | None = None
     block_reason: str | None = None
+    # Contributor independence: pairs, their vote correlation, and the verdict.
+    independence: dict[str, Any] | None = None

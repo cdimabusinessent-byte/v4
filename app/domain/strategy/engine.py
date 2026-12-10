@@ -4,6 +4,12 @@ from typing import Any
 
 from app.config import Settings
 from app.services.indicators import calculate_rsi
+from app.domain.strategy.independence import (
+    MAX_INDEPENDENT_CORRELATION,
+    VOTE_WINDOW,
+    correlation,
+    vote_vector,
+)
 from app.domain.strategy.regime import RegimeClassifier
 from app.domain.strategy.types import StrategyDecision, StrategySignal
 
@@ -27,6 +33,10 @@ class StrategyEngine:
     MIN_EV_BPS: float = 2.0
     # ... and at least this share of the round-trip cost.
     MIN_EV_COST_FRACTION: float = 0.25
+    # Two contributors count as independent only below this vote correlation.
+    MAX_CONTRIBUTOR_CORRELATION: float = MAX_INDEPENDENT_CORRELATION
+    # Bars replayed to compare contributor votes.
+    CORRELATION_WINDOW: int = VOTE_WINDOW
 
     LEGACY_STRATEGY_ALIASES: dict[str, str] = {
         "news-trading": "sentiment-bias",
@@ -213,6 +223,19 @@ class StrategyEngine:
         else:
             action = "HOLD"
 
+        # Two voters on the same side are only two voters if they act
+        # independently. When every contributing pair moves together, the entry
+        # is one view counted twice and it is blocked.
+        independence: dict[str, Any] | None = None
+        cross_block_reason: str | None = None
+        if action in {"BUY", "SELL"}:
+            supporters = [signal for signal in directional if signal.action == action]
+            independence = self.assess_independence(supporters, series, timeframe, spread_pct)
+            if not independence["independent"]:
+                cross_block_reason = independence["reason"]
+                action = "HOLD"
+                confidence = 0.0
+
         selected = sorted(
             strategy_signals,
             key=lambda item: item.confidence,
@@ -228,7 +251,7 @@ class StrategyEngine:
         # Cost-aware expected value. p_hit is the mean contributor confidence
         # until Phase 3 calibration replaces it with a measured probability.
         ev_bps: float | None = None
-        block_reason: str | None = None
+        block_reason: str | None = cross_block_reason
         effective_cost = self._effective_cost_bps(cost_bps)
         if action in {"BUY", "SELL"} and stop_loss is not None and take_profit is not None:
             sl_bps = abs(price - stop_loss) / price * 10000.0
@@ -255,7 +278,76 @@ class StrategyEngine:
             regime=regime,
             ev_bps=round(ev_bps, 2) if ev_bps is not None else None,
             block_reason=block_reason,
+            independence=independence,
         )
+
+    def assess_independence(
+        self,
+        supporters: list[StrategySignal],
+        series: dict[str, list[float]],
+        timeframe: str,
+        spread_pct: float | None = None,
+    ) -> dict[str, Any]:
+        """Decide whether the contributors are independent evidence.
+
+        An entry needs one pair of contributors whose recent votes correlate
+        below the limit in absolute value. A single contributor never passes:
+        the quorum already rejected that case.
+        """
+        if len(supporters) < self.MIN_DIRECTIONAL_CONTRIBUTORS:
+            return {
+                "independent": False,
+                "max_abs_correlation": None,
+                "pairs": [],
+                "reason": (
+                    f"Only {len(supporters)} contributor(s); "
+                    f"{self.MIN_DIRECTIONAL_CONTRIBUTORS} independent contributors are required."
+                ),
+            }
+
+        vectors = {
+            signal.name: vote_vector(
+                self._strategy_modules[signal.name],
+                series,
+                timeframe,
+                spread_pct,
+                self.CORRELATION_WINDOW,
+            )
+            for signal in supporters
+            if signal.name in self._strategy_modules
+        }
+        pairs: list[dict[str, Any]] = []
+        independent = False
+        max_abs = 0.0
+        names = [signal.name for signal in supporters if signal.name in vectors]
+        for position, left in enumerate(names):
+            for right in names[position + 1:]:
+                rho = correlation(vectors[left], vectors[right])
+                is_free = abs(rho) < self.MAX_CONTRIBUTOR_CORRELATION
+                pairs.append(
+                    {
+                        "left": left,
+                        "right": right,
+                        "correlation": round(rho, 4),
+                        "independent": is_free,
+                    }
+                )
+                max_abs = max(max_abs, abs(rho))
+                independent = independent or is_free
+
+        reason = None
+        if not independent:
+            reason = (
+                f"Contributors {', '.join(names)} move together "
+                f"(absolute correlation {max_abs:.2f} is at or above "
+                f"{self.MAX_CONTRIBUTOR_CORRELATION:.2f}); the entry is one view counted twice."
+            )
+        return {
+            "independent": independent,
+            "max_abs_correlation": round(max_abs, 4) if pairs else None,
+            "pairs": pairs,
+            "reason": reason,
+        }
 
     def _effective_cost_bps(self, cost_bps: float | None) -> float:
         """Round-trip cost: the caller's empirical median, or the configured fallback."""
