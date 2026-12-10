@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, master, production-readiness, develop]
   pull_request:
-    branches: [main, develop]
+    branches: [main, master, production-readiness, develop]
 
 jobs:
   lint-and-typecheck:
@@ -85,7 +85,10 @@ jobs:
       - name: Run PostgreSQL tests
         env:
           RUN_POSTGRES_TESTS: "1"
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/beacon_test
+          # The fixture connects as this admin role only to provision
+          # beacon_migrator/beacon_app, then migrates as the migrator and runs
+          # assertions as the NOBYPASSRLS app role.
+          BEACON_TEST_POSTGRES_URL: postgresql://postgres:postgres@localhost:5432/beacon_test
         run: |
           pytest tests/ -v --tb=short -m postgres -x
 
@@ -123,7 +126,7 @@ jobs:
       - name: Run worker lease tests
         env:
           RUN_POSTGRES_TESTS: "1"
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/beacon_test
+          BEACON_TEST_POSTGRES_URL: postgresql://postgres:postgres@localhost:5432/beacon_test
         run: |
           pytest tests/test_worker_leases.py -v --tb=short -x
 
@@ -161,7 +164,7 @@ jobs:
       - name: Run RLS tests
         env:
           RUN_POSTGRES_TESTS: "1"
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/beacon_test
+          BEACON_TEST_POSTGRES_URL: postgresql://postgres:postgres@localhost:5432/beacon_test
         run: |
           pytest tests/test_postgres_rls.py -v --tb=short -x
 
