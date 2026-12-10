@@ -1,0 +1,297 @@
+# Strategy Tuning Guide
+
+Status: 2026-12-10. This guide records why the signal stack is configured the way it is,
+how to measure a change, and where tuning goes next.
+
+Read this before you change a threshold. Every rule below is here because a measurement
+showed the previous rule was wrong. Changing a threshold without the same measurement is
+how the old problems come back.
+
+## 1. How a decision is made
+
+`StrategyEngine.evaluate(series, timeframe, spread_pct=None, cost_bps=None)` runs one
+pipeline:
+
+1. **History gate.** Fewer than 60 bars returns HOLD (`fallback-rsi`). This is not a
+   strategy and never enters calibration.
+2. **Regime label.** `RegimeClassifier` reads ADX + DI, the EMA stack and slope, the ATR
+   percentile, ATR expansion, a volume spike and a drift t-statistic. A label must repeat
+   on two bars before it changes. A change that does not repeat gives `transitional`.
+3. **Eligibility.** A strategy may only vote inside its declared timeframes and regimes
+   (`is_eligible`). This is asserted by tests.
+4. **Strategy votes.** Each eligible module returns BUY, SELL or HOLD with confidence and
+   levels.
+5. **Agreement.** Votes are weighted by regime, then `agreement = Σ weight / Σ |weight|`.
+   An entry needs `|agreement| ≥ 0.35` and **at least two directional contributors**.
+6. **Independence.** The supporting contributors must include one pair whose recent vote
+   correlation is below 0.5 in absolute value.
+7. **Expected value.** The entry needs `EV_bps ≥ max(2, 0.25 × cost_bps)`.
+8. **Levels.** The engine averages the stop and target of the selected supporters.
+
+Confidence is `|agreement| × mean contributor confidence`, capped at 0.99, with no floor.
+A weak reading must be able to fail the EV gate.
+
+## 2. Why each strategy is configured as it is
+
+All five core setups were rebuilt on 2026-12-10. The numbers in "evidence" come from the
+seeded synthetic series in `tools/strategy_bench.py`; they are not profit numbers.
+
+### trend-following — pullback in an established trend
+
+| Part | Rule |
+|---|---|
+| Trend | EMA20 above/below EMA50, DI agreement, ADX ≥ 22 |
+| Structure | Higher highs and higher lows (or lower for a downtrend), 10-bar swings |
+| Trigger | Pullback of 0.75–3.0 ATR from the 10-bar extreme, price back on the trend side of EMA20, close beyond the prior bar |
+| Stop | Beyond the 10-bar swing plus 0.5 ATR |
+| Target | 2 × risk |
+| Confidence | 0.45 + 0.25 × ADX strength + 0.20 × depth quality |
+
+Why: the old rule fired on any EMA20/EMA50 gap above 1 ATR. It voted on 10.5 % of an
+up-trend and 6.4 % of a random walk on 1h, and it had no invalidation level.
+
+The audit asked for entries within 0.5 ATR of EMA20. Measured: price sits a median
+**3.7 ATR** from EMA20 because the 20-bar EMA lags the drift, and only **1.8 %** of bars
+are inside that band. That filter would almost never pass, so the pullback is measured
+from the 10-bar extreme instead. Keep the pullback measurement; do not re-add the EMA20
+band without a new measurement.
+
+### breakout — Donchian break with volume
+
+| Part | Rule |
+|---|---|
+| Level | 40-bar high/low, excluding the current bar |
+| Buffer | Close beyond the level by 0.1 ATR |
+| Volume | 20-bar volume z-score ≥ 1.0 |
+| Volatility | ATR percentile below 90, measured **before** the break bar |
+| Retest | If price traded back to the level in the last 5 bars, add 0.1 confidence |
+
+Why: the old rule fired when price was within 3 ticks of the 40-bar extreme. A touch is
+not a break, and it fired in quiet markets. The volatility check must exclude the break
+bar, because the break bar always has a large range and would otherwise veto every real
+break. That mistake was made and fixed during this work.
+
+### momentum — histogram slope with agreement
+
+| Part | Rule |
+|---|---|
+| Trigger | MACD(12,26,9) histogram rising (BUY) or falling (SELL). A flat histogram is HOLD |
+| Agreement | ROC(10) or price versus 20-bar VWAP must agree, at least 1 of 2 |
+| Confidence | 0.4 + 0.25 × (|histogram| / ATR) + 0.15 × (|ROC| / ATR), capped at 0.92 |
+
+Why: the old rule took any positive histogram with volume above 1.1×. That fires in chop
+and in the middle of a falling histogram. The sign of the histogram is not the edge; a
+rising histogram below zero is a valid early trend. So the slope is required and the sign
+is not.
+
+### mean-reversion — sigma stretch in a quiet market
+
+| Part | Rule |
+|---|---|
+| Trigger | \|z\| ≥ 2.0 against the 20-bar mean and standard deviation |
+| Filter | ADX < 18, so the market is not trending |
+| Confirmation | RSI ≤ 45 for a long, RSI ≥ 55 for a short |
+| Time stop | 20 bars |
+| Confidence | 0.5 + 0.2 × (excess sigma), capped at 0.85 |
+
+Why: the old rule needed RSI 32 and one Bollinger band, and it ran in trends. The ADX veto
+is the important part; it removes most of the trend losses.
+
+### grid — ATR band with a turn trigger
+
+| Part | Rule |
+|---|---|
+| Band | 1.0 ATR around the 30-bar mean |
+| Trigger | Price beyond the band and turning back toward the centre |
+| Filter | RSI ≤ 45 (long) or ≥ 55 (short), ATR percentile below 90 |
+| Stop | 2 × band from entry |
+| Target | The 30-bar centre |
+| Confidence | 0.45 + 0.15 × (distance in sigma), capped at 0.80 |
+
+Why: the old rule sold any print one step above the mean. It voted directionally on 70 of
+220 random-walk bars. The turn trigger and the stop are what make it a setup.
+
+### scalping — micro momentum with a cost guard
+
+| Part | Rule |
+|---|---|
+| Trigger | EMA5/EMA13 separation ≥ 0.25 ATR and volume ≥ 20-bar average |
+| Cost guard | Live spread must be at most 25 % of ATR |
+| Confidence | 0.3 + 0.1 on 1m/5m/15m + 0.15 × (volume ratio − 1), capped at 0.90 |
+
+Why: a 1m scalp cannot pay a spread that is a big share of ATR. The guard comes from the
+1m coverage work; the spread is passed from the live path only.
+
+### Not tuned in this work
+
+`smart-money-concepts`, `pivot-breakout`, `sentiment-bias`, `pattern-heuristic` and
+`multi-timeframe-confluence` keep their legacy rules. They are unchanged, so their
+behaviour is unknown beyond their eligibility matrix. Treat them as experimental. Phase 2
+still lists SMC, pivot-breakout and sentiment-bias upgrades as open work.
+
+## 3. Engine-level rules and why they exist
+
+| Rule | Value | Why |
+|---|---|---|
+| Agreement threshold | 0.35 | Roughly two thirds of the weighted vote must point one way |
+| Contributors for an entry | 2 | One strategy alone is how a scalar EMA cross traded noise. There is no single-strategy exception |
+| Contributor correlation limit | 0.5 | Two strategies that always vote together are one view counted twice |
+| Correlation window | 20 bars | Short enough to describe current behaviour, long enough to have dispersion |
+| Minimum EV | 2 bp | A trade must beat a small fixed hurdle, not only the cost |
+| EV cost share | 0.25 × cost | A wider spread must demand a wider edge |
+| Default cost | 8 bp | `backtest_spread_bps` (5) + `backtest_slippage_bps` (3) |
+| Confidence | \|agreement\| × mean confidence, cap 0.99 | No floor, so a weak reading can fail the gate |
+
+The correlation check replays each contributor over the last 20 bars and correlates the
+vote vectors (+1 BUY, −1 SELL, 0 HOLD). The replay is stateless: it uses only the series
+the caller passed. Do not replace it with a cached history. A cached history would make a
+decision depend on call order, and the golden signals would stop being reproducible.
+
+`p_hit` in the EV formula is the mean contributor confidence today. It is **not** a
+calibrated probability. Treat the gate as a cost floor, not a forecast.
+
+Regime weights live in `app/domain/strategy/modules/utils.py::_weight_by_regime`. They
+scale votes; they do not change eligibility.
+
+## 4. How to test a change
+
+Follow these steps in order. Do not skip step 2 or step 5.
+
+1. **Write the hypothesis and the metric.** Example: "a 0.75 ATR breakout buffer cuts
+   random-walk entries without cutting trend entries". One metric, one direction.
+2. **Measure the baseline** with `.venv/bin/python tools/strategy_bench.py`. Save the
+   output. It covers the signal mix, the independence check and ten seeds.
+3. **Change one knob.** One. If two knobs move together you cannot tell which one did what.
+4. **Measure again**, same command, and compare. For anything that changes trade count,
+   also run the ten-seed block. A single seed is not a result.
+5. **Run the gates**: `.venv/bin/python -m pytest -q`. The suite holds the contracts:
+   - random walk stays flat on 1m, 1h and 1d;
+   - regime accuracy ≥ 80 % and ≤ 5 flips per 100 bars;
+   - a strategy never votes outside its eligible matrix;
+   - two contributors are required, and correlated pairs are blocked;
+   - the EV gate blocks a high-cost entry and keeps a low-cost one.
+6. **Regenerate the goldens only when decisions must change**, with
+   `.venv/bin/python tools/gen_golden.py`. Say in the commit why the old signals were
+   wrong. `tests/test_signal_parity.py` then proves the rest of the stack still agrees.
+7. **Record the numbers** in `STRATEGY_SIGNAL_AUDIT_2026-12-10.md`: before, after, and
+   what you did not measure.
+8. **Commit one step.** The message states the change and the measured effect.
+
+Rules that keep tuning honest:
+
+- Never tune on one seed. Use ten for anything about trade count.
+- Never widen a filter to raise trade count. Trade count is not the goal; expectancy is.
+- Never add a single-strategy exception to the two-contributor rule.
+- Never report a synthetic result as profit. It is a behaviour measurement.
+- If a change makes the random walk trade, the change is wrong.
+
+## 5. Current baseline
+
+From `tools/strategy_bench.py`, 220 evaluations per cell, warm-up 60 bars. BUY / SELL.
+
+| Series | 1h | 1m | 1m at 1 bp spread |
+|---|---|---|---|
+| flat | 0.0 / 0.0 | 0.0 / 0.0 | 0.0 / 0.0 |
+| up-trend (0.06 % per bar) | 0.5 / 0.0 | 2.7 / 0.0 | 2.7 / 0.0 |
+| down-trend (−0.06 %) | 0.0 / 1.8 | 0.0 / 1.4 | 0.0 / 1.4 |
+| strong up-trend (0.20 %) | 0.0 / 0.0 | 21.8 / 0.0 | 21.8 / 0.0 |
+| strong down-trend (−0.20 %) | 0.0 / 0.0 | 0.0 / 24.1 | 0.0 / 24.1 |
+
+Independence at 0.5: 2 entries blocked on the strong 1m up-trend (max |corr| 0.67) and 3
+on the strong 1m down-trend (max 1.0). On 1h it blocks nothing, because the only 1h pair
+(`trend-following` + `momentum`) stays between 0.00 and 0.39.
+
+Ten seeds of the strong 1m up-trend: 516 entries before, 495 after, 21 blocked.
+
+Other gates: regime accuracy 85.7 % (target ≥ 80), 1.9 flips per 100 bars (target ≤ 5),
+full suite 284 passed, 13 skipped.
+
+A trade must move these numbers in the right direction. A higher 1h count is only good if
+expectancy also rises, and expectancy cannot be measured here yet.
+
+## 6. Knobs and what each one costs
+
+| Knob | File | Now | Raise it | Lower it |
+|---|---|---|---|---|
+| `DIRECTIONAL_AGREEMENT_THRESHOLD` | engine.py | 0.35 | Fewer, stronger entries | More entries, more noise |
+| `MIN_DIRECTIONAL_CONTRIBUTORS` | engine.py | 2 | Stricter, needs 3 strategies | Do not. The rule is deliberate |
+| `MAX_CONTRIBUTOR_CORRELATION` | engine.py | 0.5 | Fewer blocks, weaker independence | More blocks, fewer entries |
+| `CORRELATION_WINDOW` | engine.py | 20 | Steadier, slower to react | Reacts faster, noisier |
+| `MIN_EV_BPS` | engine.py | 2.0 | Drops thin edges | Lets thin edges through |
+| `MIN_EV_COST_FRACTION` | engine.py | 0.25 | Wider spreads need much bigger edges | Costs bite harder |
+| `MIN_ADX` | trend_following.py | 22 | Fewer, cleaner trends | Trend trades in chop |
+| `MIN_PULLBACK_ATR` / `MAX_PULLBACK_ATR` | trend_following.py | 0.75 / 3.0 | Waits for deeper pullbacks | Enters shallow pullbacks |
+| `ATR_BUFFER` | breakout.py | 0.1 | Demands a cleaner break | A touch returns |
+| `MIN_VOLUME_Z` | breakout.py | 1.0 | Stronger volume proof | Quiet breaks return |
+| `MAX_VOLATILITY_PERCENTILE` | breakout.py, grid.py | 90 | Buys blow-off tops | Skips more real breaks |
+| `Z_THRESHOLD` | mean_reversion.py | 2.0 | Rarer, deeper stretches | Fights the trend more often |
+| `MAX_ADX` | mean_reversion.py | 18 | Lets reversion run in mild trends | Vetoes more |
+| `BAND_ATR` | grid.py | 1.0 | Wider bands, fewer entries | Grid trades smaller moves |
+| `BAND_ATR` spread guard | scalping.py | 25 % of ATR | More scalps, weaker cost cover | Fewer scalps |
+| Regime thresholds | regime.py | see file | — | Re-run `tests/test_regime_classifier.py` |
+
+Two knobs are linked. `MIN_EV_BPS` and the cost passed from `app/services/trading.py`
+decide 1m entries together. Change one at a time, and remember the 1m live path passes
+the real spread.
+
+## 7. Way forward
+
+In priority order. Each item states how you know it worked.
+
+1. **Calibrate `p_hit`.** Replace mean contributor confidence with a measured hit rate per
+   strategy and regime. Needs the outcome ledger and enough samples. Done when the EV
+   gate uses a probability with a confidence interval, and the calibration report shows
+   reliability within 10 percentage points.
+2. **Real-series validation.** Feed recorded bid/ask series through
+   `tools/strategy_bench.py` and compare. Done when the flat/trend ratios hold on real
+   data and the comparison is in the audit document.
+3. **1d coverage.** No 1d-declaring strategy produces a setup today, so 1d is flat. Either
+   declare and tune a slow strategy for 1d, or state that 1d is research-only. Done when
+   `test_engine_stays_flat_on_a_random_walk` still passes and 1d produces measured entries
+   on a trending series.
+4. **Correlation weight cap.** The audit also asks to reduce weight when contributors are
+   correlated instead of only blocking. That is a portfolio change: size the position from
+   the number of independent views. Done when the position size records its independence
+   score.
+5. **Structure stops for the rest.** SMC, pivot-breakout and sentiment-bias still use fixed
+   ATR levels from `_build_signal`. Give them structural invalidation as the five core
+   setups have.
+6. **Smart-money-concepts, pivot-breakout and sentiment-bias upgrades.** They are the
+   remaining Phase 2 items. Same method: one knob, bench before and after, gates, commit.
+7. **Scalping holding time.** Needs the executor. A 1m scalp with no time stop is an
+   unmanaged position.
+
+Do not start item 1 or 2 by changing strategy thresholds. That would confuse two causes.
+
+## 8. Mistakes already made, and the fix
+
+| Symptom | Cause | Fix now in place |
+|---|---|---|
+| A pure trend read as `range` in the benchmark | A sine wave as the "range" series; it is directional | Mean-reverting (OU) series for range |
+| Flips jumped to 5.8–6.2 | Each `transitional` insertion counted as two flips | Count flips on settled labels only |
+| Volume z-score called itself noise | Threshold below 1.0 | `MIN_VOLUME_Z = 1.0` |
+| Every breakout vetoed | Volatility percentile included the break bar | Measure volatility before the break bar |
+| Trend entries almost never fired | 0.5 ATR from EMA20 is 1.8 % of bars | Pullback measured from the 10-bar extreme |
+| Engine traded on one strategy | Any voter could carry the vote | Two-contributor quorum |
+| Momentum bought falling histograms | Any positive histogram qualified | Slope required, ROC/VWAP agreement |
+| 1m traded 16–22 % of bars | No cost in the decision | Cost-aware EV gate |
+| Correlated pair counted as two voters | No independence check | Correlation limit 0.5 |
+
+## 9. File map
+
+| Path | Contents |
+|---|---|
+| `app/domain/strategy/engine.py` | Pipeline, quorum, confidence, EV gate, independence check |
+| `app/domain/strategy/regime.py` | Regime classifier and its thresholds |
+| `app/domain/strategy/independence.py` | Vote replay and correlation |
+| `app/domain/strategy/modules/utils.py` | Regime weights, shared helpers |
+| `app/domain/strategy/modules/*.py` | One file per strategy |
+| `app/services/trading.py` | Passes `spread_pct` and `cost_bps` on 1m |
+| `tools/strategy_bench.py` | Reproduces the baseline above |
+| `tools/gen_golden.py` | Regenerates `tests/golden/signal_golden.json` |
+| `tests/test_strategy_setups.py` | Setup behaviour per strategy |
+| `tests/test_ev_gate.py` | Cost gate |
+| `tests/test_contributor_independence.py` | Correlation rule |
+| `tests/test_regime_classifier.py` | Regime accuracy and stability gates |
+| `tests/test_signal_contract.py` | Quorum, HOLD semantics, abstention |
+| `tests/golden/signal_golden.json` | Frozen decisions for parity |

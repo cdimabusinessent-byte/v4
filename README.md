@@ -17,7 +17,7 @@ Beacon is a standalone FastAPI trading and analysis application for desktop depl
 
 ## Strategy Governance
 
-Beacon maintains a persistent lifecycle and performance scorecard for every strategy. Newly registered strategies begin in `RESEARCH`; only strategies that progress through backtesting, validation, and paper trading can become `ACTIVE`. Activation requires both standalone evidence and positive marginal portfolio contribution. See `ARCHITECTURE.md` for lifecycle gates, multi-timeframe roles, and governance endpoints.
+Beacon maintains a persistent lifecycle and performance scorecard for every strategy. Newly registered strategies begin in `RESEARCH`; only strategies that progress through backtesting, validation, and paper trading can become `ACTIVE`. Activation requires both standalone evidence and positive marginal portfolio contribution. See `ARCHITECTURE.md` for lifecycle gates, multi-timeframe roles, and governance endpoints. See `STRATEGY_TUNING_GUIDE.md` for why each strategy is configured as it is, the measurement baseline, and the procedure to tune it without a regression.
 
 Endpoint:
 
