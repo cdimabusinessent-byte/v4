@@ -36,14 +36,14 @@
           },
           "1d": {
             "action": "HOLD",
-            "confidence": 0.95,
+            "confidence": 0.0,
             "regime": "trend",
             "stop_loss": null,
             "strategies": [
               [
                 "trend-following",
-                "SELL",
-                0.95
+                "HOLD",
+                0.25
               ],
               [
                 "sentiment-bias",
@@ -55,14 +55,14 @@
           },
           "1h": {
             "action": "HOLD",
-            "confidence": 0.95,
+            "confidence": 0.0,
             "regime": "trend",
             "stop_loss": null,
             "strategies": [
               [
                 "trend-following",
-                "SELL",
-                0.95
+                "HOLD",
+                0.25
               ],
               [
                 "momentum",
@@ -88,7 +88,7 @@
               [
                 "mean-reversion",
                 "HOLD",
-                0.3
+                0.25
               ],
               [
                 "grid",
@@ -121,7 +121,7 @@
               [
                 "mean-reversion",
                 "HOLD",
-                0.3
+                0.25
               ],
               [
                 "grid",
@@ -191,7 +191,7 @@
               [
                 "mean-reversion",
                 "HOLD",
-                0.3
+                0.25
               ],
               [
                 "grid",
@@ -224,7 +224,7 @@
               [
                 "mean-reversion",
                 "HOLD",
-                0.3
+                0.25
               ],
               [
                 "grid",
@@ -243,7 +243,7 @@
         "up-trend": {
           "15m": {
             "action": "HOLD",
-            "confidence": 0.0,
+            "confidence": 0.5725,
             "regime": "trend",
             "stop_loss": null,
             "strategies": [
@@ -254,22 +254,22 @@
               ],
               [
                 "momentum",
-                "HOLD",
-                0.28
+                "BUY",
+                0.5725
               ]
             ],
             "take_profit": null
           },
           "1d": {
             "action": "HOLD",
-            "confidence": 0.95,
+            "confidence": 0.0,
             "regime": "trend",
             "stop_loss": null,
             "strategies": [
               [
                 "trend-following",
-                "BUY",
-                0.95
+                "HOLD",
+                0.25
               ],
               [
                 "sentiment-bias",
@@ -281,19 +281,19 @@
           },
           "1h": {
             "action": "HOLD",
-            "confidence": 0.95,
+            "confidence": 0.5725,
             "regime": "trend",
             "stop_loss": null,
             "strategies": [
               [
                 "trend-following",
-                "BUY",
-                0.95
+                "HOLD",
+                0.25
               ],
               [
                 "momentum",
-                "HOLD",
-                0.28
+                "BUY",
+                0.5725
               ],
               [
                 "sentiment-bias",
@@ -367,7 +367,7 @@
               [
                 "mean-reversion",
                 "HOLD",
-                0.3
+                0.25
               ]
             ],
             "take_profit": null
@@ -395,7 +395,7 @@
               [
                 "mean-reversion",
                 "HOLD",
-                0.3
+                0.25
               ]
             ],
             "take_profit": null
@@ -455,7 +455,7 @@
               [
                 "mean-reversion",
                 "HOLD",
-                0.3
+                0.25
               ]
             ],
             "take_profit": null
@@ -483,7 +483,7 @@
               [
                 "mean-reversion",
                 "HOLD",
-                0.3
+                0.25
               ]
             ],
             "take_profit": null
@@ -559,28 +559,28 @@
           },
           "1d": {
             "action": "HOLD",
-            "confidence": 0.95,
+            "confidence": 0.0,
             "regime": "trend",
             "stop_loss": null,
             "strategies": [
               [
                 "trend-following",
-                "SELL",
-                0.95
+                "HOLD",
+                0.25
               ]
             ],
             "take_profit": null
           },
           "1h": {
             "action": "HOLD",
-            "confidence": 0.95,
+            "confidence": 0.0,
             "regime": "trend",
             "stop_loss": null,
             "strategies": [
               [
                 "trend-following",
-                "SELL",
-                0.95
+                "HOLD",
+                0.25
               ],
               [
                 "momentum",
@@ -726,47 +726,47 @@
         "up-trend": {
           "15m": {
             "action": "HOLD",
-            "confidence": 0.0,
+            "confidence": 0.5725,
             "regime": "trend",
             "stop_loss": null,
             "strategies": [
               [
                 "momentum",
-                "HOLD",
-                0.28
+                "BUY",
+                0.5725
               ]
             ],
             "take_profit": null
           },
           "1d": {
             "action": "HOLD",
-            "confidence": 0.95,
+            "confidence": 0.0,
             "regime": "trend",
             "stop_loss": null,
             "strategies": [
               [
                 "trend-following",
-                "BUY",
-                0.95
+                "HOLD",
+                0.25
               ]
             ],
             "take_profit": null
           },
           "1h": {
             "action": "HOLD",
-            "confidence": 0.95,
+            "confidence": 0.5725,
             "regime": "trend",
             "stop_loss": null,
             "strategies": [
               [
                 "trend-following",
-                "BUY",
-                0.95
+                "HOLD",
+                0.25
               ],
               [
                 "momentum",
-                "HOLD",
-                0.28
+                "BUY",
+                0.5725
               ]
             ],
             "take_profit": null
