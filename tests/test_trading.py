@@ -1532,7 +1532,6 @@ async def test_queued_mt5_close_preserves_position_ticket_through_worker() -> No
     service = Mt5ExecutionService(settings, mt5_client_factory=CloseFactory)
 
     # Queue a CLOSE_LONG job
-    from decimal import Decimal
     queued = await service.close_position(
         db,
         symbol="GBPUSDm",
