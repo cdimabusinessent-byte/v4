@@ -4,7 +4,7 @@ from typing import Any
 
 from app.config import Settings
 from app.services.indicators import calculate_rsi
-from app.services.strategy_engine import StrategyDecision, StrategySignal
+from app.domain.strategy.types import StrategyDecision, StrategySignal
 
 from .modules.base import CallableStrategyModule, StrategyContext
 from .modules.utils import (

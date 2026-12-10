@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable, Protocol
 
-from app.services.strategy_engine import StrategySignal
+from app.domain.strategy.types import StrategySignal
 
 
 @dataclass(frozen=True, slots=True)

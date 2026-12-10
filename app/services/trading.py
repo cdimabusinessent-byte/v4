@@ -52,7 +52,7 @@ from app.domain.trading.reconciliation import ReconciliationService
 from app.domain.trading.symbols import SymbolService
 from app.domain.trading.backtesting import BacktestingService
 from app.domain.strategy.engine import StrategyEngine
-from app.services.strategy_engine import StrategyDecision
+from app.domain.strategy.types import StrategyDecision
 
 
 class TradingService:

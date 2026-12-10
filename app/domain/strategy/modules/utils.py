@@ -4,7 +4,7 @@ from statistics import mean, pstdev
 from typing import Any
 
 from app.services.indicators import calculate_rsi
-from app.services.strategy_engine import StrategySignal
+from app.domain.strategy.types import StrategySignal
 
 
 def _ema(values: list[float], period: int) -> float:

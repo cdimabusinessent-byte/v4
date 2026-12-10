@@ -9,7 +9,7 @@ import numpy as np
 
 from app.config import Settings
 from app.services.multi_timeframe import MultiTimeframeDecisionEngine
-from app.services.strategy_engine import StrategyEngine
+from app.domain.strategy.engine import StrategyEngine
 
 from .timeframes.base import TimeframeAnalyzerFactory, TimeframeAnalysis
 from .session_analyzer import SessionAnalyzer

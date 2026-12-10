@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from app.domain.strategy.modules.base import CallableStrategyModule, StrategyContext
 from app.domain.strategy.modules.utils import _atr_pct, _build_signal
-from app.services.strategy_engine import StrategySignal
+from app.domain.strategy.types import StrategySignal
 
 
 def create_module() -> CallableStrategyModule:
