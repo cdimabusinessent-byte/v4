@@ -10,21 +10,19 @@
 
 ---
 
-## 0. Security blocker before any cloud work
+## 0. Repository hygiene (non-blocking)
 
-`old env.txt` is **tracked in the public repository** and has been present since the baseline commit `ee0e5cc` (it appears in the entire 34-commit history). It is not a placeholder file: it contains non-empty values for MT5 login/password and a Telegram bot token, among other settings. The values have not been printed in this audit and must not be printed or copied into any plan, issue, CI log, or chat.
+`old env.txt` is **tracked in the public repository** and has been present since the baseline commit `ee0e5cc`. It contains non-empty values for MT5 login/password and a Telegram bot token, among other settings. **The project owner confirmed on 2026-12-10 that these values are no longer useful/valid.** Do not reuse them, and do not print or copy them into any plan, issue, CI log, or chat.
 
-**Treat those credentials as compromised now.**
+Because the values are reported dead, this is **hygiene, not a deployment blocker**:
 
-1. Change the MT5 account password (and any saved terminal/broker credentials).
-2. Revoke the Telegram bot token with BotFather and issue a new one.
-3. Rotate any other value in that file that is or was a real credential (exchange keys, API tokens, database passwords).
-4. Remove the file from the current tree and add an exact ignore rule.
-5. After rotation, decide whether to purge the file from Git history. Because it was added in the baseline commit, a purge rewrites every commit, tag, and clone. That requires explicit approval and a coordinated force-push. Rotation is mandatory; history purge is defense-in-depth.
-6. Enable GitHub secret scanning and push protection for the repository.
-7. Check GitHub Actions logs/artifacts and any forks for copies of the file.
+1. Keep the values retired; do not restore them later.
+2. Remove the file from the current tree and add an exact ignore rule.
+3. Decide whether to purge the file from Git history. Because it was added in the baseline commit, a purge rewrites every commit, tag, and clone. That requires explicit approval and a coordinated force-push; it is optional defense-in-depth now that the values are dead.
+4. Enable GitHub secret scanning and push protection for the repository.
+5. Check GitHub Actions logs/artifacts and any forks for copies of the file.
 
-This workstream is **W0** below and blocks every deployment step.
+This workstream is **W0** below. It is **non-blocking** per the owner's 2026-12-10 confirmation; it still should be completed before the repository is shared more widely.
 
 ---
 
@@ -185,13 +183,13 @@ GitHub: source, PR checks, Alembic job, HF Space sync, backups, tags
 
 ## 6. Workstreams
 
-### W0 — Credential and repository safety (blocker)
+### W0 — Repository hygiene (non-blocking)
 
-- Rotate the exposed MT5 password and Telegram bot token; audit any other real values in `old env.txt`.
+- Do not reuse the values from `old env.txt`; the owner reports them dead as of 2026-12-10.
 - Remove `old env.txt` from the current tree and add an exact ignore rule.
-- Decide on history purge (requires approval, rewrites all commit/tag hashes, force-push).
+- Decide on history purge (optional; requires approval, rewrites all commit/tag hashes, force-push).
 - Enable secret scanning/push protection; review Actions logs and forks.
-- **Acceptance:** old credentials are dead; the file is absent from the current tree; the purge decision is recorded.
+- **Acceptance:** the values stay retired; the file is absent from the current tree; the purge decision is recorded.
 
 ### W1 — Supabase foundation
 
@@ -352,18 +350,18 @@ Files: `tests/conftest.py`, `tests/test_postgres_rls.py`, `tests/test_worker_lea
 
 ### Phase 0 — Safety and accounts (blocking, 1–2 days)
 
-1. W0 rotation and file removal.
+1. W0 file removal (owner reports the old values are dead).
 2. Create Supabase staging project; bootstrap roles; store secrets.
 3. Create HF Space (public staging or private if budget allows) and Netlify site.
 4. Confirm outbound Supabase connectivity from the Space (spike).
 
-**Exit:** old credentials dead; Supabase reachable; Space can reach the pooler; secrets stored.
+**Exit:** old values confirmed retired by the owner; file removed; Supabase reachable; Space can reach the pooler; secrets stored.
 
 ### Phase 1 — P1 gate (the priority, ~3–5 days)
 
 PRs, in order:
 
-1. `chore/security-remove-old-env` — remove file, ignore rule, document rotation (no values).
+1. `chore/security-remove-old-env` — remove file, ignore rule, document the retirement decision (no values).
 2. `deploy/supabase-bootstrap-roles` — idempotent roles/grants; fix DB name; default privileges.
 3. `feat/p1-rls-manifest-and-guard` — canonical table list; guard parity; production test.
 4. `feat/p1-worker-tenant-sessions` — `WorkerSessionLocal`, per-iteration tenant transaction.
@@ -787,7 +785,7 @@ Treat this as a planning range, not a quote. Verify limits, ToS, and overage pri
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| Exposed `old env.txt` credentials | Account takeover, broker/Telegram abuse | Rotate now (W0); purge history after approval; secret scanning |
+| `old env.txt` in public history | Old values are reported dead; residual risk if any value was reused | Keep values retired; remove file; optional history purge; secret scanning |
 | HF Space cannot reach Supabase 5432/6543 | Web tier cannot start | Spike first; if blocked, use a container host or an HTTPS data proxy |
 | HF Spaces sleeps / ToS | UI outages; commercial-use uncertainty | Staging only; production host decision at P5 |
 | Supabase pooler/GUC mismatch | RLS silently ineffective or refresh errors | Session pooler; integration tests as `beacon_app`; guard manifest |
@@ -804,7 +802,7 @@ Treat this as a planning range, not a quote. Verify limits, ToS, and overage pri
 2. **Private Space now?** If yes, approve the Netlify Edge Function proxy with an HF token; if no, accept a public staging Space with app auth and no signup.
 3. **Supabase region and plan:** choose the region closest to the worker/users; Free for staging, paid for production.
 4. **Custom domains:** `app.<domain>` for Netlify; optional `api.<domain>` for direct Space access (not required for workers).
-5. **History purge:** approve the `old env.txt` history rewrite/force-push after rotation, or accept that the file remains in history with rotated (dead) credentials.
+5. **History purge:** approve the `old env.txt` history rewrite/force-push (optional now that the owner reports the values dead), or accept that the file remains in history with dead values.
 6. **Windows host:** existing desktop or a dedicated Windows VPS; who operates it and how it is patched.
 7. **Scheduler:** Supabase `pg_cron` command enqueue (recommended) or an external HTTP scheduler.
 8. **Supabase Auth:** confirm it stays disabled for P1–P2; revisit at P3 only with a migration plan.
@@ -814,7 +812,7 @@ Treat this as a planning range, not a quote. Verify limits, ToS, and overage pri
 
 ## 21. Immediate next actions
 
-1. **Rotate** the MT5 password and Telegram bot token; audit the other values in `old env.txt`. Do not print them.
+1. Keep the `old env.txt` values retired (owner reports them dead as of 2026-12-10); do not reuse or print them.
 2. Approve or defer the history purge; remove the file from the current tree either way.
 3. Create the Supabase staging project; run the bootstrap script; store `beacon_app`/`beacon_migrator` URLs as secrets.
 4. Run `alembic upgrade head` as `beacon_migrator` against Supabase; confirm migration 20 succeeds.
@@ -831,7 +829,7 @@ Treat this as a planning range, not a quote. Verify limits, ToS, and overage pri
 
 ## 22. Definition of done for this plan
 
-- Old credentials rotated; `old env.txt` out of the current tree; purge decision recorded.
+- Owner-confirmed dead values stay retired; `old env.txt` out of the current tree; purge decision recorded.
 - Supabase staging runs migration head with `beacon_migrator`; app/worker connect as `beacon_app`; guard passes.
 - P1 exit gate green in CI and on staging: non-superuser PG suite, worker fencing, no post-commit refresh, no double claim.
 - HF Space runs the FastAPI app on Linux without MT5, no startup migrations, no in-process trading loop, `/health` green.
