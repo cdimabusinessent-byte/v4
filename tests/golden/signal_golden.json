@@ -578,10 +578,10 @@
             "take_profit": null
           },
           "1d": {
-            "action": "SELL",
+            "action": "HOLD",
             "confidence": 0.95,
             "regime": "trend",
-            "stop_loss": 82.88169,
+            "stop_loss": null,
             "strategies": [
               [
                 "trend-following",
@@ -589,7 +589,7 @@
                 0.95
               ]
             ],
-            "take_profit": 82.34458
+            "take_profit": null
           },
           "1h": {
             "action": "HOLD",
@@ -764,10 +764,10 @@
             "take_profit": null
           },
           "1d": {
-            "action": "BUY",
+            "action": "HOLD",
             "confidence": 0.95,
             "regime": "trend",
-            "stop_loss": 121.15891,
+            "stop_loss": null,
             "strategies": [
               [
                 "trend-following",
@@ -775,7 +775,7 @@
                 0.95
               ]
             ],
-            "take_profit": 121.93953
+            "take_profit": null
           },
           "1h": {
             "action": "HOLD",

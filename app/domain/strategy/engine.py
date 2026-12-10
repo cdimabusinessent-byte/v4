@@ -21,10 +21,8 @@ class StrategyEngine:
     # Net directional agreement needed before the engine returns BUY or SELL.
     # 0.35 means roughly two thirds of the weighted vote must point one way.
     DIRECTIONAL_AGREEMENT_THRESHOLD: float = 0.35
-    # Directional actions need this many contributing strategies, unless one
-    # strategy is strong enough to stand alone.
+    # Directional actions need this many contributing strategies.
     MIN_DIRECTIONAL_CONTRIBUTORS: int = 2
-    SINGLE_CONTRIBUTOR_MIN_CONFIDENCE: float = 0.6
 
     LEGACY_STRATEGY_ALIASES: dict[str, str] = {
         "news-trading": "sentiment-bias",
@@ -138,7 +136,7 @@ class StrategyEngine:
                 entry_rule="No strategy has completed the lifecycle gates required for activation.",
                 exit_rule="Remain flat until an approved strategy is active.",
             )
-            return StrategyDecision("HOLD", 0.0, None, None, [signal], [signal], "governance-hold")
+            return StrategyDecision("HOLD", 0.0, None, None, [], [signal], "governance-hold")
 
         if len(closes) < 60:
             atr_pct = _atr_pct(highs, lows, closes)
@@ -156,7 +154,7 @@ class StrategyEngine:
                 confidence=signal.confidence,
                 stop_loss=signal.stop_loss,
                 take_profit=signal.take_profit,
-                selected_strategies=[signal],
+                selected_strategies=[],
                 all_strategies=[signal],
                 regime="insufficient-data",
             )
@@ -184,7 +182,7 @@ class StrategyEngine:
                 entry_rule="No active strategy is eligible for this timeframe and regime.",
                 exit_rule="Remain flat until a strategy is eligible again.",
             )
-            return StrategyDecision("HOLD", 0.0, None, None, [signal], [signal], regime)
+            return StrategyDecision("HOLD", 0.0, None, None, [], [signal], regime)
 
         weighted_signals = _weight_by_regime(strategy_signals, regime)
         total_weight = sum(abs(value) for value in weighted_signals)
@@ -194,13 +192,11 @@ class StrategyEngine:
             sum(signal.confidence for signal in directional) / len(directional) if directional else 0.0
         )
 
-        # A directional action needs two contributors. When only one strategy is
-        # eligible for the timeframe and regime, it may act alone, but only with
-        # a strong reading.
-        required = min(self.MIN_DIRECTIONAL_CONTRIBUTORS, len(strategy_signals))
-        has_quorum = len(directional) >= required
-        if required == 1 and directional:
-            has_quorum = directional[0].confidence >= self.SINGLE_CONTRIBUTOR_MIN_CONFIDENCE
+        # A directional action needs at least two contributors. One strategy
+        # alone is never evidence: that is how scalar EMA crosses traded noise.
+        # Where only one strategy is declared for a timeframe (1m today), the
+        # engine stays flat until a second strategy is added for it.
+        has_quorum = len(directional) >= self.MIN_DIRECTIONAL_CONTRIBUTORS
         if has_quorum and abs(agreement) >= self.DIRECTIONAL_AGREEMENT_THRESHOLD:
             action = "BUY" if agreement > 0 else "SELL"
         else:

@@ -8,6 +8,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+# Engine-level explanations, not strategies. They must never enter calibration
+# or the attribution ledger.
+NON_STRATEGY_SIGNAL_NAMES: frozenset[str] = frozenset({"regime-filter", "governance-hold", "fallback-rsi"})
+
+
+def is_strategy_signal(name: str) -> bool:
+    return name not in NON_STRATEGY_SIGNAL_NAMES
+
 
 @dataclass(slots=True)
 class StrategySignal:

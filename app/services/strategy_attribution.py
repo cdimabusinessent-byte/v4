@@ -6,6 +6,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.domain.strategy.types import is_strategy_signal
 from app.models import StrategyTradeAttribution, Trade
 
 
@@ -20,7 +21,12 @@ class StrategyAttributionService:
         timeframe: str,
         probabilities: dict[str, float],
     ) -> None:
-        contributors = [item for item in strategy_details if str(item.get("action", "")).upper() == "BUY"]
+        contributors = [
+            item
+            for item in strategy_details
+            if str(item.get("action", "")).upper() == "BUY"
+            and is_strategy_signal(str(item.get("name", "")))
+        ]
         confidence_total = sum(max(0.0, float(item.get("confidence") or 0.0)) for item in contributors)
         if not contributors or confidence_total <= 0:
             return
@@ -77,6 +83,8 @@ class StrategyProbabilityCalibrator:
     def probabilities(self, db: Session, strategy_ids: list[str], minimum_samples: int = 30) -> dict[str, float]:
         result: dict[str, float] = {}
         for strategy_id in strategy_ids:
+            if not is_strategy_signal(strategy_id):
+                continue
             outcomes = db.scalars(
                 select(StrategyTradeAttribution.realized_pnl).where(
                     StrategyTradeAttribution.strategy_id == strategy_id,
@@ -93,9 +101,10 @@ class StrategyProbabilityCalibrator:
         return result
 
     def is_calibrated(self, db: Session, strategy_ids: list[str], minimum_samples: int = 30) -> bool:
-        if not strategy_ids:
+        checked = [strategy_id for strategy_id in strategy_ids if is_strategy_signal(str(strategy_id))]
+        if not checked:
             return False
-        for strategy_id in strategy_ids:
+        for strategy_id in checked:
             sample_size = len(
                 db.scalars(
                     select(StrategyTradeAttribution.id).where(
