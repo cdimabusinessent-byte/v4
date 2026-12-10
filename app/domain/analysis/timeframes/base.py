@@ -29,6 +29,24 @@ class TimeframeAnalysis:
 class TimeframeAnalyzer(ABC):
     """Abstract base class for timeframe-specific analyzers."""
 
+    TIMEFRAME_SECONDS: dict[str, int] = {
+        "1m": 60,
+        "5m": 300,
+        "15m": 900,
+        "1h": 3600,
+        "4h": 14400,
+        "1d": 86400,
+    }
+
+    TIMEFRAME_WEIGHTS: dict[str, float] = {
+        "1m": 0.35,
+        "5m": 0.55,
+        "15m": 0.9,
+        "1h": 1.35,
+        "4h": 1.8,
+        "1d": 2.2,
+    }
+
     def __init__(self, settings: Any, mt5_client: Any, strategy_engine: Any):
         self.settings = settings
         self.mt5 = mt5_client
@@ -222,26 +240,20 @@ class TimeframeAnalyzerFactory:
     
     TIMEFRAMES: tuple[str, ...] = ("1m", "5m", "15m", "1h", "4h", "1d")
     
-    TIMEFRAME_SECONDS: dict[str, int] = {
-        "1m": 60,
-        "5m": 300,
-        "15m": 900,
-        "1h": 3600,
-        "4h": 14400,
-        "1d": 86400,
-    }
-    
-    TIMEFRAME_WEIGHTS: dict[str, float] = {
-        "1m": 0.35,
-        "5m": 0.55,
-        "15m": 0.9,
-        "1h": 1.35,
-        "4h": 1.8,
-        "1d": 2.2,
-    }
+    TIMEFRAME_SECONDS: dict[str, int] = TimeframeAnalyzer.TIMEFRAME_SECONDS
+
+    TIMEFRAME_WEIGHTS: dict[str, float] = TimeframeAnalyzer.TIMEFRAME_WEIGHTS
 
     @classmethod
     def create_analyzer(cls, timeframe: str, settings: Any, mt5_client: Any, strategy_engine: Any) -> TimeframeAnalyzer:
+        # Imported here so the base module does not depend on its subclasses.
+        from .analyzer_1d import TimeframeAnalyzer1d
+        from .analyzer_1h import TimeframeAnalyzer1h
+        from .analyzer_1m import TimeframeAnalyzer1m
+        from .analyzer_15m import TimeframeAnalyzer15m
+        from .analyzer_4h import TimeframeAnalyzer4h
+        from .analyzer_5m import TimeframeAnalyzer5m
+
         analyzer_map = {
             "1m": TimeframeAnalyzer1m,
             "5m": TimeframeAnalyzer5m,
@@ -254,135 +266,3 @@ class TimeframeAnalyzerFactory:
         if not analyzer_class:
             raise ValueError(f"Unknown timeframe: {timeframe}")
         return analyzer_class(settings, mt5_client, strategy_engine)
-
-
-class TimeframeAnalyzer1m(TimeframeAnalyzer):
-    @property
-    def timeframe(self) -> str:
-        return "1m"
-    
-    @property
-    def weight(self) -> float:
-        return self.TIMEFRAME_WEIGHTS["1m"]
-    
-    def _get_timeframe_seconds(self) -> int:
-        return 60
-    
-    async def analyze(self, symbol: str) -> TimeframeAnalysis:
-        klines = await self._fetch_klines(symbol)
-        series = self._extract_series(klines)
-        decision = self.strategy_engine.evaluate(
-            {"closes": series["closes"], "highs": series["highs"], "lows": series["lows"], "volumes": series["volumes"]},
-            "1m",
-        )
-        return self._build_analysis(series, decision)
-
-
-class TimeframeAnalyzer5m(TimeframeAnalyzer):
-    @property
-    def timeframe(self) -> str:
-        return "5m"
-    
-    @property
-    def weight(self) -> float:
-        return self.TIMEFRAME_WEIGHTS["5m"]
-    
-    def _get_timeframe_seconds(self) -> int:
-        return 300
-    
-    async def analyze(self, symbol: str) -> TimeframeAnalysis:
-        klines = await self._fetch_klines(symbol)
-        series = self._extract_series(klines)
-        decision = self.strategy_engine.evaluate(
-            {"closes": series["closes"], "highs": series["highs"], "lows": series["lows"], "volumes": series["volumes"]},
-            "5m",
-        )
-        return self._build_analysis(series, decision)
-
-
-class TimeframeAnalyzer15m(TimeframeAnalyzer):
-    @property
-    def timeframe(self) -> str:
-        return "15m"
-    
-    @property
-    def weight(self) -> float:
-        return self.TIMEFRAME_WEIGHTS["15m"]
-    
-    def _get_timeframe_seconds(self) -> int:
-        return 900
-    
-    async def analyze(self, symbol: str) -> TimeframeAnalysis:
-        klines = await self._fetch_klines(symbol)
-        series = self._extract_series(klines)
-        decision = self.strategy_engine.evaluate(
-            {"closes": series["closes"], "highs": series["highs"], "lows": series["lows"], "volumes": series["volumes"]},
-            "15m",
-        )
-        return self._build_analysis(series, decision)
-
-
-class TimeframeAnalyzer1h(TimeframeAnalyzer):
-    @property
-    def timeframe(self) -> str:
-        return "1h"
-    
-    @property
-    def weight(self) -> float:
-        return self.TIMEFRAME_WEIGHTS["1h"]
-    
-    def _get_timeframe_seconds(self) -> int:
-        return 3600
-    
-    async def analyze(self, symbol: str) -> TimeframeAnalysis:
-        klines = await self._fetch_klines(symbol)
-        series = self._extract_series(klines)
-        decision = self.strategy_engine.evaluate(
-            {"closes": series["closes"], "highs": series["highs"], "lows": series["lows"], "volumes": series["volumes"]},
-            "1h",
-        )
-        return self._build_analysis(series, decision)
-
-
-class TimeframeAnalyzer4h(TimeframeAnalyzer):
-    @property
-    def timeframe(self) -> str:
-        return "4h"
-    
-    @property
-    def weight(self) -> float:
-        return self.TIMEFRAME_WEIGHTS["4h"]
-    
-    def _get_timeframe_seconds(self) -> int:
-        return 14400
-    
-    async def analyze(self, symbol: str) -> TimeframeAnalysis:
-        klines = await self._fetch_klines(symbol)
-        series = self._extract_series(klines)
-        decision = self.strategy_engine.evaluate(
-            {"closes": series["closes"], "highs": series["highs"], "lows": series["lows"], "volumes": series["volumes"]},
-            "4h",
-        )
-        return self._build_analysis(series, decision)
-
-
-class TimeframeAnalyzer1d(TimeframeAnalyzer):
-    @property
-    def timeframe(self) -> str:
-        return "1d"
-    
-    @property
-    def weight(self) -> float:
-        return self.TIMEFRAME_WEIGHTS["1d"]
-    
-    def _get_timeframe_seconds(self) -> int:
-        return 86400
-    
-    async def analyze(self, symbol: str) -> TimeframeAnalysis:
-        klines = await self._fetch_klines(symbol)
-        series = self._extract_series(klines)
-        decision = self.strategy_engine.evaluate(
-            {"closes": series["closes"], "highs": series["highs"], "lows": series["lows"], "volumes": series["volumes"]},
-            "1d",
-        )
-        return self._build_analysis(series, decision)

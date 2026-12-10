@@ -581,8 +581,8 @@ Split `main.py` (1,830 lines) into 8 router modules + thin `create_app()` < 200 
 - `app/domain/analysis/composition.py`: 651 lines - `ProfessionalAnalysisService` composes all analyzers
 - `app/domain/analysis/session_analyzer.py`: 110 lines
 - `app/domain/analysis/style_analyzer.py`: 119 lines
-- `app/domain/analysis/timeframes/`: `base.py` contains `TimeframeAnalyzerFactory` plus `TimeframeAnalyzer1m/5m/15m/1h/4h/1d`; separate analyzer modules were NOT created
-- `pro_analysis.py` 880 lines → **NOT DECOMPOSED**, still exists at 880 lines and is still imported by `main.py` and tests
+- `app/domain/analysis/timeframes/`: `base.py` (268 lines) holds `TimeframeAnalysis`, the `TimeframeAnalyzer` base class and `TimeframeAnalyzerFactory`; each analyzer now lives in `analyzer_1m.py` … `analyzer_1d.py` and the package re-exports them (dedupe Step 5)
+- `pro_analysis.py` is now a 12-line re-export of `app.domain.analysis`; the live code is `composition.py` (dedupe Step 4)
 - 148 passed, 10 skipped (not 148/148)
 
 ### Phase 2E Completion Status (2026-12-05) ⚠️ PARTIAL — INFRASTRUCTURE EXISTS, VALIDATION NOT PASSING
