@@ -15,6 +15,7 @@ def postgres_container():
         username="test",
         password="test",
         dbname="test",
+        driver="psycopg",
     )
     container.start()
     # Wait for container to be ready
@@ -53,7 +54,7 @@ def postgres_db(postgres_engine):
 
     # Run Alembic migrations
     alembic_cfg = Config("alembic.ini")
-    alembic_cfg.set_main_option("sqlalchemy.url", str(postgres_engine.url))
+    alembic_cfg.set_main_option("sqlalchemy.url", postgres_engine.url.render_as_string(hide_password=False))
     command.upgrade(alembic_cfg, "head")
 
     # Create session
@@ -64,8 +65,6 @@ def postgres_db(postgres_engine):
         yield db
     finally:
         db.close()
-        # Rollback any pending transactions
-        postgres_engine.rollback()
 
 
 @pytest.fixture(scope="function")

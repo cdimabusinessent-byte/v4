@@ -2,8 +2,8 @@
 
 Design implemented as a foundation: 2026-12-02. Applies to migration `20261202_000018` and later. Enforcement status is stated below.
 
-> **Status (2026-12-09): P0 authorization boundary verified; RLS/worker enforcement still pending.**
-> P0 is complete and its exit gate passed: tenant/position/execution paths are scoped, anonymous private routes fail closed in production posture, emergency and runtime halts are tenant-isolated, and the negative suites pass. PostgreSQL RLS remains **unverified**: the application role must be `NOBYPASSRLS`, the session GUC must be `app.tenant_id`, and worker leases/claims must hold under enforced RLS (P1). Platform-wide projections still expose evidence/global state (P2). Execute `PRODUCTION_READINESS_PLAN.md` P1–P3 before claiming the full boundary is enforced. The deployment rules in this document are mandatory, not optional.
+> **Status (2026-12-10): P0 authorization boundary verified; P1/P2 exit gates NOT MET.**
+> P0 is complete and its exit gate passed: tenant/position/execution paths are scoped, anonymous private routes fail closed in production posture, emergency and runtime halts are tenant-isolated, and the negative suites pass. P1 commit `7214b03` adds the two-role model, startup guard, tenant transaction, and fencing foundations, but PostgreSQL RLS remains **unverified**: the PG suite aborts because `beacon_app` is not provisioned, CI uses the `postgres` superuser, the guard table list is inconsistent with the schema, and the claim path still refreshes after commit. P2 commit `b8180c4` scopes evidence/operations/risk/cost/research, but the downgrade/backfill path and tenant projections are incomplete. Execute `PRODUCTION_READINESS_PLAN.md` P1 → P2 → P3 and the 2026-12-10 re-audit before claiming the full boundary is enforced. The deployment rules in this document are mandatory, not optional.
 
 ## Security boundary
 

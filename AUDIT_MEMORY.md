@@ -94,7 +94,7 @@ The original audit was correct that the project is not production-ready, but sev
 8. Replace the route-matrix placeholder with recursive dependency checks and add the missing P0.7 negative suites.
 9. Add the explicit PLATFORM_ADMIN bootstrap/seed procedure and correct the P0 milestone statuses below.
 
-### Phase status after the re-audit
+### Phase status after the re-audit (2026-12-08; superseded 2026-12-10)
 
 - **P1:** not started. No `deploy/postgres/roles.sql`, no `app/services/rls.py`, no startup RLS guard; PG tests still use `app.current_tenant_id` and the `postgres` superuser; worker `heartbeat`/`release` lack tenant context; no migration `000019` or claim fencing.
 - **P2:** not started. No migrations `000020`/`000021`; evidence tables lack `tenant_id`; projections still expose platform evidence, restore drills, secret rotations, cost profiles, and global strategies; operations/risk-ledger/position service paths remain unscoped.
@@ -144,7 +144,7 @@ The original audit was correct that the project is not production-ready, but sev
 7. **Platform access is manual by design.** An operator must run `python -m app.platform_admin grant --email ...` with `SAAS_PLATFORM_ADMIN_ENABLED=true`; until then platform routes stay closed.
 8. **Credential hygiene.** The real `.env` still contains MT5 credentials and a Fernet key; rotate them before any shared or production use and never print the values.
 
-### Status by phase after closure
+### Status by phase after closure (historical; superseded by the 2026-12-10 re-audit)
 
 - **P0:** complete (this section).
 - **P1:** not started — no `deploy/postgres/roles.sql`, startup RLS guard, tenant-bound worker session, or claim fencing.
@@ -152,6 +152,65 @@ The original audit was correct that the project is not production-ready, but sev
 - **P3:** not started — privacy processors, entitlement call sites, password reset/MFA/audit search, and production token lifecycle are absent.
 - **P4:** not started as a cleanup workstream; P0 added isolation while preserving the legacy facade.
 - **P5:** release gates remain unchecked; CI does not yet run the PostgreSQL non-superuser jobs.
+
+---
+
+## ⚠️ 2026-12-10 P1/P2 Verification Re-Audit
+
+**Scope:** branch `production-readiness` at `b8180c4`; migration head `20261202_000022`. Commits and tags in scope:
+
+| Commit | Milestone | Tag |
+|---|---|---|
+| `692bcf8` | P0 authorization boundary closure | `production-p0-auth-2026-12-09` |
+| `7214b03` | P1 RLS/worker-fencing foundation | `production-p1-rls-worker-fencing-2026-12-09` |
+| `b8180c4` | P2 tenant evidence/ledger/scoping | `production-p2-tenant-evidence-ledger-2026-12-09` |
+
+**Verdict:** **P0 remains PASSED.** P1 and P2 are **foundation-only; their exit gates are NOT MET.** The P1/P2 tags record committed code, not accepted gates. Do not describe the project as production-ready, do not start P3/P5 release work, and do not enable public signup or live trading from this evidence.
+
+**SQLite suite:** `181 passed, 10 skipped, 1 warning`. The 10 skips are still the PostgreSQL/RLS/worker tests. The previously uncommitted `tests/conftest.py` improvement (psycopg driver and password-preserving URL serialization) is included in this audit commit, but it does not make the PostgreSQL suite pass.
+
+### P1 findings — exit gate not met
+
+1. **The PostgreSQL suite aborts before any RLS assertion.** Running `RUN_POSTGRES_TESTS=1 pytest tests/test_postgres_rls.py::test_tenant_isolation_rls` fails during migration 20 with `psycopg.errors.UndefinedObject: role "beacon_app" does not exist`. The test fixture/CI never provisions the role. CI still connects as the `postgres` superuser, so even a passing run would bypass RLS. P1.6 is not done.
+2. **The PG tests are still stale.** `tests/test_postgres_rls.py` and `tests/test_worker_leases.py` still use `Tenant(slug=..., owner_id=...)`, `Mt5Profile(primary_symbol=..., symbols=...)`, and `SET LOCAL app.current_tenant_id`; the application GUC is `app.tenant_id`. They cannot validate the implemented policies.
+3. **The startup guard does not match the schema.** `app/services/rls.py` requires RLS on `tenants`, `tenant_memberships`, `app_users`, and `mobile_sessions`, but migrations never enable RLS/policies on those tables. It also checks a non-existent `strategies` table (the real table is `strategy_registry`) and `strategy_scorecards`, which has no `tenant_id` column or policy. In production `assert_rls_ready()` would raise before serving traffic even with a correctly provisioned `beacon_app` role. P1.2 is incomplete.
+4. **The claim path still breaks under transaction-local RLS.** `Mt5ExecutionService.claim_next_job()` calls `db.commit()` and then `db.refresh(job)`; the commit ends the transaction and clears `app.tenant_id`. `release_stale_claims()` can also commit before the lease check, dropping the GUC. The P1 DTO/fencing foundation is useful, but the P1.3/P1.5 acceptance criterion (“no post-commit refresh”) is not met.
+5. **`deploy/postgres/roles.sql` has a grant gap.** Its `ALTER DEFAULT PRIVILEGES` statements run as the superuser and therefore do not apply to tables created later by `beacon_migrator` (`FOR ROLE beacon_migrator` is missing). New migration-created tables may be inaccessible to `beacon_app`.
+6. **What is real:** `roles.sql`, `app/services/rls.py`, `tenant_transaction()`, `WorkerSessionLocal`, `LeaseDTO`, migration 19 fencing columns, lease validation in `claim_next_job()`, and `_heartbeat_claim()` validation exist and are exercised by SQLite tests. They are a useful base, not a verified RLS gate.
+
+### P2 findings — exit gate not met
+
+1. **The scoping work is substantive.** Migrations 20/21/22 add evidence/cost tenant columns and policies; `OperationsService`, `RiskLedgerService._consecutive_losses`, `AccountRiskLedger` keys, `ExecutionCostService.list_profiles`, `ResearchValidationService.ingest`, and most `UiProjectionService` queries are tenant-qualified. A fresh SQLite `alembic upgrade head` succeeds through `20261202_000022`.
+2. **SQLite downgrade fails.** `alembic downgrade 20261202_000018` fails at migration 22 because `op.drop_constraint(..., type_="unique")` is not wrapped in `batch_alter_table` for SQLite. The required upgrade/downgrade evidence is absent.
+3. **Migration 21 can mis-tag the legacy global-halt classification.** It first sets `risk_control_state/events.tenant_id='platform'` for `scope IN ('platform','global')`, then rewrites `scope='global'` to `tenant:local:emergency_entry_halt`. A legacy local/global halt row can therefore end up with `tenant_id='platform'` and a local scope key. This must be fixed and tested before a production migration.
+4. **Tenant projections still include global strategy data.** `UiProjectionService.build()` calls `strategy_governance.list_strategies(db)`, which returns the global `strategy_registry` (and scorecards) without tenant scope. `StrategyScorecard` still has no `tenant_id`; `/api/strategies/governance` exposes the same global catalog to every tenant. P2.2/P2.4 are not met.
+5. **Platform cost profiles are an ambient all-tenant view.** `ExecutionCostService.list_profiles(platform_scope)` returns every tenant’s profiles. The plan requires platform/anonymized aggregates to use a separate method with a minimum cohort threshold, not an all-tenant list.
+6. **`build_platform()` exists but no route uses it.** Platform evidence is therefore not available through the UI; that is a feature gap, not a tenant leak. More importantly, the tenant path still needs the global strategy removal above.
+
+### P3/P4/P5 status
+
+- **P3:** not started. `app/services/privacy.py` does not exist; privacy requests are recorded but never processed. `require_entitlement()` has no call sites outside its definition. Password reset, invite/approval registration, MFA/email hooks, and audit search remain absent.
+- **P4:** not started. `app/config.py` (427 lines) and `app/models.py` (573 lines) duplicates remain; `app/main.py` is 841 lines, `app/services/trading.py` 3,171, and `app/services/pro_analysis.py` 880. No analyzer extraction or facade reduction was done.
+- **P5:** not started. CI only triggers on `main`/`develop` (this work is on `production-readiness`), the PostgreSQL jobs still use the `postgres` superuser, no Playwright config/tests exist, and every release-gate checkbox remains unchecked.
+
+### Project hygiene
+
+- `.env` is correctly ignored and untracked; it still contains real MT5 credentials and a Fernet key. Rotate before any shared or production use; never print or commit the values.
+- Untracked leftovers remain intentionally uncommitted: `PHASE2_FIX_PLAN.md`, `PHASE2_PLAN.md`, `PHASE2_WORK_SUMMARY.md`, `app/config/__init__.py.backup`, and `clean_main.py`.
+- This audit updates `PRODUCTION_READINESS_PLAN.md`, `README.md`, `MEMORY.md`, `ARCHITECTURE.md`, `SAAS_SECURITY.md`, and `PWA_APP_INTERFACE_PLAN.md` to the 2026-12-10 state.
+
+### Gate status after this audit
+
+| Gate | Status |
+|---|---|
+| P0 | **PASSED** (2026-12-09) |
+| P1 | **NOT MET** — foundation committed, PG/RLS/worker evidence red |
+| P2 | **NOT MET** — migrations/scoping partial, downgrade/backfill/projection gaps |
+| P3 | **NOT STARTED** |
+| P4 | **NOT STARTED** |
+| P5 | **NOT STARTED** |
+
+**Next move:** fix P1.6 and the guard/claim defects before adding more P2 surface; then repair the migration 21/22 up-down path and remove global strategy/scorecard/cost exposure from tenant responses; then P3, P4, and the release gates.
 
 ---
 

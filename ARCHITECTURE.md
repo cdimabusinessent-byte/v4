@@ -8,8 +8,8 @@ The web process does not activate an MT5 account. Profile selection creates dura
 
 See `SAAS_SECURITY.md` for the threat model and deployment invariants.
 
-> **Production readiness status (2026-12-09): P0 PASSED; NOT PRODUCTION-READY.**
-> The architecture below describes the intended design. The P0 authorization boundary is complete: private routes resolve a session/platform principal or fail closed, positions/queue/execution paths are tenant-scoped, emergency and runtime halts are tenant-isolated, and `/legacy-dashboard` returns 307/410 in production. PostgreSQL RLS is still not exercised with a non-bypass role, and worker leases/claims still break under enforced RLS; tenant-safe projections and risk/cost scoping remain P2. The active sequence is `PRODUCTION_READINESS_PLAN.md` (P1 RLS/worker fencing → P2 tenant data → P3 SaaS lifecycle → P4 cleanup). Treat this document as design intent until those gates pass. See `AUDIT_MEMORY.md` → “2026-12-09 P0 Closure Re-Audit”.
+> **Production readiness status (2026-12-10): P0 PASSED; P1/P2 EXIT GATES NOT MET; NOT PRODUCTION-READY.**
+> The architecture below describes the intended design. The P0 authorization boundary is complete: private routes resolve a session/platform principal or fail closed, positions/queue/execution paths are tenant-scoped, emergency and runtime halts are tenant-isolated, and `/legacy-dashboard` returns 307/410 in production. P1 (`7214b03`) adds roles, a startup guard, tenant transactions, and claim fencing, but PostgreSQL RLS is still unverified: the PG suite aborts because `beacon_app` is not provisioned, CI uses the `postgres` superuser, the guard table list mismatches the schema, and the claim path still refreshes after commit. P2 (`b8180c4`) adds evidence/cost/risk scoping and migrations 20–22, but the downgrade/backfill path and tenant projections remain incomplete. The active sequence is `PRODUCTION_READINESS_PLAN.md` (P1 RLS/worker evidence → P2 tenant data → P3 SaaS lifecycle → P4 cleanup → P5 release). Treat this document as design intent until those gates pass. See `AUDIT_MEMORY.md` → “2026-12-10 P1/P2 Verification Re-Audit”.
 
 ## Strategy governance
 
@@ -110,8 +110,8 @@ No UI action arms live trading. Position management requires an exact current br
 The gap between this design and a production-ready deployment is tracked in `PRODUCTION_READINESS_PLAN.md`:
 
 1. **P0 — Authorization boundary:** **complete 2026-12-09** — session/platform dependencies, legacy-route hardening, tenant-scoped positions/queue/execution, tenant-scoped emergency and runtime halts, negative suites green.
-2. **P1 — Real RLS:** non-bypass PostgreSQL app role, startup guard, tenant-bound worker sessions, fenced job claims, repaired PG tests/CI.
-3. **P2 — Tenant data completeness:** evidence/operations/risk/ledger/cost/research scoping; migrations 20/21; tenant-safe projections.
+2. **P1 — Real RLS:** **partial (exit gate not met)** — roles/guard/tenant transaction/fencing committed; PG tests still abort on missing `beacon_app`, CI uses a superuser, the guard table list is wrong, and claims still refresh after commit.
+3. **P2 — Tenant data completeness:** **partial (exit gate not met)** — migrations 20–22 and evidence/operations/risk/cost/research scoping committed; downgrade/backfill and tenant projections still incomplete.
 4. **P3 — SaaS lifecycle:** privacy export/delete processing, entitlements, session/device controls, registration/admin, production config.
 5. **P4 — Architecture cleanup:** remove dead config/model duplicates, finish `trading.py`/`main.py`/pro-analysis decomposition behind compatibility shims.
 6. **P5 — Release gates:** two-tenant API/browser suites, non-superuser RLS, migration up/down, staging rollout.
