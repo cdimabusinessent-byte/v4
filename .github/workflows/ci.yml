@@ -48,7 +48,17 @@ jobs:
           pip install -r requirements-test.txt
 
       - name: Run SQLite tests
-        run: pytest tests/ -v --tb=short -x
+        shell: bash
+        run: |
+          set -o pipefail
+          pytest tests/ -v --tb=short -x 2>&1 | tee pytest.log
+          status=$?
+          if [ "$status" -ne 0 ]; then
+            grep -E "^(FAILED|ERROR)|^E   " pytest.log | tail -n 40 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+          fi
+          exit "$status"
 
   integration-tests-postgres:
     name: Integration Tests (PostgreSQL)
