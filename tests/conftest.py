@@ -25,6 +25,13 @@ def _database_name(url: URL) -> str:
     return url.database
 
 
+def _psycopg_url(url: URL) -> URL:
+    """Use the installed psycopg v3 driver for bare postgresql:// URLs."""
+    if url.drivername in {"postgresql", "postgres"}:
+        return url.set(drivername="postgresql+psycopg")
+    return url
+
+
 def _quote_identifier(engine, identifier: str) -> str:
     return engine.dialect.identifier_preparer.quote(identifier)
 
@@ -98,8 +105,8 @@ def postgres_container():
 @pytest.fixture(scope="session")
 def postgres_admin_url(postgres_container) -> URL:
     if isinstance(postgres_container, str):
-        return make_url(postgres_container)
-    return make_url(postgres_container.get_connection_url())
+        return _psycopg_url(make_url(postgres_container))
+    return _psycopg_url(make_url(postgres_container.get_connection_url()))
 
 
 @pytest.fixture(scope="session")
