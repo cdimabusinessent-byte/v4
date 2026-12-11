@@ -129,11 +129,16 @@ invalidation, and a structural stop.
 
 | Strategy | Trigger | Filter | Invalidation |
 |---|---|---|---|
-| smart-money-concepts | sweep of the 25-bar extreme, close back inside | displacement bar: body ≥ 0.4 ATR and close in the outer 40 % of the range | beyond the sweep wick |
+| smart-money-concepts | sweep of the 25-bar extreme, close back inside | displacement bar: the **next** bar has body ≥ 0.4 ATR and closes in the outer 40 % of its own range | beyond the sweep wick |
 | pivot-breakout | confirmed pivot break with candle anatomy (wick rejection or close through) | pivot fresh (≤ 40 bars); volume raises confidence by 0.06, it does not gate | beyond the 5-bar swing, or the rejected pivot |
 | sentiment-bias | manual bias beyond ±0.25 | price beyond the 50-bar EMA and the last bar following through | beyond the 10-bar swing |
 
 All three keep the shared 2 ATR risk cap and the wrong-side guard.
+
+The SMC displacement is measured on the bar **after** the sweep. The sweep bar carries
+the long wick that made the grab, so its close sits near one edge of a wide range and the
+close-position test almost never passes there. Measured on the bench: 1 of 18 sweeps passed
+the test on the sweep bar; 5 of 18 pass it on the next bar. Do not move the test back.
 
 Two deviations from the audit plan: the SMC fair-value-gap filter is not implemented
 (a gap-detection pass does not exist), and there is no timestamped sentiment feed, so the
@@ -297,13 +302,13 @@ expectancy also rises, and expectancy cannot be measured here yet.
 | `BAND_ATR` | grid.py | 1.0 | Wider bands, fewer entries | Grid trades smaller moves |
 | `BAND_ATR` spread guard | scalping.py | 25 % of ATR | More scalps, weaker cost cover | Fewer scalps |
 | `MAX_STRUCTURE_RISK_ATR` | modules/utils.py | 2.0 | Fewer refused setups, wider risk | More setups refused |
-| `BODY_ATR` / `CLOSE_POSITION` | smart_money_concepts.py | 0.4 / 0.6 | Fewer sweeps qualify | Weaker displacement counts |
+| `BODY_ATR` / `CLOSE_POSITION` | smart_money_concepts.py | 0.4 / 0.6, on the bar after the sweep | Fewer sweeps qualify | Weaker displacement counts |
 | `FRESH_BARS` | pivot_breakout.py | 40 | Older pivots allowed | Only very new pivots |
 | `VOLUME_BONUS` | pivot_breakout.py | 0.06 | Volume moves confidence more | Volume barely matters |
 | `SWING_BARS` | pivot_breakout.py | 5 | Wider stop, fewer fake-outs | Tighter stop, more stop-outs |
 | Stop buffer / reward | modules/utils.py | 0.5 ATR / 2.0 R | Stops survive more noise | Stops sit closer to the level |
 | `minimum_samples` | strategy_attribution.py | 30 | Cells need more evidence before the gate uses them | The gate switches on sooner, on thinner evidence |
-| `STRATEGY_SET_VERSION` | version.py | `2026-12-10.1` | Bump it after any rule change; never edit an old value | — |
+| `STRATEGY_SET_VERSION` | version.py | `2026-12-10.6` | Bump it after any rule change; never edit an old value | — |
 | Regime thresholds | regime.py | see file | — | Re-run `tests/test_regime_classifier.py` |
 
 Two knobs are linked. `MIN_EV_BPS` and the cost passed from `app/services/trading.py`
@@ -345,11 +350,14 @@ In priority order. Each item states how you know it worked.
    `pattern-heuristic` and `multi-timeframe-confluence` still use fixed levels; they are
    experimental and produce no entries on the bench.
 6. **SMC, pivot-breakout and sentiment-bias upgrades — done.** Trigger, filter and
-   invalidation per the table in section 2. On the bench they now fire 1, 18 and 18 times
-   per 1100 bars (before: 18, 0 and 515). The sweep is the rare part for SMC; displacement
-   rejects 17 of its 18 sweeps. The 2 ATR cap is the main limit for sentiment-bias (441
-   refusals). These rates may be too strict to contribute to the ensemble, so the next step
-   is to check them on real series before loosening any filter.
+   invalidation per the table in section 2. Version `.6` moves the SMC displacement test to
+   the bar after the sweep, and the stop still sits beyond the sweep wick under the 2 ATR
+   cap. On the bench the three fire 1, 18 and 18 times per 1100 bars (before: 18, 0 and 515).
+   Displacement now passes 5 of the 18 SMC sweeps instead of 1; the wrong-side guard then
+   refuses 4 of the 5, because the next bar often trades back through the wick. The 2 ATR cap
+   is the main limit for sentiment-bias (441 refusals). These rates may be too strict to
+   contribute to the ensemble, so the next step is to check them on real series before
+   loosening any filter.
 7. **Scalping holding time.** Needs the executor. A 1m scalp with no time stop is an
    unmanaged position.
 
@@ -368,6 +376,7 @@ Do not start item 1 or 2 by changing strategy thresholds. That would confuse two
 | Momentum bought falling histograms | Any positive histogram qualified | Slope required, ROC/VWAP agreement |
 | 1m traded 16–22 % of bars | No cost in the decision | Cost-aware EV gate |
 | Correlated pair counted as two voters | No independence check | Correlation limit 0.5 |
+| SMC displacement almost never passed | Test ran on the sweep bar, whose long wick sets the close position | Test on the bar after the sweep: 5 of 18 sweeps pass instead of 1 |
 
 ## 9. File map
 

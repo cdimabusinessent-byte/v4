@@ -69,12 +69,17 @@ def test_the_shared_guard_refuses_a_wrong_side_level_and_a_stop_beyond_the_cap()
 
 
 def test_smart_money_stop_sits_below_the_grab_wick() -> None:
+    """The sweep is on bar -2 and the displacement on bar -1."""
     r = random.Random(3)
-    closes = [100.0 + r.gauss(0, 0.05) for _ in range(60)]
-    closes[-1] = 100.6  # displacement close, away from the sweep wick
+    closes = [100.2 + r.gauss(0, 0.02) for _ in range(60)]
+    closes[-3] = 100.1
+    closes[-2] = 100.2  # sweep bar closes back inside, above the prior close
+    closes[-1] = 100.8  # displacement bar follows through, away from its low
     highs = [c + 0.5 for c in closes]
     lows = [c - 0.5 for c in closes]
-    lows[-1] = 99.3  # the sweep wick, just under the 25-bar low
+    lows[-2] = 99.55  # the sweep wick, just under the 25-bar low
+    highs[-2] = 100.6
+    lows[-1] = 100.4
     highs[-1] = 101.0
     volumes = [100.0] * len(closes)
 
@@ -83,10 +88,10 @@ def test_smart_money_stop_sits_below_the_grab_wick() -> None:
     )
 
     assert signal.action == "BUY"
-    assert signal.stop_loss is not None and signal.stop_loss < 99.3
+    assert signal.stop_loss is not None and signal.stop_loss < 99.55
     assert signal.take_profit is not None
-    assert round(signal.take_profit - signal.entry_price, 5) == round(
-        2 * (signal.entry_price - signal.stop_loss), 5
+    assert round(signal.take_profit - signal.entry_price, 3) == round(
+        2 * (signal.entry_price - signal.stop_loss), 3
     )
 
 

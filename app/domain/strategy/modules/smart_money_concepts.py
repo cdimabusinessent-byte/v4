@@ -2,10 +2,15 @@
 
 The setup now needs three things, not one:
 
-1. **Sweep.** The bar takes out the 25-bar extreme.
-2. **Rejection.** The close comes back inside the range.
-3. **Displacement.** The bar has a real body (at least 0.4 ATR) and closes in
-   the outer 40 % of its range. A sweep with a doji close is not a signal.
+1. **Sweep.** A bar takes out the 25-bar extreme.
+2. **Rejection.** That bar closes back inside the range.
+3. **Displacement.** The **next** bar has a real body (at least 0.4 ATR) and closes
+   in the outer 40 % of its own range.
+
+The displacement is measured on the bar after the sweep, not on the sweep bar. The
+sweep bar carries the long wick that made the liquidity grab, so its close is almost
+always near its edge and the close-position test almost never passes. The next bar is
+the one that must show the real move.
 
 The stop sits beyond the wick that swept, and the risk cap from
 ``_build_structural_signal`` limits how far that is.
@@ -36,7 +41,7 @@ def create_module() -> CallableStrategyModule:
         price = closes[-1]
         atr_abs = max(atr_pct * price, price * 1e-9)
 
-        if len(closes) < LOOKBACK + 1:
+        if len(closes) < LOOKBACK + 2:
             return _build_signal(
                 "smart-money-concepts",
                 "HOLD",
@@ -47,19 +52,19 @@ def create_module() -> CallableStrategyModule:
                 "Wait for history.",
             )
 
-        prev_high = max(highs[-LOOKBACK - 1:-1])
-        prev_low = min(lows[-LOOKBACK - 1:-1])
-        grabbed_liquidity_down = lows[-1] < prev_low and closes[-1] > closes[-2]
-        grabbed_liquidity_up = highs[-1] > prev_high and closes[-1] < closes[-2]
+        prev_high = max(highs[-LOOKBACK - 2:-2])
+        prev_low = min(lows[-LOOKBACK - 2:-2])
+        grabbed_liquidity_down = lows[-2] < prev_low and closes[-2] > closes[-3]
+        grabbed_liquidity_up = highs[-2] > prev_high and closes[-2] < closes[-3]
 
         if grabbed_liquidity_down:
             action = "BUY"
             level = prev_low
-            stop_level = lows[-1]
+            stop_level = lows[-2]
         elif grabbed_liquidity_up:
             action = "SELL"
             level = prev_high
-            stop_level = highs[-1]
+            stop_level = highs[-2]
         else:
             return _build_signal(
                 "smart-money-concepts",
@@ -71,7 +76,9 @@ def create_module() -> CallableStrategyModule:
                 "Wait for a sweep of the range followed by a rejection close.",
             )
 
-        # Displacement: the rejection must have a body and close away from the wick.
+        # Displacement: the bar after the sweep must have a body, follow through,
+        # and close away from its own wick. The sweep bar is excluded: its wick is
+        # what made the grab, so it can rarely pass a close-position test.
         bar_range = highs[-1] - lows[-1]
         bar_open = context.opens[-1] if context.opens else closes[-2]
         body = abs(closes[-1] - bar_open)
@@ -88,16 +95,19 @@ def create_module() -> CallableStrategyModule:
                 price,
                 atr_pct,
                 (
-                    f"Sweep found, but the bar is not a displacement bar "
-                    f"(body {body / atr_abs:.2f} ATR, close at {close_position:.0%} of the range)."
+                    f"Sweep found, but the next bar is not a displacement bar "
+                    f"(body {body / atr_abs:.2f} ATR, close at {close_position:.0%} of its range)."
                 ),
-                "Wait for a sweep followed by a body of at least 0.4 ATR closing away from the wick.",
+                (
+                    "Wait for a sweep followed by a body of at least 0.4 ATR "
+                    "closing away from its wick."
+                ),
             )
 
         confidence = 0.58 + (0.06 if body >= 0.7 * atr_abs else 0.0)
-        if action == "BUY" and price > highs[-2]:
+        if action == "BUY" and price > highs[-3]:
             confidence += 0.06
-        if action == "SELL" and price < lows[-2]:
+        if action == "SELL" and price < lows[-3]:
             confidence += 0.06
 
         side = "below" if action == "BUY" else "above"
@@ -110,8 +120,8 @@ def create_module() -> CallableStrategyModule:
             atr_abs,
             stop_level,
             (
-                f"Sweep of {level:.5f} rejected by a body of {body / atr_abs:.2f} ATR "
-                f"closing at {close_position:.0%} of the range; stop {side} the sweep wick."
+                f"Sweep of {level:.5f} followed by a displacement body of {body / atr_abs:.2f} ATR "
+                f"closing at {close_position:.0%} of its range; stop {side} the sweep wick."
             ),
             "Stop beyond the sweep wick; target 2R; exit if the range fails.",
         )
