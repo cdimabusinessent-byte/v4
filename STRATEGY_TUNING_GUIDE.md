@@ -398,6 +398,7 @@ Do not start item 1 or 2 by changing strategy thresholds. That would confuse two
 | `tests/test_strategy_outcome_labels.py` | TP-before-SL label, bar path, management state, short rows, close scope |
 | `tests/test_cell_calibration.py` | Per-cell hit rate, sample size, fallback policy |
 | `tests/test_timeframe_coverage.py` | Two strategies per traded timeframe, 1d behaviour |
+| `tests/test_web_sign_in.py` | Web sign-in and every workspace page load |
 | `tests/test_structure_stops.py` | Structural stop, 2R target, chase and wrong-side guards |
 | `tests/test_regime_classifier.py` | Regime accuracy and stability gates |
 | `tests/test_signal_contract.py` | Quorum, HOLD semantics, abstention |

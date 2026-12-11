@@ -52,7 +52,12 @@ def build_auth_router(
     ) -> JSONResponse:
         limiter: Any = request.app.state.auth_rate_limiter
         key = _build_auth_rate_limit_key(request, "web-login", payload.email)
-        limiter.check(db, key)
+        retry_after = limiter.retry_after_seconds(db, key)
+        if retry_after is not None:
+            raise HTTPException(
+                status_code=429,
+                detail=f"Too many login attempts. Retry in {retry_after} seconds.",
+            )
         try:
             result = auth.login_user(db, payload)
         except ValueError as exc:
