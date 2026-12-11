@@ -6,7 +6,8 @@ set +e
 pytest "$@" 2>&1 | tee pytest.log
 status=${PIPESTATUS[0]}
 if [ "$status" -ne 0 ]; then
-  tail -n 80 pytest.log | while IFS= read -r line; do
+  # GitHub keeps the first ten annotations, so emit the end of the log.
+  tail -n 12 pytest.log | while IFS= read -r line; do
     echo "::error title=pytest::$line"
   done
 fi
