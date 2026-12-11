@@ -147,8 +147,34 @@ vote vectors (+1 BUY, −1 SELL, 0 HOLD). The replay is stateless: it uses only 
 the caller passed. Do not replace it with a cached history. A cached history would make a
 decision depend on call order, and the golden signals would stop being reproducible.
 
-`p_hit` in the EV formula is the mean contributor confidence today. It is **not** a
-calibrated probability. Treat the gate as a cost floor, not a forecast.
+### Calibration of `p_hit`
+
+`p_hit` is the probability the trade reaches its take profit before its stop. Two sources
+feed it:
+
+1. **Measured.** `StrategyProbabilityCalibrator.cell_estimates` counts closed attribution
+   rows per `(strategy, timeframe, regime, strategy_version)` where `hit_target` is set.
+   The value is a Jeffreys posterior, `(wins + 0.5) / (samples + 1)`.
+2. **Neutral.** `0.5` with `source = "neutral"` when the cell has fewer than 30 closed
+   trades. It is never shown as a measured rate.
+
+The policy is **all-or-nothing**. The engine uses the measured rate only when every
+contributing strategy has a full cell for the current timeframe and regime. Otherwise it
+keeps the mean contributor confidence. A mix of measured and guessed values inside one
+expected-value sum would be worse than one stated assumption.
+
+Two labels are stored, because they answer different questions:
+
+- `hit_target` — did the exit reach the planned take profit. The EV gate uses this.
+- `net_positive` — did the row finish above zero after costs. The scorecard uses this.
+
+A rule change must bump `app/domain/strategy/version.py::STRATEGY_SET_VERSION`. Outcomes
+from an older version never enter a new cell, so a tuned strategy starts clean instead of
+inheriting results from rules it no longer uses.
+
+Known limit: `hit_target` is derived from the exit fill against the entry level. A stop
+touched inside a bar that later recovers is not visible unless the position exits there.
+A tick-level label needs the execution path, not the journal.
 
 Regime weights live in `app/domain/strategy/modules/utils.py::_weight_by_regime`. They
 scale votes; they do not change eligibility.
@@ -169,7 +195,9 @@ Follow these steps in order. Do not skip step 2 or step 5.
    - regime accuracy ≥ 80 % and ≤ 5 flips per 100 bars;
    - a strategy never votes outside its eligible matrix;
    - two contributors are required, and correlated pairs are blocked;
-   - the EV gate blocks a high-cost entry and keeps a low-cost one.
+   - the EV gate blocks a high-cost entry and keeps a low-cost one;
+   - a short trade is recorded, and a close labels only the entry that exited;
+   - a measured hit rate needs a full cell, and a partial set falls back to confidence.
 6. **Regenerate the goldens only when decisions must change**, with
    `.venv/bin/python tools/gen_golden.py`. Say in the commit why the old signals were
    wrong. `tests/test_signal_parity.py` then proves the rest of the stack still agrees.
@@ -228,6 +256,8 @@ expectancy also rises, and expectancy cannot be measured here yet.
 | `MAX_ADX` | mean_reversion.py | 18 | Lets reversion run in mild trends | Vetoes more |
 | `BAND_ATR` | grid.py | 1.0 | Wider bands, fewer entries | Grid trades smaller moves |
 | `BAND_ATR` spread guard | scalping.py | 25 % of ATR | More scalps, weaker cost cover | Fewer scalps |
+| `minimum_samples` | strategy_attribution.py | 30 | Cells need more evidence before the gate uses them | The gate switches on sooner, on thinner evidence |
+| `STRATEGY_SET_VERSION` | version.py | `2026-12-10.1` | Bump it after any rule change; never edit an old value | — |
 | Regime thresholds | regime.py | see file | — | Re-run `tests/test_regime_classifier.py` |
 
 Two knobs are linked. `MIN_EV_BPS` and the cost passed from `app/services/trading.py`
@@ -238,10 +268,14 @@ the real spread.
 
 In priority order. Each item states how you know it worked.
 
-1. **Calibrate `p_hit`.** Replace mean contributor confidence with a measured hit rate per
-   strategy and regime. Needs the outcome ledger and enough samples. Done when the EV
-   gate uses a probability with a confidence interval, and the calibration report shows
-   reliability within 10 percentage points.
+1. **Calibrate `p_hit` — built, waiting for data.** The ledger labels, the per-cell
+   estimator, the version guard and the engine input exist, and 6 tests cover them. The
+   EV gate still uses mean confidence in practice, because no cell has 30 closed trades:
+   the workspace has no broker fills. A synthetic replay reached 91.7 % over 12 samples
+   and 100 % on the strong 1m drift, which shows the drift and not the strategy, so it
+   does not qualify. Done when real or paper trades fill the cells, the gate switches on,
+   and the reliability plot is within 10 percentage points. Do not lower the 30-sample
+   floor to make the gate switch on earlier.
 2. **Real-series validation.** Feed recorded bid/ask series through
    `tools/strategy_bench.py` and compare. Done when the flat/trend ratios hold on real
    data and the comparison is in the audit document.
@@ -286,12 +320,16 @@ Do not start item 1 or 2 by changing strategy thresholds. That would confuse two
 | `app/domain/strategy/independence.py` | Vote replay and correlation |
 | `app/domain/strategy/modules/utils.py` | Regime weights, shared helpers |
 | `app/domain/strategy/modules/*.py` | One file per strategy |
-| `app/services/trading.py` | Passes `spread_pct` and `cost_bps` on 1m |
+| `app/services/trading.py` | Passes `spread_pct`, `cost_bps` and the measured hit rate |
+| `app/services/strategy_attribution.py` | Outcome labels and per-cell hit rates |
+| `app/domain/strategy/version.py` | Rule-set version stored on every outcome row |
 | `tools/strategy_bench.py` | Reproduces the baseline above |
 | `tools/gen_golden.py` | Regenerates `tests/golden/signal_golden.json` |
 | `tests/test_strategy_setups.py` | Setup behaviour per strategy |
 | `tests/test_ev_gate.py` | Cost gate |
 | `tests/test_contributor_independence.py` | Correlation rule |
+| `tests/test_strategy_outcome_labels.py` | TP-before-SL label, short rows, close scope |
+| `tests/test_cell_calibration.py` | Per-cell hit rate, sample size, fallback policy |
 | `tests/test_regime_classifier.py` | Regime accuracy and stability gates |
 | `tests/test_signal_contract.py` | Quorum, HOLD semantics, abstention |
 | `tests/golden/signal_golden.json` | Frozen decisions for parity |
