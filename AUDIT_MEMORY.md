@@ -210,7 +210,50 @@ The original audit was correct that the project is not production-ready, but sev
 | P4 | **NOT STARTED** |
 | P5 | **NOT STARTED** |
 
+> **Superseded for P1:** this table records the 2026-12-10 state. P1 was repaired and passed on 2026-12-11; see “2026-12-11 P1 Remediation Verification” below.
+
 **Next move:** fix P1.6 and the guard/claim defects before adding more P2 surface; then repair the migration 21/22 up-down path and remove global strategy/scorecard/cost exposure from tenant responses; then P3, P4, and the release gates.
+
+---
+
+## ✅ 2026-12-11 P1 Remediation Verification
+
+**Scope:** branch `production-readiness` at `274457c`; migration head `20261202_000022`. Repair commits: `06ad5fc` (RLS guard/worker fencing/PG tests), `0cc2924` (Windows-only MT5 dependency), `786d397` (pytest import path), `53cb741` (Decimal shadowing), `e11b948`/`4367b1d`/`d0dbf13`/`7cdc10b`/`305522d` (CI PostgreSQL roles and failure annotations), `8b54b4f` (psycopg URL normalization), `274457c` (research-ingest scope fix; fatal-lint gate). Closing tag: `production-p1-rls-worker-fencing-2026-12-11`.
+
+**Verdict:** **P0 remains PASSED; P1 is now PASSED; P2 remains NOT MET.** P1 was re-verified against a real PostgreSQL instance in CI with the application connected as a `NOBYPASSRLS` role. The 2026-12-10 findings above are historical; each P1 finding was repaired and is covered below.
+
+### P1 findings — repaired
+
+1. **Non-superuser PostgreSQL evidence exists.** `tests/conftest.py` provisions `beacon_migrator` (DDL, `BYPASSRLS`) and `beacon_app` (DML, `NOBYPASSRLS`), migrates as the migrator, and runs assertions through an app-role engine. CI run `48765508488` (commit `274457c`) is green for `PostgreSQL RLS Tests`, `Integration Tests (PostgreSQL)`, and `Worker Lease Fencing Tests`. The suite keeps the admin connection only for role/database provisioning.
+2. **Fenced worker lifecycle.** `Mt5ExecutionService.claim_next_job()`, `release_stale_claims()`, `heartbeat_claim()`, `complete_job()`, and `fail_job()` operate inside tenant transactions, validate the live lease/fencing token, and avoid post-commit refreshes. `app/mt5_worker.py` uses `WorkerSessionLocal` with `expire_on_commit=False`.
+3. **Startup guard matches the schema.** `app/services/rls_manifest.py` is the canonical list of **26** tenant tables enabled by migrations `000017`, `000020`, and `000022`. `app/services/rls.py` requires each manifest table to exist with `ENABLE ROW LEVEL SECURITY`, `FORCE ROW LEVEL SECURITY`, and an applicable policy referencing `app.tenant_id`; production fails closed. Auth tables, `tenants`, `tenant_memberships`, `app_users`, `mobile_sessions`, and global strategy tables are intentionally excluded.
+4. **Tenant GUC survives nested commits.** `set_database_tenant()` installs an `after_begin` hook that reapplies `app.tenant_id` on every new transaction, so internal commits in `PositionManagementService.activate()/apply()` and `ExecutionCostService.record()` no longer drop tenant scope.
+5. **Grants/default privileges are database-agnostic.** `deploy/postgres/roles.sql` no longer depends on `CREATE DATABASE`; default privileges are granted for objects created by `beacon_migrator`, and the fixture applies the bootstrap before Alembic runs.
+
+### Verification evidence
+
+- **CI (authoritative, Linux + PostgreSQL 16):** run `48765508488` at `274457c` — all jobs green: `Unit Tests (SQLite)`, `PostgreSQL RLS Tests`, `Integration Tests (PostgreSQL)`, `Worker Lease Fencing Tests`, `Lint & Typecheck` (fatal `E9/F63/F7/F82` blocking; full 587-finding Ruff baseline and MyPy advisory until P4). `Build Docker Image` is skipped by design on this branch.
+- **Local SQLite:** `183 passed, 13 skipped, 1 warning` on Python 3.13 and 3.14; the 13 skips are the PostgreSQL/RLS/worker tests gated by `RUN_POSTGRES_TESTS=1`.
+- **Local PostgreSQL:** `196 passed` as `beacon_app` (before the Decimal test fix; CI re-ran the full suite after it).
+
+### P2 — still NOT MET (unchanged)
+
+The 2026-12-10 P2 findings remain open: the SQLite downgrade fails at migration 22, migration 21 can mis-tag legacy global-halt rows as the platform tenant, tenant projections still include the global strategy registry/scorecards, and platform cost profiles return every tenant. Do not start P3/P5 or PWA launch work until these are repaired and re-verified.
+
+### Gate status after this verification
+
+| Gate | Status |
+|---|---|
+| P0 | **PASSED** (2026-12-09) |
+| P1 | **PASSED** (2026-12-11) — PG suite green as `beacon_app`; CI run `48765508488` |
+| P2 | **NOT MET** — migration downgrade/backfill and projection/cost scoping remain open |
+| P3 | **NOT STARTED** |
+| P4 | **NOT STARTED** — full Ruff baseline (587 findings) and MyPy are advisory |
+| P5 | **NOT STARTED** — managed Supabase/HF/Netlify provisioning not started |
+
+**Net assessment of the selected fixes 1–4:** they are **net progress, not breakage.** The SQLite/local path is unchanged and green, the PostgreSQL path now executes the same tests as a genuinely restricted role, and the worker/guard defects found on 2026-12-10 are closed with regression coverage. Two caveats remain honest: P1 is verified against CI PostgreSQL, not yet against the managed Supabase project, and P2’s downgrade/projection gaps are still real.
+
+**Next move:** repair P2 — make migration 22 downgrade SQLite-safe, make migration 21 backfill deterministic for legacy halt rows, and tenant-scope the strategy/scorecard and platform cost projections. Then provision Supabase/HF/Netlify and re-run the gates against the managed environment.
 
 ---
 

@@ -1,14 +1,14 @@
 # Beacon V4 — Production Readiness Remediation Plan
 
-**Status:** Active — P0 exit gate **PASSED** (2026-12-09); P1/P2 foundations committed but their exit gates are **NOT MET** (2026-12-10 re-audit); no production release yet
+**Status:** Active — P0 exit gate **PASSED** (2026-12-09); P1 exit gate **PASSED** (2026-12-11); P2 foundation committed but its exit gate is **NOT MET**; no production release yet
 **Created:** 2026-12-08
 **Baseline:** `master` @ `879b5e9`, migration `20261202_000018`
 **Evidence:** `AUDIT_REPORT_2026-12-06.md` plus the 2026-12-08/09 commits and the 2026-12-10 code, SQLite, TestClient, and PostgreSQL probes
-**Objective:** Reach a defensible production-ready state for multi-tenant SaaS without breaking existing local/desktop behavior or regressing the SQLite baseline. The current SQLite suite is `181 passed, 10 skipped, 1 warning`; the 10 skips are PostgreSQL/RLS/worker tests gated by `RUN_POSTGRES_TESTS=1`.
+**Objective:** Reach a defensible production-ready state for multi-tenant SaaS without breaking existing local/desktop behavior or regressing the SQLite baseline. The current SQLite suite is `183 passed, 13 skipped, 1 warning`; the 13 skips are PostgreSQL/RLS/worker tests gated by `RUN_POSTGRES_TESTS=1`. With PostgreSQL enabled the full suite is `196 passed`.
 
 **Cloud topology (proposed 2026-12-10):** the delivery target for this plan is GitHub + Supabase (PostgreSQL) + Hugging Face Spaces (web/API) + Netlify (front door/static), with a separate Windows execution host for MT5. The platform-specific implementation, constraints, and runbooks are in [`CLOUD_DEPLOYMENT_PLAN.md`](CLOUD_DEPLOYMENT_PLAN.md). That plan maps onto P0–P5 and does not mark any gate complete.
 
-**Current execution snapshot (2026-12-10):** P0 is **complete** (closure tag `production-p0-auth-2026-12-09`). P1 (`7214b03`, tag `production-p1-rls-worker-fencing-2026-12-09`) and P2 (`b8180c4`, tag `production-p2-tenant-evidence-ledger-2026-12-09`) are **foundation-only and not accepted**. The full SQLite suite is `181 passed, 10 skipped, 1 warning`. P1 is red because the PG suite aborts at migration 20 (`role "beacon_app" does not exist`), CI still runs as the `postgres` superuser, the new startup guard checks tables/columns that do not exist (including a non-existent `strategies` table), and `claim_next_job()` still commits then refreshes outside the tenant transaction. P2 has real evidence/operations/risk/cost/research scoping and migrations 20–22, but the SQLite downgrade fails at migration 22, migration 21 can mis-tag legacy global halt rows as the platform tenant, and tenant projections still include the global strategy registry/scorecards and all-tenant cost profiles. See `AUDIT_MEMORY.md` → "2026-12-10 P1/P2 Verification Re-Audit". P3–P5 are not started.
+**Current execution snapshot (2026-12-11):** P0 is **complete** (closure tag `production-p0-auth-2026-12-09`). P1 is **complete** (`06ad5fc` plus the CI/test repairs through `274457c`; tag `production-p1-rls-worker-fencing-2026-12-11`). The PostgreSQL suite runs as `beacon_app` with `beacon_migrator` owning DDL, the startup guard matches the schema, claims/heartbeats/completions are fenced in tenant transactions, and CI run `48765508488` is green for SQLite and all three PostgreSQL jobs. The full SQLite suite is `183 passed, 13 skipped, 1 warning`; with PostgreSQL enabled it is `196 passed`. P2 remains **foundation-only and not accepted**: migrations 20–22 and the new evidence/operations/risk/cost/research scoping exist, but the SQLite downgrade fails at migration 22, migration 21 can mis-tag legacy global halt rows as the platform tenant, and tenant projections still include the global strategy registry/scorecards and all-tenant cost profiles. See `AUDIT_MEMORY.md` → "2026-12-11 P1 Remediation Verification" and "2026-12-10 P1/P2 Verification Re-Audit". P3–P5 are not started. Managed Supabase/HF/Netlify provisioning is still pending; P1 is verified against PostgreSQL in CI, not yet against the production Supabase project.
 
 | P0 task | Current status | Remaining blocker |
 |---|---|---|
@@ -20,9 +20,9 @@
 | P0.6 | **Complete** | Journal/ML/operations/analysis/positions hardened; platform routes require platform access |
 | P0.7 | **Complete** | 28 collected tests (23 test functions) across the four new suites; full suite `176 passed, 10 skipped` |
 
-**Residual P0-adjacent gaps (not exit-gate blockers, tracked in P1/P2):** `run_auto_cycle` still opens new trades only for the reserved `local` tenant; per-tenant scheduled cycles are command-driven. PostgreSQL RLS, non-bypass roles, worker lease/fencing, platform-wide projection exposure, and per-tenant risk-ledger/cost accounting remain P1/P2 work. Platform admin routes stay closed until an operator runs the bootstrap CLI.
+**Residual P0-adjacent gaps (not exit-gate blockers):** `run_auto_cycle` still opens new trades only for the reserved `local` tenant; per-tenant scheduled cycles are command-driven. P1 (PostgreSQL RLS, non-bypass roles, worker lease/fencing) is now passed; platform-wide projection exposure and per-tenant risk-ledger/cost accounting remain P2 work. Platform admin routes stay closed until an operator runs the bootstrap CLI.
 
-**Do not start P3/P5 or PWA launch work until the P1 and P2 exit gates are green.** P2 code exists, but it is not accepted; treat migrations 20–22 and the new scoping as unverified until the P1 PostgreSQL role/guard/claim defects and the P2 downgrade/backfill/projection gaps are repaired.
+**Do not start P3/P5 or PWA launch work until the P2 exit gate is green.** P1 is accepted; P2 code exists but is not accepted. Treat migrations 20–22 and the new scoping as unverified until the P2 downgrade/backfill/projection gaps are repaired. Managed cloud provisioning is a separate gate and does not retroactively weaken the P1 evidence.
 
 ---
 
@@ -47,16 +47,16 @@ These rules apply to every task in this plan.
 
 ## 1. Current architecture snapshot
 
-> **Status note (2026-12-10):** this table is the plan-creation baseline. P0 closed the authorization boundary and tenant-scoped the execution/position paths. P1/P2 foundations now exist (`7214b03`, `b8180c4`), but their exit gates are **not met**: the PostgreSQL suite still cannot run as a non-bypass role, the startup guard’s table list is wrong, the claim path still refreshes after commit, and tenant projections still include global strategies/all-tenant cost profiles. The remaining rows are tracked in P1–P3.
+> **Status note (2026-12-11):** this table is the plan-creation baseline. P0 closed the authorization boundary and tenant-scoped the execution/position paths. P1 is now **passed**: the PostgreSQL suite runs as `beacon_app`, the startup guard matches the 26-table manifest, and claim/heartbeat/complete paths are fenced in tenant transactions. P2 remains **not met**: tenant projections still include global strategies/all-tenant cost profiles, and the migration 21/22 downgrade/backfill gates are open. The remaining rows are tracked in P2–P4.
 
 | Layer | Current implementation | Production gap |
 |---|---|---|
 | Web app | `app/main.py` (839 lines) creates the app, mounts 12 routers, and keeps legacy inline routes | Inline legacy routes use IP/optional control-key auth, not the session principal |
-| New UI | 8 Jinja workspaces under `app/api/dashboard.py`, session-authenticated via `require_current_principal` | Projections include platform-wide evidence/global state; `/legacy-dashboard` is unprotected |
+| New UI | 8 Jinja workspaces under `app/api/dashboard.py`, session-authenticated via `require_current_principal` | Tenant projections still include platform-wide evidence/global strategy/cost records (P2) |
 | Auth | `CurrentPrincipal` → `TenantScope`; scrypt passwords; HttpOnly cookie; CSRF HMAC | Legacy `enforce_operator_access`/`enforce_write_access` only check IP + optional shared key |
-| Tenancy | `tenant_id` on 21 private tables; migrations 17/18; forced RLS policies using `app.tenant_id` | `roles.sql`/guard exist (P1), but no test/CI role provisioning; startup guard table list mismatches the schema; several services still query globally |
-| Execution | Web queues `Mt5ExecutionJob`; one `app.mt5_worker` process per tenant/profile; lease + fencing token | Tenant transaction/DTO/fencing foundation exists; `claim_next_job()` still refreshes after commit and `release_stale_claims()` can drop the GUC |
-| Persistence | SQLite for dev; PostgreSQL required in production | Stale PG tests use removed model fields and the wrong GUC; they do not run |
+| Tenancy | 26 tenant tables across migrations 17/20/22; forced RLS using `app.tenant_id`; `beacon_migrator` DDL / `beacon_app` DML; guard + CI verified (P1) | Several services still query globally; P2 projection/service scoping remains open |
+| Execution | Web queues `Mt5ExecutionJob`; one `app.mt5_worker` process per tenant/profile; fenced claim/heartbeat/complete in tenant transactions (P1) | Position-management bookkeeping still commits internally, so a post-fill failure can partially commit; managed Windows worker host not provisioned |
+| Persistence | SQLite for dev; PostgreSQL required in production | PG suite is green as `beacon_app` in CI; the production Supabase project/roles are not provisioned yet |
 | UI projections | Typed Pydantic contracts with `schema_version: "1.0"` | `DeploymentEvidence`, restore drills, secret rotations, and global emergency state are exposed to every tenant |
 | Config/models | Packages exist, but dead `app/config.py` and `app/models.py` duplicates remain | Duplicate field definitions and duplicate placeholder classes create drift risk |
 
@@ -94,7 +94,7 @@ These rules apply to every task in this plan.
 
 This matrix is the contract for P0 and the route-security regression test.
 
-> **Current protection below is the pre-P0 baseline.** P0 closed the authorization boundary on 2026-12-09; the remaining gaps are P1/P2 and are tracked at the top. The target column is the contract.
+> **Current protection below is the pre-P0 baseline.** P0 closed the authorization boundary on 2026-12-09 and P1 passed on 2026-12-11; the remaining gaps are P2 and are tracked at the top. The target column is the contract.
 
 | Route group | Current protection | Target production protection |
 |---|---|---|
@@ -214,7 +214,7 @@ Prefer extracting them into `app/api/legacy.py` or the existing domain routers; 
 
 ### P1 — Make PostgreSQL RLS real (priority: blocker)
 
-> **Status (2026-12-10): PARTIAL — exit gate NOT MET.** Commit `7214b03` adds `deploy/postgres/roles.sql`, `app/services/rls.py`, `tenant_transaction()`, `WorkerSessionLocal`, `LeaseDTO`, migration 19 fencing columns, and lease validation in claims. The PostgreSQL suite aborts at migration 20 because `beacon_app` is not provisioned; CI still uses the `postgres` superuser; the tests still use `app.current_tenant_id` and removed model fields; the startup guard checks non-existent/mismatched tables; and `claim_next_job()` still refreshes after commit. P1.1–P1.5 are foundations only; P1.6 is not done. See `AUDIT_MEMORY.md` → "2026-12-10 P1/P2 Verification Re-Audit".
+> **Status (2026-12-11): PASSED.** P1.1–P1.6 are verified. `06ad5fc` adds the canonical `app/services/rls_manifest.py` (26 tenant tables), makes the startup guard validate `ENABLE`/`FORCE` RLS plus an applicable policy, reapplies `app.tenant_id` on every new transaction, and moves claim/release/heartbeat/complete into fenced tenant transactions. The PG fixture now provisions `beacon_migrator`/`beacon_app`, migrates as the migrator, and runs assertions as `NOBYPASSRLS`; CI run `48765508488` is green for all three PG jobs. Historical context: the 2026-12-10 re-audit found the original `7214b03` foundation red; see `AUDIT_MEMORY.md` → "2026-12-10 P1/P2 Verification Re-Audit".
 
 **Goal:** the production database enforces tenant isolation even if an application predicate is missed. Target: 3–5 days.
 
@@ -288,7 +288,7 @@ Prefer extracting them into `app/api/legacy.py` or the existing domain routers; 
 
 **P1 exit gate:** PG suite passes as `beacon_app`; worker lease/claim tests pass; no `InvalidRequestError: Could not refresh instance`; no silent lease retention; CI cannot run RLS as superuser.
 
-**Current result (2026-12-10): NOT MET.** One PG test run aborts during migration 20 with `role "beacon_app" does not exist`; the suite still targets `app.current_tenant_id` and old model fields, and CI uses the `postgres` superuser. Separately, the startup guard’s private-table list does not match the schema, and `claim_next_job()` still calls `refresh()` after commit. Do not tag P1 as complete until these are repaired and the suite runs as `beacon_app`.
+**Current result (2026-12-11): PASSED.** Local `RUN_POSTGRES_TESTS=1 pytest` is `196 passed`; the CI jobs at `274457c` (run `48765508488`) are green for SQLite, worker leases, RLS, and the full PostgreSQL suite. The 26-table manifest matches `pg_policies`; the startup guard accepts `beacon_app` and rejects a superuser; claims validate the live lease/fencing token; stale claims are requeued only after the owning lease is gone/superseded/expired; and no worker path refreshes after commit. The full Ruff baseline is advisory until P4 (587 pre-existing findings); fatal `E9/F63/F7/F82` checks are blocking and pass.
 
 ---
 
@@ -521,7 +521,7 @@ Staged rollout: synthetic two-tenant staging → two isolated paper workers → 
 |---|---|---|---|
 | M0 | Tag baseline; add switches/dependencies; route matrix test skeleton | — | Tag + test file committed |
 | M1 | P0.3–P0.7: legacy dashboard, positions IDOR, emergency scope, legacy route hardening | M0 | **Complete 2026-12-09** — tag `production-p0-auth-2026-12-09`; anonymous/cross-tenant probes pass; `176 passed, 10 skipped` |
-| M2 | P1.1–P1.6: app role, startup guard, worker sessions, lease/claim fencing, PG suite/CI | M1 | **Partial 2026-12-09** — tag `production-p1-rls-worker-fencing-2026-12-09`; PG non-superuser suite is **not green** (role missing, stale tests, guard/claim defects); exit gate not met |
+| M2 | P1.1–P1.6: app role, startup guard, worker sessions, lease/claim fencing, PG suite/CI | M1 | **Complete 2026-12-11** — tag `production-p1-rls-worker-fencing-2026-12-11`; PG suite green as `beacon_app` (`196 passed`); CI run `48765508488` green for SQLite + all PG jobs |
 | M3 | P2.1–P2.5: migrations 20/21, operations/risk/positions/costs/research/projection scoping | M2 | **Partial 2026-12-09** — tag `production-p2-tenant-evidence-ledger-2026-12-09`; migrations/scoping committed; downgrade, backfill, strategy projection, and cost-cohort gates not met |
 | M4 | P3.1–P3.6: privacy, entitlements, sessions, registration/admin, production config | M3 | SaaS lifecycle tests green |
 | M5 | P4.1–P4.6: dead modules, config dedupe, trading/pro-analysis/main decomposition, docs | M1 (parallel after) | Line-count targets + full suite |
@@ -570,4 +570,4 @@ A task is done only when:
 5. **Finish P2 projections.** Remove the global strategy registry/scorecards from tenant output or explicitly scope them, and replace the all-tenant platform cost list with a cohort-threshold aggregate.
 6. Only then start P3 (privacy/entitlements/token lifecycle), P4 cleanup, and P5 release gates. Update CI to cover the working branch and stop using the `postgres` superuser for RLS jobs.
 
-**Do not** begin with `trading.py` or `main.py` refactors or PWA launch work. The immediate blocker is making P1/P2 evidence real.
+**Do not** begin with `trading.py` or `main.py` refactors or PWA launch work. The immediate blocker is making P2 evidence real (migration downgrade/backfill and projection scoping).

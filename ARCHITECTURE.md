@@ -8,8 +8,8 @@ The web process does not activate an MT5 account. Profile selection creates dura
 
 See `SAAS_SECURITY.md` for the threat model and deployment invariants.
 
-> **Production readiness status (2026-12-10): P0 PASSED; P1/P2 EXIT GATES NOT MET; NOT PRODUCTION-READY.**
-> The architecture below describes the intended design. The P0 authorization boundary is complete: private routes resolve a session/platform principal or fail closed, positions/queue/execution paths are tenant-scoped, emergency and runtime halts are tenant-isolated, and `/legacy-dashboard` returns 307/410 in production. P1 (`7214b03`) adds roles, a startup guard, tenant transactions, and claim fencing, but PostgreSQL RLS is still unverified: the PG suite aborts because `beacon_app` is not provisioned, CI uses the `postgres` superuser, the guard table list mismatches the schema, and the claim path still refreshes after commit. P2 (`b8180c4`) adds evidence/cost/risk scoping and migrations 20–22, but the downgrade/backfill path and tenant projections remain incomplete. The active sequence is `PRODUCTION_READINESS_PLAN.md` (P1 RLS/worker evidence → P2 tenant data → P3 SaaS lifecycle → P4 cleanup → P5 release). Treat this document as design intent until those gates pass. See `AUDIT_MEMORY.md` → “2026-12-10 P1/P2 Verification Re-Audit”.
+> **Production readiness status (2026-12-11): P0 PASSED; P1 PASSED; P2 EXIT GATE NOT MET; NOT PRODUCTION-READY.**
+> The architecture below describes the intended design. The P0 authorization boundary is complete: private routes resolve a session/platform principal or fail closed, positions/queue/execution paths are tenant-scoped, emergency and runtime halts are tenant-isolated, and `/legacy-dashboard` returns 307/410 in production. P1 is now verified: `app/services/rls_manifest.py` is the canonical 26-table list, the startup guard validates forced RLS plus `app.tenant_id` policies, `beacon_migrator` owns DDL while `beacon_app` runs `NOBYPASSRLS`, worker claim/heartbeat/complete paths are fenced in tenant transactions, and CI run `48765508488` is green for SQLite plus all PostgreSQL jobs. P2 (`b8180c4`) adds evidence/cost/risk scoping and migrations 20–22, but the SQLite downgrade still fails at migration 22, migration 21 can mis-tag legacy halt rows, and tenant projections still include global strategies/all-tenant cost profiles. The active sequence is `PRODUCTION_READINESS_PLAN.md` (P2 tenant data → P3 SaaS lifecycle → P4 cleanup → P5 release). Treat this document as design intent until P2 and the release gates pass. See `AUDIT_MEMORY.md` → “2026-12-11 P1 Remediation Verification”.
 
 ## Strategy governance
 
@@ -116,4 +116,4 @@ The gap between this design and a production-ready deployment is tracked in `PRO
 5. **P4 — Architecture cleanup:** remove dead config/model duplicates, finish `trading.py`/`main.py`/pro-analysis decomposition behind compatibility shims.
 6. **P5 — Release gates:** two-tenant API/browser suites, non-superuser RLS, migration up/down, staging rollout.
 
-Do not describe the system as production-ready until the P1/P2 gates and the release checklist in that plan are complete.
+Do not describe the system as production-ready until the P2 gate and the release checklist in that plan are complete.

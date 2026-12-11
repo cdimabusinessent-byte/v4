@@ -3,10 +3,10 @@
 **Status:** Proposed — **not implemented**. No production gate is marked complete by this document.
 **Created:** 2026-12-10
 **Target stack:** GitHub (source + CI/CD), Supabase (managed PostgreSQL), Hugging Face Spaces (web/API tier), Netlify (web front door + static assets), and a Windows execution host for MetaTrader 5.
-**Baseline:** `production-readiness` @ `cd4c4e9`; migration head `20261202_000022`; SQLite suite `181 passed, 10 skipped`.
-**Authoritative gates:** [`PRODUCTION_READINESS_PLAN.md`](PRODUCTION_READINESS_PLAN.md) P0–P5 and the 2026-12-10 re-audit in [`AUDIT_MEMORY.md`](AUDIT_MEMORY.md). This plan maps those gates onto the cloud stack. It does not replace them, relax them, or mark P1/P2 as done.
+**Baseline:** `production-readiness` @ `274457c`; migration head `20261202_000022`; SQLite suite `183 passed, 13 skipped`; PostgreSQL suite `196 passed` as `beacon_app` in CI.
+**Authoritative gates:** [`PRODUCTION_READINESS_PLAN.md`](PRODUCTION_READINESS_PLAN.md) P0–P5 and the 2026-12-11 verification in [`AUDIT_MEMORY.md`](AUDIT_MEMORY.md). This plan maps those gates onto the cloud stack. It does not replace them, relax them, or mark P2 as done.
 
-> **Read this first:** P0 passed. P1 and P2 are committed foundations whose exit gates are **not met**. This plan exists to make P1 real on managed infrastructure first, then carry P2–P5 forward. Live trading and public signup stay disabled throughout.
+> **Read this first:** P0 and P1 passed. P1 is green in CI against PostgreSQL with a `NOBYPASSRLS` app role, but it has not yet been run against the managed Supabase project. P2 is a committed foundation whose exit gate is **not met**. This plan exists to reproduce P1 on managed infrastructure first, then carry P2–P5 forward. Live trading and public signup stay disabled throughout.
 
 ---
 
