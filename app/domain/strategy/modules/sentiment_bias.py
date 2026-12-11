@@ -1,23 +1,34 @@
-"""Manual sentiment bias as a directional filter, with a structural stop.
+"""Manual sentiment bias as a setup: direction from the bias, structure as filter.
 
-The bias has no price structure of its own, so the stop uses the structure the
-market already made: beyond the 10-bar swing. A fixed 1 ATR stop ignored that.
+The old rule took the bias and voted with it, whatever the price did. Now the
+bias gives the direction and the market must agree:
+
+- BUY needs price above the 50-bar EMA and the last bar closing up;
+- SELL needs price below it and the last bar closing down.
+
+The stop sits beyond the 10-bar swing, and the 2 ATR risk cap applies.
+
+The audit's other option was a real timestamped sentiment feed. There is no such
+feed in this workspace, so the manual bias stays as a research input and is
+filtered by structure instead.
 """
 
 from __future__ import annotations
 
 from app.config import Settings
 from app.domain.strategy.modules.base import CallableStrategyModule, StrategyContext
-from app.domain.strategy.modules.utils import _build_signal, _build_structural_signal
+from app.domain.strategy.modules.utils import _build_signal, _build_structural_signal, _ema
 from app.domain.strategy.types import StrategySignal
 
 SWING_BARS = 10
+MIN_BIAS = 0.25
 
 
 def create_module(settings: Settings) -> CallableStrategyModule:
     def evaluate(context: StrategyContext) -> StrategySignal:
         atr_pct = context.atr_pct
         price = context.price
+        closes = context.closes
         bias = 0.0
         if settings.news_sentiment_bias:
             try:
@@ -25,12 +36,10 @@ def create_module(settings: Settings) -> CallableStrategyModule:
             except ValueError:
                 bias = 0.0
 
-        if bias > 0.25:
+        if bias > MIN_BIAS:
             action = "BUY"
-            confidence = min(0.8, 0.4 + abs(bias) * 0.5)
-        elif bias < -0.25:
+        elif bias < -MIN_BIAS:
             action = "SELL"
-            confidence = min(0.8, 0.4 + abs(bias) * 0.5)
         else:
             return _build_signal(
                 "sentiment-bias",
@@ -42,16 +51,41 @@ def create_module(settings: Settings) -> CallableStrategyModule:
                 "Wait for a bias beyond 0.25 in either direction.",
             )
 
-        if len(context.highs) < SWING_BARS + 1:
+        if len(closes) < SWING_BARS + 2 or len(closes) < 50:
             return _build_signal(
                 "sentiment-bias",
                 "HOLD",
                 0.2,
                 price,
                 atr_pct,
-                "Not enough bars for a 10-bar swing.",
+                "Not enough bars for a 50-bar EMA and a 10-bar swing.",
                 "Wait for history.",
             )
+
+        ema_slow = _ema(closes, 50)
+        structure_agrees = (
+            price > ema_slow and closes[-1] > closes[-2]
+            if action == "BUY"
+            else price < ema_slow and closes[-1] < closes[-2]
+        )
+        if not structure_agrees:
+            return _build_signal(
+                "sentiment-bias",
+                "HOLD",
+                0.25,
+                price,
+                atr_pct,
+                (
+                    f"Bias says {action}, but price is on the wrong side of the 50-bar EMA "
+                    "or the last bar does not follow through."
+                ),
+                "Wait for the bias and the price structure to agree.",
+            )
+
+        confidence = min(0.8, 0.4 + abs(bias) * 0.5)
+        mean_20 = sum(closes[-20:]) / 20.0
+        if (action == "BUY" and price > mean_20) or (action == "SELL" and price < mean_20):
+            confidence = min(0.85, confidence + 0.05)
 
         atr_abs = max(atr_pct * price, price * 1e-9)
         stop_level = min(context.lows[-SWING_BARS:]) if action == "BUY" else max(context.highs[-SWING_BARS:])
@@ -64,8 +98,8 @@ def create_module(settings: Settings) -> CallableStrategyModule:
             atr_pct,
             atr_abs,
             stop_level,
-            f"Sentiment bias {bias:+.2f} with price on the {'low' if action == 'BUY' else 'high'} side of the 10-bar swing.",
-            "Stop beyond the 10-bar swing; target 2R; exit on sentiment fade.",
+            f"Sentiment bias {bias:+.2f} with price beyond the 50-bar EMA and the last bar following through.",
+            "Stop beyond the 10-bar swing; target 2R; exit on sentiment fade or EMA loss.",
         )
 
     return CallableStrategyModule("sentiment-bias", evaluate)

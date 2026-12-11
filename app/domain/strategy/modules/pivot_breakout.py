@@ -7,6 +7,12 @@ from app.domain.strategy.types import StrategySignal
 # Minor swing used for a continuation stop. The broken pivot can be far away;
 # the last pullback low is the level a failed break trades back through.
 SWING_BARS = 5
+# A pivot older than this is stale: the level has been visited too often to
+# mean anything on a new break.
+FRESH_BARS = 40
+# Volume is a filter here, not a gate. It adds confidence; the candle anatomy
+# and the pivot freshness decide whether a trade exists.
+VOLUME_BONUS = 0.06
 
 
 def resolve_pivot_action(
@@ -20,29 +26,28 @@ def resolve_pivot_action(
     volume_confirmed: bool,
 ) -> tuple[str, float]:
     """Decide from real candle anatomy: rejection wick vs confirmed break."""
-    if not volume_confirmed:
-        return "HOLD", 0.22
-
     body = abs(last_close - last_open)
     lower_wick = min(last_open, last_close) - last_low
     upper_wick = last_high - max(last_open, last_close)
 
+    bonus = VOLUME_BONUS if volume_confirmed else 0.0
+
     if last_low < pivot_low:
         if last_close > pivot_low and lower_wick > body:
             # Lower wick rejects support and the close recovers: bullish reversal.
-            return "BUY", 0.70
+            return "BUY", round(0.64 + bonus, 4)
         if last_close <= pivot_low:
             # Close below support: bearish continuation.
-            return "SELL", 0.67
+            return "SELL", round(0.61 + bonus, 4)
         return "HOLD", 0.22
 
     if last_high > pivot_high:
         if last_close < pivot_high and upper_wick > body:
             # Upper wick rejects resistance and the close falls back: bearish reversal.
-            return "SELL", 0.70
+            return "SELL", round(0.64 + bonus, 4)
         if last_close >= pivot_high:
             # Close above resistance: bullish continuation.
-            return "BUY", 0.67
+            return "BUY", round(0.61 + bonus, 4)
         return "HOLD", 0.22
 
     return "HOLD", 0.22
@@ -79,6 +84,8 @@ def create_module() -> CallableStrategyModule:
 
         pivot_high: float | None = None
         pivot_low: float | None = None
+        pivot_high_index = -1
+        pivot_low_index = -1
 
         for i in range(confirmed_start, confirmed_end):
             if i < left_bars:
@@ -87,14 +94,24 @@ def create_module() -> CallableStrategyModule:
             window_low = lows[i - left_bars: i + right_bars + 1]
             if highs[i] == max(window_high):
                 pivot_high = highs[i]
+                pivot_high_index = i
             if lows[i] == min(window_low):
                 pivot_low = lows[i]
+                pivot_low_index = i
 
         if pivot_high is None or pivot_low is None:
             return _build_signal(
                 "pivot-breakout", "HOLD", 0.2, closes[-1], atr_pct,
                 "No confirmed pivots found in lookback window.",
                 "Wait for pivot confirmation.",
+            )
+
+        last_index = len(closes) - 1
+        if last_index - min(pivot_high_index, pivot_low_index) > FRESH_BARS:
+            return _build_signal(
+                "pivot-breakout", "HOLD", 0.25, closes[-1], atr_pct,
+                f"The confirmed pivots are older than {FRESH_BARS} bars; the level is stale.",
+                "Wait for a fresh pivot near the break.",
             )
 
         price = closes[-1]

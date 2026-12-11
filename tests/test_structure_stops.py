@@ -71,10 +71,11 @@ def test_the_shared_guard_refuses_a_wrong_side_level_and_a_stop_beyond_the_cap()
 def test_smart_money_stop_sits_below_the_grab_wick() -> None:
     r = random.Random(3)
     closes = [100.0 + r.gauss(0, 0.05) for _ in range(60)]
-    closes[-1] = 100.3
+    closes[-1] = 100.6  # displacement close, away from the sweep wick
     highs = [c + 0.5 for c in closes]
     lows = [c - 0.5 for c in closes]
-    lows[-1] = 99.0  # the grab wick
+    lows[-1] = 99.3  # the sweep wick, just under the 25-bar low
+    highs[-1] = 101.0
     volumes = [100.0] * len(closes)
 
     signal = module("smart-money-concepts").evaluate(
@@ -82,7 +83,7 @@ def test_smart_money_stop_sits_below_the_grab_wick() -> None:
     )
 
     assert signal.action == "BUY"
-    assert signal.stop_loss is not None and signal.stop_loss < 99.0
+    assert signal.stop_loss is not None and signal.stop_loss < 99.3
     assert signal.take_profit is not None
     assert round(signal.take_profit - signal.entry_price, 5) == round(
         2 * (signal.entry_price - signal.stop_loss), 5
@@ -90,7 +91,7 @@ def test_smart_money_stop_sits_below_the_grab_wick() -> None:
 
 
 def test_sentiment_stop_sits_beyond_the_ten_bar_swing() -> None:
-    data = wide_range_series(swing_low=99.4, swing_high=100.6, last_close=100.4)
+    data = wide_range_series(swing_low=99.4, swing_high=100.2, last_close=100.4)
 
     signal = module("sentiment-bias", Settings(news_sentiment_bias="0.6")).evaluate(
         context_for(data["closes"], data["highs"], data["lows"], data["volumes"], opens=data["opens"])
@@ -102,7 +103,7 @@ def test_sentiment_stop_sits_beyond_the_ten_bar_swing() -> None:
 
 
 def test_sentiment_is_flat_when_the_swing_stop_is_beyond_the_cap() -> None:
-    data = wide_range_series(swing_low=94.0, swing_high=100.6, last_close=100.4)
+    data = wide_range_series(swing_low=94.0, swing_high=100.2, last_close=100.4)
 
     signal = module("sentiment-bias", Settings(news_sentiment_bias="0.6")).evaluate(
         context_for(data["closes"], data["highs"], data["lows"], data["volumes"], opens=data["opens"])
@@ -143,8 +144,8 @@ def test_pivot_breakout_keeps_its_risk_inside_two_atr() -> None:
         assert abs(abs(signal.take_profit - signal.entry_price) - 2 * risk) <= 1e-4
 
 
-def test_pivot_breakout_refuses_a_chase() -> None:
-    """A 1 % jump bar is a chase; the old code returned a stop on the winning side."""
+def test_pivot_breakout_refuses_a_stale_or_wide_setup() -> None:
+    """A 1 % jump bar leaves only stale pivots and a stop on the wrong side."""
     r = random.Random(16)
     closes = [100.0]
     for _ in range(99):
@@ -160,4 +161,6 @@ def test_pivot_breakout_refuses_a_chase() -> None:
 
     assert signal.action == "HOLD"
     assert signal.stop_loss is None
-    assert "ATR cap" in signal.entry_rule or "winning side" in signal.entry_rule
+    assert any(
+        reason in signal.entry_rule for reason in ("ATR cap", "winning side", "stale")
+    )

@@ -122,19 +122,29 @@ Why: the old rule sold any print one step above the mean. It voted directionally
 Why: a 1m scalp cannot pay a spread that is a big share of ATR. The guard comes from the
 1m coverage work; the spread is passed from the live path only.
 
-### Structure stops on the legacy strategies
+### The three remaining strategies
 
-`smart-money-concepts`, `pivot-breakout` and `sentiment-bias` keep their legacy **entry**
-logic, but their stops no longer come from the fixed 1 ATR in `_build_signal`:
+The last three now follow the same shape as the core setups: a trigger, a filter, an
+invalidation, and a structural stop.
+
+| Strategy | Trigger | Filter | Invalidation |
+|---|---|---|---|
+| smart-money-concepts | sweep of the 25-bar extreme, close back inside | displacement bar: body ≥ 0.4 ATR and close in the outer 40 % of the range | beyond the sweep wick |
+| pivot-breakout | confirmed pivot break with candle anatomy (wick rejection or close through) | pivot fresh (≤ 40 bars); volume raises confidence by 0.06, it does not gate | beyond the 5-bar swing, or the rejected pivot |
+| sentiment-bias | manual bias beyond ±0.25 | price beyond the 50-bar EMA and the last bar following through | beyond the 10-bar swing |
+
+All three keep the shared 2 ATR risk cap and the wrong-side guard.
+
+Two deviations from the audit plan: the SMC fair-value-gap filter is not implemented
+(a gap-detection pass does not exist), and there is no timestamped sentiment feed, so the
+manual bias is filtered by structure instead. Both are recorded in the audit log.
+
+Their stops:
 
 | Strategy | Stop level | Target |
 |---|---|---|
-| smart-money-concepts | beyond the wick that grabbed liquidity | 2R, risk ≤ 2 ATR |
-| pivot-breakout | beyond the 5-bar swing (continuation) or the rejected pivot (reversal) | 2R, risk ≤ 2 ATR |
-| sentiment-bias | beyond the 10-bar swing | 2R, risk ≤ 2 ATR |
-
 Why: a fixed 1 ATR stop sits in the middle of the noise that the setup was built to
-survive. The level that invalidates an SMC trade is the grab wick, not a distance. The
+survive. The level that invalidates an SMC trade is the sweep wick, not a distance. The
 same rule applies to the other two.
 
 Both guards sit in the shared builder (`_build_structural_signal`), so all three strategies
@@ -145,9 +155,8 @@ get the same answer:
 - **Risk cap.** When the structural stop is more than **2 ATR** away, the setup is refused.
   Without the cap, sentiment-bias reached 10.45 ATR on the bench.
 
-`pattern-heuristic` and `multi-timeframe-confluence` still use `_build_signal`. They are
-experimental and produce no entries in the bench, so they were left alone. Treat all five
-as unimproved on the entry side.
+`pattern-heuristic` and `multi-timeframe-confluence` still use `_build_signal` for both
+entry and levels. They are experimental and produce no entries in the bench.
 
 ## 3. Engine-level rules and why they exist
 
@@ -288,6 +297,9 @@ expectancy also rises, and expectancy cannot be measured here yet.
 | `BAND_ATR` | grid.py | 1.0 | Wider bands, fewer entries | Grid trades smaller moves |
 | `BAND_ATR` spread guard | scalping.py | 25 % of ATR | More scalps, weaker cost cover | Fewer scalps |
 | `MAX_STRUCTURE_RISK_ATR` | modules/utils.py | 2.0 | Fewer refused setups, wider risk | More setups refused |
+| `BODY_ATR` / `CLOSE_POSITION` | smart_money_concepts.py | 0.4 / 0.6 | Fewer sweeps qualify | Weaker displacement counts |
+| `FRESH_BARS` | pivot_breakout.py | 40 | Older pivots allowed | Only very new pivots |
+| `VOLUME_BONUS` | pivot_breakout.py | 0.06 | Volume moves confidence more | Volume barely matters |
 | `SWING_BARS` | pivot_breakout.py | 5 | Wider stop, fewer fake-outs | Tighter stop, more stop-outs |
 | Stop buffer / reward | modules/utils.py | 0.5 ATR / 2.0 R | Stops survive more noise | Stops sit closer to the level |
 | `minimum_samples` | strategy_attribution.py | 30 | Cells need more evidence before the gate uses them | The gate switches on sooner, on thinner evidence |
@@ -332,8 +344,12 @@ In priority order. Each item states how you know it worked.
    has no trigger on the bench series, so its rule is covered by tests.
    `pattern-heuristic` and `multi-timeframe-confluence` still use fixed levels; they are
    experimental and produce no entries on the bench.
-6. **Smart-money-concepts, pivot-breakout and sentiment-bias upgrades.** They are the
-   remaining Phase 2 items. Same method: one knob, bench before and after, gates, commit.
+6. **SMC, pivot-breakout and sentiment-bias upgrades — done.** Trigger, filter and
+   invalidation per the table in section 2. On the bench they now fire 1, 18 and 18 times
+   per 1100 bars (before: 18, 0 and 515). The sweep is the rare part for SMC; displacement
+   rejects 17 of its 18 sweeps. The 2 ATR cap is the main limit for sentiment-bias (441
+   refusals). These rates may be too strict to contribute to the ensemble, so the next step
+   is to check them on real series before loosening any filter.
 7. **Scalping holding time.** Needs the executor. A 1m scalp with no time stop is an
    unmanaged position.
 

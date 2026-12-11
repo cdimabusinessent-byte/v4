@@ -141,8 +141,9 @@ def test_pivot_candle_anatomy_four_outcomes() -> None:
     assert resistance_break == ("BUY", 0.67)
 
 
-def test_pivot_needs_volume_confirmation() -> None:
-    action, confidence = resolve_pivot_action(
+def test_pivot_volume_is_a_filter_not_a_gate() -> None:
+    """The anatomy decides; volume only raises confidence."""
+    quiet = resolve_pivot_action(
         last_open=100.0,
         last_high=101.5,
         last_low=99.8,
@@ -151,8 +152,18 @@ def test_pivot_needs_volume_confirmation() -> None:
         pivot_low=99.0,
         volume_confirmed=False,
     )
+    loud = resolve_pivot_action(
+        last_open=100.0,
+        last_high=101.5,
+        last_low=99.8,
+        last_close=101.2,
+        pivot_high=101.0,
+        pivot_low=99.0,
+        volume_confirmed=True,
+    )
 
-    assert (action, confidence) == ("HOLD", 0.22)
+    assert quiet == ("BUY", 0.61)
+    assert loud == ("BUY", 0.67)
 
 
 def test_engine_without_eligible_strategies_returns_hold() -> None:
