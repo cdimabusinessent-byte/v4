@@ -889,3 +889,38 @@ Then P0.7: P0 tests (route security matrix, tenant isolation, positions isolatio
 
 ### Next Steps:
 P0.7 is still required. Do not start P1 until the P0 exit gate is actually green.
+
+---
+
+## MILESTONE: Web Sign-In and Cost-Profile Scope — 2026-12-11
+
+**Scope:** branch `freebuff/908e03dbea1a0c380fd80bc1`, commits `e1a9b2e` and `9e60ae0`. Suite: **310 passed, 13 skipped**.
+
+### Fixed
+
+1. **Web sign-in returned HTTP 500.** `app/api/auth.py` called `AuthRateLimiter.check()`, which does not exist. The web route now uses the same calls as the mobile route: `retry_after_seconds()` returns 429 when limited, `record_failure()` on a bad password, `reset()` on success.
+2. **The cost-profile list returned HTTP 500.** `GET /api/research/execution-cost-profiles` called `ExecutionCostService.list_profiles(db)` with no scope. The route now passes `request.state.principal.scope`, so a tenant sees only its own rows.
+
+### Tests added (`tests/test_web_sign_in.py`)
+
+- `test_web_sign_in_loads_every_workspace` — a wrong password returns 401; a good sign-in returns 200 with a CSRF token and a session cookie; all eight workspace pages return 200 and HTML.
+- `test_research_lab_shows_only_the_signed_in_tenant` — the API lists only the signed-in tenant's cost profile; the Research Lab page shows that profile and not the other tenant's.
+
+### Still open — UI Phase 0 (`UI_UX_AUDIT_2026-12-10.md`)
+
+- Playwright smoke test. HTTP-level tests exist; no browser test does.
+- Security headers: CSP, `Permissions-Policy`, `nosniff`, `Referrer-Policy`, `Cache-Control: no-store`.
+- Account menu and sign out. No template contains "logout"; `/api/auth/logout` and `/api/me/sessions` have no UI.
+- 401 interceptor in `api-client.js`; login page layout; bottom tab bar; mobile card tables.
+
+### Still open — tenant data
+
+- `strategy_governance.list_strategies(db)` is still called with no tenant scope in `app/api/strategies.py:39`, `app/services/ui_projections.py:174` and `app/services/ui_projections.py:289`.
+- `require_entitlement()` in `app/services/tenancy.py` has no call sites.
+- `ExecutionCostService.rebuild_profile()` does not set `tenant_id` on a new profile, so it falls to the `"local"` default. Seen by code reading, not run. The record route is not tenant-scoped.
+
+### Still open — production gates
+
+- PostgreSQL suite: 13 tests skip without Docker; migrations have not run against PostgreSQL.
+- No broker fills, so calibration cells stay empty and the EV gate keeps mean confidence (`STRATEGY_TUNING_GUIDE.md` items 1 and 2).
+- Strategy guide items 4 (size from the number of independent views) and 7 (1m time stop) are not started.
