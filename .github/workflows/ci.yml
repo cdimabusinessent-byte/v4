@@ -49,16 +49,7 @@ jobs:
 
       - name: Run SQLite tests
         shell: bash
-        run: |
-          set -o pipefail
-          pytest tests/ -v --tb=short -x 2>&1 | tee pytest.log
-          status=$?
-          if [ "$status" -ne 0 ]; then
-            tail -n 60 pytest.log | while IFS= read -r line; do
-              echo "::error title=pytest::$line"
-            done
-          fi
-          exit "$status"
+        run: bash .github/scripts/run-pytest.sh tests/ -v --tb=short -x
 
   integration-tests-postgres:
     name: Integration Tests (PostgreSQL)
@@ -99,8 +90,8 @@ jobs:
           # beacon_migrator/beacon_app, then migrates as the migrator and runs
           # assertions as the NOBYPASSRLS app role.
           BEACON_TEST_POSTGRES_URL: postgresql://postgres:postgres@localhost:5432/beacon_test
-        run: |
-          pytest tests/ -v --tb=short -m postgres -x
+        shell: bash
+        run: bash .github/scripts/run-pytest.sh tests/ -v --tb=short -m postgres -x
 
   test-worker-leases:
     name: Worker Lease Fencing Tests
@@ -137,8 +128,8 @@ jobs:
         env:
           RUN_POSTGRES_TESTS: "1"
           BEACON_TEST_POSTGRES_URL: postgresql://postgres:postgres@localhost:5432/beacon_test
-        run: |
-          pytest tests/test_worker_leases.py -v --tb=short -x
+        shell: bash
+        run: bash .github/scripts/run-pytest.sh tests/test_worker_leases.py -v --tb=short -x
 
   test-rls:
     name: PostgreSQL RLS Tests
@@ -175,8 +166,8 @@ jobs:
         env:
           RUN_POSTGRES_TESTS: "1"
           BEACON_TEST_POSTGRES_URL: postgresql://postgres:postgres@localhost:5432/beacon_test
-        run: |
-          pytest tests/test_postgres_rls.py -v --tb=short -x
+        shell: bash
+        run: bash .github/scripts/run-pytest.sh tests/test_postgres_rls.py -v --tb=short -x
 
   build:
     name: Build Docker Image
