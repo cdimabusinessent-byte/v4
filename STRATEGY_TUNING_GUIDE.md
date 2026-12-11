@@ -228,13 +228,13 @@ Rules that keep tuning honest:
 
 From `tools/strategy_bench.py`, 220 evaluations per cell, warm-up 60 bars. BUY / SELL.
 
-| Series | 1h | 1m | 1m at 1 bp spread |
-|---|---|---|---|
-| flat | 0.0 / 0.0 | 0.0 / 0.0 | 0.0 / 0.0 |
-| up-trend (0.06 % per bar) | 0.5 / 0.0 | 2.7 / 0.0 | 2.7 / 0.0 |
-| down-trend (−0.06 %) | 0.0 / 1.8 | 0.0 / 1.4 | 0.0 / 1.4 |
-| strong up-trend (0.20 %) | 0.0 / 0.0 | 21.8 / 0.0 | 21.8 / 0.0 |
-| strong down-trend (−0.20 %) | 0.0 / 0.0 | 0.0 / 24.1 | 0.0 / 24.1 |
+| Series | 1d | 1h | 1m | 1m at 1 bp spread |
+|---|---|---|---|---|
+| flat | 0.0 / 0.0 | 0.0 / 0.0 | 0.0 / 0.0 | 0.0 / 0.0 |
+| up-trend (0.06 % per bar) | 0.5 / 0.0 | 0.5 / 0.0 | 2.7 / 0.0 | 2.7 / 0.0 |
+| down-trend (−0.06 %) | 0.0 / 1.8 | 0.0 / 1.8 | 0.0 / 1.4 | 0.0 / 1.4 |
+| strong up-trend (0.20 %) | 0.0 / 0.0 | 0.0 / 0.0 | 21.8 / 0.0 | 21.8 / 0.0 |
+| strong down-trend (−0.20 %) | 0.0 / 0.0 | 0.0 / 0.0 | 0.0 / 24.1 | 0.0 / 24.1 |
 
 Independence at 0.5: 2 entries blocked on the strong 1m up-trend (max |corr| 0.67) and 3
 on the strong 1m down-trend (max 1.0). On 1h it blocks nothing, because the only 1h pair
@@ -290,10 +290,13 @@ In priority order. Each item states how you know it worked.
 2. **Real-series validation.** Feed recorded bid/ask series through
    `tools/strategy_bench.py` and compare. Done when the flat/trend ratios hold on real
    data and the comparison is in the audit document.
-3. **1d coverage.** No 1d-declaring strategy produces a setup today, so 1d is flat. Either
-   declare and tune a slow strategy for 1d, or state that 1d is research-only. Done when
-   `test_engine_stays_flat_on_a_random_walk` still passes and 1d produces measured entries
-   on a trending series.
+3. **1d coverage — done.** The cause was structural, not a threshold: only
+   `trend-following` ever voted on 1d, so the two-contributor rule kept every bar flat.
+   `momentum` now declares 1d. 1d produces 0.5 % BUY on the up-trend and 1.8 % SELL on the
+   down-trend, and stays flat on the random walk. `tests/test_timeframe_coverage.py` holds
+   both facts and checks that every traded timeframe has at least two declared strategies.
+   Caveat: the bench series is timeframe-agnostic, so the 1d numbers equal the 1h numbers.
+   They prove coverage, not a daily-bar edge. Real daily bars are still item 2.
 4. **Correlation weight cap.** The audit also asks to reduce weight when contributors are
    correlated instead of only blocking. That is a portfolio change: size the position from
    the number of independent views. Done when the position size records its independence

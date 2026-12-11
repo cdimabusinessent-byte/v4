@@ -90,15 +90,17 @@ def section(title: str) -> None:
 
 def signal_mix() -> None:
     section("Signal mix (220 evaluations per cell, warm-up 60 bars)")
-    print("| Series | 1h BUY / SELL | 1m BUY / SELL | 1m at 1 bp spread |")
-    print("|---|---|---|---|")
+    print("| Series | 1d BUY / SELL | 1h BUY / SELL | 1m BUY / SELL | 1m at 1 bp spread |")
+    print("|---|---|---|---|---|")
     for label, seed, drift in SERIES:
         data = series(seed, drift)
+        day = run(data, "1d")
         hour = run(data, "1h")
         minute = run(data, "1m")
         minute_spread = run(data, "1m", spread_pct=0.0001)
         print(
-            f"| {label} | {hour['buy']:.1%} / {hour['sell']:.1%} "
+            f"| {label} | {day['buy']:.1%} / {day['sell']:.1%} "
+            f"| {hour['buy']:.1%} / {hour['sell']:.1%} "
             f"| {minute['buy']:.1%} / {minute['sell']:.1%} "
             f"| {minute_spread['buy']:.1%} / {minute_spread['sell']:.1%} |"
         )

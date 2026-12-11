@@ -48,7 +48,7 @@ class StrategyEngine:
         {"name": "breakout", "description": "Support and resistance breakout detection.", "supported_timeframes": ["15m", "1h", "4h"], "suitable_regimes": ["breakout", "volatile"]},
         {"name": "scalping", "description": "Fast EMA momentum with volume confirmation.", "supported_timeframes": ["1m", "5m", "15m"], "suitable_regimes": ["trend", "balanced"]},
         {"name": "mean-reversion", "description": "RSI plus Bollinger-style reversion setup.", "supported_timeframes": ["15m", "1h", "4h"], "suitable_regimes": ["range"]},
-        {"name": "momentum", "description": "MACD histogram and volume spike momentum.", "supported_timeframes": ["1m", "5m", "15m", "1h", "4h"], "suitable_regimes": ["trend", "breakout"]},
+        {"name": "momentum", "description": "MACD histogram and volume spike momentum.", "supported_timeframes": ["1m", "5m", "15m", "1h", "4h", "1d"], "suitable_regimes": ["trend", "breakout"]},
         {"name": "smart-money-concepts", "description": "Liquidity grab and rejection logic.", "supported_timeframes": ["15m", "1h", "4h"], "suitable_regimes": ["breakout", "volatile", "transitional"]},
         {"name": "grid", "description": "Grid boundary entries around fair value.", "supported_timeframes": ["1m", "5m", "15m", "1h"], "suitable_regimes": ["range", "low-volatility"]},
         {"name": "sentiment-bias", "description": "Manual sentiment-bias directional filter.", "supported_timeframes": ["1h", "4h", "1d"], "suitable_regimes": ["all"]},
