@@ -74,22 +74,22 @@ def build_strategies_router(
         db: Session = Depends(database_dependency),
         trading_service: TradingService = Depends(trading_dependency),
     ) -> dict[str, Any]:
-            try:
-                result = await trading_service.run_backtest(
-                    history_limit=payload.history_limit,
-                    initial_balance=payload.initial_balance,
-                    market_data_symbol=payload.market_data_symbol,
-                )
-                return request.app.state.research_validation.ingest(
-                    db,
-                    principal.scope,
-                    strategy_id=strategy_id,
-                    stage=StrategyLifecycle(payload.evaluation_stage.strip().upper()),
-                    backtest_result=result,
-                    portfolio_returns=payload.portfolio_returns,
-                )
-            except (ValueError, KeyError) as exc:
-                raise HTTPException(status_code=400, detail=str(exc)) from exc
+        try:
+            result = await trading_service.run_backtest(
+                history_limit=payload.history_limit,
+                initial_balance=payload.initial_balance,
+                market_data_symbol=payload.market_data_symbol,
+            )
+            return request.app.state.research_validation.ingest(
+                db,
+                platform_scope,
+                strategy_id=strategy_id,
+                stage=StrategyLifecycle(payload.evaluation_stage.strip().upper()),
+                backtest_result=result,
+                portfolio_returns=payload.portfolio_returns,
+            )
+        except (ValueError, KeyError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @router.post("/api/strategies/{strategy_id}/lifecycle")
     async def transition_strategy_lifecycle(
