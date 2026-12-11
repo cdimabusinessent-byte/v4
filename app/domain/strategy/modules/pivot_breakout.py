@@ -1,8 +1,21 @@
 from __future__ import annotations
 
 from app.domain.strategy.modules.base import CallableStrategyModule, StrategyContext
-from app.domain.strategy.modules.utils import _build_signal, _ema
+from app.domain.strategy.modules.utils import (
+    _build_signal,
+    _build_structural_signal,
+    _ema,
+    _structural_levels,
+    _structure_is_valid,
+)
 from app.domain.strategy.types import StrategySignal
+
+# A break more than this far from the level is a chase: the structural stop is
+# then so wide that the trade risks too much for a 2R target.
+MAX_RISK_ATR = 2.0
+# Minor swing used for a continuation stop. The broken pivot can be far away;
+# the last pullback low is the level a failed break trades back through.
+SWING_BARS = 5
 
 
 def resolve_pivot_action(
@@ -110,14 +123,70 @@ def create_module() -> CallableStrategyModule:
             volume_confirmed=vol_osc > 20.0,
         )
 
-        return _build_signal(
+        if action == "HOLD":
+            return _build_signal(
+                "pivot-breakout",
+                action,
+                confidence,
+                price,
+                atr_pct,
+                "No confirmed pivot break with volume oscillator confirmation.",
+                "Wait for a pivot break plus volume.",
+            )
+
+        # Stop beyond the level that the trade is built on: the broken pivot for
+        # a continuation, the rejected pivot for a reversal.
+        if action == "BUY":
+            if closes[-1] >= pivot_high:
+                stop_level = min(lows[-SWING_BARS - 1:-1])
+                entry_rule = (
+                    f"Close above pivot {pivot_high:.5f}; stop below the {SWING_BARS}-bar swing low."
+                )
+            else:
+                stop_level = min(pivot_low, min(lows[-SWING_BARS:]))
+                entry_rule = f"Wick rejection at pivot {pivot_low:.5f}; stop below the rejection low."
+        elif closes[-1] <= pivot_low:
+            stop_level = max(highs[-SWING_BARS - 1:-1])
+            entry_rule = f"Close below pivot {pivot_low:.5f}; stop above the {SWING_BARS}-bar swing high."
+        else:
+            stop_level = max(pivot_high, max(highs[-SWING_BARS:]))
+            entry_rule = f"Wick rejection at pivot {pivot_high:.5f}; stop above the rejection high."
+
+        if not _structure_is_valid(action, price, stop_level):
+            return _build_signal(
+                "pivot-breakout",
+                "HOLD",
+                0.25,
+                price,
+                atr_pct,
+                "The break has already run past its structural level; there is no stop to lean on.",
+                "Wait for a break that is still close to its level.",
+            )
+
+        atr_abs = max(atr_pct * price, price * 1e-9)
+        stop_loss, _target = _structural_levels(action, price, stop_level, atr_abs)
+        risk_atr = abs(price - stop_loss) / atr_abs
+        if risk_atr > MAX_RISK_ATR:
+            return _build_signal(
+                "pivot-breakout",
+                "HOLD",
+                0.25,
+                price,
+                atr_pct,
+                f"Entry is {risk_atr:.2f} ATR from the pivot stop; that is a chase, not a break.",
+                "Wait for a break close to the level, within 2 ATR of the structural stop.",
+            )
+
+        return _build_structural_signal(
             "pivot-breakout",
             action,
             confidence,
             price,
             atr_pct,
-            "Entry on confirmed pivot S/R break with volume oscillator confirmation.",
-            "Exit on failed breakout or SL/TP.",
+            atr_abs,
+            stop_level,
+            entry_rule,
+            "Stop beyond the swing or pivot; target 2R; exit on a failed breakout.",
         )
 
     return CallableStrategyModule("pivot-breakout", evaluate)

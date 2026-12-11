@@ -5,4 +5,4 @@ rows keep their own version, so a calibration never mixes trades from two
 different rule sets. See ``STRATEGY_TUNING_GUIDE.md``.
 """
 
-STRATEGY_SET_VERSION = "2026-12-10.2"
+STRATEGY_SET_VERSION = "2026-12-10.3"

@@ -19,12 +19,15 @@ import random
 import sys
 from collections import Counter
 from pathlib import Path
+from statistics import median
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from app.config import Settings
 from app.domain.strategy.engine import StrategyEngine
+from app.domain.strategy.modules.base import StrategyContext
+from app.domain.strategy.modules.utils import _atr_pct
 
 WARM_UP = 60
 BARS = 280
@@ -138,10 +141,68 @@ def seed_spread() -> None:
     print(f"- blocked by correlation: **{blocked}**")
 
 
+STRUCTURE_STRATEGIES = ("smart-money-concepts", "pivot-breakout", "sentiment-bias")
+
+
+def context_at(data: dict[str, list[float]], index: int) -> StrategyContext:
+    closes = data["closes"][: index + 1]
+    highs = data["highs"][: index + 1]
+    lows = data["lows"][: index + 1]
+    return StrategyContext(
+        closes=closes,
+        highs=highs,
+        lows=lows,
+        volumes=data["volumes"][: index + 1],
+        timeframe="1h",
+        atr_pct=_atr_pct(highs, lows, closes),
+        price=closes[-1],
+        opens=data["opens"][: index + 1],
+    )
+
+
+def old_stop_distance_atr(atr_pct: float) -> float:
+    """Distance of the fixed stop from ``_build_signal``, in ATR."""
+    return max(atr_pct, 0.0015) / max(atr_pct, 1e-12)
+
+
+def structure_stops() -> None:
+    section("Structure stops (directional votes on the 1h bench series)")
+    print("| Strategy | votes | old stop (ATR) | new stop median (ATR) | new stop range (ATR) | median risk (bp) |")
+    print("|---|---:|---:|---:|---:|---:|")
+    settings = Settings(news_sentiment_bias="0.6")
+    for name in STRUCTURE_STRATEGIES:
+        engine = StrategyEngine(settings)
+        module = engine._strategy_modules[name]
+        old_distances: list[float] = []
+        new_distances: list[float] = []
+        risks: list[float] = []
+        datasets = [series(seed, drift) for _label, seed, drift in SERIES]
+        for data in datasets:
+            for index in range(60, len(data["closes"])):
+                context = context_at(data, index)
+                signal = module.evaluate(context)
+                if signal.action not in {"BUY", "SELL"}:
+                    continue
+                atr_abs = max(context.atr_pct * context.price, 1e-12)
+                old_distances.append(old_stop_distance_atr(context.atr_pct))
+                new_distances.append(abs(signal.entry_price - signal.stop_loss) / atr_abs)
+                risks.append(abs(signal.entry_price - signal.stop_loss) / signal.entry_price * 10000.0)
+        if not new_distances:
+            print(f"| {name} | 0 | - | - | - | - |  # no trigger on this sample; see tests")
+            continue
+        print(
+            f"| {name} | {len(new_distances)} | {median(old_distances):.2f} "
+            f"| {median(new_distances):.2f} "
+            f"| {min(new_distances):.2f}-{max(new_distances):.2f} "
+            f"| {median(risks):.1f} |"
+        )
+
+
 def main() -> None:
     print("# Strategy bench")
     print(f"\nBars per series: {BARS}, warm-up: {WARM_UP}, seeds are fixed.")
     signal_mix()
+    structure_stops()
     independence()
     seed_spread()
     print("\nRegime gates are enforced by `tests/test_regime_classifier.py` (accuracy >= 80 %, flips <= 5 per 100 bars).")

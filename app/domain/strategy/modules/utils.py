@@ -86,6 +86,70 @@ def _build_signal(
     )
 
 
+def _structure_is_valid(action: str, price: float, stop_level: float) -> bool:
+    """True when the stop level is on the losing side of the entry.
+
+    A break can run so far that the swing or pivot it came from is now behind
+    the price. There is no structure to lean on then, so the module must stand
+    aside instead of placing a stop on the winning side.
+    """
+    if action == "BUY":
+        return stop_level < price
+    if action == "SELL":
+        return stop_level > price
+    return False
+
+
+def _structural_levels(
+    action: str,
+    price: float,
+    stop_level: float,
+    atr_abs: float,
+    *,
+    buffer_atr: float = 0.5,
+    reward: float = 2.0,
+) -> tuple[float, float]:
+    """Stop beyond a structural level, target at ``reward`` times the risk.
+
+    The buffer keeps the stop outside the level, where ordinary noise is. A
+    minimum risk of a quarter ATR stops a level that sits on the price from
+    producing a stop with no room.
+    """
+    buffer = buffer_atr * atr_abs
+    if action == "BUY":
+        stop_loss = stop_level - buffer
+        risk = max(price - stop_loss, atr_abs * 0.25)
+        return round(stop_loss, 5), round(price + reward * risk, 5)
+    stop_loss = stop_level + buffer
+    risk = max(stop_loss - price, atr_abs * 0.25)
+    return round(stop_loss, 5), round(price - reward * risk, 5)
+
+
+def _build_structural_signal(
+    name: str,
+    action: str,
+    confidence: float,
+    price: float,
+    atr_pct: float,
+    atr_abs: float,
+    stop_level: float,
+    entry_rule: str,
+    exit_rule: str,
+) -> StrategySignal:
+    """A directional signal whose stop sits beyond a structural level."""
+    stop_loss, take_profit = _structural_levels(action, price, stop_level, atr_abs)
+    return StrategySignal(
+        name=name,
+        action=action,
+        confidence=round(max(0.0, min(0.99, confidence)), 4),
+        entry_price=round(price, 5),
+        stop_loss=stop_loss,
+        take_profit=take_profit,
+        entry_rule=entry_rule,
+        exit_rule=exit_rule,
+    )
+
+
 def _weight_by_regime(signals: list[Any], regime: str) -> list[float]:
     weights_map: dict[str, dict[str, float]] = {
         "trend": {

@@ -122,12 +122,28 @@ Why: the old rule sold any print one step above the mean. It voted directionally
 Why: a 1m scalp cannot pay a spread that is a big share of ATR. The guard comes from the
 1m coverage work; the spread is passed from the live path only.
 
-### Not tuned in this work
+### Structure stops on the legacy strategies
 
-`smart-money-concepts`, `pivot-breakout`, `sentiment-bias`, `pattern-heuristic` and
-`multi-timeframe-confluence` keep their legacy rules. They are unchanged, so their
-behaviour is unknown beyond their eligibility matrix. Treat them as experimental. Phase 2
-still lists SMC, pivot-breakout and sentiment-bias upgrades as open work.
+`smart-money-concepts`, `pivot-breakout` and `sentiment-bias` keep their legacy **entry**
+logic, but their stops no longer come from the fixed 1 ATR in `_build_signal`:
+
+| Strategy | Stop level | Target |
+|---|---|---|
+| smart-money-concepts | beyond the wick that grabbed liquidity | 2R |
+| pivot-breakout | beyond the 5-bar swing (continuation) or the rejected pivot (reversal) | 2R, risk ≤ 2 ATR |
+| sentiment-bias | beyond the 10-bar swing | 2R |
+
+Why: a fixed 1 ATR stop sits in the middle of the noise that the setup was built to
+survive. The level that invalidates an SMC trade is the grab wick, not a distance. The
+same rule applies to the other two.
+
+`pivot-breakout` also refuses an entry when the structural stop would be more than 2 ATR
+away, or when the break has already run past its level. Both cases are chases, and the old
+code could place the stop on the winning side of the entry.
+
+`pattern-heuristic` and `multi-timeframe-confluence` still use `_build_signal`. They are
+experimental and produce no entries in the bench, so they were left alone. Treat all five
+as unimproved on the entry side.
 
 ## 3. Engine-level rules and why they exist
 
@@ -267,6 +283,9 @@ expectancy also rises, and expectancy cannot be measured here yet.
 | `MAX_ADX` | mean_reversion.py | 18 | Lets reversion run in mild trends | Vetoes more |
 | `BAND_ATR` | grid.py | 1.0 | Wider bands, fewer entries | Grid trades smaller moves |
 | `BAND_ATR` spread guard | scalping.py | 25 % of ATR | More scalps, weaker cost cover | Fewer scalps |
+| `MAX_RISK_ATR` | pivot_breakout.py | 2.0 | Fewer rejected chases, wider risk | More chases rejected |
+| `SWING_BARS` | pivot_breakout.py | 5 | Wider stop, fewer fake-outs | Tighter stop, more stop-outs |
+| Stop buffer / reward | modules/utils.py | 0.5 ATR / 2.0 R | Stops survive more noise | Stops sit closer to the level |
 | `minimum_samples` | strategy_attribution.py | 30 | Cells need more evidence before the gate uses them | The gate switches on sooner, on thinner evidence |
 | `STRATEGY_SET_VERSION` | version.py | `2026-12-10.1` | Bump it after any rule change; never edit an old value | — |
 | Regime thresholds | regime.py | see file | — | Re-run `tests/test_regime_classifier.py` |
@@ -301,9 +320,14 @@ In priority order. Each item states how you know it worked.
    correlated instead of only blocking. That is a portfolio change: size the position from
    the number of independent views. Done when the position size records its independence
    score.
-5. **Structure stops for the rest.** SMC, pivot-breakout and sentiment-bias still use fixed
-   ATR levels from `_build_signal`. Give them structural invalidation as the five core
-   setups have.
+5. **Structure stops for the rest — done for three.** SMC stops beyond its liquidity grab
+   wick, pivot-breakout beyond the 5-bar swing or the rejected pivot, sentiment-bias beyond
+   the 10-bar swing. Median stop distance moved from 1.00 ATR to 0.96 ATR (SMC) and
+   2.32 ATR (sentiment, range 0.50–10.45). Pivot-breakout has no trigger on the bench
+   series, so its rule is covered by tests. A 2 ATR chase guard stops a break that ran too
+   far, and a wrong-side check stops a stop placed on the winning side of the trade.
+   `pattern-heuristic` and `multi-timeframe-confluence` still use fixed levels; they are
+   experimental and produce no entries on the bench.
 6. **Smart-money-concepts, pivot-breakout and sentiment-bias upgrades.** They are the
    remaining Phase 2 items. Same method: one knob, bench before and after, gates, commit.
 7. **Scalping holding time.** Needs the executor. A 1m scalp with no time stop is an
@@ -344,6 +368,8 @@ Do not start item 1 or 2 by changing strategy thresholds. That would confuse two
 | `tests/test_contributor_independence.py` | Correlation rule |
 | `tests/test_strategy_outcome_labels.py` | TP-before-SL label, bar path, management state, short rows, close scope |
 | `tests/test_cell_calibration.py` | Per-cell hit rate, sample size, fallback policy |
+| `tests/test_timeframe_coverage.py` | Two strategies per traded timeframe, 1d behaviour |
+| `tests/test_structure_stops.py` | Structural stop, 2R target, chase and wrong-side guards |
 | `tests/test_regime_classifier.py` | Regime accuracy and stability gates |
 | `tests/test_signal_contract.py` | Quorum, HOLD semantics, abstention |
 | `tests/golden/signal_golden.json` | Frozen decisions for parity |
