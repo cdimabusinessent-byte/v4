@@ -172,9 +172,20 @@ A rule change must bump `app/domain/strategy/version.py::STRATEGY_SET_VERSION`. 
 from an older version never enter a new cell, so a tuned strategy starts clean instead of
 inheriting results from rules it no longer uses.
 
-Known limit: `hit_target` is derived from the exit fill against the entry level. A stop
-touched inside a bar that later recovers is not visible unless the position exits there.
-A tick-level label needs the execution path, not the journal.
+`hit_target` uses the strongest evidence available, in this order:
+
+1. **Bar path.** When the caller passes the bars of the position's life, the label walks
+them in order. A bar that touches both levels counts as a stop, because the order inside
+a bar is unknown and the cautious answer must not inflate the hit rate.
+2. **Management state.** `PositionManagementState` records `target_reached_at` and
+   `stop_reached_at` from the first cycle that observed each level. The earlier timestamp
+   decides. This is what the live loop uses.
+3. **Exit fill.** The last resort, and the only case that can hide a stop that was touched
+   and recovered.
+
+Remaining limit: the management state sees the price once per cycle, so a spike between
+two cycles is invisible unless the caller supplies bars. A tick-level label needs the
+execution path, not the journal.
 
 Regime weights live in `app/domain/strategy/modules/utils.py::_weight_by_regime`. They
 scale votes; they do not change eligibility.
@@ -328,7 +339,7 @@ Do not start item 1 or 2 by changing strategy thresholds. That would confuse two
 | `tests/test_strategy_setups.py` | Setup behaviour per strategy |
 | `tests/test_ev_gate.py` | Cost gate |
 | `tests/test_contributor_independence.py` | Correlation rule |
-| `tests/test_strategy_outcome_labels.py` | TP-before-SL label, short rows, close scope |
+| `tests/test_strategy_outcome_labels.py` | TP-before-SL label, bar path, management state, short rows, close scope |
 | `tests/test_cell_calibration.py` | Per-cell hit rate, sample size, fallback policy |
 | `tests/test_regime_classifier.py` | Regime accuracy and stability gates |
 | `tests/test_signal_contract.py` | Quorum, HOLD semantics, abstention |

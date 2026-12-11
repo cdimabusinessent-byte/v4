@@ -46,6 +46,7 @@ class PositionManagementService:
             initial_quantity=float(trade.quantity),
             remaining_quantity=float(trade.quantity),
             highest_price=entry,
+            lowest_price=entry,
             policy_json=json.dumps(
                 {
                     "break_even_r": 1.0,
@@ -61,6 +62,37 @@ class PositionManagementService:
         db.add(state)
         db.commit()
         db.refresh(state)
+        return state
+
+    def observe(self, db: Session, state: PositionManagementState, price: float, tenant_id: str) -> PositionManagementState:
+        """Record an observed price against the stop and the target.
+
+        The first observation of each level is kept. The outcome label then knows
+        which level came first, even when the exit fill is at the other one. This
+        is a price observation, not a bar path: a spike between two cycles is not
+        seen here.
+        """
+        if state.tenant_id != tenant_id or state.stage in {"CLOSED", "ENTRY_FAILED"}:
+            return state
+        now = datetime.now(UTC)
+        changed = False
+        if price > state.highest_price:
+            state.highest_price = price
+            changed = True
+        if state.lowest_price is None or price < state.lowest_price:
+            state.lowest_price = price
+            changed = True
+        if state.take_profit is not None and state.target_reached_at is None and price >= state.take_profit:
+            state.target_reached_at = now
+            changed = True
+        if state.stop_reached_at is None and price <= state.current_stop:
+            state.stop_reached_at = now
+            changed = True
+        if changed:
+            state.updated_at = now
+            db.add(state)
+            db.commit()
+            db.refresh(state)
         return state
 
     def activate(self, db: Session, entry_trade_id: int, tenant_id: str) -> None:

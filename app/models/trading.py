@@ -61,6 +61,11 @@ class PositionManagementState(Base):
     initial_quantity: Mapped[float] = mapped_column(Float)
     remaining_quantity: Mapped[float] = mapped_column(Float)
     highest_price: Mapped[float] = mapped_column(Float)
+    # Lowest price seen while the position was open, and the first time each
+    # level was observed. They decide the outcome label without the exit fill.
+    lowest_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    target_reached_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    stop_reached_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     policy_json: Mapped[str] = mapped_column(Text)
     version: Mapped[int] = mapped_column(Integer, default=1)
     opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)

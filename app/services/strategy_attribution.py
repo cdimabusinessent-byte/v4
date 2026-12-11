@@ -9,7 +9,63 @@ from sqlalchemy.orm import Session
 
 from app.domain.strategy.types import is_strategy_signal
 from app.domain.strategy.version import STRATEGY_SET_VERSION
-from app.models import StrategyTradeAttribution, Trade
+from app.models import PositionManagementState, StrategyTradeAttribution, Trade
+
+
+def bar_path_hit(
+    signal_action: str,
+    bars: list[Any] | None,
+    stop_loss: float | None,
+    take_profit: float | None,
+) -> bool | None:
+    """Walk the bars in order and say which level was touched first.
+
+    A bar that touches both levels counts as a stop, because the order inside a
+    bar is unknown and the cautious answer is the one that does not inflate the
+    hit rate. Returns None when the bars do not touch either level, so the caller
+    can use other evidence.
+    """
+    if not bars or stop_loss is None or take_profit is None:
+        return None
+    stop = float(stop_loss)
+    target = float(take_profit)
+    for bar in bars:
+        if isinstance(bar, dict):
+            high = float(bar["high"])
+            low = float(bar["low"])
+        else:
+            high = float(bar[0])
+            low = float(bar[1])
+        if signal_action == "BUY":
+            if low <= stop:
+                return False
+            if high >= target:
+                return True
+        else:
+            if high >= stop:
+                return False
+            if low <= target:
+                return True
+    return None
+
+
+def management_hit(management: Any | None) -> bool | None:
+    """Say which level the management state observed first.
+
+    The state records the first cycle that saw each level. When both were seen,
+    the earlier timestamp wins. When only one was seen, that one decides.
+    """
+    if management is None:
+        return None
+    target_at = getattr(management, "target_reached_at", None)
+    stop_at = getattr(management, "stop_reached_at", None)
+    if target_at is not None and stop_at is not None:
+        return target_at <= stop_at
+    if target_at is not None:
+        return True
+    if stop_at is not None:
+        return False
+    return None
 
 
 def outcome_labels(
@@ -17,19 +73,27 @@ def outcome_labels(
     exit_price: float | None,
     take_profit: float | None,
     realized_pnl: float | None,
+    *,
+    stop_loss: float | None = None,
+    bars: list[Any] | None = None,
+    management: Any | None = None,
 ) -> tuple[bool | None, bool | None]:
     """Return ``(hit_target, net_positive)`` for one closed row.
 
-    ``hit_target`` answers the EV-gate question: did the exit price reach the
-    take profit that was planned at entry. It is None when the level or the exit
-    price is unknown. ``net_positive`` answers the scorecard question: did the
-    row finish above zero after costs.
+    ``hit_target`` answers the EV-gate question: did the trade reach the planned
+    take profit before its stop. Evidence is used in this order:
 
-    The exit fill is the only evidence used. A stop that is hit inside the bar
-    and recovered shows as a miss only if the position actually exits there.
+    1. the bar path, when the caller has the bars of the position's life;
+    2. the management state, which records the first observation of each level;
+    3. the exit fill, which cannot see a stop that was touched and recovered.
+
+    ``net_positive`` answers the scorecard question: did the row finish above
+    zero after costs.
     """
-    hit_target: bool | None = None
-    if exit_price is not None and take_profit is not None and float(exit_price) > 0:
+    hit_target = bar_path_hit(signal_action, bars, stop_loss, take_profit)
+    if hit_target is None:
+        hit_target = management_hit(management)
+    if hit_target is None and exit_price is not None and take_profit is not None and float(exit_price) > 0:
         price = float(exit_price)
         level = float(take_profit)
         hit_target = price >= level if signal_action == "BUY" else price <= level
@@ -91,7 +155,14 @@ class StrategyAttributionService:
             )
         db.commit()
 
-    def close_open(self, db: Session, *, exit_trade: Trade, entry_trade_id: int | None = None) -> None:
+    def close_open(
+        self,
+        db: Session,
+        *,
+        exit_trade: Trade,
+        entry_trade_id: int | None = None,
+        bars: list[Any] | None = None,
+    ) -> None:
         """Close the rows of the entry that just exited, and label them.
 
         The earlier version closed every open row for the symbol. A partial exit
@@ -120,6 +191,11 @@ class StrategyAttributionService:
         total_weight = sum(max(0.0, row.allocation_weight) for row in rows) or float(len(rows))
         total_pnl = float(exit_trade.realized_pnl or 0.0)
         exit_price = exit_trade.fill_price or exit_trade.price
+        management = db.scalar(
+            select(PositionManagementState).where(
+                PositionManagementState.entry_trade_id == target_entry_id
+            )
+        )
         now = datetime.now(UTC)
         for row in rows:
             weight = max(0.0, row.allocation_weight) / total_weight
@@ -129,6 +205,9 @@ class StrategyAttributionService:
             take_profit = row.entry_take_profit
             if take_profit is None and entry is not None:
                 take_profit = entry.entry_take_profit
+            stop_loss = row.entry_stop_loss
+            if stop_loss is None and entry is not None:
+                stop_loss = entry.entry_stop_loss
             row.exit_trade_id = exit_trade.id
             row.status = "CLOSED"
             row.realized_pnl = attributed_pnl
@@ -138,6 +217,9 @@ class StrategyAttributionService:
                 float(exit_price) if exit_price is not None else None,
                 float(take_profit) if take_profit is not None else None,
                 attributed_pnl,
+                stop_loss=float(stop_loss) if stop_loss is not None else None,
+                bars=bars,
+                management=management,
             )
             row.closed_at = now
             db.add(row)

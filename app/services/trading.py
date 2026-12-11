@@ -1744,6 +1744,10 @@ class TradingService:
         for state in states:
             try:
                 current_price = await self._latest_price_for_symbol(state.execution_symbol)
+                # Record the observation before the plan, so the outcome label
+                # knows which level was seen first even if the exit fill is at
+                # the other one.
+                self.position_management.observe(db, state, current_price, scope.tenant_id)
                 action = self.position_management.plan(state, current_price)
                 if action.action == "NONE":
                     continue
