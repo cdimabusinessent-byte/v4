@@ -1245,29 +1245,47 @@ class TradingService:
             except Exception:
                 spread_pct = None
 
-        evaluate_kwargs: dict[str, float] = {}
+        timeframe = self.settings.effective_strategy_candle_interval
+        evaluate_kwargs: dict[str, object] = {}
         if spread_pct is not None:
             evaluate_kwargs["spread_pct"] = spread_pct
             # The EV gate uses the live spread plus the configured slippage.
             evaluate_kwargs["cost_bps"] = (spread_pct * 10000.0) + max(
                 0.0, float(self.settings.backtest_slippage_bps)
             )
-        decision: StrategyDecision = self.strategy_engine.evaluate(
-            series, self.settings.effective_strategy_candle_interval, **evaluate_kwargs
-        )
+        # Measured hit rate per strategy for this timeframe and regime. It is
+        # all-or-nothing: the gate keeps mean confidence until every contributing
+        # strategy has a full cell.
+        probability_estimates: dict[str, object] = {}
+        classifier = getattr(self.strategy_engine, "regime_classifier", None)
+        active_names = list(getattr(self.strategy_engine, "active_strategy_names", []) or [])
+        if classifier is not None and active_names:
+            regime_hint = classifier.classify(series).label
+            probability_estimates = self.strategy_calibrator.cell_estimates(
+                db,
+                timeframe=timeframe,
+                regime=regime_hint,
+                strategy_ids=active_names,
+            )
+            measured_probabilities = self.strategy_calibrator.gate_probabilities(
+                probability_estimates, active_names
+            )
+            if measured_probabilities:
+                evaluate_kwargs["p_hit_by_strategy"] = measured_probabilities
+        decision: StrategyDecision = self.strategy_engine.evaluate(series, timeframe, **evaluate_kwargs)
         strategy_vote_action = decision.action
         suggested_action = strategy_vote_action
         raw_strategy_weights = {
             item.name: round(float(getattr(item, "confidence", decision.confidence)), 4)
             for item in decision.selected_strategies
         }
-        calibrated_probabilities = self.strategy_calibrator.probabilities(
-            db, [item.name for item in decision.selected_strategies]
-        )
         selected_strategy_ids = [item.name for item in decision.selected_strategies]
-        if self.strategy_calibrator.is_calibrated(db, selected_strategy_ids):
+        selected_probabilities = self.strategy_calibrator.gate_probabilities(
+            probability_estimates, selected_strategy_ids
+        )
+        if selected_probabilities:
             decision.confidence = round(
-                self.strategy_calibrator.aggregate(calibrated_probabilities, raw_strategy_weights), 4
+                self.strategy_calibrator.aggregate(selected_probabilities, raw_strategy_weights), 4
             )
         ml_probability_up: float | None = None
         ml_action: str | None = None
@@ -2521,9 +2539,15 @@ class TradingService:
                 strategy_details=snapshot.strategy_details,
                 regime=snapshot.regime,
                 timeframe=self.settings.effective_strategy_candle_interval,
-                probabilities=self.strategy_calibrator.probabilities(
-                    db, [str(item.get("name")) for item in snapshot.strategy_details]
-                ),
+                probabilities={
+                    name: estimate.value
+                    for name, estimate in self.strategy_calibrator.cell_estimates(
+                        db,
+                        timeframe=self.settings.effective_strategy_candle_interval,
+                        regime=snapshot.regime,
+                        strategy_ids=[str(item.get("name")) for item in snapshot.strategy_details],
+                    ).items()
+                },
             )
             self.position_management.register_entry(db, trade)
             self._complete_execution_request(

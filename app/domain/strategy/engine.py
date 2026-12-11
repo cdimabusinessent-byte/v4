@@ -140,6 +140,7 @@ class StrategyEngine:
         timeframe: str,
         spread_pct: float | None = None,
         cost_bps: float | None = None,
+        p_hit_by_strategy: dict[str, float] | None = None,
     ) -> StrategyDecision:
         closes = series["closes"]
         highs = series["highs"]
@@ -252,11 +253,20 @@ class StrategyEngine:
         # until Phase 3 calibration replaces it with a measured probability.
         ev_bps: float | None = None
         block_reason: str | None = cross_block_reason
+        p_hit: float | None = None
         effective_cost = self._effective_cost_bps(cost_bps)
         if action in {"BUY", "SELL"} and stop_loss is not None and take_profit is not None:
             sl_bps = abs(price - stop_loss) / price * 10000.0
             tp_bps = abs(take_profit - price) / price * 10000.0
-            p_hit = max(0.0, min(1.0, mean_directional_confidence))
+            # A measured hit rate replaces confidence only when every supporter
+            # has one. Anything less is a guess wearing a measurement's clothes.
+            measured = None
+            if p_hit_by_strategy:
+                supporters = [signal for signal in directional if signal.action == action]
+                values = [p_hit_by_strategy.get(signal.name) for signal in supporters]
+                if values and all(value is not None for value in values):
+                    measured = sum(float(value) for value in values) / len(values)
+            p_hit = max(0.0, min(1.0, measured if measured is not None else mean_directional_confidence))
             ev_bps = (p_hit * tp_bps) - ((1.0 - p_hit) * sl_bps) - effective_cost
             threshold = max(self.MIN_EV_BPS, self.MIN_EV_COST_FRACTION * effective_cost)
             if ev_bps < threshold:
@@ -279,6 +289,7 @@ class StrategyEngine:
             ev_bps=round(ev_bps, 2) if ev_bps is not None else None,
             block_reason=block_reason,
             independence=independence,
+            p_hit=round(p_hit, 4) if p_hit is not None else None,
         )
 
     def assess_independence(

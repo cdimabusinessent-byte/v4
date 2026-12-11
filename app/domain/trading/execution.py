@@ -219,9 +219,15 @@ class ExecutionService:
                 strategy_details=snapshot.strategy_details,
                 regime=snapshot.regime,
                 timeframe=self.settings.effective_strategy_candle_interval,
-                probabilities=self.strategy_calibrator.probabilities(
-                    db, [str(item.get("name")) for item in snapshot.strategy_details]
-                ),
+                probabilities={
+                    name: estimate.value
+                    for name, estimate in self.strategy_calibrator.cell_estimates(
+                        db,
+                        timeframe=self.settings.effective_strategy_candle_interval,
+                        regime=snapshot.regime,
+                        strategy_ids=[str(item.get("name")) for item in snapshot.strategy_details],
+                    ).items()
+                },
             )
             self.position_management.register_entry(db, trade)
             self._complete_execution_request(

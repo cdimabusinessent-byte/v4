@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.domain.strategy.types import is_strategy_signal
@@ -143,6 +144,21 @@ class StrategyAttributionService:
         db.commit()
 
 
+@dataclass(frozen=True, slots=True)
+class ProbabilityEstimate:
+    """One calibrated probability, with the evidence behind it.
+
+    ``source`` is ``"cell"`` when the (strategy, timeframe, regime, version)
+    cell has enough closed trades, and ``"neutral"`` otherwise. A neutral value
+    is 0.5 and must never be presented as a measured rate.
+    """
+
+    strategy_id: str
+    value: float
+    sample_size: int
+    source: str
+
+
 class StrategyProbabilityCalibrator:
     """Beta-binomial outcome calibration; neutral until evidence is sufficient."""
 
@@ -165,6 +181,86 @@ class StrategyProbabilityCalibrator:
             # Jeffreys prior avoids unstable 0/1 probabilities.
             result[strategy_id] = (wins + 0.5) / (len(outcomes) + 1.0)
         return result
+
+    def cell_estimates(
+        self,
+        db: Session,
+        *,
+        timeframe: str,
+        regime: str,
+        strategy_ids: list[str] | None = None,
+        minimum_samples: int = 30,
+        strategy_version: str = STRATEGY_SET_VERSION,
+    ) -> dict[str, ProbabilityEstimate]:
+        """Hit rate per strategy for one timeframe and regime, with sample size.
+
+        The label is ``hit_target`` (take profit reached before the exit), not
+        profit. Rows from another rule-set version are ignored, so a tuned
+        strategy starts a new cell instead of inheriting old outcomes.
+        """
+        query = (
+            select(
+                StrategyTradeAttribution.strategy_id,
+                func.count(StrategyTradeAttribution.id),
+                func.sum(case((StrategyTradeAttribution.hit_target.is_(True), 1), else_=0)),
+            )
+            .where(
+                StrategyTradeAttribution.status == "CLOSED",
+                StrategyTradeAttribution.hit_target.is_not(None),
+                StrategyTradeAttribution.timeframe == timeframe,
+                StrategyTradeAttribution.regime == regime,
+                StrategyTradeAttribution.strategy_version == strategy_version,
+            )
+            .group_by(StrategyTradeAttribution.strategy_id)
+        )
+        if strategy_ids:
+            query = query.where(StrategyTradeAttribution.strategy_id.in_(strategy_ids))
+        rows = db.execute(query).all()
+        measured = {
+            str(strategy_id): (int(samples or 0), int(wins or 0))
+            for strategy_id, samples, wins in rows
+            if is_strategy_signal(str(strategy_id))
+        }
+        wanted = strategy_ids or sorted(measured)
+        estimates: dict[str, ProbabilityEstimate] = {}
+        for strategy_id in wanted:
+            samples, wins = measured.get(strategy_id, (0, 0))
+            if samples >= minimum_samples:
+                estimates[strategy_id] = ProbabilityEstimate(
+                    strategy_id=str(strategy_id),
+                    value=round((wins + 0.5) / (samples + 1.0), 4),
+                    sample_size=samples,
+                    source="cell",
+                )
+            else:
+                estimates[str(strategy_id)] = ProbabilityEstimate(
+                    strategy_id=str(strategy_id),
+                    value=0.5,
+                    sample_size=samples,
+                    source="neutral",
+                )
+        return estimates
+
+    def gate_probabilities(
+        self,
+        estimates: dict[str, ProbabilityEstimate],
+        strategy_ids: list[str],
+    ) -> dict[str, float] | None:
+        """Return measured probabilities, or None to keep using mean confidence.
+
+        The policy is all-or-nothing: every contributing strategy must have a
+        full cell. A partial set would mix a measured rate with a guess inside
+        one expected-value calculation.
+        """
+        if not strategy_ids:
+            return None
+        values: dict[str, float] = {}
+        for strategy_id in strategy_ids:
+            estimate = estimates.get(strategy_id)
+            if estimate is None or estimate.source != "cell":
+                return None
+            values[strategy_id] = estimate.value
+        return values
 
     def is_calibrated(self, db: Session, strategy_ids: list[str], minimum_samples: int = 30) -> bool:
         checked = [strategy_id for strategy_id in strategy_ids if is_strategy_signal(str(strategy_id))]

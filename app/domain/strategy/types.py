@@ -44,3 +44,6 @@ class StrategyDecision:
     block_reason: str | None = None
     # Contributor independence: pairs, their vote correlation, and the verdict.
     independence: dict[str, Any] | None = None
+    # Probability used in the expected-value gate: measured hit rate when every
+    # supporter has one, otherwise the mean contributor confidence.
+    p_hit: float | None = None
