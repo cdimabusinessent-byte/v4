@@ -86,8 +86,9 @@ def build_research_router(
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @router.get("/api/research/execution-cost-profiles")
-    async def cost_profiles(_: None = Depends(operator_dependency), db: Session = Depends(database_dependency)) -> list[dict[str, object]]:
-        return [ExecutionCostService.to_dict(item) for item in ExecutionCostService.list_profiles(db)]
+    async def cost_profiles(request: Request, _: None = Depends(operator_dependency), db: Session = Depends(database_dependency)) -> list[dict[str, object]]:
+        scope = request.state.principal.scope
+        return [ExecutionCostService.to_dict(item) for item in ExecutionCostService.list_profiles(db, scope)]
 
     @router.post("/api/research/execution-cost-observations")
     async def record_cost(payload: ExecutionCostObservationRequest, _: None = Depends(write_dependency), db: Session = Depends(database_dependency)) -> dict[str, object]:
