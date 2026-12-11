@@ -5,18 +5,11 @@ from typing import Any, Callable
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import (
-    enforce_write_access,
-    get_trading_service,
-    require_current_principal,
-    require_platform_access,
-    require_platform_write,
-)
-from app.database import get_db
+from app.api.dependencies import require_platform_access, require_platform_write
 from app.schemas import ResearchIngestRequest, StrategyLifecycleTransitionRequest, StrategyScorecardCreateRequest
 from app.services.strategy_governance import StrategyGovernanceService, StrategyLifecycle
 from app.services.trading import TradingService
-from app.services.tenancy import CurrentPrincipal, PlatformScope
+from app.services.tenancy import PlatformScope
 
 
 def build_strategies_router(
@@ -30,7 +23,7 @@ def build_strategies_router(
     @router.get("/api/strategies/governance")
     async def strategy_governance(
         request: Request,
-        principal: CurrentPrincipal = Depends(require_current_principal),
+        platform_scope: PlatformScope = Depends(require_platform_access),
         db: Session = Depends(database_dependency),
     ) -> dict[str, Any]:
         service: StrategyGovernanceService = request.app.state.strategy_governance

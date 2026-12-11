@@ -29,13 +29,17 @@ def upgrade() -> None:
             if "tenant_id" in columns:
                 bind.execute(sa.text(f"UPDATE {table} SET tenant_id = 'local' WHERE tenant_id IS NULL"))
 
-    # 2. Backfill platform tenant for existing platform-scoped rows
-    # risk_control_state with scope='platform' or scope='global'
+    # 2. Backfill the owning tenant before rewriting legacy scope keys.
+    # A legacy 'global' halt belonged to the reserved local tenant; only an
+    # explicitly platform-scoped row belongs to the platform tenant. Setting
+    # both to 'platform' here mis-tags legacy local rows.
     if "risk_control_state" in tables:
-        bind.execute(sa.text("UPDATE risk_control_state SET tenant_id = 'platform' WHERE scope IN ('platform', 'global')"))
-    
+        bind.execute(sa.text("UPDATE risk_control_state SET tenant_id = 'local' WHERE scope = 'global'"))
+        bind.execute(sa.text("UPDATE risk_control_state SET tenant_id = 'platform' WHERE scope = 'platform'"))
+
     if "risk_control_events" in tables:
-        bind.execute(sa.text("UPDATE risk_control_events SET tenant_id = 'platform' WHERE scope IN ('platform', 'global')"))
+        bind.execute(sa.text("UPDATE risk_control_events SET tenant_id = 'local' WHERE scope = 'global'"))
+        bind.execute(sa.text("UPDATE risk_control_events SET tenant_id = 'platform' WHERE scope = 'platform'"))
 
     # 3. Rewrite legacy scope keys to tenant-qualified form
     # risk_control_state: 'global' -> 'tenant:local:emergency_entry_halt', 'platform' -> 'platform:emergency_entry_halt'
@@ -158,16 +162,18 @@ def downgrade() -> None:
         bind.execute(sa.text("UPDATE risk_control_events SET scope = 'platform' WHERE scope = 'platform:emergency_entry_halt'"))
 
     if "account_risk_ledger" in tables:
-        bind.execute(sa.text(
-            "UPDATE account_risk_ledger SET account_scope = SUBSTRING(account_scope FROM POSITION(':' IN account_scope) + 1) "
-            "WHERE account_scope LIKE '%:%'"
-        ))
+        # SQLite has no SUBSTRING(... FROM ...) / POSITION(... IN ...); use
+        # substr/instr there and keep the SQL-standard form for PostgreSQL.
+        if bind.dialect.name == "sqlite":
+            bind.execute(sa.text(
+                "UPDATE account_risk_ledger SET account_scope = substr(account_scope, instr(account_scope, ':') + 1) "
+                "WHERE account_scope LIKE '%:%'"
+            ))
+        else:
+            bind.execute(sa.text(
+                "UPDATE account_risk_ledger SET account_scope = SUBSTRING(account_scope FROM POSITION(':' IN account_scope) + 1) "
+                "WHERE account_scope LIKE '%:%'"
+            ))
 
-    # Restore old unique constraint
-    if "research_experiments" in tables:
-        op.drop_constraint("uq_research_tenant_strategy_artifact", "research_experiments", type_="unique")
-        op.create_unique_constraint(
-            "uq_research_strategy_artifact",
-            "research_experiments",
-            ["strategy_id", "artifact_hash"]
-        )
+    # The research_experiments unique constraint is owned by migration 20:
+    # this revision only validates it. Migration 20's downgrade restores it.

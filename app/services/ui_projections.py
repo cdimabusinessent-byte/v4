@@ -171,7 +171,10 @@ class UiProjectionService:
         )
         incidents = app_state.operations.list_events(db, scope, limit=100)
         alerts = app_state.operations.list_alerts(db, scope, limit=100)
-        strategies = app_state.strategy_governance.list_strategies(db)
+        # The strategy registry is platform-owned until tenant-owned strategies
+        # exist. Tenant projections must not expose the global catalog; platform
+        # projection (build_platform) returns it explicitly.
+        strategies: list[dict[str, Any]] = []
         positions = self._positions(db, tenant_id)
         risk_decisions = self._risk_decisions(db, tenant_id)
         executions = self._executions(db, tenant_id)
@@ -292,7 +295,7 @@ class UiProjectionService:
         executions = self._executions(db, tenant_id)
         experiments = self._experiments(db, tenant_id)
         deployment = db.scalar(select(DeploymentEvidence).where(DeploymentEvidence.tenant_id == tenant_id).order_by(desc(DeploymentEvidence.created_at)).limit(1))
-        cost_profiles = [ExecutionCostService.to_dict(row) for row in ExecutionCostService.list_profiles(db, platform_scope)]
+        cost_profiles = ExecutionCostService.platform_aggregates(db)
 
         reconciliation_error = bot_state.get("reconciliation_last_error")
         reconciliation_status = "FAILED" if reconciliation_error else "READY" if bot_state.get("reconciliation_last_run") else "NOT_RUN"

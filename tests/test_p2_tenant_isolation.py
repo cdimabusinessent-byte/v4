@@ -6,14 +6,12 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.models import Base, AccountRiskLedger, PositionManagementState, Trade
+from app.models import AccountRiskLedger, Base, PositionManagementState, Trade
 from app.services.operations import OperationsService
 from app.services.position_management import PositionManagementService
 from app.services.risk_ledger import RiskLedgerService
 from app.services.tenancy import TenantScope
 from app.services.trade_accounting import TradeAccountingService
-from app.services.trading import TradingService
-from app.services.strategy_engine import StrategyEngine
 
 
 def _make_db():
@@ -302,26 +300,47 @@ def test_trade_accounting_isolation_two_tenants() -> None:
         assert pnl_a_wrong == 0.015
 
 
-def test_strategy_governance_isolation_two_tenants() -> None:
-    """Strategy lifecycle and scorecards are isolated by tenant."""
+def test_tenant_projection_omits_platform_strategy_registry() -> None:
+    """The global strategy registry is platform-owned and never tenant-visible."""
+    from types import SimpleNamespace
+
+    from app.services.tenancy import PlatformScope
+    from app.services.ui_projections import UiProjectionService
+
+    class _Emergency:
+        def get_state(self, db, scope):
+            return {"enabled": False, "reason": None}
+
+    class _Operations:
+        def database_readiness(self, db, production=False):
+            return {"dialect": "sqlite", "ready": True}
+
+        def list_events(self, db, scope, limit=100):
+            return []
+
+        def list_alerts(self, db, scope, limit=100):
+            return []
+
+    class _Governance:
+        def list_strategies(self, db):
+            return [{"id": "trend-following", "lifecycle_stage": "ACTIVE"}]
+
+    app_state = SimpleNamespace(
+        settings=Settings(),
+        bot_state={},
+        emergency_stop=_Emergency(),
+        operations=_Operations(),
+        strategy_governance=_Governance(),
+    )
+    projection = UiProjectionService()
     engine = _make_db()
-    from app.services.strategy_governance import StrategyGovernanceService, StrategyLifecycle
-    service = StrategyGovernanceService()
-    scope_a = _scope("tenant-a")
-    scope_b = _scope("tenant-b")
-
     with Session(engine) as db:
-        # Initialize registry for both tenants
-        service.ensure_registry(db, StrategyEngine(Settings()).strategy_catalog())
+        tenant_view = projection.build(db, app_state, _scope("tenant-a"))
+        platform_view = projection.build_platform(
+            db,
+            app_state,
+            PlatformScope(actor_user_id=1, actor_public_id="platform-user", session_id=1),
+        )
 
-        # Both tenants can have the same strategy at different lifecycle stages
-        # Valid transitions: RESEARCH -> BACKTESTING -> VALIDATION -> PAPER_TRADING -> ACTIVE
-        service.transition(db, strategy_id="trend-following", target=StrategyLifecycle.BACKTESTING, reason="tenant a testing")
-        service.transition(db, strategy_id="breakout", target=StrategyLifecycle.BACKTESTING, reason="tenant b testing")
-
-        # Verify tenant-specific registry entries
-        strategies_a = service.list_strategies(db)
-        strategies_b = service.list_strategies(db)
-        # Both see the same registry (platform-wide), but scorecards are tenant-scoped
-        assert len(strategies_a) >= 2
-        assert len(strategies_b) >= 2
+    assert tenant_view["strategies"] == []
+    assert platform_view["strategies"] == [{"id": "trend-following", "lifecycle_stage": "ACTIVE"}]

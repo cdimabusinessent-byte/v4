@@ -526,6 +526,7 @@ class Mt5ExecutionService:
                 mid = (bid + ask) / 2.0 if bid > 0 and ask > 0 else 0.0
                 ExecutionCostService.record(
                     db,
+                    scope=TenantScope(tenant_id=job.tenant_id),
                     provider="mt5",
                     execution_symbol=str(queued_trade.execution_symbol or queued_trade.symbol),
                     spread_bps=((ask - bid) / mid * 10000.0) if mid > 0 else 0.0,

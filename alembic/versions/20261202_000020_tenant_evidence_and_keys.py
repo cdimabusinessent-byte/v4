@@ -175,21 +175,57 @@ def downgrade() -> None:
                 op.execute(f"DROP POLICY IF EXISTS {table}_tenant_isolation ON {table}")
                 op.execute(f"DROP POLICY IF EXISTS {table}_platform_access ON {table}")
 
-    # Drop unique constraint on research_experiments
+    # Drop the tenant-qualified unique constraint on research_experiments and
+    # restore the legacy constraint. SQLite requires batch mode here too.
     if "research_experiments" in tables:
-        op.drop_constraint("uq_research_tenant_strategy_artifact", "research_experiments", type_="unique")
-        # Restore old constraint
-        op.create_unique_constraint(
-            "uq_research_strategy_artifact",
-            "research_experiments",
-            ["strategy_id", "artifact_hash"]
+        constraints = sa.inspect(bind).get_unique_constraints("research_experiments")
+        has_tenant_constraint = any(
+            c.get("name") == "uq_research_tenant_strategy_artifact"
+            or set(c.get("column_names", [])) == {"tenant_id", "strategy_id", "artifact_hash"}
+            for c in constraints
         )
+        has_legacy_constraint = any(
+            c.get("name") == "uq_research_strategy_artifact"
+            or set(c.get("column_names", [])) == {"strategy_id", "artifact_hash"}
+            for c in constraints
+        )
+        if has_tenant_constraint:
+            if bind.dialect.name == "sqlite":
+                with op.batch_alter_table("research_experiments") as batch_op:
+                    batch_op.drop_constraint("uq_research_tenant_strategy_artifact", type_="unique")
+                    if not has_legacy_constraint:
+                        batch_op.create_unique_constraint(
+                            "uq_research_strategy_artifact",
+                            ["strategy_id", "artifact_hash"]
+                        )
+            else:
+                op.drop_constraint("uq_research_tenant_strategy_artifact", "research_experiments", type_="unique")
+                if not has_legacy_constraint:
+                    op.create_unique_constraint(
+                        "uq_research_strategy_artifact",
+                        "research_experiments",
+                        ["strategy_id", "artifact_hash"]
+                    )
 
     # Remove tenant_id columns from evidence tables
     for table, column in [("deployment_evidence", "tenant_id"), ("restore_drill_records", "tenant_id"), ("secret_rotation_records", "tenant_id")]:
         if table in tables:
             columns = [c["name"] for c in inspector.get_columns(table)]
             if column in columns:
-                op.drop_column(table, column)
+                if bind.dialect.name == "sqlite":
+                    # SQLite batch mode reflects and recreates indexes; an
+                    # index that still references the dropped column fails the
+                    # table rebuild, so drop those indexes first.
+                    indexed = [
+                        item["name"]
+                        for item in inspector.get_indexes(table)
+                        if item.get("column_names") == [column] and item.get("name")
+                    ]
+                    with op.batch_alter_table(table) as batch_op:
+                        for index_name in indexed:
+                            batch_op.drop_index(index_name)
+                        batch_op.drop_column(column)
+                else:
+                    op.drop_column(table, column)
 
     # Note: We don't delete the platform tenant row as it may be referenced
