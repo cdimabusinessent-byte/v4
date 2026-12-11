@@ -1,18 +1,9 @@
 from __future__ import annotations
 
 from app.domain.strategy.modules.base import CallableStrategyModule, StrategyContext
-from app.domain.strategy.modules.utils import (
-    _build_signal,
-    _build_structural_signal,
-    _ema,
-    _structural_levels,
-    _structure_is_valid,
-)
+from app.domain.strategy.modules.utils import _build_signal, _build_structural_signal, _ema
 from app.domain.strategy.types import StrategySignal
 
-# A break more than this far from the level is a chase: the structural stop is
-# then so wide that the trade risks too much for a 2R target.
-MAX_RISK_ATR = 2.0
 # Minor swing used for a continuation stop. The broken pivot can be far away;
 # the last pullback low is the level a failed break trades back through.
 SWING_BARS = 5
@@ -152,38 +143,13 @@ def create_module() -> CallableStrategyModule:
             stop_level = max(pivot_high, max(highs[-SWING_BARS:]))
             entry_rule = f"Wick rejection at pivot {pivot_high:.5f}; stop above the rejection high."
 
-        if not _structure_is_valid(action, price, stop_level):
-            return _build_signal(
-                "pivot-breakout",
-                "HOLD",
-                0.25,
-                price,
-                atr_pct,
-                "The break has already run past its structural level; there is no stop to lean on.",
-                "Wait for a break that is still close to its level.",
-            )
-
-        atr_abs = max(atr_pct * price, price * 1e-9)
-        stop_loss, _target = _structural_levels(action, price, stop_level, atr_abs)
-        risk_atr = abs(price - stop_loss) / atr_abs
-        if risk_atr > MAX_RISK_ATR:
-            return _build_signal(
-                "pivot-breakout",
-                "HOLD",
-                0.25,
-                price,
-                atr_pct,
-                f"Entry is {risk_atr:.2f} ATR from the pivot stop; that is a chase, not a break.",
-                "Wait for a break close to the level, within 2 ATR of the structural stop.",
-            )
-
         return _build_structural_signal(
             "pivot-breakout",
             action,
             confidence,
             price,
             atr_pct,
-            atr_abs,
+            max(atr_pct * price, price * 1e-9),
             stop_level,
             entry_rule,
             "Stop beyond the swing or pivot; target 2R; exit on a failed breakout.",

@@ -86,6 +86,11 @@ def _build_signal(
     )
 
 
+# Widest structural risk a setup may take, in ATR. Beyond this the stop is so far
+# away that the trade risks too much for a 2R target.
+MAX_STRUCTURE_RISK_ATR = 2.0
+
+
 def _structure_is_valid(action: str, price: float, stop_level: float) -> bool:
     """True when the stop level is on the losing side of the entry.
 
@@ -135,9 +140,42 @@ def _build_structural_signal(
     stop_level: float,
     entry_rule: str,
     exit_rule: str,
+    *,
+    max_risk_atr: float = MAX_STRUCTURE_RISK_ATR,
 ) -> StrategySignal:
-    """A directional signal whose stop sits beyond a structural level."""
+    """A directional signal whose stop sits beyond a structural level.
+
+    Both guards live here, so every strategy gets the same answer:
+
+    - a level on the wrong side of the entry means the break already ran, and the
+      stop would sit on the winning side;
+    - a stop farther than ``max_risk_atr`` means the trade risks too much for a
+      2R target.
+
+    Either case returns HOLD with the reason, never a stop at a fixed distance.
+    """
+    if not _structure_is_valid(action, price, stop_level):
+        return _build_signal(
+            name,
+            "HOLD",
+            0.25,
+            price,
+            atr_pct,
+            "The move has already run past its structural level; the stop would be on the winning side.",
+            "Wait for an entry that is still close to its level.",
+        )
     stop_loss, take_profit = _structural_levels(action, price, stop_level, atr_abs)
+    risk_atr = abs(price - stop_loss) / atr_abs
+    if risk_atr > max_risk_atr:
+        return _build_signal(
+            name,
+            "HOLD",
+            0.25,
+            price,
+            atr_pct,
+            f"Structural stop is {risk_atr:.2f} ATR away, above the {max_risk_atr:.1f} ATR cap.",
+            "Wait for a setup whose stop is closer than the risk cap.",
+        )
     return StrategySignal(
         name=name,
         action=action,

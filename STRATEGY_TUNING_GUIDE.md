@@ -129,17 +129,21 @@ logic, but their stops no longer come from the fixed 1 ATR in `_build_signal`:
 
 | Strategy | Stop level | Target |
 |---|---|---|
-| smart-money-concepts | beyond the wick that grabbed liquidity | 2R |
+| smart-money-concepts | beyond the wick that grabbed liquidity | 2R, risk ≤ 2 ATR |
 | pivot-breakout | beyond the 5-bar swing (continuation) or the rejected pivot (reversal) | 2R, risk ≤ 2 ATR |
-| sentiment-bias | beyond the 10-bar swing | 2R |
+| sentiment-bias | beyond the 10-bar swing | 2R, risk ≤ 2 ATR |
 
 Why: a fixed 1 ATR stop sits in the middle of the noise that the setup was built to
 survive. The level that invalidates an SMC trade is the grab wick, not a distance. The
 same rule applies to the other two.
 
-`pivot-breakout` also refuses an entry when the structural stop would be more than 2 ATR
-away, or when the break has already run past its level. Both cases are chases, and the old
-code could place the stop on the winning side of the entry.
+Both guards sit in the shared builder (`_build_structural_signal`), so all three strategies
+get the same answer:
+
+- **Wrong side.** When the move has already run past its level, the stop would sit on the
+  winning side of the entry. The setup is refused.
+- **Risk cap.** When the structural stop is more than **2 ATR** away, the setup is refused.
+  Without the cap, sentiment-bias reached 10.45 ATR on the bench.
 
 `pattern-heuristic` and `multi-timeframe-confluence` still use `_build_signal`. They are
 experimental and produce no entries in the bench, so they were left alone. Treat all five
@@ -283,7 +287,7 @@ expectancy also rises, and expectancy cannot be measured here yet.
 | `MAX_ADX` | mean_reversion.py | 18 | Lets reversion run in mild trends | Vetoes more |
 | `BAND_ATR` | grid.py | 1.0 | Wider bands, fewer entries | Grid trades smaller moves |
 | `BAND_ATR` spread guard | scalping.py | 25 % of ATR | More scalps, weaker cost cover | Fewer scalps |
-| `MAX_RISK_ATR` | pivot_breakout.py | 2.0 | Fewer rejected chases, wider risk | More chases rejected |
+| `MAX_STRUCTURE_RISK_ATR` | modules/utils.py | 2.0 | Fewer refused setups, wider risk | More setups refused |
 | `SWING_BARS` | pivot_breakout.py | 5 | Wider stop, fewer fake-outs | Tighter stop, more stop-outs |
 | Stop buffer / reward | modules/utils.py | 0.5 ATR / 2.0 R | Stops survive more noise | Stops sit closer to the level |
 | `minimum_samples` | strategy_attribution.py | 30 | Cells need more evidence before the gate uses them | The gate switches on sooner, on thinner evidence |
@@ -322,10 +326,10 @@ In priority order. Each item states how you know it worked.
    score.
 5. **Structure stops for the rest — done for three.** SMC stops beyond its liquidity grab
    wick, pivot-breakout beyond the 5-bar swing or the rejected pivot, sentiment-bias beyond
-   the 10-bar swing. Median stop distance moved from 1.00 ATR to 0.96 ATR (SMC) and
-   2.32 ATR (sentiment, range 0.50–10.45). Pivot-breakout has no trigger on the bench
-   series, so its rule is covered by tests. A 2 ATR chase guard stops a break that ran too
-   far, and a wrong-side check stops a stop placed on the winning side of the trade.
+   the 10-bar swing. One shared guard refuses a wrong-side level and a stop more than 2 ATR
+   away. Median stop distance: SMC 1.00 → 0.96 ATR; sentiment-bias 1.00 → 0.80 ATR with
+   47 % of its signals refused for a too-wide stop (range capped at 1.98). Pivot-breakout
+   has no trigger on the bench series, so its rule is covered by tests.
    `pattern-heuristic` and `multi-timeframe-confluence` still use fixed levels; they are
    experimental and produce no entries on the bench.
 6. **Smart-money-concepts, pivot-breakout and sentiment-bias upgrades.** They are the
