@@ -157,6 +157,8 @@ The original audit was correct that the project is not production-ready, but sev
 
 ## ⚠️ 2026-12-10 P1/P2 Verification Re-Audit
 
+> **Superseded 2026-12-11:** P1 was repaired and verified (CI run `48765508488`), and P2 was repaired and verified at `ff607a4` (CI run `48770689333`). The findings and verdicts below are retained as the historical record of the 2026-12-10 state.
+
 **Scope:** branch `production-readiness` at `b8180c4`; migration head `20261202_000022`. Commits and tags in scope:
 
 | Commit | Milestone | Tag |
@@ -204,15 +206,15 @@ The original audit was correct that the project is not production-ready, but sev
 | Gate | Status |
 |---|---|
 | P0 | **PASSED** (2026-12-09) |
-| P1 | **NOT MET** — foundation committed, PG/RLS/worker evidence red |
-| P2 | **NOT MET** — migrations/scoping partial, downgrade/backfill/projection gaps |
+| P1 | **NOT MET at this date** — repaired 2026-12-11; see below |
+| P2 | **NOT MET at this date** — repaired 2026-12-11; see below |
 | P3 | **NOT STARTED** |
 | P4 | **NOT STARTED** |
 | P5 | **NOT STARTED** |
 
-> **Superseded for P1:** this table records the 2026-12-10 state. P1 was repaired and passed on 2026-12-11; see “2026-12-11 P1 Remediation Verification” below.
+> **Superseded for P1 and P2:** this table records the 2026-12-10 state. P1 and P2 were repaired and passed on 2026-12-11; see “2026-12-11 P1 Remediation Verification” and “2026-12-11 P2 Tenant Isolation Verification” below.
 
-**Next move:** fix P1.6 and the guard/claim defects before adding more P2 surface; then repair the migration 21/22 up-down path and remove global strategy/scorecard/cost exposure from tenant responses; then P3, P4, and the release gates.
+**Next move (completed later on 2026-12-11):** fix P1.6 and the guard/claim defects before adding more P2 surface; then repair the migration 21/22 up-down path and remove global strategy/scorecard/cost exposure from tenant responses; then P3, P4, and the release gates.
 
 ---
 
@@ -220,7 +222,7 @@ The original audit was correct that the project is not production-ready, but sev
 
 **Scope:** branch `production-readiness` at `274457c`; migration head `20261202_000022`. Repair commits: `06ad5fc` (RLS guard/worker fencing/PG tests), `0cc2924` (Windows-only MT5 dependency), `786d397` (pytest import path), `53cb741` (Decimal shadowing), `e11b948`/`4367b1d`/`d0dbf13`/`7cdc10b`/`305522d` (CI PostgreSQL roles and failure annotations), `8b54b4f` (psycopg URL normalization), `274457c` (research-ingest scope fix; fatal-lint gate). Closing tag: `production-p1-rls-worker-fencing-2026-12-11`.
 
-**Verdict:** **P0 remains PASSED; P1 is now PASSED; P2 remains NOT MET.** P1 was re-verified against a real PostgreSQL instance in CI with the application connected as a `NOBYPASSRLS` role. The 2026-12-10 findings above are historical; each P1 finding was repaired and is covered below.
+**Verdict:** **P0 remains PASSED; P1 is now PASSED; P2 remained NOT MET at this verification** and was repaired later the same day at `ff607a4` (see “2026-12-11 P2 Tenant Isolation Verification”). P1 was re-verified against a real PostgreSQL instance in CI with the application connected as a `NOBYPASSRLS` role. The 2026-12-10 findings above are historical; each P1 finding was repaired and is covered below.
 
 ### P1 findings — repaired
 
@@ -236,9 +238,9 @@ The original audit was correct that the project is not production-ready, but sev
 - **Local SQLite:** `183 passed, 13 skipped, 1 warning` on Python 3.13 and 3.14; the 13 skips are the PostgreSQL/RLS/worker tests gated by `RUN_POSTGRES_TESTS=1`.
 - **Local PostgreSQL:** `196 passed` as `beacon_app` (before the Decimal test fix; CI re-ran the full suite after it).
 
-### P2 — still NOT MET (unchanged)
+### P2 — status at this verification (superseded)
 
-The 2026-12-10 P2 findings remain open: the SQLite downgrade fails at migration 22, migration 21 can mis-tag legacy global-halt rows as the platform tenant, tenant projections still include the global strategy registry/scorecards, and platform cost profiles return every tenant. Do not start P3/P5 or PWA launch work until these are repaired and re-verified.
+The 2026-12-10 P2 findings were still open at this P1 verification: the SQLite downgrade failed at migration 22, migration 21 could mis-tag legacy global-halt rows as the platform tenant, tenant projections still included the global strategy registry/scorecards, and platform cost profiles returned every tenant. These are repaired by the 2026-12-11 P2 verification below; P2 is now PASSED on CI/local evidence.
 
 ### Gate status after this verification
 
@@ -246,14 +248,43 @@ The 2026-12-10 P2 findings remain open: the SQLite downgrade fails at migration 
 |---|---|
 | P0 | **PASSED** (2026-12-09) |
 | P1 | **PASSED** (2026-12-11) — PG suite green as `beacon_app`; CI run `48765508488` |
-| P2 | **NOT MET** — migration downgrade/backfill and projection/cost scoping remain open |
+| P2 | **NOT MET at this verification** — later repaired; **PASSED 2026-12-11** (see below) |
 | P3 | **NOT STARTED** |
 | P4 | **NOT STARTED** — full Ruff baseline (587 findings) and MyPy are advisory |
 | P5 | **NOT STARTED** — managed Supabase/HF/Netlify provisioning not started |
 
-**Net assessment of the selected fixes 1–4:** they are **net progress, not breakage.** The SQLite/local path is unchanged and green, the PostgreSQL path now executes the same tests as a genuinely restricted role, and the worker/guard defects found on 2026-12-10 are closed with regression coverage. Two caveats remain honest: P1 is verified against CI PostgreSQL, not yet against the managed Supabase project, and P2’s downgrade/projection gaps are still real.
+**Net assessment of the selected fixes 1–4:** they are **net progress, not breakage.** The SQLite/local path is unchanged and green, the PostgreSQL path now executes the same tests as a genuinely restricted role, and the worker/guard defects found on 2026-12-10 are closed with regression coverage. Two caveats remain honest: P1 is verified against CI PostgreSQL, not yet against the managed Supabase project, and P2’s downgrade/projection gaps were still real at this date (repaired below on 2026-12-11).
 
-**Next move:** repair P2 — make migration 22 downgrade SQLite-safe, make migration 21 backfill deterministic for legacy halt rows, and tenant-scope the strategy/scorecard and platform cost projections. Then provision Supabase/HF/Netlify and re-run the gates against the managed environment.
+**Next move (completed 2026-12-11):** repair P2 — make migration 22 downgrade SQLite-safe, make migration 21 backfill deterministic for legacy halt rows, and tenant-scope the strategy/scorecard and platform cost projections. Then provision Supabase/HF/Netlify and re-run the gates against the managed environment.
+
+---
+
+## ✅ 2026-12-11 P2 Tenant Isolation Verification
+
+**Scope:** branch `production-readiness` at `ff607a4`; migration head `20261202_000023`. Repair commit: `ff607a4` ("fix: close P2 tenant isolation gaps"). CI run `48770689333`.
+
+**Verdict:** **P0 and P1 remain PASSED; the P2 exit gate is PASSED** on the CI/local evidence below. This is not a production deployment: managed Supabase/HF/Netlify provisioning is still pending, and P3–P5 remain open. Live trading and public signup stay disabled.
+
+### P2 findings — repaired
+
+1. **SQLite up/down path.** Migrations 19, 20, and 22 now drop dependent indexes and swap unique constraints under `batch_alter_table`; migration 21 uses SQLite-compatible `substr`/`instr` for the ledger downgrade. `tests/test_migrations_p2.py` upgrades through the legacy data backfill, applies migration 23, then downgrades from head to `20261202_000018` successfully.
+2. **Legacy halt ownership.** Migration 21 now maps `scope='global'` to `tenant_id='local'` and only `scope='platform'` to `tenant_id='platform'` before rewriting the scope key. Migration 23 repairs databases that already ran the old revision and replaces the legacy SQLite execution-cost unique constraint with `(tenant_id, provider, execution_symbol, session_label)`.
+3. **Projection exposure.** `UiProjectionService.build()` returns no strategy registry to tenants; `build_platform()` retains the platform registry; `DashboardService.institutional_context` routes `PlatformScope` to `build_platform`; and `/api/strategies/governance` now requires `require_platform_access`.
+4. **Cost scoping.** `ExecutionCostService.record()`, `rebuild_profile()`, `resolve()`, and `list_profiles()` filter/stamp `tenant_id`; TCA writes in `trading.py`/`mt5_execution.py` and backtest cost resolution pass the tenant scope. `platform_aggregates()` reads each tenant under its own transaction-local `app.tenant_id`, requires a minimum cohort (`minimum_tenants`, default 3, floor 2), and returns no tenant identifiers. `/api/research/execution-cost-aggregates` is platform-only.
+
+### Verification evidence
+
+- **CI (authoritative, Linux + PostgreSQL 16):** run `48770689333` at `ff607a4` — `Unit Tests (SQLite)`, `Integration Tests (PostgreSQL)`, `PostgreSQL RLS Tests`, `Worker Lease Fencing Tests`, and `Lint & Typecheck` all green; `Build Docker Image` skipped by design on this branch.
+- **Local SQLite:** `186 passed, 13 skipped, 6 warnings`; the 13 skips are the PostgreSQL/RLS/worker gates.
+- **New regression coverage:** `tests/test_migrations_p2.py` (upgrade, legacy backfill, repair, downgrade, legacy constraint repair), tenant-vs-platform projection separation, and two-tenant cost isolation/cohort aggregates.
+
+### Remaining caveats
+
+- P2 is verified against SQLite and CI PostgreSQL 16, not yet against the managed Supabase project; the same up/down and RLS gates must be re-run there before production.
+- P2.5's full two-tenant API/browser matrix remains incremental coverage, not an exhaustive resource-by-resource suite.
+- P3 (SaaS lifecycle), P4 (cleanup; the 587-finding Ruff baseline and MyPy are advisory), and P5 (release gates) remain open.
+
+**Next move:** provision Supabase/HF/Netlify for staging, reproduce P1/P2 there (including migrations 19–23 up/down), then execute P3 and the remaining release gates.
 
 ---
 

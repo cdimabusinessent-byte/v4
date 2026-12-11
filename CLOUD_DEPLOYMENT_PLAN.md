@@ -3,10 +3,10 @@
 **Status:** Proposed — **not implemented**. No production gate is marked complete by this document.
 **Created:** 2026-12-10
 **Target stack:** GitHub (source + CI/CD), Supabase (managed PostgreSQL), Hugging Face Spaces (web/API tier), Netlify (web front door + static assets), and a Windows execution host for MetaTrader 5.
-**Baseline:** `production-readiness` @ `274457c`; migration head `20261202_000022`; SQLite suite `183 passed, 13 skipped`; PostgreSQL suite `196 passed` as `beacon_app` in CI.
-**Authoritative gates:** [`PRODUCTION_READINESS_PLAN.md`](PRODUCTION_READINESS_PLAN.md) P0–P5 and the 2026-12-11 verification in [`AUDIT_MEMORY.md`](AUDIT_MEMORY.md). This plan maps those gates onto the cloud stack. It does not replace them, relax them, or mark P2 as done.
+**Baseline:** `production-readiness` @ `ff607a4`; migration head `20261202_000023`; SQLite suite `186 passed, 13 skipped`; CI run `48770689333` green for SQLite and all PostgreSQL jobs.
+**Authoritative gates:** [`PRODUCTION_READINESS_PLAN.md`](PRODUCTION_READINESS_PLAN.md) P0–P5 and the 2026-12-11 verifications in [`AUDIT_MEMORY.md`](AUDIT_MEMORY.md). This plan maps those gates onto the cloud stack. It does not replace them, relax them, or mark the managed environment as verified.
 
-> **Read this first:** P0 and P1 passed. P1 is green in CI against PostgreSQL with a `NOBYPASSRLS` app role, but it has not yet been run against the managed Supabase project. P2 is a committed foundation whose exit gate is **not met**. This plan exists to reproduce P1 on managed infrastructure first, then carry P2–P5 forward. Live trading and public signup stay disabled throughout.
+> **Read this first:** P0, P1, and P2 passed on CI/local evidence. P1 is green in CI against PostgreSQL with a `NOBYPASSRLS` app role, and P2's migrations/projections/cost scoping are green at `ff607a4`; neither has yet been run against the managed Supabase project. This plan exists to reproduce P1/P2 on managed infrastructure, then carry P3–P5 forward. Live trading and public signup stay disabled throughout.
 
 ---
 
@@ -198,7 +198,7 @@ GitHub: source, PR checks, Alembic job, HF Space sync, backups, tags
 - Prove `alembic upgrade head` runs as `beacon_migrator` from a clean database.
 - Configure session-pooler connection strings for `beacon_app` and `beacon_migrator`; store them as secrets.
 - Disable Data API/Auth surface; revoke `anon`/`authenticated`.
-- **Acceptance:** `SELECT current_user` is `beacon_app`; `rolbypassrls=false`; all tenant tables have `ENABLE` + `FORCE` RLS and a policy applicable to `beacon_app`; migration head is `20261202_000022` (or later).
+- **Acceptance:** `SELECT current_user` is `beacon_app`; `rolbypassrls=false`; all tenant tables have `ENABLE` + `FORCE` RLS and a policy applicable to `beacon_app`; migration head is `20261202_000023` (or later).
 
 ### W2 — Application portability for the Linux web tier
 
@@ -339,7 +339,7 @@ Files: `tests/conftest.py`, `tests/test_postgres_rls.py`, `tests/test_worker_lea
 
 | Gate | Current gap | Cloud-specific work | Exit evidence |
 |---|---|---|---|
-| P2 | SQLite downgrade fails at migration 22; migration 21 can mis-tag legacy halt rows; tenant projections still include global strategies; platform cost profiles return all tenants | Run up/down against Supabase staging; fix `batch_alter_table` for SQLite and the migration 21 backfill; scope strategy registry/scorecards; replace all-tenant cost lists with cohort aggregates | Two-tenant staging matrix; no platform records in tenant responses; up/down green |
+| P2 | Repaired at `ff607a4`: migrations 19–23 up/down/backfill green on SQLite, tenant projections omit the global strategy registry, and costs are tenant-scoped with cohort-gated aggregates. Managed Supabase re-run pending. | Run up/down against Supabase staging as `beacon_migrator`; run two-tenant checks as `beacon_app`; attach evidence | Two-tenant staging matrix; no platform records in tenant responses; up/down green on Supabase |
 | P3 | Privacy processors, entitlements, password reset/MFA, audit search absent | Decide whether Supabase Storage/Auth is used; if Auth is adopted, design a one-time identity migration (do not run dual auth); encrypt exports; retention jobs | Privacy export/delete completes; entitlement denied/allowed tests; session/device controls |
 | P4 | Duplicate `app/config.py`/`app/models.py`; oversized `main.py`, `trading.py`, `pro_analysis.py`; server-rendered templates | Extract static assets to Netlify; optional SPA/PWA; reduce facades; content-hash assets for long cache | Size targets; no behavior change; Lighthouse/PWA checks |
 | P5 | CI on nonexistent branches, no Playwright two-context smoke, release gates unchecked | Branch protection, staging deploy, two-context browser smoke through Netlify, restore drill, secret rotation drill | All release-gate checkboxes with links to runs |
@@ -374,9 +374,9 @@ PRs, in order:
 
 **Exit:** P1 acceptance in section 7 passes on Supabase staging; CI blocks superuser RLS runs; Netlify + HF staging is usable; worker connects in queue mode.
 
-### Phase 2 — P2 tenant data (~3–5 days)
+### Phase 2 — P2 tenant data (code complete; Supabase evidence pending)
 
-Migration 21/22 fixes, strategy/scorecard scoping, cost cohorts, projection tests, Supabase up/down evidence.
+Migration 19–23 fixes and repair revision, strategy/scorecard projection separation, cost cohorts, and projection tests are committed at `ff607a4` (CI run `48770689333`). Remaining: Supabase up/down evidence as `beacon_migrator` and the two-tenant staging matrix as `beacon_app`.
 
 ### Phase 3 — P3 SaaS lifecycle (~1–2 weeks)
 
@@ -794,7 +794,7 @@ Treat this as a planning range, not a quote. Verify limits, ToS, and overage pri
 | Private Space + proxy auth | 401s or token leakage | Edge Function with server-side token, or public staging with auth only |
 | Public repo + artifacts | Secret/data leakage | No dumps in artifacts; masking; secret scanning |
 | Windows worker single point of failure | Execution outage | Standby host; lease expiry; alerting |
-| Migration 21/22 defects | Bad backfill/rollback | Fix in P2 before production; up/down tests on Supabase |
+| Migration 19–23 defects | Bad backfill/rollback | Repaired at `ff607a4`; keep up/down tests on Supabase before production |
 
 ### Decisions needed from the project owner
 
@@ -815,15 +815,15 @@ Treat this as a planning range, not a quote. Verify limits, ToS, and overage pri
 1. Keep the `old env.txt` values retired (owner reports them dead as of 2026-12-10); do not reuse or print them.
 2. Approve or defer the history purge; remove the file from the current tree either way.
 3. Create the Supabase staging project; run the bootstrap script; store `beacon_app`/`beacon_migrator` URLs as secrets.
-4. Run `alembic upgrade head` as `beacon_migrator` against Supabase; confirm migration 20 succeeds.
+4. Run `alembic upgrade head` as `beacon_migrator` against Supabase; confirm the head is `20261202_000023` and migration 20 succeeds.
 5. Add the Dockerfile and the Linux MetaTrader5 marker; build the Space; confirm `/health` without MT5.
 6. Spike outbound Supabase connectivity from the Space before building Netlify around it.
-7. Implement the P1 code fixes in the PR order in section 9 (guard, worker sessions, claim transaction, tests, CI).
-8. Make CI run on `production-readiness` with role bootstrap and assert `beacon_app`; watch it fail on the current code, then fix.
+7. P1 code fixes are complete (`06ad5fc`–`274457c`; CI run `48765508488`); the P2 repair is complete at `ff607a4` (CI run `48770689333`). Reproduce them on staging rather than re-implementing.
+8. CI already runs on `production-readiness` with role bootstrap and asserts `beacon_app`; keep the required checks green before merge.
 9. Stand up Netlify in front of the staging Space; verify login, CSRF, and cookies through the proxy.
 10. Connect one Windows worker in queue mode with a test tenant/profile; verify lease/fencing with a forced restart.
 11. Add the nightly encrypted backup and run a restore drill into a separate project.
-12. Update `PRODUCTION_READINESS_PLAN.md`, `AUDIT_MEMORY.md`, and `MEMORY.md` with links to the staging runs; do not mark P1/P2 green until the evidence is attached.
+12. Update `PRODUCTION_READINESS_PLAN.md`, `AUDIT_MEMORY.md`, and `MEMORY.md` with links to the staging runs; do not mark the managed environment green until that evidence is attached (P1/P2 CI-local evidence is already recorded at `ff607a4`).
 
 ---
 
@@ -836,7 +836,7 @@ Treat this as a planning range, not a quote. Verify limits, ToS, and overage pri
 - Netlify serves the app same-origin; login, CSRF writes, cookies, and logout verified; no secrets in the build.
 - One Windows worker processes queued jobs with lease/fencing; live trading remains off.
 - Backups encrypted; restore drill recorded; monitoring alerts on Space/worker/DB failure.
-- P2–P5 remain open and are tracked honestly; nothing in this plan is described as production-ready before its gate passes.
+- P3–P5 remain open and the managed Supabase/HF/Netlify environment is not yet verified; nothing in this plan is described as production-ready before its gate passes.
 
 ---
 
