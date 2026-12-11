@@ -33,21 +33,36 @@ def upgrade() -> None:
             bind.execute(sa.text(f"UPDATE {table} SET tenant_id = 'local' WHERE tenant_id IS NULL"))
 
     # 3. Update unique constraint on execution_cost_profiles
-    if "execution_cost_profiles" in tables and bind.dialect.name != "sqlite":
-        # Drop old constraint
-        constraints = inspector.get_unique_constraints("execution_cost_profiles")
+    # SQLite cannot drop a named constraint in place, so use batch mode there
+    # as well. The old (provider, symbol, session) constraint would otherwise
+    # make the same market/session profile collide across tenants.
+    if "execution_cost_profiles" in tables:
+        constraints = sa.inspect(bind).get_unique_constraints("execution_cost_profiles")
         old_constraint = next(
             (c["name"] for c in constraints if set(c.get("column_names", [])) == {"provider", "execution_symbol", "session_label"}),
             None
         )
-        if old_constraint:
-            op.drop_constraint(old_constraint, "execution_cost_profiles", type_="unique")
-        # Add new constraint with tenant_id
-        op.create_unique_constraint(
-            "uq_execution_cost_profile_tenant_scope",
-            "execution_cost_profiles",
-            ["tenant_id", "provider", "execution_symbol", "session_label"]
+        has_tenant_constraint = any(
+            set(c.get("column_names", [])) == {"tenant_id", "provider", "execution_symbol", "session_label"}
+            for c in constraints
         )
+        if not has_tenant_constraint:
+            if bind.dialect.name == "sqlite":
+                with op.batch_alter_table("execution_cost_profiles") as batch_op:
+                    if old_constraint:
+                        batch_op.drop_constraint(old_constraint, type_="unique")
+                    batch_op.create_unique_constraint(
+                        "uq_execution_cost_profile_tenant_scope",
+                        ["tenant_id", "provider", "execution_symbol", "session_label"]
+                    )
+            else:
+                if old_constraint:
+                    op.drop_constraint(old_constraint, "execution_cost_profiles", type_="unique")
+                op.create_unique_constraint(
+                    "uq_execution_cost_profile_tenant_scope",
+                    "execution_cost_profiles",
+                    ["tenant_id", "provider", "execution_symbol", "session_label"]
+                )
 
     # 4. Make tenant_id NOT NULL (enforce phase)
     for table in ["execution_cost_profiles", "execution_cost_observations"]:
@@ -91,15 +106,36 @@ def downgrade() -> None:
             if table in tables:
                 op.execute(f"DROP POLICY IF EXISTS {table}_tenant_isolation ON {table}")
 
-    # Drop unique constraint with tenant_id
+    # Drop unique constraint with tenant_id and restore the legacy constraint.
     if "execution_cost_profiles" in tables:
-        op.drop_constraint("uq_execution_cost_profile_tenant_scope", "execution_cost_profiles", type_="unique")
-        if bind.dialect.name != "sqlite":
-            op.create_unique_constraint(
-                "uq_execution_cost_profile_scope",
-                "execution_cost_profiles",
-                ["provider", "execution_symbol", "session_label"]
-            )
+        constraints = sa.inspect(bind).get_unique_constraints("execution_cost_profiles")
+        has_tenant_constraint = any(
+            c.get("name") == "uq_execution_cost_profile_tenant_scope"
+            or set(c.get("column_names", [])) == {"tenant_id", "provider", "execution_symbol", "session_label"}
+            for c in constraints
+        )
+        has_legacy_constraint = any(
+            c.get("name") == "uq_execution_cost_profile_scope"
+            or set(c.get("column_names", [])) == {"provider", "execution_symbol", "session_label"}
+            for c in constraints
+        )
+        if has_tenant_constraint:
+            if bind.dialect.name == "sqlite":
+                with op.batch_alter_table("execution_cost_profiles") as batch_op:
+                    batch_op.drop_constraint("uq_execution_cost_profile_tenant_scope", type_="unique")
+                    if not has_legacy_constraint:
+                        batch_op.create_unique_constraint(
+                            "uq_execution_cost_profile_scope",
+                            ["provider", "execution_symbol", "session_label"]
+                        )
+            else:
+                op.drop_constraint("uq_execution_cost_profile_tenant_scope", "execution_cost_profiles", type_="unique")
+                if not has_legacy_constraint:
+                    op.create_unique_constraint(
+                        "uq_execution_cost_profile_scope",
+                        "execution_cost_profiles",
+                        ["provider", "execution_symbol", "session_label"]
+                    )
 
     # Make tenant_id nullable again
     for table in ["execution_cost_profiles", "execution_cost_observations"]:

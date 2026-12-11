@@ -6,8 +6,10 @@ from typing import Any, Callable
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
+from app.api.dependencies import require_platform_access
 from app.schemas import ExecutionCostObservationRequest, PortfolioBacktestRequest
 from app.services.execution_costs import ExecutionCostService
+from app.services.tenancy import CurrentPrincipal, PlatformScope
 from app.services.trading import TradingService
 
 
@@ -31,6 +33,7 @@ def build_research_router(
         trade_amount: float | None = None,
         fee_rate: float | None = None,
         market_data_symbol: str | None = None,
+        principal: CurrentPrincipal = Depends(operator_dependency),
         _: None = Depends(write_dependency),
         trading_service: TradingService = Depends(trading_dependency),
         db: Session = Depends(database_dependency),
@@ -39,6 +42,8 @@ def build_research_router(
             kwargs = {"history_limit": history_limit, "initial_balance": initial_balance, "trade_amount": trade_amount, "fee_rate": fee_rate, "market_data_symbol": market_data_symbol}
             if _accepts_keyword(trading_service.run_backtest, "db"):
                 kwargs["db"] = db
+            if _accepts_keyword(trading_service.run_backtest, "tenant_id"):
+                kwargs["tenant_id"] = principal.scope.tenant_id
             return await trading_service.run_backtest(**kwargs)
         except Exception as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -51,6 +56,7 @@ def build_research_router(
         trade_amount: float | None = None,
         fee_rate: float | None = None,
         symbols: str | None = None,
+        principal: CurrentPrincipal = Depends(operator_dependency),
         _: None = Depends(write_dependency),
         trading_service: TradingService = Depends(trading_dependency),
         db: Session = Depends(database_dependency),
@@ -65,6 +71,8 @@ def build_research_router(
                 kwargs = {"history_limit": history_limit, "initial_balance": initial_balance, "trade_amount": trade_amount, "fee_rate": fee_rate, "market_data_symbol": symbol}
                 if _accepts_keyword(trading_service.run_backtest, "db"):
                     kwargs["db"] = db
+                if _accepts_keyword(trading_service.run_backtest, "tenant_id"):
+                    kwargs["tenant_id"] = principal.scope.tenant_id
                 results.append(await trading_service.run_backtest(**kwargs))
             except Exception as exc:
                 errors[symbol] = str(exc)
@@ -73,7 +81,7 @@ def build_research_router(
     @router.post("/api/backtest/portfolio")
     async def portfolio_backtest(
         payload: PortfolioBacktestRequest,
-        _: None = Depends(operator_dependency),
+        principal: CurrentPrincipal = Depends(operator_dependency),
         trading_service: TradingService = Depends(trading_dependency),
         db: Session = Depends(database_dependency),
     ) -> dict[str, Any]:
@@ -81,18 +89,23 @@ def build_research_router(
             kwargs = {"history_limit": payload.history_limit, "initial_balance": payload.initial_balance}
             if _accepts_keyword(trading_service.run_portfolio_backtest, "db"):
                 kwargs["db"] = db
+            if _accepts_keyword(trading_service.run_portfolio_backtest, "tenant_id"):
+                kwargs["tenant_id"] = principal.scope.tenant_id
             return await trading_service.run_portfolio_backtest(payload.symbols, **kwargs)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @router.get("/api/research/execution-cost-profiles")
-    async def cost_profiles(request: Request, _: None = Depends(operator_dependency), db: Session = Depends(database_dependency)) -> list[dict[str, object]]:
-        scope = request.state.principal.scope
-        return [ExecutionCostService.to_dict(item) for item in ExecutionCostService.list_profiles(db, scope)]
+    async def cost_profiles(principal: CurrentPrincipal = Depends(operator_dependency), db: Session = Depends(database_dependency)) -> list[dict[str, object]]:
+        return [ExecutionCostService.to_dict(item) for item in ExecutionCostService.list_profiles(db, principal.scope)]
+
+    @router.get("/api/research/execution-cost-aggregates")
+    async def cost_aggregates(platform_scope: PlatformScope = Depends(require_platform_access), db: Session = Depends(database_dependency)) -> list[dict[str, object]]:
+        return ExecutionCostService.platform_aggregates(db)
 
     @router.post("/api/research/execution-cost-observations")
-    async def record_cost(payload: ExecutionCostObservationRequest, _: None = Depends(write_dependency), db: Session = Depends(database_dependency)) -> dict[str, object]:
-        profile = ExecutionCostService.record(db, provider=payload.provider, execution_symbol=payload.execution_symbol, session_label=payload.session_label, spread_bps=payload.spread_bps, slippage_bps=payload.slippage_bps, fee_bps=payload.fee_bps, source=payload.source)
+    async def record_cost(payload: ExecutionCostObservationRequest, principal: CurrentPrincipal = Depends(operator_dependency), _: None = Depends(write_dependency), db: Session = Depends(database_dependency)) -> dict[str, object]:
+        profile = ExecutionCostService.record(db, scope=principal.scope, provider=payload.provider, execution_symbol=payload.execution_symbol, session_label=payload.session_label, spread_bps=payload.spread_bps, slippage_bps=payload.slippage_bps, fee_bps=payload.fee_bps, source=payload.source)
         db.commit()
         return ExecutionCostService.to_dict(profile)
 

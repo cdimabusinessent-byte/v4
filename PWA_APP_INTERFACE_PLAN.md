@@ -1,6 +1,6 @@
 # Beacon V4 — Installable App Interface (PWA) Plan
 
-**Status:** Proposed — P0 passed 2026-12-09; P1/P2 exit gates not met; still blocked on P1/P2 evidence and the P5 release gates; not implemented
+**Status:** Proposed — P0 passed 2026-12-09; P1 passed 2026-12-11; P2 passed on CI/local evidence 2026-12-11; still blocked on the P5 release gates; not implemented
 **Created:** 2026-12-08
 **Baseline:** FastAPI + server-rendered Jinja UI, eight workspaces, session/CSRF auth, mobile monitoring mode
 **Related:** `PRODUCTION_READINESS_PLAN.md`, `ARCHITECTURE.md`, `MEMORY.md`, `SAAS_SECURITY.md`
@@ -74,7 +74,7 @@ It is primarily a UX change, not a technology rewrite:
 | No web push/VAPID infrastructure | Notifications are a later phase, not required for installability. |
 | Session login page is separate and lightweight | Reuse it inside the standalone shell; add an in-app session-expiry state. |
 
-**Launch dependency:** the PWA becomes publicly installable only after P1 (real RLS/worker fencing), P2 (tenant-safe data/projections), and the normal release gates pass. **Current status (2026-12-10): P0 passed, but P1/P2 exit gates are not met** — the PostgreSQL suite aborts on missing `beacon_app`, the startup guard/claim path still have defects, and tenant projections still include global strategies/all-tenant cost profiles (see `AUDIT_MEMORY.md` → “2026-12-10 P1/P2 Verification Re-Audit”). PWA work can be designed and staged while P1/P2 proceed, but no public installability and no authenticated/tenant data caching until P1, P2, and the release gates are green.
+**Launch dependency:** the PWA becomes publicly installable only after the release gates pass. **Current status (2026-12-11): P0, P1, and P2 passed on CI/local evidence** — CI run `48770689333` is green for SQLite, PostgreSQL RLS, worker fencing, and the PostgreSQL integration suite; tenant projections are separated and migrations 19–23 pass up/down/backfill. P2 has not yet been re-run against managed Supabase. PWA work can be designed and staged, but no public installability and no authenticated/tenant data caching until the managed staging evidence and the P5 release gates are green. See `AUDIT_MEMORY.md` → “2026-12-11 P2 Tenant Isolation Verification”.
 
 ---
 

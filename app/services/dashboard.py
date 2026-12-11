@@ -17,7 +17,10 @@ class DashboardService:
         app_state: Any,
         scope: TenantScope | PlatformScope,
     ) -> dict[str, Any]:
-        return UiProjectionService().build(db, app_state, scope)
+        projection = UiProjectionService()
+        if isinstance(scope, PlatformScope):
+            return projection.build_platform(db, app_state, scope)
+        return projection.build(db, app_state, scope)
 
     @staticmethod
     def ui_context(db: Session, app_state: Any, tenant_id: str = "local") -> dict[str, Any]:

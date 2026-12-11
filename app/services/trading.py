@@ -1916,6 +1916,7 @@ class TradingService:
         fee_rate: float | None = None,
         market_data_symbol: str | None = None,
         db: Session | None = None,
+        tenant_id: str | None = None,
     ) -> dict[str, Any]:
         if history_limit <= max(self.settings.rsi_period, 60):
             raise ValueError("history_limit must be greater than 60 candles.")
@@ -1992,6 +1993,7 @@ class TradingService:
         if db is not None:
             cost_profile = ExecutionCostService.resolve(
                 db,
+                scope=TenantScope(tenant_id=tenant_id) if tenant_id else None,
                 provider=selected_provider,
                 execution_symbol=execution_symbol,
                 minimum_samples=self.settings.backtest_empirical_cost_min_samples,
@@ -2336,6 +2338,7 @@ class TradingService:
         history_limit: int = 1000,
         initial_balance: float = 1000.0,
         db: Session | None = None,
+        tenant_id: str | None = None,
     ) -> dict[str, Any]:
         normalized = list(dict.fromkeys(str(symbol).strip() for symbol in symbols if str(symbol).strip()))
         if len(normalized) < 2:
@@ -2347,6 +2350,7 @@ class TradingService:
                 initial_balance=initial_balance,
                 market_data_symbol=symbol,
                 db=db,
+                tenant_id=tenant_id,
             )
             for symbol in normalized
         ]
@@ -2813,6 +2817,7 @@ class TradingService:
             fee_bps = max(0.0, float(trade.fee_amount or 0.0) / float(trade.quote_amount) * 10000.0)
             ExecutionCostService.record(
                 db,
+                scope=TenantScope(tenant_id=trade.tenant_id),
                 provider=self.settings.effective_execution_provider,
                 execution_symbol=snapshot.execution_symbol,
                 session_label=snapshot.pro_analysis_session_name,
