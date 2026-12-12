@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 import numpy as np
@@ -81,7 +82,6 @@ class TimeframeAnalyzer(ABC):
         """Filter out unconfirmed (currently forming) candle."""
         if not klines:
             raise ValueError(f"No {self.timeframe} candles were returned.")
-        from datetime import UTC, datetime
         now = (as_of or datetime.now(UTC)).timestamp()
         last_open = float(klines[-1][0])
         if last_open > 10_000_000_000:
