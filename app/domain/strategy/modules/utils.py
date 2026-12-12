@@ -4,7 +4,7 @@ from statistics import mean, pstdev
 from typing import Any
 
 from app.services.indicators import calculate_rsi
-from app.services.strategy_engine import StrategySignal
+from app.domain.strategy.types import StrategySignal
 
 
 def _ema(values: list[float], period: int) -> float:
@@ -54,13 +54,6 @@ def _safe_rsi(closes: list[float], period: int) -> float:
     return float(calculate_rsi(closes, period))
 
 
-def _volatility_pct(closes: list[float], period: int = 20) -> float:
-    if len(closes) <= period:
-        return 0.0
-    returns = [((curr / prev) - 1) for prev, curr in zip(closes[-period - 1:-1], closes[-period:]) if prev]
-    return pstdev(returns) if len(returns) >= 2 else 0.0
-
-
 def _build_signal(
     name: str,
     action: str,
@@ -93,22 +86,106 @@ def _build_signal(
     )
 
 
-def _detect_regime(closes: list[float], highs: list[float], lows: list[float], volumes: list[float]) -> str:
-    ema_fast = _ema(closes, 20)
-    ema_slow = _ema(closes, 50)
-    atr_pct = _atr_pct(highs, lows, closes)
-    volatility = _volatility_pct(closes)
-    volume_spike = volumes[-1] > (mean(volumes[-20:]) * 1.6)
+# Widest structural risk a setup may take, in ATR. Beyond this the stop is so far
+# away that the trade risks too much for a 2R target.
+MAX_STRUCTURE_RISK_ATR = 2.0
 
-    if volume_spike and atr_pct > 0.004:
-        return "breakout"
-    if abs(ema_fast - ema_slow) / max(closes[-1], 1e-9) > 0.002:
-        return "trend"
-    if volatility < 0.0025:
-        return "range"
-    if atr_pct > 0.006:
-        return "volatile"
-    return "balanced"
+
+def _structure_is_valid(action: str, price: float, stop_level: float) -> bool:
+    """True when the stop level is on the losing side of the entry.
+
+    A break can run so far that the swing or pivot it came from is now behind
+    the price. There is no structure to lean on then, so the module must stand
+    aside instead of placing a stop on the winning side.
+    """
+    if action == "BUY":
+        return stop_level < price
+    if action == "SELL":
+        return stop_level > price
+    return False
+
+
+def _structural_levels(
+    action: str,
+    price: float,
+    stop_level: float,
+    atr_abs: float,
+    *,
+    buffer_atr: float = 0.5,
+    reward: float = 2.0,
+) -> tuple[float, float]:
+    """Stop beyond a structural level, target at ``reward`` times the risk.
+
+    The buffer keeps the stop outside the level, where ordinary noise is. A
+    minimum risk of a quarter ATR stops a level that sits on the price from
+    producing a stop with no room.
+    """
+    buffer = buffer_atr * atr_abs
+    if action == "BUY":
+        stop_loss = stop_level - buffer
+        risk = max(price - stop_loss, atr_abs * 0.25)
+        return round(stop_loss, 5), round(price + reward * risk, 5)
+    stop_loss = stop_level + buffer
+    risk = max(stop_loss - price, atr_abs * 0.25)
+    return round(stop_loss, 5), round(price - reward * risk, 5)
+
+
+def _build_structural_signal(
+    name: str,
+    action: str,
+    confidence: float,
+    price: float,
+    atr_pct: float,
+    atr_abs: float,
+    stop_level: float,
+    entry_rule: str,
+    exit_rule: str,
+    *,
+    max_risk_atr: float = MAX_STRUCTURE_RISK_ATR,
+) -> StrategySignal:
+    """A directional signal whose stop sits beyond a structural level.
+
+    Both guards live here, so every strategy gets the same answer:
+
+    - a level on the wrong side of the entry means the break already ran, and the
+      stop would sit on the winning side;
+    - a stop farther than ``max_risk_atr`` means the trade risks too much for a
+      2R target.
+
+    Either case returns HOLD with the reason, never a stop at a fixed distance.
+    """
+    if not _structure_is_valid(action, price, stop_level):
+        return _build_signal(
+            name,
+            "HOLD",
+            0.25,
+            price,
+            atr_pct,
+            "The move has already run past its structural level; the stop would be on the winning side.",
+            "Wait for an entry that is still close to its level.",
+        )
+    stop_loss, take_profit = _structural_levels(action, price, stop_level, atr_abs)
+    risk_atr = abs(price - stop_loss) / atr_abs
+    if risk_atr > max_risk_atr:
+        return _build_signal(
+            name,
+            "HOLD",
+            0.25,
+            price,
+            atr_pct,
+            f"Structural stop is {risk_atr:.2f} ATR away, above the {max_risk_atr:.1f} ATR cap.",
+            "Wait for a setup whose stop is closer than the risk cap.",
+        )
+    return StrategySignal(
+        name=name,
+        action=action,
+        confidence=round(max(0.0, min(0.99, confidence)), 4),
+        entry_price=round(price, 5),
+        stop_loss=stop_loss,
+        take_profit=take_profit,
+        entry_rule=entry_rule,
+        exit_rule=exit_rule,
+    )
 
 
 def _weight_by_regime(signals: list[Any], regime: str) -> list[float]:

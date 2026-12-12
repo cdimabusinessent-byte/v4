@@ -52,7 +52,7 @@ from app.domain.trading.reconciliation import ReconciliationService
 from app.domain.trading.symbols import SymbolService
 from app.domain.trading.backtesting import BacktestingService
 from app.domain.strategy.engine import StrategyEngine
-from app.services.strategy_engine import StrategyDecision
+from app.domain.strategy.types import StrategyDecision
 
 
 class TradingService:
@@ -1232,20 +1232,60 @@ class TradingService:
         else:
             position_quantity = self._get_journal_position_quantity_for_symbol(db, signal_symbol)
 
-        decision: StrategyDecision = self.strategy_engine.evaluate(series, self.settings.effective_strategy_candle_interval)
+        spread_pct: float | None = None
+        if self.settings.effective_strategy_candle_interval == "1m":
+            # A 1m scalp must know its cost. One extra broker read only on 1m.
+            try:
+                state = await self.mt5.get_symbol_market_state(execution_symbol)
+                bid = float(state.get("bid") or 0.0)
+                ask = float(state.get("ask") or 0.0)
+                mid = (bid + ask) / 2 if bid > 0 and ask > 0 else 0.0
+                if mid > 0:
+                    spread_pct = max(0.0, (ask - bid) / mid)
+            except Exception:
+                spread_pct = None
+
+        timeframe = self.settings.effective_strategy_candle_interval
+        evaluate_kwargs: dict[str, object] = {}
+        if spread_pct is not None:
+            evaluate_kwargs["spread_pct"] = spread_pct
+            # The EV gate uses the live spread plus the configured slippage.
+            evaluate_kwargs["cost_bps"] = (spread_pct * 10000.0) + max(
+                0.0, float(self.settings.backtest_slippage_bps)
+            )
+        # Measured hit rate per strategy for this timeframe and regime. It is
+        # all-or-nothing: the gate keeps mean confidence until every contributing
+        # strategy has a full cell.
+        probability_estimates: dict[str, object] = {}
+        classifier = getattr(self.strategy_engine, "regime_classifier", None)
+        active_names = list(getattr(self.strategy_engine, "active_strategy_names", []) or [])
+        if classifier is not None and active_names:
+            regime_hint = classifier.classify(series).label
+            probability_estimates = self.strategy_calibrator.cell_estimates(
+                db,
+                timeframe=timeframe,
+                regime=regime_hint,
+                strategy_ids=active_names,
+            )
+            measured_probabilities = self.strategy_calibrator.gate_probabilities(
+                probability_estimates, active_names
+            )
+            if measured_probabilities:
+                evaluate_kwargs["p_hit_by_strategy"] = measured_probabilities
+        decision: StrategyDecision = self.strategy_engine.evaluate(series, timeframe, **evaluate_kwargs)
         strategy_vote_action = decision.action
         suggested_action = strategy_vote_action
         raw_strategy_weights = {
             item.name: round(float(getattr(item, "confidence", decision.confidence)), 4)
             for item in decision.selected_strategies
         }
-        calibrated_probabilities = self.strategy_calibrator.probabilities(
-            db, [item.name for item in decision.selected_strategies]
-        )
         selected_strategy_ids = [item.name for item in decision.selected_strategies]
-        if self.strategy_calibrator.is_calibrated(db, selected_strategy_ids):
+        selected_probabilities = self.strategy_calibrator.gate_probabilities(
+            probability_estimates, selected_strategy_ids
+        )
+        if selected_probabilities:
             decision.confidence = round(
-                self.strategy_calibrator.aggregate(calibrated_probabilities, raw_strategy_weights), 4
+                self.strategy_calibrator.aggregate(selected_probabilities, raw_strategy_weights), 4
             )
         ml_probability_up: float | None = None
         ml_action: str | None = None
@@ -1704,6 +1744,10 @@ class TradingService:
         for state in states:
             try:
                 current_price = await self._latest_price_for_symbol(state.execution_symbol)
+                # Record the observation before the plan, so the outcome label
+                # knows which level was seen first even if the exit fill is at
+                # the other one.
+                self.position_management.observe(db, state, current_price, scope.tenant_id)
                 action = self.position_management.plan(state, current_price)
                 if action.action == "NONE":
                     continue
@@ -2503,9 +2547,15 @@ class TradingService:
                 strategy_details=snapshot.strategy_details,
                 regime=snapshot.regime,
                 timeframe=self.settings.effective_strategy_candle_interval,
-                probabilities=self.strategy_calibrator.probabilities(
-                    db, [str(item.get("name")) for item in snapshot.strategy_details]
-                ),
+                probabilities={
+                    name: estimate.value
+                    for name, estimate in self.strategy_calibrator.cell_estimates(
+                        db,
+                        timeframe=self.settings.effective_strategy_candle_interval,
+                        regime=snapshot.regime,
+                        strategy_ids=[str(item.get("name")) for item in snapshot.strategy_details],
+                    ).items()
+                },
             )
             self.position_management.register_entry(db, trade)
             self._complete_execution_request(

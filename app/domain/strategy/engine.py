@@ -4,20 +4,40 @@ from typing import Any
 
 from app.config import Settings
 from app.services.indicators import calculate_rsi
-from app.services.strategy_engine import StrategyDecision, StrategySignal
+from app.domain.strategy.independence import (
+    MAX_INDEPENDENT_CORRELATION,
+    VOTE_WINDOW,
+    correlation,
+    vote_vector,
+)
+from app.domain.strategy.regime import RegimeClassifier
+from app.domain.strategy.types import StrategyDecision, StrategySignal
 
 from .modules.base import CallableStrategyModule, StrategyContext
 from .modules.utils import (
     _atr_pct,
     _build_signal,
     _combine_risk_levels,
-    _detect_regime,
     _safe_rsi,
     _weight_by_regime,
 )
 
 
 class StrategyEngine:
+    # Net directional agreement needed before the engine returns BUY or SELL.
+    # 0.35 means roughly two thirds of the weighted vote must point one way.
+    DIRECTIONAL_AGREEMENT_THRESHOLD: float = 0.35
+    # Directional actions need this many contributing strategies.
+    MIN_DIRECTIONAL_CONTRIBUTORS: int = 2
+    # An entry must clear this expected value after costs, in basis points.
+    MIN_EV_BPS: float = 2.0
+    # ... and at least this share of the round-trip cost.
+    MIN_EV_COST_FRACTION: float = 0.25
+    # Two contributors count as independent only below this vote correlation.
+    MAX_CONTRIBUTOR_CORRELATION: float = MAX_INDEPENDENT_CORRELATION
+    # Bars replayed to compare contributor votes.
+    CORRELATION_WINDOW: int = VOTE_WINDOW
+
     LEGACY_STRATEGY_ALIASES: dict[str, str] = {
         "news-trading": "sentiment-bias",
         "ai-pattern-recognition": "pattern-heuristic",
@@ -28,9 +48,9 @@ class StrategyEngine:
         {"name": "breakout", "description": "Support and resistance breakout detection.", "supported_timeframes": ["15m", "1h", "4h"], "suitable_regimes": ["breakout", "volatile"]},
         {"name": "scalping", "description": "Fast EMA momentum with volume confirmation.", "supported_timeframes": ["1m", "5m", "15m"], "suitable_regimes": ["trend", "balanced"]},
         {"name": "mean-reversion", "description": "RSI plus Bollinger-style reversion setup.", "supported_timeframes": ["15m", "1h", "4h"], "suitable_regimes": ["range"]},
-        {"name": "momentum", "description": "MACD histogram and volume spike momentum.", "supported_timeframes": ["5m", "15m", "1h", "4h"], "suitable_regimes": ["trend", "breakout"]},
+        {"name": "momentum", "description": "MACD histogram and volume spike momentum.", "supported_timeframes": ["1m", "5m", "15m", "1h", "4h", "1d"], "suitable_regimes": ["trend", "breakout"]},
         {"name": "smart-money-concepts", "description": "Liquidity grab and rejection logic.", "supported_timeframes": ["15m", "1h", "4h"], "suitable_regimes": ["breakout", "volatile", "transitional"]},
-        {"name": "grid", "description": "Grid boundary entries around fair value.", "supported_timeframes": ["5m", "15m", "1h"], "suitable_regimes": ["range", "low-volatility"]},
+        {"name": "grid", "description": "Grid boundary entries around fair value.", "supported_timeframes": ["1m", "5m", "15m", "1h"], "suitable_regimes": ["range", "low-volatility"]},
         {"name": "sentiment-bias", "description": "Manual sentiment-bias directional filter.", "supported_timeframes": ["1h", "4h", "1d"], "suitable_regimes": ["all"]},
         {"name": "pattern-heuristic", "description": "Heuristic pattern score from drift, volatility, and volume.", "supported_timeframes": ["15m", "1h"], "suitable_regimes": ["experimental"]},
         {"name": "multi-timeframe-confluence", "description": "Legacy single-series EMA stack retained for research only.", "supported_timeframes": ["1h", "4h"], "suitable_regimes": ["experimental"]},
@@ -39,6 +59,7 @@ class StrategyEngine:
 
     def __init__(self, settings: Settings):
         self.settings = settings
+        self.regime_classifier = RegimeClassifier()
         self._strategy_modules: dict[str, Any] = self._build_strategy_modules(settings)
         configured = [self.LEGACY_STRATEGY_ALIASES.get(name, name) for name in self.settings.effective_enabled_strategies]
         self._active_strategy_names = configured
@@ -113,7 +134,14 @@ class StrategyEngine:
         configured = set(self._active_strategy_names)
         self._governed_strategy_names = [name for name in active_strategy_names if name in configured]
 
-    def evaluate(self, series: dict[str, list[float]], timeframe: str) -> StrategyDecision:
+    def evaluate(
+        self,
+        series: dict[str, list[float]],
+        timeframe: str,
+        spread_pct: float | None = None,
+        cost_bps: float | None = None,
+        p_hit_by_strategy: dict[str, float] | None = None,
+    ) -> StrategyDecision:
         closes = series["closes"]
         highs = series["highs"]
         lows = series["lows"]
@@ -130,7 +158,7 @@ class StrategyEngine:
                 entry_rule="No strategy has completed the lifecycle gates required for activation.",
                 exit_rule="Remain flat until an approved strategy is active.",
             )
-            return StrategyDecision("HOLD", 0.0, None, None, [signal], [signal], "governance-hold")
+            return StrategyDecision("HOLD", 0.0, None, None, [], [signal], "governance-hold")
 
         if len(closes) < 60:
             atr_pct = _atr_pct(highs, lows, closes)
@@ -148,28 +176,66 @@ class StrategyEngine:
                 confidence=signal.confidence,
                 stop_loss=signal.stop_loss,
                 take_profit=signal.take_profit,
-                selected_strategies=[signal],
+                selected_strategies=[],
                 all_strategies=[signal],
                 regime="insufficient-data",
             )
 
         price = closes[-1]
         atr_pct = _atr_pct(highs, lows, closes)
-        regime = _detect_regime(closes, highs, lows, volumes)
+        regime = self.regime_classifier.classify(series).label
 
         from app.domain.strategy.modules.base import StrategyContext
-        context = StrategyContext(closes, highs, lows, volumes, timeframe, atr_pct, price)
-        strategy_signals = [self._strategy_modules[name].evaluate(context) for name in self.active_strategy_names]
+        context = StrategyContext(
+            closes, highs, lows, volumes, timeframe, atr_pct, price, series.get("opens"), spread_pct
+        )
+        eligible_names = [
+            name for name in self.active_strategy_names if self.is_eligible(name, timeframe, regime)
+        ]
+        strategy_signals = [self._strategy_modules[name].evaluate(context) for name in eligible_names]
+
+        if not strategy_signals:
+            signal = self._build_signal(
+                name="regime-filter",
+                action="HOLD",
+                confidence=0.0,
+                price=price,
+                atr_pct=atr_pct,
+                entry_rule="No active strategy is eligible for this timeframe and regime.",
+                exit_rule="Remain flat until a strategy is eligible again.",
+            )
+            return StrategyDecision("HOLD", 0.0, None, None, [], [signal], regime)
 
         weighted_signals = _weight_by_regime(strategy_signals, regime)
-        net_score = sum(weighted_signals) / max(1.0, sum(abs(value) for value in weighted_signals))
+        total_weight = sum(abs(value) for value in weighted_signals)
+        agreement = sum(weighted_signals) / total_weight if total_weight else 0.0
+        directional = [signal for signal in strategy_signals if signal.action in {"BUY", "SELL"}]
+        mean_directional_confidence = (
+            sum(signal.confidence for signal in directional) / len(directional) if directional else 0.0
+        )
 
-        if net_score > 0.20:
-            action = "BUY"
-        elif net_score < -0.20:
-            action = "SELL"
+        # A directional action needs at least two contributors. One strategy
+        # alone is never evidence: that is how scalar EMA crosses traded noise.
+        # Where only one strategy is declared for a timeframe (1m today), the
+        # engine stays flat until a second strategy is added for it.
+        has_quorum = len(directional) >= self.MIN_DIRECTIONAL_CONTRIBUTORS
+        if has_quorum and abs(agreement) >= self.DIRECTIONAL_AGREEMENT_THRESHOLD:
+            action = "BUY" if agreement > 0 else "SELL"
         else:
             action = "HOLD"
+
+        # Two voters on the same side are only two voters if they act
+        # independently. When every contributing pair moves together, the entry
+        # is one view counted twice and it is blocked.
+        independence: dict[str, Any] | None = None
+        cross_block_reason: str | None = None
+        if action in {"BUY", "SELL"}:
+            supporters = [signal for signal in directional if signal.action == action]
+            independence = self.assess_independence(supporters, series, timeframe, spread_pct)
+            if not independence["independent"]:
+                cross_block_reason = independence["reason"]
+                action = "HOLD"
+                confidence = 0.0
 
         selected = sorted(
             strategy_signals,
@@ -177,18 +243,143 @@ class StrategyEngine:
             reverse=True,
         )[:4]
 
-        confidence = 0.5 + (min(1.0, abs(net_score)) * 0.25)
+        # Share of the weighted vote that points one way, scaled by how sure the
+        # directional voters are. No 0.5 floor: a weak reading must be able to
+        # block the entry gate.
+        confidence = round(min(0.99, abs(agreement) * mean_directional_confidence), 4)
         stop_loss, take_profit = _combine_risk_levels(selected, action, price, atr_pct)
+
+        # Cost-aware expected value. p_hit is the mean contributor confidence
+        # until Phase 3 calibration replaces it with a measured probability.
+        ev_bps: float | None = None
+        block_reason: str | None = cross_block_reason
+        p_hit: float | None = None
+        effective_cost = self._effective_cost_bps(cost_bps)
+        if action in {"BUY", "SELL"} and stop_loss is not None and take_profit is not None:
+            sl_bps = abs(price - stop_loss) / price * 10000.0
+            tp_bps = abs(take_profit - price) / price * 10000.0
+            # A measured hit rate replaces confidence only when every supporter
+            # has one. Anything less is a guess wearing a measurement's clothes.
+            measured = None
+            if p_hit_by_strategy:
+                supporters = [signal for signal in directional if signal.action == action]
+                values = [p_hit_by_strategy.get(signal.name) for signal in supporters]
+                if values and all(value is not None for value in values):
+                    measured = sum(float(value) for value in values) / len(values)
+            p_hit = max(0.0, min(1.0, measured if measured is not None else mean_directional_confidence))
+            ev_bps = (p_hit * tp_bps) - ((1.0 - p_hit) * sl_bps) - effective_cost
+            threshold = max(self.MIN_EV_BPS, self.MIN_EV_COST_FRACTION * effective_cost)
+            if ev_bps < threshold:
+                block_reason = (
+                    f"EV {ev_bps:.1f} bp is below the {threshold:.1f} bp gate "
+                    f"after {effective_cost:.1f} bp of cost."
+                )
+                action = "HOLD"
+                confidence = 0.0
+                stop_loss, take_profit = None, None
 
         return StrategyDecision(
             action=action,
-            confidence=round(confidence, 4),
+            confidence=confidence,
             stop_loss=stop_loss,
             take_profit=take_profit,
             selected_strategies=selected,
             all_strategies=strategy_signals,
             regime=regime,
+            ev_bps=round(ev_bps, 2) if ev_bps is not None else None,
+            block_reason=block_reason,
+            independence=independence,
+            p_hit=round(p_hit, 4) if p_hit is not None else None,
         )
+
+    def assess_independence(
+        self,
+        supporters: list[StrategySignal],
+        series: dict[str, list[float]],
+        timeframe: str,
+        spread_pct: float | None = None,
+    ) -> dict[str, Any]:
+        """Decide whether the contributors are independent evidence.
+
+        An entry needs one pair of contributors whose recent votes correlate
+        below the limit in absolute value. A single contributor never passes:
+        the quorum already rejected that case.
+        """
+        if len(supporters) < self.MIN_DIRECTIONAL_CONTRIBUTORS:
+            return {
+                "independent": False,
+                "max_abs_correlation": None,
+                "pairs": [],
+                "reason": (
+                    f"Only {len(supporters)} contributor(s); "
+                    f"{self.MIN_DIRECTIONAL_CONTRIBUTORS} independent contributors are required."
+                ),
+            }
+
+        vectors = {
+            signal.name: vote_vector(
+                self._strategy_modules[signal.name],
+                series,
+                timeframe,
+                spread_pct,
+                self.CORRELATION_WINDOW,
+            )
+            for signal in supporters
+            if signal.name in self._strategy_modules
+        }
+        pairs: list[dict[str, Any]] = []
+        independent = False
+        max_abs = 0.0
+        names = [signal.name for signal in supporters if signal.name in vectors]
+        for position, left in enumerate(names):
+            for right in names[position + 1:]:
+                rho = correlation(vectors[left], vectors[right])
+                is_free = abs(rho) < self.MAX_CONTRIBUTOR_CORRELATION
+                pairs.append(
+                    {
+                        "left": left,
+                        "right": right,
+                        "correlation": round(rho, 4),
+                        "independent": is_free,
+                    }
+                )
+                max_abs = max(max_abs, abs(rho))
+                independent = independent or is_free
+
+        reason = None
+        if not independent:
+            reason = (
+                f"Contributors {', '.join(names)} move together "
+                f"(absolute correlation {max_abs:.2f} is at or above "
+                f"{self.MAX_CONTRIBUTOR_CORRELATION:.2f}); the entry is one view counted twice."
+            )
+        return {
+            "independent": independent,
+            "max_abs_correlation": round(max_abs, 4) if pairs else None,
+            "pairs": pairs,
+            "reason": reason,
+        }
+
+    def _effective_cost_bps(self, cost_bps: float | None) -> float:
+        """Round-trip cost: the caller's empirical median, or the configured fallback."""
+        if cost_bps is not None:
+            return max(0.0, float(cost_bps))
+        spread = float(getattr(self.settings, "backtest_spread_bps", 5.0) or 0.0)
+        slippage = float(getattr(self.settings, "backtest_slippage_bps", 3.0) or 0.0)
+        return max(0.0, spread + slippage)
+
+    def is_eligible(self, name: str, timeframe: str, regime: str) -> bool:
+        """A strategy may only vote inside its declared timeframe and regime."""
+        definition = next((item for item in self.STRATEGY_DEFINITIONS if item["name"] == name), None)
+        if definition is None:
+            return True
+        supported = definition.get("supported_timeframes") or []
+        regimes = definition.get("suitable_regimes") or []
+        if supported and timeframe not in supported:
+            return False
+        if regimes and "all" not in regimes and regime not in regimes:
+            return False
+        return True
 
     def _build_signal(
         self,

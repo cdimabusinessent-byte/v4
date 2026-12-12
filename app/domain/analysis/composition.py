@@ -9,7 +9,7 @@ import numpy as np
 
 from app.config import Settings
 from app.services.multi_timeframe import MultiTimeframeDecisionEngine
-from app.services.strategy_engine import StrategyEngine
+from app.domain.strategy.engine import StrategyEngine
 
 from .timeframes.base import TimeframeAnalyzerFactory, TimeframeAnalysis
 from .session_analyzer import SessionAnalyzer
@@ -214,7 +214,7 @@ class ProfessionalAnalysisService:
             klines = analyzer._confirmed_klines(klines)
             series = analyzer._extract_series(klines)
             raw_series[analyzer.timeframe] = series
-            timeframe_payloads.append(await analyzer.analyze(symbol))
+            timeframe_payloads.append(analyzer.analyze_series(series))
 
         market_state = await self.mt5.get_symbol_market_state(symbol)
         symbol_specs = await self.mt5.get_symbol_specifications(symbol)

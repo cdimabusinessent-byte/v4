@@ -1,10 +1,23 @@
+"""Mean reversion: a z-score extreme in a quiet market, not any RSI reading.
+
+The old rule needed RSI 32 with price below the lower Bollinger band, but it ran
+in trends too. The new rule needs |z| > 2 against the 20-bar basis, ADX < 18 so
+the market is not trending, and a time stop because a reversion that does not
+happen is a failed setup.
+"""
+
 from __future__ import annotations
 
 from statistics import mean, pstdev
 
 from app.domain.strategy.modules.base import CallableStrategyModule, StrategyContext
-from app.domain.strategy.modules.utils import _atr_pct, _build_signal, _safe_rsi
-from app.services.strategy_engine import StrategySignal
+from app.domain.strategy.modules.utils import _build_signal, _safe_rsi
+from app.domain.strategy.regime import _adx
+from app.domain.strategy.types import StrategySignal
+
+Z_THRESHOLD = 2.0
+MAX_ADX = 18.0
+MAX_HOLD_BARS = 20
 
 
 def create_module() -> CallableStrategyModule:
@@ -12,29 +25,88 @@ def create_module() -> CallableStrategyModule:
         closes = context.closes
         atr_pct = context.atr_pct
         price = closes[-1]
-        rsi = _safe_rsi(closes, period=14)
-        basis = mean(closes[-20:])
-        std = pstdev(closes[-20:]) if len(closes) >= 20 else 0.0
-        upper = basis + (2 * std)
-        lower = basis - (2 * std)
 
-        if rsi <= 32 and price <= lower:
-            action = "BUY"
-            confidence = 0.72
-        elif rsi >= 68 and price >= upper:
-            action = "SELL"
-            confidence = 0.72
-        else:
-            action = "HOLD"
-            confidence = 0.3
+        if len(closes) < 21:
+            return _build_signal(
+                "mean-reversion",
+                "HOLD",
+                0.2,
+                price,
+                atr_pct,
+                "Not enough bars for a 20-bar z-score.",
+                "Wait for history.",
+            )
+
+        basis = mean(closes[-20:])
+        deviation = pstdev(closes[-20:])
+        if deviation <= 0:
+            return _build_signal(
+                "mean-reversion",
+                "HOLD",
+                0.2,
+                price,
+                atr_pct,
+                "Zero dispersion; no reversion edge.",
+                "Wait for a spread.",
+            )
+        z_score = (price - basis) / deviation
+        adx, _plus_di, _minus_di = _adx(context.highs, context.lows, closes)
+
+        if adx >= MAX_ADX:
+            return _build_signal(
+                "mean-reversion",
+                "HOLD",
+                0.2,
+                price,
+                atr_pct,
+                f"ADX {adx:.1f} is 18 or more; the market is trending, not ranging.",
+                "Wait for a range with ADX under 18.",
+            )
+
+        if abs(z_score) < Z_THRESHOLD:
+            return _build_signal(
+                "mean-reversion",
+                "HOLD",
+                0.25,
+                price,
+                atr_pct,
+                f"Z-score {z_score:+.2f} is inside the 2.0 band.",
+                "Wait for a 2-sigma stretch.",
+            )
+
+        rsi = _safe_rsi(closes, 14)
+        if z_score <= -Z_THRESHOLD and rsi > 45:
+            return _build_signal(
+                "mean-reversion",
+                "HOLD",
+                0.25,
+                price,
+                atr_pct,
+                f"Price is {z_score:+.2f} sigma low but RSI {rsi:.0f} does not confirm.",
+                "Wait for RSI confirmation below 45.",
+            )
+        if z_score >= Z_THRESHOLD and rsi < 55:
+            return _build_signal(
+                "mean-reversion",
+                "HOLD",
+                0.25,
+                price,
+                atr_pct,
+                f"Price is {z_score:+.2f} sigma high but RSI {rsi:.0f} does not confirm.",
+                "Wait for RSI confirmation above 55.",
+            )
+
+        action = "BUY" if z_score < 0 else "SELL"
+        confidence = 0.5 + (0.2 * min(1.0, (abs(z_score) - Z_THRESHOLD) / 1.0))
+
         return _build_signal(
             "mean-reversion",
             action,
-            confidence,
+            min(0.85, confidence),
             price,
-            context.atr_pct,
-            "Entry when RSI and Bollinger extremes signal reversion.",
-            "Exit near mean reversion target or SL/TP.",
+            atr_pct,
+            f"{z_score:+.2f} sigma from the 20-bar basis with ADX {adx:.1f} and RSI {rsi:.0f}.",
+            f"Target the basis; time stop after {MAX_HOLD_BARS} bars.",
         )
 
     return CallableStrategyModule("mean-reversion", evaluate)

@@ -54,7 +54,10 @@ class StrategyScorecard(Base):
 
 class StrategyTradeAttribution(Base):
     __tablename__ = "strategy_trade_attribution"
-    __table_args__ = (UniqueConstraint("entry_trade_id", "strategy_id", name="uq_strategy_attribution_entry_strategy"),)
+    __table_args__ = (
+        UniqueConstraint("entry_trade_id", "strategy_id", name="uq_strategy_attribution_entry_strategy"),
+        Index("ix_strategy_attribution_cell", "strategy_id", "timeframe", "regime", "status"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     tenant_id: Mapped[str] = mapped_column(String(36), index=True, default="local")
@@ -70,6 +73,16 @@ class StrategyTradeAttribution(Base):
     status: Mapped[str] = mapped_column(String(20), default="OPEN", index=True)
     realized_pnl: Mapped[float | None] = mapped_column(Float, nullable=True)
     realized_return: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Outcome labels: did price reach the entry take profit, and did the row
+    # finish net positive. They answer different questions; the EV gate uses
+    # hit_target and the scorecard uses net_positive.
+    hit_target: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    net_positive: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    # The levels as recorded at entry, so the label survives later stop moves.
+    entry_stop_loss: Mapped[float | None] = mapped_column(Float, nullable=True)
+    entry_take_profit: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Rule-set version; outcomes from different versions never mix.
+    strategy_version: Mapped[str | None] = mapped_column(String(40), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
 

@@ -1,8 +1,56 @@
 from __future__ import annotations
 
 from app.domain.strategy.modules.base import CallableStrategyModule, StrategyContext
-from app.domain.strategy.modules.utils import _atr_pct, _build_signal, _ema
-from app.services.strategy_engine import StrategySignal
+from app.domain.strategy.modules.utils import _build_signal, _build_structural_signal, _ema
+from app.domain.strategy.types import StrategySignal
+
+# Minor swing used for a continuation stop. The broken pivot can be far away;
+# the last pullback low is the level a failed break trades back through.
+SWING_BARS = 5
+# A pivot older than this is stale: the level has been visited too often to
+# mean anything on a new break.
+FRESH_BARS = 40
+# Volume is a filter here, not a gate. It adds confidence; the candle anatomy
+# and the pivot freshness decide whether a trade exists.
+VOLUME_BONUS = 0.06
+
+
+def resolve_pivot_action(
+    *,
+    last_open: float,
+    last_high: float,
+    last_low: float,
+    last_close: float,
+    pivot_high: float,
+    pivot_low: float,
+    volume_confirmed: bool,
+) -> tuple[str, float]:
+    """Decide from real candle anatomy: rejection wick vs confirmed break."""
+    body = abs(last_close - last_open)
+    lower_wick = min(last_open, last_close) - last_low
+    upper_wick = last_high - max(last_open, last_close)
+
+    bonus = VOLUME_BONUS if volume_confirmed else 0.0
+
+    if last_low < pivot_low:
+        if last_close > pivot_low and lower_wick > body:
+            # Lower wick rejects support and the close recovers: bullish reversal.
+            return "BUY", round(0.64 + bonus, 4)
+        if last_close <= pivot_low:
+            # Close below support: bearish continuation.
+            return "SELL", round(0.61 + bonus, 4)
+        return "HOLD", 0.22
+
+    if last_high > pivot_high:
+        if last_close < pivot_high and upper_wick > body:
+            # Upper wick rejects resistance and the close falls back: bearish reversal.
+            return "SELL", round(0.64 + bonus, 4)
+        if last_close >= pivot_high:
+            # Close above resistance: bullish continuation.
+            return "BUY", round(0.61 + bonus, 4)
+        return "HOLD", 0.22
+
+    return "HOLD", 0.22
 
 
 def create_module() -> CallableStrategyModule:
@@ -29,8 +77,6 @@ def create_module() -> CallableStrategyModule:
 
         # --- find most-recent confirmed pivot high and low ---
         # A pivot is confirmed only when right_bars candles have followed it.
-        # We look at bar index -(right_bars+1) which is the last bar that has
-        # right_bars confirmed bars after it.
         right_bars = 15
         left_bars = 15
         confirmed_end = len(highs) - right_bars  # exclusive upper bound
@@ -38,6 +84,8 @@ def create_module() -> CallableStrategyModule:
 
         pivot_high: float | None = None
         pivot_low: float | None = None
+        pivot_high_index = -1
+        pivot_low_index = -1
 
         for i in range(confirmed_start, confirmed_end):
             if i < left_bars:
@@ -46,8 +94,10 @@ def create_module() -> CallableStrategyModule:
             window_low = lows[i - left_bars: i + right_bars + 1]
             if highs[i] == max(window_high):
                 pivot_high = highs[i]
+                pivot_high_index = i
             if lows[i] == min(window_low):
                 pivot_low = lows[i]
+                pivot_low_index = i
 
         if pivot_high is None or pivot_low is None:
             return _build_signal(
@@ -56,51 +106,70 @@ def create_module() -> CallableStrategyModule:
                 "Wait for pivot confirmation.",
             )
 
+        last_index = len(closes) - 1
+        if last_index - min(pivot_high_index, pivot_low_index) > FRESH_BARS:
+            return _build_signal(
+                "pivot-breakout", "HOLD", 0.25, closes[-1], atr_pct,
+                f"The confirmed pivots are older than {FRESH_BARS} bars; the level is stale.",
+                "Wait for a fresh pivot near the break.",
+            )
+
         price = closes[-1]
-        last_high = highs[-1]
-        last_low = lows[-1]
-        last_open = closes[-2] if len(closes) >= 2 else price
-        last_close = closes[-1]
-
-        vol_thresh = 20.0
-        volume_confirmed = vol_osc > vol_thresh
-
-        if last_low < pivot_low and volume_confirmed:
-            # Wick below support vs full candle break
-            wick_down = last_open - last_close
-            body_up = last_high - last_open
-            if wick_down > 0 and body_up > wick_down:
-                # Wick rejection — bullish reversal (BEAR_WICK_SUPPORT)
-                action = "BUY"
-                confidence = 0.70
-            else:
-                # Support fully broken — bearish continuation
-                action = "SELL"
-                confidence = 0.67
-        elif last_high > pivot_high and volume_confirmed:
-            # Wick above resistance vs full candle break
-            wick_up = last_close - last_open
-            body_down = last_open - last_low
-            if wick_up < 0 and abs(body_down) > abs(wick_up):
-                # Wick rejection — bearish reversal (BULL_WICK_RESISTANCE)
-                action = "SELL"
-                confidence = 0.70
-            else:
-                # Resistance fully broken — bullish continuation
-                action = "BUY"
-                confidence = 0.67
+        opens = context.opens
+        if opens and len(opens) >= 1:
+            last_open = opens[-1]
         else:
-            action = "HOLD"
-            confidence = 0.22
+            last_open = closes[-2] if len(closes) >= 2 else price
 
-        return _build_signal(
+        action, confidence = resolve_pivot_action(
+            last_open=last_open,
+            last_high=highs[-1],
+            last_low=lows[-1],
+            last_close=closes[-1],
+            pivot_high=pivot_high,
+            pivot_low=pivot_low,
+            volume_confirmed=vol_osc > 20.0,
+        )
+
+        if action == "HOLD":
+            return _build_signal(
+                "pivot-breakout",
+                action,
+                confidence,
+                price,
+                atr_pct,
+                "No confirmed pivot break with volume oscillator confirmation.",
+                "Wait for a pivot break plus volume.",
+            )
+
+        # Stop beyond the level that the trade is built on: the broken pivot for
+        # a continuation, the rejected pivot for a reversal.
+        if action == "BUY":
+            if closes[-1] >= pivot_high:
+                stop_level = min(lows[-SWING_BARS - 1:-1])
+                entry_rule = (
+                    f"Close above pivot {pivot_high:.5f}; stop below the {SWING_BARS}-bar swing low."
+                )
+            else:
+                stop_level = min(pivot_low, min(lows[-SWING_BARS:]))
+                entry_rule = f"Wick rejection at pivot {pivot_low:.5f}; stop below the rejection low."
+        elif closes[-1] <= pivot_low:
+            stop_level = max(highs[-SWING_BARS - 1:-1])
+            entry_rule = f"Close below pivot {pivot_low:.5f}; stop above the {SWING_BARS}-bar swing high."
+        else:
+            stop_level = max(pivot_high, max(highs[-SWING_BARS:]))
+            entry_rule = f"Wick rejection at pivot {pivot_high:.5f}; stop above the rejection high."
+
+        return _build_structural_signal(
             "pivot-breakout",
             action,
             confidence,
             price,
             atr_pct,
-            "Entry on confirmed pivot S/R break with volume oscillator confirmation.",
-            "Exit on failed breakout or SL/TP.",
+            max(atr_pct * price, price * 1e-9),
+            stop_level,
+            entry_rule,
+            "Stop beyond the swing or pivot; target 2R; exit on a failed breakout.",
         )
 
     return CallableStrategyModule("pivot-breakout", evaluate)

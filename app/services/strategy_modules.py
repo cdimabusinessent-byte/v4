@@ -1,37 +1,12 @@
+"""Compatibility re-exports for the strategy module contract.
+
+The implementation moved to ``app.domain.strategy.modules.base``. This module stays
+importable so the legacy engine and any stragglers keep working until Step 3 of the
+dedupe plan retires ``app/services/strategy_engine.py``.
+"""
+
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Callable, Protocol
+from app.domain.strategy.modules.base import CallableStrategyModule, StrategyContext, StrategyModule
 
-from app.services.strategy_engine import StrategySignal
-
-
-@dataclass(frozen=True, slots=True)
-class StrategyContext:
-    closes: list[float]
-    highs: list[float]
-    lows: list[float]
-    volumes: list[float]
-    timeframe: str
-    atr_pct: float
-    price: float
-
-
-class StrategyModule(Protocol):
-    strategy_id: str
-
-    def evaluate(self, context: StrategyContext) -> StrategySignal: ...
-
-
-@dataclass(slots=True)
-class CallableStrategyModule:
-    strategy_id: str
-    evaluator: Callable[[StrategyContext], StrategySignal]
-
-    def evaluate(self, context: StrategyContext) -> StrategySignal:
-        signal = self.evaluator(context)
-        if signal.name != self.strategy_id:
-            raise ValueError(
-                f"Strategy module '{self.strategy_id}' returned signal identity '{signal.name}'."
-            )
-        return signal
+__all__ = ["CallableStrategyModule", "StrategyContext", "StrategyModule"]
