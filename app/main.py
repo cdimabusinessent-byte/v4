@@ -5,6 +5,7 @@ import hashlib
 import hmac
 import json
 import logging
+import threading
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
 from time import monotonic
@@ -18,6 +19,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 from starlette.middleware.httpsredirect import HTTPSRedirectMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -375,8 +377,10 @@ async def lifespan(app: FastAPI):
         app.state.reconcile_task = asyncio.create_task(_background_reconciliation_loop(app))
 
     # The trial and dunning job runs on a schedule. It does not wait for an
-    # operator, and it is cleared on shutdown like the other loops.
-    app.state.billing_task = asyncio.create_task(_background_billing_maintenance_loop(app))
+    # operator, and it is cleared on shutdown like the other loops. It only
+    # starts when billing is enabled.
+    if billing_maintenance_enabled(settings):
+        app.state.billing_task = asyncio.create_task(_background_billing_maintenance_loop(app))
 
     try:
         yield
@@ -464,13 +468,32 @@ async def _background_reconciliation_loop(app: FastAPI) -> None:
         await asyncio.sleep(max(15, settings.reconciliation_interval_seconds))
 
 
+# One pass at a time inside this process. Across processes on PostgreSQL,
+# the advisory lock in run_billing_maintenance_once does the same job.
+_billing_maintenance_run_lock = threading.Lock()
+
+_BILLING_MAINTENANCE_LOCK_KEY = 912_607_311
+
+
+def billing_maintenance_enabled(settings: Settings) -> bool:
+    """The scheduled billing loop runs only when billing is enabled."""
+    return bool(getattr(settings, "billing_enabled", False))
+
+
+def _skipped_billing_result() -> dict[str, int]:
+    return {"trials_ended": 0, "dunning_read_only": 0, "periods_closed": 0, "skipped": 1}
+
+
 async def _background_billing_maintenance_loop(app: FastAPI) -> None:
     """Run trial and dunning maintenance on a schedule in the web process."""
     settings: Settings = app.state.settings
-    while True:
+    while billing_maintenance_enabled(settings):
         try:
             result = await run_billing_maintenance_once(settings, SessionLocal)
-            _log_event("billing_maintenance_ok", **result)
+            if result.get("skipped"):
+                _log_event("billing_maintenance_skipped", **result)
+            else:
+                _log_event("billing_maintenance_ok", **result)
         except Exception as exc:  # pragma: no cover - safety net for the loop
             _log_event("billing_maintenance_failed", error=str(exc))
         await asyncio.sleep(max(60, settings.billing_maintenance_interval_seconds))
@@ -481,12 +504,42 @@ async def run_billing_maintenance_once(settings: Settings, session_factory: Any)
 
     Separated from the loop so a test can prove that the scheduled pass ends
     a finished trial. The manual endpoint shares the same counts shape.
+
+    A pass is skipped when billing is disabled, and when another pass is
+    already running. Inside one process a plain lock stops the overlap. On
+    PostgreSQL an advisory lock on a held connection stops a second web
+    process from running the same pass at the same time.
     """
+    if not billing_maintenance_enabled(settings):
+        return _skipped_billing_result()
+    if not _billing_maintenance_run_lock.acquire(blocking=False):
+        return _skipped_billing_result()
     db = session_factory()
+    lock_connection = None
     try:
-        return billing_service.run_maintenance(db, settings)
+        bind = db.get_bind()
+        if bind.dialect.name == "postgresql":
+            lock_connection = bind.connect()
+            acquired = lock_connection.execute(
+                text("SELECT pg_try_advisory_lock(:key)"),
+                {"key": _BILLING_MAINTENANCE_LOCK_KEY},
+            ).scalar()
+            if not acquired:
+                return _skipped_billing_result()
+        result = dict(billing_service.run_maintenance(db, settings))
+        result["skipped"] = 0
+        return result
     finally:
+        if lock_connection is not None:
+            try:
+                lock_connection.execute(
+                    text("SELECT pg_advisory_unlock(:key)"),
+                    {"key": _BILLING_MAINTENANCE_LOCK_KEY},
+                )
+            finally:
+                lock_connection.close()
         db.close()
+        _billing_maintenance_run_lock.release()
 
 
 def get_trading_service(request: Request) -> TradingService:

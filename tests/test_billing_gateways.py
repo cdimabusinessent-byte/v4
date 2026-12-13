@@ -15,7 +15,8 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.main import create_app, get_db, run_billing_maintenance_once
+from app import main as app_main
+from app.main import _background_billing_maintenance_loop, billing_maintenance_enabled, create_app, get_db, run_billing_maintenance_once
 from app.models import (
     AppUser,
     Base,
@@ -500,6 +501,66 @@ def test_scheduled_pass_ends_a_finished_trial_without_a_manual_call() -> None:
     assert entitlement.plan_code == "PAPER"
     assert entitlement.status == "READ_ONLY"
     assert db.get(Subscription, tenant_id).status == "TRIAL_ENDED"
+    db.close()
+
+
+def test_disabled_billing_gate_skips_the_scheduled_pass() -> None:
+    db, factory = make_db()
+    tenant_id = register(db, "disabled-scheduled@example.com")
+    db.commit()
+    config = settings(billing_enabled=False)
+    assert billing_maintenance_enabled(config) is False
+    billing.start_trial(db, config, tenant_id=tenant_id, plan_code="TRADER")
+    subscription = db.get(Subscription, tenant_id)
+    subscription.trial_ends_at = datetime.now(UTC) - timedelta(minutes=1)
+    db.add(subscription)
+    db.commit()
+
+    result = asyncio.run(run_billing_maintenance_once(config, factory))
+    assert result["skipped"] == 1, result
+    assert result["trials_ended"] == 0, result
+    db.expire_all()
+    assert db.get(Subscription, tenant_id).status == "TRIALING"
+    assert db.get(TenantEntitlement, tenant_id).status == "ACTIVE"
+
+    # The loop itself also stops at once, so it never waits or runs a pass.
+    app = SimpleNamespace(state=SimpleNamespace(settings=config))
+    asyncio.run(_background_billing_maintenance_loop(app))  # type: ignore[arg-type]
+    assert db.get(Subscription, tenant_id).status == "TRIALING"
+    db.close()
+
+
+def test_a_run_already_in_progress_skips_a_second_pass() -> None:
+    db, factory = make_db()
+    tenant_id = register(db, "duplicate-scheduled@example.com")
+    db.commit()
+    config = settings()
+    assert billing_maintenance_enabled(config) is True
+    billing.start_trial(db, config, tenant_id=tenant_id, plan_code="TRADER")
+    subscription = db.get(Subscription, tenant_id)
+    subscription.trial_ends_at = datetime.now(UTC) - timedelta(minutes=1)
+    db.add(subscription)
+    db.commit()
+
+    # Hold the run lock. This stands in for a pass already running, including
+    # in another web process, which PostgreSQL also stops with its lock.
+    assert app_main._billing_maintenance_run_lock.acquire(blocking=False) is True
+    try:
+        skipped = asyncio.run(run_billing_maintenance_once(config, factory))
+    finally:
+        app_main._billing_maintenance_run_lock.release()
+    assert skipped["skipped"] == 1, skipped
+    assert skipped["trials_ended"] == 0, skipped
+    db.expire_all()
+    assert db.get(Subscription, tenant_id).status == "TRIALING"
+
+    # Once the other pass ends, the next pass runs and ends the trial.
+    result = asyncio.run(run_billing_maintenance_once(config, factory))
+    assert result["skipped"] == 0, result
+    assert result["trials_ended"] == 1, result
+    db.expire_all()
+    assert db.get(Subscription, tenant_id).status == "TRIAL_ENDED"
+    assert db.get(TenantEntitlement, tenant_id).status == "READ_ONLY"
     db.close()
 
 
