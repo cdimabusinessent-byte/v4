@@ -561,7 +561,7 @@ def test_dashboard_and_run_endpoint() -> None:
             assert health_response.status_code == 200
             assert health_response.json() == {"status": "ok"}
 
-            dashboard_response = client.get("/")
+            dashboard_response = client.get("/ui/command-center")
             assert dashboard_response.status_code == 200
             assert "Beacon" in dashboard_response.text
             assert "MT5 Profile Intake" in dashboard_response.text
@@ -584,7 +584,7 @@ def test_institutional_ui_workspaces_projection_pagination_and_exports() -> None
     app.dependency_overrides[get_mt5_profile_service] = lambda: FakeMt5ProfileService()
     app.dependency_overrides[get_mobile_auth_service] = lambda: FakeMobileAuthService()
     paths = (
-        "/",
+        "/ui/command-center",
         "/ui/market-intelligence",
         "/ui/strategies",
         "/ui/portfolio-risk",
@@ -725,7 +725,7 @@ def test_dashboard_handles_market_data_errors_gracefully() -> None:
 
     try:
         with TestClient(app) as client:
-            dashboard_response = client.get("/")
+            dashboard_response = client.get("/ui/command-center")
             assert dashboard_response.status_code == 200
             assert "Market Data Error" in dashboard_response.text
             assert (

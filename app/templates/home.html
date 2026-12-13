@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ settings.app_name }} — Private trading workspace</title><link rel="stylesheet" href="/static/css/tokens.css"><link rel="stylesheet" href="/static/css/base.css"><link rel="stylesheet" href="/static/css/components.css"><link rel="stylesheet" href="/static/css/pages.css"></head>
+<body><main class="page" id="main-content">
+<header class="page-heading"><div><div class="eyebrow">Beacon</div><h1>Your private MT5 control room</h1><p>Profiles, positions and risk stay inside your own workspace. Paper mode first. Live trading stays off until you turn it on.</p></div><div class="button-row"><a class="btn btn--primary" href="/login">Sign in</a><a class="btn" href="/pricing">See plans</a></div></header>
+<section class="grid grid--3">
+<article class="panel"><header class="panel-header"><div><h2 class="panel-title">Command Center</h2><div class="panel-subtitle">Risk, market state and controls in one view.</div></div></header><div class="panel-body"><p class="muted">Start automation, run a cycle, or halt new entries. Exits always stay open.</p></div></article>
+<article class="panel"><header class="panel-header"><div><h2 class="panel-title">Research Lab</h2><div class="panel-subtitle">Backtests counted by your plan.</div></div></header><div class="panel-body"><p class="muted">Run single-symbol backtests on the free plan. Portfolio runs unlock on Trader.</p></div></article>
+<article class="panel"><header class="panel-header"><div><h2 class="panel-title">Members &amp; seats</h2><div class="panel-subtitle">Invite your desk. Each workspace stays separate.</div></div></header><div class="panel-body"><p class="muted">Owners invite admins, traders and viewers. Seats follow your plan.</p></div></article>
+</section>
+<section class="panel"><header class="panel-header"><div><h2 class="panel-title">Plans</h2><div class="panel-subtitle">Launch prices. Tax is shown at checkout.</div></div></header><div class="table-shell"><table class="data-table"><thead><tr><th>Plan</th><th>Price</th><th>Live</th><th>Members</th><th>Research runs</th></tr></thead><tbody>
+{% for item in plans %}<tr><td><strong>{{ item.name }}</strong></td><td class="number">{% if item.code == 'ENTERPRISE' %}Custom{% elif item.price_cents %}${{ '%.0f'|format(item.price_cents / 100) }} / mo{% else %}Free{% endif %}</td><td>{{ 'Included' if 'exec.live' in item.features else 'Paper only' }}</td><td class="number">{{ item.limits.get('max_members', '—') }}</td><td class="number">{{ item.limits.get('research_runs_per_month', '—') }}</td></tr>{% endfor %}
+</tbody></table></div></section>
+<footer class="panel"><div class="panel-body button-row"><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/status">Status</a><a href="/login">Sign in</a></div></footer>
+</main></body></html>

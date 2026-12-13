@@ -1,0 +1,137 @@
+"""Personal API keys for the tenant API (M6).
+
+A key is plain text once. The database stores only a hash and a short
+prefix for the list. Nobody can read the plain key back.
+
+Keys need the ``api.access`` plan feature (Desk and Enterprise). A key
+works only for its own tenant and user. Revoking a key stops it at once.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import secrets
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models import PersonalApiKey
+from app.services.entitlements import require_feature
+from app.services.tenancy import CurrentPrincipal, TenantScope, record_tenant_audit
+
+KEY_PREFIX_LEN = 12
+
+
+class ApiKeyError(ValueError):
+    """A key request the server refuses, in plain words."""
+
+
+def _hash_key(raw: str) -> str:
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _aware(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
+def _row(item: PersonalApiKey) -> dict[str, Any]:
+    created = _aware(item.created_at)
+    used = _aware(item.last_used_at)
+    revoked = _aware(item.revoked_at)
+    return {
+        "id": item.id,
+        "label": item.label,
+        "key_prefix": item.key_prefix,
+        "status": item.status,
+        "created_at": created.isoformat() if created else None,
+        "last_used_at": used.isoformat() if used else None,
+        "revoked_at": revoked.isoformat() if revoked else None,
+    }
+
+
+def create_key(db: Session, principal: CurrentPrincipal, label: str | None = None) -> dict[str, Any]:
+    """Create a key. Returns the plain key once, with the row summary."""
+    scope: TenantScope = principal.scope
+    require_feature(db, scope, "api.access")
+    raw = "beacon_" + secrets.token_urlsafe(32)
+    label = (label or "My key").strip()[:120] or "My key"
+    row = PersonalApiKey(
+        tenant_id=scope.tenant_id,
+        user_id=principal.user_id,
+        label=label,
+        key_hash=_hash_key(raw),
+        key_prefix=raw[:KEY_PREFIX_LEN],
+        status="ACTIVE",
+    )
+    db.add(row)
+    db.flush()
+    record_tenant_audit(db, scope, action="API_KEY_CREATED", resource_type="personal_api_key", resource_id=str(row.id), details={"label": label}, commit=False)
+    db.commit()
+    out = _row(row)
+    out["key"] = raw
+    out["message"] = "Key created. Copy it now. Beacon stores only a hash and cannot show it again."
+    return out
+
+
+def list_keys(db: Session, principal: CurrentPrincipal) -> dict[str, Any]:
+    """List this user's keys in this tenant. Never returns plain keys."""
+    scope: TenantScope = principal.scope
+    require_feature(db, scope, "api.access")
+    rows = db.scalars(
+        select(PersonalApiKey)
+        .where(PersonalApiKey.tenant_id == scope.tenant_id, PersonalApiKey.user_id == principal.user_id)
+        .order_by(PersonalApiKey.created_at.desc(), PersonalApiKey.id.desc())
+    ).all()
+    return {"keys": [_row(r) for r in rows]}
+
+
+def revoke_key(db: Session, principal: CurrentPrincipal, key_id: int) -> dict[str, Any]:
+    """Revoke one of this user's keys. Other tenants' keys are not found."""
+    scope: TenantScope = principal.scope
+    require_feature(db, scope, "api.access")
+    row = db.scalar(
+        select(PersonalApiKey).where(
+            PersonalApiKey.id == key_id,
+            PersonalApiKey.tenant_id == scope.tenant_id,
+            PersonalApiKey.user_id == principal.user_id,
+        )
+    )
+    if row is None:
+        raise ApiKeyError("Key not found.")
+    if row.status != "REVOKED":
+        row.status = "REVOKED"
+        row.revoked_at = _now()
+        db.add(row)
+        record_tenant_audit(db, scope, action="API_KEY_REVOKED", resource_type="personal_api_key", resource_id=str(row.id), commit=False)
+        db.commit()
+    out = _row(row)
+    out["message"] = "Key revoked. It no longer works."
+    return out
+
+
+def verify_key(db: Session, scope: TenantScope, raw_key: str) -> PersonalApiKey | None:
+    """Return the active key row for a plain key, or None. Updates last use."""
+    raw = (raw_key or "").strip()
+    if not raw.startswith("beacon_"):
+        return None
+    row = db.scalar(
+        select(PersonalApiKey).where(
+            PersonalApiKey.key_hash == _hash_key(raw),
+            PersonalApiKey.tenant_id == scope.tenant_id,
+            PersonalApiKey.status == "ACTIVE",
+        )
+    )
+    if row is None:
+        return None
+    row.last_used_at = _now()
+    db.add(row)
+    db.commit()
+    return row

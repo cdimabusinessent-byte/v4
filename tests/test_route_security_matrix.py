@@ -64,6 +64,12 @@ PUBLIC_ROUTES = {
     # role and workspace name the invite carries, never a member list.
     ("/api/invites/{token}", "GET"),
     ("/invite/{token}", "GET"),
+    # The public home, status, privacy and terms pages carry no tenant data.
+    # A signed-in visitor on / is redirected to the Command Center.
+    ("/", "GET"),
+    ("/status", "GET"),
+    ("/privacy", "GET"),
+    ("/terms", "GET"),
 }
 
 
@@ -119,7 +125,7 @@ def test_anonymous_requests_fail_closed_in_production_posture() -> None:
         settings.legacy_control_api_enabled = False
         try:
             probes: list[tuple[str, str, dict | None]] = [
-                ("get", "/", None),
+                ("get", "/ui/command-center", None),
                 ("get", "/api/status", None),
                 ("get", "/metrics", None),
                 ("get", "/api/journal/executions", None),
@@ -249,7 +255,7 @@ def test_authenticated_legacy_dashboard_redirects_in_production_posture() -> Non
                 follow_redirects=False,
             )
             assert response.status_code == 307
-            assert response.headers["location"] == "/"
+            assert response.headers["location"] == "/ui/command-center"
             assert response.headers["sunset"] == "Sat, 01 Jan 2027 00:00:00 GMT"
         finally:
             settings.legacy_control_api_enabled = original_legacy

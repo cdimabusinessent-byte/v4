@@ -11,6 +11,8 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
 from app.services.billing import billing_context, provider_options
+from app.services.api_keys import list_keys
+from app.services.notifications import list_notifications
 from app.services.members import list_invites, list_members
 from app.services.dashboard import DashboardService
 from app.services.entitlements import require_feature, usage_for
@@ -172,7 +174,7 @@ def build_dashboard_router(
     router = APIRouter(tags=["institutional-ui"])
 
     pages = {
-        "/": ("command-center", "pages/command_center.html"),
+        "/ui/command-center": ("command-center", "pages/command_center.html"),
         "/ui/market-intelligence": ("market-intelligence", "pages/market_intelligence.html"),
         "/ui/strategies": ("strategies", "pages/strategies.html"),
         "/ui/portfolio-risk": ("portfolio-risk", "pages/portfolio_risk.html"),
@@ -182,6 +184,7 @@ def build_dashboard_router(
         "/ui/administration": ("administration", "pages/administration.html"),
         "/ui/billing": ("billing", "pages/billing.html"),
         "/ui/members": ("members", "pages/members.html"),
+        "/ui/account": ("account", "pages/account.html"),
     }
 
     async def render_page(
@@ -208,6 +211,15 @@ def build_dashboard_router(
                     "providers": provider_options(request.app.state.settings),
                 }
             )
+        if page_id == "account":
+            scope = context["current_principal"].scope
+            try:
+                keys = list_keys(db, context["current_principal"])['keys']
+                has_api_access = 'api.access' in context['plan'].get('features', [])
+            except Exception:
+                keys = []
+                has_api_access = 'api.access' in context['plan'].get('features', [])
+            context.update({"api_keys": keys, "has_api_access": has_api_access, "notices": list_notifications(db, scope)})
         if page_id == "members":
             scope = context["current_principal"].scope
             context.update(

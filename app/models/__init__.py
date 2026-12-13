@@ -10,6 +10,8 @@ from .risk import RiskControlState, RiskControlEvent, AccountRiskLedger, RiskDec
 from .strategy import StrategyRegistry, StrategyScorecard, StrategyTradeAttribution, ResearchExperiment
 from .execution import ExecutionRequest, BrokerFillJournal, BrokerPositionJournal, ExecutionCostObservation, ExecutionCostProfile
 from .members import TenantInvite
+from .api_keys import PersonalApiKey
+from .notifications import TenantNotification
 from .operations import OperationalEvent, DeploymentEvidence, AlertDelivery, RestoreDrillRecord, SecretRotationRecord
 
 __all__ = [
@@ -23,6 +25,8 @@ __all__ = [
     "TenantRuntimeState",
     "TenantCommand",
     "TenantInvite",
+    "PersonalApiKey",
+    "TenantNotification",
     # Billing
     "Plan",
     "Subscription",

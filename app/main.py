@@ -28,6 +28,7 @@ from app.api.auth import build_auth_router
 from app.api.administration import build_administration_router
 from app.api.billing import build_billing_router
 from app.api.members import build_members_router
+from app.api.keys import build_keys_router
 from app.services.entitlements import PlanRequired, QuotaExceeded, SubscriptionInactive
 from app.services.plans import FEATURE_LABELS, PLAN_NAMES, public_plan_payload
 from app.api.dependencies import (
@@ -718,12 +719,43 @@ def create_app() -> FastAPI:
         )
     )
     app.include_router(
+        build_keys_router(
+            operator_dependency=require_current_principal,
+            write_dependency=require_csrf,
+            database_dependency=get_db,
+        )
+    )
+    app.include_router(
         build_auth_router(
             write_dependency=enforce_write_access,
             database_dependency=get_db,
         )
     )
     _configure_http_middleware(app, settings)
+
+    @app.get("/", response_class=HTMLResponse, include_in_schema=False)
+    async def home_page(request: Request) -> HTMLResponse:
+        """Public home page for a signed-out visitor. A signed-in user goes to the Command Center."""
+        cookie = request.cookies.get(request.app.state.settings.saas_cookie_name, "")
+        header_token = request.headers.get("authorization", "")
+        session_token = request.headers.get("x-session-token", "")
+        signed_in = bool(cookie.strip() or session_token.strip() or header_token.lower().startswith("bearer "))
+        if signed_in:
+            return RedirectResponse(url="/ui/command-center", status_code=307)
+        return templates.TemplateResponse(request=request, name="home.html", context={"request": request, "settings": request.app.state.settings, "plans": public_plan_payload()})
+
+    @app.get("/status", include_in_schema=False)
+    async def status_page(request: Request) -> dict[str, Any]:
+        """Public status. No tenant data, no secrets, no counts per tenant."""
+        return {"status": "operational", "service": request.app.state.settings.app_name}
+
+    @app.get("/privacy", response_class=HTMLResponse, include_in_schema=False)
+    async def privacy_page(request: Request) -> HTMLResponse:
+        return templates.TemplateResponse(request=request, name="legal.html", context={"request": request, "settings": request.app.state.settings, "title": "Privacy", "body": "Beacon keeps each workspace separate. Your MT5 profiles, trades and records are never shared with another workspace. You can export your data or ask for deletion from your account page. Beacon stores broker passwords only in encrypted form, and only on the execution host."})
+
+    @app.get("/terms", response_class=HTMLResponse, include_in_schema=False)
+    async def terms_page(request: Request) -> HTMLResponse:
+        return templates.TemplateResponse(request=request, name="legal.html", context={"request": request, "settings": request.app.state.settings, "title": "Terms", "body": "Beacon is a private workspace for your own trading records and controls. You are responsible for your broker account, your settings and your live trading decisions. Paper mode is the default. Live execution stays off until you turn it on."})
 
     @app.get("/login", response_class=HTMLResponse, include_in_schema=False)
     async def login_page(request: Request) -> HTMLResponse:
@@ -770,7 +802,7 @@ def create_app() -> FastAPI:
             if isinstance(access_principal, CurrentPrincipal):
                 # Redirect tenant users to main dashboard
                 from fastapi.responses import RedirectResponse
-                return RedirectResponse(url="/", status_code=307, headers={"Sunset": sunset_header})
+                return RedirectResponse(url="/ui/command-center", status_code=307, headers={"Sunset": sunset_header})
             # No session - return 410 Gone with deprecation message
             from fastapi.responses import HTMLResponse
             return HTMLResponse(
