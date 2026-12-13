@@ -263,6 +263,8 @@ You should see one or more lines that end with `Running upgrade`. The last line 
 
 **Step 8.5 (only for real customers)** If this computer will serve paying customers, use the two database accounts that the production design needs. One account builds and changes the tables. The other account runs the program and obeys the tenant rules. Do not skip this on a customer machine, because one account cannot do both jobs safely.
 
+Do this step **after** step 8.4 (the migration). The roles file gives rights to the tables that exist when it runs, and the migration creates those tables. If you run it before step 8.4, the tables get no rights and the program will be refused.
+
 Create the two accounts. Type this line, and put your own two passwords in place of the capital letters:
 
 ```
@@ -280,6 +282,8 @@ Then change two settings in `.env`:
 - the migration command in step 8.4 must use the other account: `postgresql://beacon_migrator:YOUR-MIGRATOR-PASSWORD@localhost:5432/beacon`
 
 If you keep the single `beacon` account, the program can see all customers. That is fine for your own test on one computer. It is not fine for customers.
+
+After step 8.5, run step 8.4 again with the `beacon_migrator` URL, because step 8.4 now builds the tables that the two accounts own. Then start the website in step 9.1.
 
 ---
 

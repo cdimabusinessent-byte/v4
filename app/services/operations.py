@@ -390,7 +390,12 @@ class OperationsService:
     @staticmethod
     def _postgres_snapshot(database_url: str) -> dict[str, Any]:
         """Read table names and row counts without changing anything."""
-        engine = create_engine(database_url, pool_pre_ping=True)
+        url = make_url(database_url)
+        if url.drivername == "postgresql":
+            # The project installs psycopg 3, not psycopg2. A bare
+            # postgresql:// URL must not fall back to the missing driver.
+            url = url.set(drivername="postgresql+psycopg")
+        engine = create_engine(url, pool_pre_ping=True)
         try:
             names = sorted(inspect(engine).get_table_names(schema="public"))
             with engine.connect() as connection:
