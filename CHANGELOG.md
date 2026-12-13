@@ -1,3 +1,9 @@
+## 2026-12-13 — Overlap panel hidden when the platform setting is off
+
+- The overlap panel checked only the role. The server also needs the setting `SAAS_PLATFORM_ADMIN_ENABLED` on. A platform admin with that setting off saw a button that always failed with 403. The panel now checks both: role and setting.
+- Tests: a new test proves a platform admin sees no panel while the setting is off. The existing test turns the setting on first. All 7 tests in `tests/test_ui_action_feedback.py` pass.
+- Browser check on a local server: a platform admin with the setting off had no panel and no button, and the Recent commands panel still showed. A normal owner with the setting on had no panel and no button. Both are correct.
+
 ## 2026-12-13 — Command Center automation and overlap buttons tested in browser
 
 - Automation Start and Stop now work end to end. Start opens the confirm dialog. The phrase START is typed. Confirm sends one command request. The receipt line “Set Automation queued · command #… ” stays for 3 seconds. Then the page reloads. Stop sends its command with no dialog. It shows the same way.

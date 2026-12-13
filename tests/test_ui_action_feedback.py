@@ -228,12 +228,47 @@ def test_command_center_overlap_button_shows_for_platform_admin():
     membership.role = "PLATFORM_ADMIN"
     db.commit()
     client = make_client(db)
+    app = client.app  # type: ignore[attr-defined]
+    settings = app.state.settings
+    original_platform = settings.saas_platform_admin_enabled
     headers = login_headers(db, "overlap-admin@example.com")
-    page = client.get("/", headers=headers)
-    assert page.status_code == 200, page.text[:500]
-    assert 'data-action="save-overlap"' in page.text
-    assert 'id="overlap-result"' in page.text
-    assert "London / New York overlap" in page.text
-    assert "data-overlap-status" in page.text
-    assert 'data-disabled="false"' in page.text
-    assert "Disable overlap" in page.text
+    try:
+        settings.saas_platform_admin_enabled = True
+        page = client.get("/", headers=headers)
+        assert page.status_code == 200, page.text[:500]
+        assert 'data-action="save-overlap"' in page.text
+        assert 'id="overlap-result"' in page.text
+        assert "London / New York overlap" in page.text
+        assert "data-overlap-status" in page.text
+        assert 'data-disabled="false"' in page.text
+        assert "Disable overlap" in page.text
+    finally:
+        settings.saas_platform_admin_enabled = original_platform
+
+
+def test_command_center_overlap_button_hidden_for_platform_admin_when_setting_off():
+    db, _ = make_db()
+    tenant_id = register(db, "overlap-off@example.com")
+    apply_plan(db, tenant_id, "DESK")
+    db.commit()
+    from app.models import TenantMembership
+    membership = db.scalar(
+        select(TenantMembership).where(TenantMembership.tenant_id == tenant_id)
+    )
+    assert membership is not None
+    membership.role = "PLATFORM_ADMIN"
+    db.commit()
+    client = make_client(db)
+    app = client.app  # type: ignore[attr-defined]
+    settings = app.state.settings
+    original_platform = settings.saas_platform_admin_enabled
+    headers = login_headers(db, "overlap-off@example.com")
+    try:
+        settings.saas_platform_admin_enabled = False
+        page = client.get("/", headers=headers)
+        assert page.status_code == 200, page.text[:500]
+        assert 'data-action="save-overlap"' not in page.text
+        assert 'id="overlap-result"' not in page.text
+        assert "London / New York overlap" not in page.text
+    finally:
+        settings.saas_platform_admin_enabled = original_platform
