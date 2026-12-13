@@ -64,10 +64,34 @@ def test_shell_script_and_css():
     assert "/api/auth/logout" in script
     assert "beacon.csrfToken" in script
     assert "/login" in script
-    assert "/api/ui/workspaces/command-center" in script
+    assert "/api/ui/workspaces/administration" in script
+    assert "/api/ui/workspaces/command-center" not in script
     css = client.get("/static/css/components.css").text
     assert ".account-menu__dropdown" in css
     assert "#system-health-dialog" in css
+
+
+def test_health_endpoint_carries_system_health():
+    client, _db, headers, _tenant = make_client()
+    answer = client.get("/api/ui/workspaces/administration", headers=headers)
+    assert answer.status_code == 200, answer.text[:300]
+    health = answer.json()["system_health"]
+    assert health["environment"]
+    assert health["execution_mode"]
+    assert health["database_dialect"]
+    assert "database_ready" in health
+    assert health["reconciliation_status"]
+
+
+def test_admin_script_uses_real_confirm_dialog():
+    client, _db, _headers, _tenant = make_client()
+    script = client.get("/static/js/administration.js").text
+    assert "window.BeaconConfirm" in script
+    assert "BeaconDialogs" not in script
+    assert "heading: \"Activate runtime profile\"" in script
+    assert "phrase: \"ACTIVATE\"" in script
+    assert "heading: \"Delete inactive profile\"" in script
+    assert "phrase: \"DELETE\"" in script
 
 
 def test_sign_out_revokes_session():

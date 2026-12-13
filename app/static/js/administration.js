@@ -32,13 +32,13 @@
   });
   document.querySelectorAll("[data-profile-test]").forEach((button) => button.addEventListener("click", () => call(`/api/mt5/profiles/${button.dataset.profileTest}/test`, { method: "POST", body: {} }, () => "Saved profile connection test completed.")));
   document.querySelectorAll("[data-profile-activate]").forEach((button) => button.addEventListener("click", async () => {
-    const approved = await window.BeaconDialogs.confirm({ title: "Activate runtime profile", message: "This changes the runtime data/execution profile. It does not arm live trading.", expected: "ACTIVATE" });
+    const approved = await window.BeaconConfirm({ heading: "Activate runtime profile", detail: "This changes the runtime data/execution profile. It does not arm live trading.", phrase: "ACTIVATE" });
     if (!approved) return;
     const response = await call(`/api/mt5/profiles/${button.dataset.profileActivate}/activate`, { method: "POST", body: {} }, () => "Profile queued for its isolated account worker. Live trading remains governed separately.");
     if (response) window.location.reload();
   }));
   document.querySelectorAll("[data-profile-delete]").forEach((button) => button.addEventListener("click", async () => {
-    const approved = await window.BeaconDialogs.confirm({ title: "Delete inactive profile", message: "This removes encrypted profile configuration and cannot be undone from this interface.", expected: "DELETE" });
+    const approved = await window.BeaconConfirm({ heading: "Delete inactive profile", detail: "This removes encrypted profile configuration and cannot be undone from this interface.", phrase: "DELETE", danger: true });
     if (!approved) return;
     const response = await call(`/api/mt5/profiles/${button.dataset.profileDelete}`, { method: "DELETE", body: {} }, () => "Profile deleted.");
     if (response) window.location.reload();

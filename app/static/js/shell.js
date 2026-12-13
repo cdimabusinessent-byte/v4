@@ -58,7 +58,7 @@
     const loadHealth = async () => {
       show("Loading…", false);
       try {
-        const health = await window.BeaconApi.request("/api/ui/workspaces/command-center");
+        const health = await window.BeaconApi.request("/api/ui/workspaces/administration");
         const system = health.system_health || health.system || {};
         const state = system.emergency_halt
           ? "Entry halt is active. New exposure is blocked; protective exits remain available."
