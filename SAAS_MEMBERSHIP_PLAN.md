@@ -127,7 +127,7 @@ Migrations, split so each phase stays small:
 - **27 `20261213_000027_saas_plans`** (done): `plans` + seed, `subscriptions` + RLS, the four entitlement columns, backfill of every existing tenant.
 - **28 `20261213_000028_usage_counters`** (done): metered use per tenant, metric and month, with RLS.
 - **29 `20261213_000029_billing_gateways`** (done): `billing_webhook_events`, `invoices`, `subscriptions.trial_used`, with RLS.
-- **30+ (later)**: `tenant_invites`.
+- **30 `20261213_000030_tenant_invites`** (done): `tenant_invites`, with RLS.
 
 ---
 
@@ -300,7 +300,7 @@ Grouped by why they matter. Each one is a provision, not a promise.
 | **M2 — Enforcement** | **Done.** `app/services/entitlements.py` (`require_feature`, `require_quota`, `consume_quota`, `require_write_allowed`), the 402/429/403 handlers, gates on research, exports, automation commands and the second profile, `tests/test_plan_gating.py` | A PAPER tenant gets 402 on portfolio backtests, CSV export and automation; a full quota gets 429 with `resets_at`; a read-only membership keeps reads; the emergency halt is never gated |
 | **M3 — UI lock layer** | **Done.** Plan badge in the top bar, `partials/locked_panel.html`, locked panels on Command Center (`exec.auto`), Research Lab (`research.portfolio`, `data.export`), Positions (`data.export`) and Administration (`profiles.multi`), public `/pricing`, read-only `/ui/billing`, and a "Plan & usage" nav entry | Locked features are visible and name the plan that unlocks them; the billing page shows the same payload as `GET /api/billing/plan` |
 | **M4 — Billing** | **Done.** Checkout, portal, webhook inbox, trial, dunning and the invoice mirror behind four gateways: Stripe, Paystack, Coinbase Commerce and a custom signed gateway. Module `app/services/billing.py` and `app/services/billing_gateways.py`; migration 29. | A signed webhook changes the snapshot once; a replay changes nothing; a trial or a failed payment reaches `READ_ONLY` through the maintenance job |
-| **M5 — Members and seats** | invites, roles, seat quotas, member screen | A DESK tenant invites 3 people; a PAPER tenant is refused at 1 |
+| **M5 — Members and seats** | **Done.** Invites, roles, seat quotas, member screen. `app/services/members.py`, `app/api/members.py`, migration 30, `/ui/members`, `/invite/{token}`, `tests/test_members.py` | A DESK tenant invites 3 people; a PAPER tenant is refused at 1 |
 | **M6 — Product extras** | onboarding, notifications, API keys, status page, legal pages | Checklist and notifications live; API key works for DESK |
 
 M1–M3 can ship before Stripe, with plans granted by a platform operator (`source=MANUAL_GRANT`).

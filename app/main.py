@@ -27,6 +27,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from app.api.auth import build_auth_router
 from app.api.administration import build_administration_router
 from app.api.billing import build_billing_router
+from app.api.members import build_members_router
 from app.services.entitlements import PlanRequired, QuotaExceeded, SubscriptionInactive
 from app.services.plans import FEATURE_LABELS, PLAN_NAMES, public_plan_payload
 from app.api.dependencies import (
@@ -678,6 +679,13 @@ def create_app() -> FastAPI:
         )
     )
     app.include_router(
+        build_members_router(
+            operator_dependency=require_current_principal,
+            write_dependency=require_csrf,
+            database_dependency=get_db,
+        )
+    )
+    app.include_router(
         build_auth_router(
             write_dependency=enforce_write_access,
             database_dependency=get_db,
@@ -700,6 +708,19 @@ def create_app() -> FastAPI:
                 "settings": request.app.state.settings,
                 "plans": public_plan_payload(),
                 "feature_labels": FEATURE_LABELS,
+            },
+        )
+
+    @app.get("/invite/{token}", response_class=HTMLResponse, include_in_schema=False)
+    async def invite_page(token: str, request: Request) -> HTMLResponse:
+        """Accept page for a team invite. The token stays in the URL path."""
+        return templates.TemplateResponse(
+            request=request,
+            name="invite.html",
+            context={
+                "request": request,
+                "settings": request.app.state.settings,
+                "token": token,
             },
         )
 

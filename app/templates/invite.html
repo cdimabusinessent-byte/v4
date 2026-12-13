@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>You are invited · {{ settings.app_name }}</title>
+<link rel="stylesheet" href="/static/css/tokens.css">
+<link rel="stylesheet" href="/static/css/base.css">
+<link rel="stylesheet" href="/static/css/components.css">
+<link rel="stylesheet" href="/static/css/pages.css">
+<script src="/static/js/api-client.js" defer></script>
+</head>
+<body>
+<main class="page" id="main-content">
+  <section class="panel" style="max-width:32rem;margin:8vh auto">
+    <header class="panel-header">
+      <div>
+        <div class="eyebrow">Team invite</div>
+        <h1>Join this workspace</h1>
+        <p id="invite-summary">Loading your invite…</p>
+      </div>
+    </header>
+    <div class="panel-body stack">
+      <div id="invite-details" class="result-panel" role="status" aria-live="polite"></div>
+      <div class="button-row">
+        <button class="btn btn--primary" type="button" id="invite-accept">Accept invite</button>
+      </div>
+      <p class="muted">Sign in with the email this invite was sent to. If you do not have an account yet, <a href="/login">create one first</a> with that email, then open this link again.</p>
+      <p class="muted">Accepting switches this account to the inviting workspace. Your old personal workspace stays saved, but new sign-ins go to the team you joined.</p>
+    </div>
+  </section>
+</main>
+<script>
+(() => {
+  "use strict";
+  const token = {{ token | tojson }};
+  const summary = document.querySelector("#invite-summary");
+  const box = document.querySelector("#invite-details");
+  const button = document.querySelector("#invite-accept");
+  const say = (text, isError) => {
+    if (!box) return;
+    box.textContent = text;
+    box.classList.add("is-visible");
+    box.classList.toggle("is-error", Boolean(isError));
+  };
+
+  (async () => {
+    try {
+      const answer = await window.BeaconApi.request(`/api/invites/${encodeURIComponent(token)}`);
+      if (summary) {
+        summary.textContent = `${answer.invited_by || "Someone"} invited ${answer.email} to join as ${String(answer.role || "").toLowerCase()}.`;
+      }
+      if (answer.needs_account && button) button.disabled = true;
+      if (answer.needs_account) say("No account yet for this email. Create one at /login, then open this invite again.", true);
+    } catch (error) {
+      if (summary) summary.textContent = "This invite link does not work.";
+      if (button) button.disabled = true;
+      say(error.message || "This invite is not valid.", true);
+    }
+  })();
+
+  button?.addEventListener("click", async () => {
+    try {
+      await window.BeaconApi.request("/api/invites/accept", {
+        method: "POST",
+        body: JSON.stringify({ token }),
+      });
+      say("You joined. Sign in again to enter the new workspace.");
+      window.setTimeout(() => window.location.assign("/login"), 800);
+    } catch (error) {
+      say(error.message || "The invite could not be accepted.", true);
+    }
+  });
+})();
+</script>
+</body>
+</html>

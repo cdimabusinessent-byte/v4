@@ -9,6 +9,7 @@ from .identity import PasswordResetToken, RegistrationInvite
 from .risk import RiskControlState, RiskControlEvent, AccountRiskLedger, RiskDecisionRecord
 from .strategy import StrategyRegistry, StrategyScorecard, StrategyTradeAttribution, ResearchExperiment
 from .execution import ExecutionRequest, BrokerFillJournal, BrokerPositionJournal, ExecutionCostObservation, ExecutionCostProfile
+from .members import TenantInvite
 from .operations import OperationalEvent, DeploymentEvidence, AlertDelivery, RestoreDrillRecord, SecretRotationRecord
 
 __all__ = [
@@ -21,6 +22,7 @@ __all__ = [
     "TenantEntitlement",
     "TenantRuntimeState",
     "TenantCommand",
+    "TenantInvite",
     # Billing
     "Plan",
     "Subscription",

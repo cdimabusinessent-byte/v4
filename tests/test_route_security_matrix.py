@@ -59,6 +59,11 @@ PUBLIC_ROUTES = {
     # A provider calls the webhook with no session. The shared secret over the
     # raw body is the only credential, so an unsigned call gets 401.
     ("/api/billing/webhook/{provider}", "POST"),
+    # The invite preview and accept page are public by design: the invite
+    # token in the URL is the credential. The preview shows only the email,
+    # role and workspace name the invite carries, never a member list.
+    ("/api/invites/{token}", "GET"),
+    ("/invite/{token}", "GET"),
 }
 
 

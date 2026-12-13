@@ -159,6 +159,7 @@ class UiProjectionService:
         ("operations", "Operations", "/ui/operations"),
         ("administration", "Administration", "/ui/administration"),
         ("billing", "Plan & usage", "/ui/billing"),
+        ("members", "Members & seats", "/ui/members"),
     )
 
     TIMEFRAME_HIERARCHY = (

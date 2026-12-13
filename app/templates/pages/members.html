@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}Members and seats · {{ settings.app_name }}{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <div class="eyebrow">Team</div>
+    <h1>Members and seats</h1>
+    <p>One seat per person. An open invite holds a seat until it is accepted, revoked or expires.</p>
+  </div>
+  <span class="badge badge--info">{{ seats.members }} of {{ seats.limit if seats.limit else 'no limit' }} seats used</span>
+</header>
+
+<section class="panel">
+  <header class="panel-header"><div><h2 class="panel-title">Invite someone</h2><div class="panel-subtitle">The owner and admins can invite. Each invite opens one seat for a week.</div></div></header>
+  <div class="panel-body stack">
+    <div class="grid grid--2">
+      <label class="field">
+        <span>Email</span>
+        <input class="input" id="member-email" type="email" autocomplete="off" placeholder="person@example.com">
+      </label>
+      <label class="field">
+        <span>Role</span>
+        <select class="select" id="member-role">
+          <option value="VIEWER">Viewer — reads only</option>
+          <option value="TRADER">Trader — works, cannot invite</option>
+          <option value="ADMIN">Admin — can invite and remove</option>
+        </select>
+      </label>
+    </div>
+    <p class="muted">Share the invite link with that person yourself. Send a link is not wired to email yet.</p>
+    <div class="button-row">
+      <button class="btn btn--primary" type="button" id="member-invite">Create invite</button>
+    </div>
+    <div class="field" id="member-invite-link-row" hidden>
+      <span>Invite link — copy it now; it is shown once</span>
+      <span class="mono" id="member-invite-link"></span>
+    </div>
+    <div class="result-panel" id="members-result" role="status" aria-live="polite"></div>
+  </div>
+</section>
+
+<section class="panel">
+  <header class="panel-header"><div><h2 class="panel-title">Members</h2><div class="panel-subtitle">{{ seats.free }} free seat{{ '' if seats.free == 1 else 's' }} left on the {{ plan.plan.name }} plan.</div></div></header>
+  {% if members %}
+  <div class="table-shell">
+    <table class="data-table">
+      <thead><tr><th>Person</th><th>Email</th><th>Role</th><th>Status</th><th>Joined</th><th></th></tr></thead>
+      <tbody>
+        {% for item in members %}
+        <tr>
+          <td><strong>{{ item.display_name }}</strong></td>
+          <td class="mono">{{ item.email }}</td>
+          <td><span class="badge badge--{{ 'info' if item.role == 'OWNER' else 'healthy' if item.status == 'ACTIVE' else 'warning' }}">{{ item.role|replace('_', ' ') }}</span></td>
+          <td>{{ item.status|replace('_', ' ')|title }}</td>
+          <td class="mono">{{ item.created_at[:10] if item.created_at else '—' }}</td>
+          <td>
+            {% if item.status == 'ACTIVE' %}
+            <label class="field">
+              <span class="muted">Change role</span>
+              <select class="select" data-member-role-select="{{ item.membership_id }}">
+                {% for role in ['OWNER', 'ADMIN', 'TRADER', 'VIEWER'] %}
+                <option value="{{ role }}"{% if role == item.role %} selected{% endif %}>{{ role|title }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <button class="btn" type="button" data-member-remove="{{ item.membership_id }}">Remove</button>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">No members yet.</div>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <header class="panel-header"><div><h2 class="panel-title">Open invites</h2><div class="panel-subtitle">An expired or revoked invite cannot be used again.</div></div></header>
+  {% if invites %}
+  <div class="table-shell">
+    <table class="data-table">
+      <thead><tr><th>Email</th><th>Role</th><th>Status</th><th>Sent</th><th>Expires</th><th></th></tr></thead>
+      <tbody>
+        {% for item in invites %}
+        <tr>
+          <td class="mono">{{ item.email }}</td>
+          <td>{{ item.role|title }}</td>
+          <td><span class="badge badge--{{ 'healthy' if item.status == 'PENDING' else 'info' if item.status == 'ACCEPTED' else 'warning' }}">{{ item.status|replace('_', ' ')|title }}</span></td>
+          <td class="mono">{{ item.created_at[:10] if item.created_at else '—' }}</td>
+          <td class="mono">{{ item.expires_at[:10] if item.expires_at else '—' }}</td>
+          <td>{% if item.status == 'PENDING' %}<button class="btn" type="button" data-invite-revoke="{{ item.invite_id }}">Revoke</button>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">No invites yet.</div>
+  {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="/static/js/members.js" defer></script>
+{% endblock %}

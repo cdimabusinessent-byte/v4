@@ -11,6 +11,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
 from app.services.billing import billing_context, provider_options
+from app.services.members import list_invites, list_members
 from app.services.dashboard import DashboardService
 from app.services.entitlements import require_feature, usage_for
 from app.services.plans import FEATURE_LABELS, PLAN_CATALOG, PLAN_NAMES, public_plan_payload, tenant_plan_payload
@@ -130,6 +131,7 @@ def build_dashboard_router(
         "/ui/operations": ("operations", "pages/operations.html"),
         "/ui/administration": ("administration", "pages/administration.html"),
         "/ui/billing": ("billing", "pages/billing.html"),
+        "/ui/members": ("members", "pages/members.html"),
     }
 
     async def render_page(
@@ -154,6 +156,15 @@ def build_dashboard_router(
                     },
                     "billing": billing_context(db, scope.tenant_id),
                     "providers": provider_options(request.app.state.settings),
+                }
+            )
+        if page_id == "members":
+            scope = context["current_principal"].scope
+            context.update(
+                {
+                    "members": list_members(db, scope)["members"],
+                    "invites": list_invites(db, scope)["invites"],
+                    "seats": list_members(db, scope)["seats"],
                 }
             )
         return templates.TemplateResponse(request=request, name=template_name, context=context)

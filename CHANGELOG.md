@@ -1,5 +1,16 @@
 # Development Changelog
 
+## 2026-12-13 — Members and seats: invites, roles, seat quotas (M5)
+
+- A tenant invites people with `POST /api/tenant/members/invites`. One seat is held per active member and per open invite. Past the plan's `max_members`, the server answers 429 `QUOTA_EXCEEDED` for the `max_members` metric.
+- Roles: OWNER (all, plus plan and billing), ADMIN (invite and remove, but no new admins, no role changes, no removing the owner), TRADER (works, cannot invite), VIEWER (reads only). Only the owner changes roles. The last owner cannot be demoted or removed.
+- Token hashes only: an invite stores the token hash, never the plain token. The plain token comes back once, in `invite_url`. An invite lasts seven days, works once, and stops when revoked. `/invite/{token}` is the accept page. `POST /api/invites/accept` needs the email the invite was sent to.
+- Accepting moves the account home to the inviting tenant. New sign-ins open that workspace. Old sessions stop at once, so nobody keeps a door into the old personal tenant.
+- Removing a member sets the membership to REMOVED and revokes that person's sessions at once. The audit row stays.
+- New `tenant_invites` table in migration `20261213_000030_tenant_invites`, with a forced RLS policy and a manifest entry. A session now belongs to the tenant on its session row; registration stamps the home tenant there.
+- `/ui/members` is the member screen (nav item ten): seat count, invite form, member table with role changes and remove, and the open invites table. The invite link is shown once, to copy and share by hand; email delivery is not wired yet.
+- Evidence: `tests/test_members.py` 12 pass, wider set 103 pass, migration upgrade, downgrade and re-upgrade checked on SQLite, ruff clean.
+
 ## 2026-12-13 — Billing: checkout, portal, webhook inbox, trial, invoices (M4)
 
 - Billing is not tied to one payment company. Four gateways sit behind one interface in `app/services/billing_gateways.py`:

@@ -1,0 +1,478 @@
+"""Team members, invites, roles and seat quotas (M5).
+
+The plan decides how many people may use a tenant. The snapshot's
+``max_members`` limit is the seat count. An active member takes one seat.
+A pending invite reserves one seat, so a tenant cannot invite its way past
+its limit and accept every invite later.
+
+Roles follow the plan document:
+
+* OWNER can invite, remove, change roles, and change the plan and billing;
+* ADMIN can invite and remove members, but cannot invite as OWNER, cannot
+  change a role, and cannot remove the owner;
+* TRADER works in the workspace but cannot invite or remove anyone;
+* VIEWER only reads. Cuts and emergency stops stay open for every role.
+
+An accepted invite switches the person to the inviting tenant. From then on
+their sessions belong to that tenant, and their old personal tenant is left
+behind. Their old sessions stop working because they name the old tenant.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import secrets
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.models import AppUser, MobileSession, TenantInvite, TenantMembership
+from app.services.entitlements import QuotaExceeded, require_write_allowed
+from app.services.plans import limits_for
+from app.services.tenancy import CurrentPrincipal, TenantScope, record_tenant_audit, set_database_tenant
+
+INVITE_DAYS = 7
+
+ROLES = ("OWNER", "ADMIN", "TRADER", "VIEWER")
+# A person a tenant invites joins as one of these. OWNER is granted only by
+# the current owner, through a role change, never through an invite.
+INVITABLE_ROLES = ("ADMIN", "TRADER", "VIEWER")
+MANAGE_ROLES = {"OWNER", "ADMIN"}
+
+SEAT_METRIC = "max_members"
+
+
+class MemberError(ValueError):
+    """A member request the server refuses, with the reason in plain words."""
+
+
+def _hash_token(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _aware(value: datetime) -> datetime:
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
+def principal_role(principal: CurrentPrincipal) -> str:
+    return str(principal.role or "").upper()
+
+
+def require_manage_role(principal: CurrentPrincipal) -> None:
+    if principal_role(principal) not in MANAGE_ROLES:
+        raise MemberError("Only the owner or an admin can manage members.")
+
+
+def require_owner_role(principal: CurrentPrincipal) -> None:
+    if principal_role(principal) != "OWNER":
+        raise MemberError("Only the owner can do that.")
+
+
+def normalize_role(role: str) -> str:
+    normalized = str(role or "").strip().upper()
+    if normalized not in ("OWNER",) + INVITABLE_ROLES:
+        raise MemberError(f"Role must be one of: {', '.join(ROLES)}.")
+    return normalized
+
+
+def _seat_limit(db: Session, scope: TenantScope) -> int:
+    from app.models import TenantEntitlement
+
+    entitlement = db.get(TenantEntitlement, scope.tenant_id)
+    if entitlement is None:
+        return 0
+    return int(limits_for(entitlement.plan_code).get(SEAT_METRIC) or 0)
+
+
+def _active_member_count(db: Session, tenant_id: str) -> int:
+    return int(
+        db.scalar(
+            select(func.count(TenantMembership.id)).where(
+                TenantMembership.tenant_id == tenant_id,
+                TenantMembership.status == "ACTIVE",
+            )
+        )
+        or 0
+    )
+
+
+def _pending_invite_count(db: Session, tenant_id: str) -> int:
+    now = _now()
+    rows = db.scalars(
+        select(TenantInvite.expires_at).where(
+            TenantInvite.tenant_id == tenant_id,
+            TenantInvite.status == "PENDING",
+        )
+    ).all()
+    return sum(1 for expires_at in rows if _aware(expires_at) > now)
+
+
+def seat_usage(db: Session, scope: TenantScope) -> dict[str, Any]:
+    """Seats in use (people plus open invites) against the plan limit."""
+    limit = _seat_limit(db, scope)
+    members = _active_member_count(db, scope.tenant_id)
+    pending = _pending_invite_count(db, scope.tenant_id)
+    return {
+        "metric": SEAT_METRIC,
+        "limit": limit,
+        "members": members,
+        "pending_invites": pending,
+        "used": members + pending,
+        "free": max(0, limit - members - pending) if limit else 0,
+    }
+
+
+def _require_free_seat(db: Session, scope: TenantScope) -> dict[str, Any]:
+    usage = seat_usage(db, scope)
+    if usage["limit"] and usage["used"] >= usage["limit"]:
+        resets_at = _now() + timedelta(days=30)
+        raise QuotaExceeded(SEAT_METRIC, int(usage["limit"]), int(usage["used"]), resets_at)
+    return usage
+
+
+def list_members(db: Session, scope: TenantScope) -> dict[str, Any]:
+    """Every member of this tenant, with the person behind the membership."""
+    rows = db.execute(
+        select(TenantMembership, AppUser)
+        .join(AppUser, AppUser.id == TenantMembership.user_id)
+        .where(TenantMembership.tenant_id == scope.tenant_id)
+        .order_by(TenantMembership.created_at, TenantMembership.id)
+    ).all()
+    items = [
+        {
+            "membership_id": membership.id,
+            "user_id": user.id,
+            "user_public_id": user.public_id,
+            "email": user.email,
+            "display_name": user.display_name,
+            "role": membership.role,
+            "status": membership.status,
+            "created_at": membership.created_at.isoformat() if membership.created_at else None,
+        }
+        for membership, user in rows
+    ]
+    return {"members": items, "seats": seat_usage(db, scope)}
+
+
+def list_invites(db: Session, scope: TenantScope) -> dict[str, Any]:
+    now = _now()
+    rows = db.scalars(
+        select(TenantInvite)
+        .where(TenantInvite.tenant_id == scope.tenant_id)
+        .order_by(TenantInvite.created_at.desc(), TenantInvite.id.desc())
+    ).all()
+    items = []
+    for row in rows:
+        status = row.status
+        if status == "PENDING" and _aware(row.expires_at) <= now:
+            status = "EXPIRED"
+        items.append(
+            {
+                "invite_id": row.id,
+                "email": row.email,
+                "role": row.role,
+                "status": status,
+                "created_at": row.created_at.isoformat() if row.created_at else None,
+                "expires_at": row.expires_at.isoformat() if row.expires_at else None,
+                "accepted_at": row.accepted_at.isoformat() if row.accepted_at else None,
+            }
+        )
+    return {"invites": items, "seats": seat_usage(db, scope)}
+
+
+def invite_member(
+    db: Session,
+    scope: TenantScope,
+    principal: CurrentPrincipal,
+    *,
+    email: str,
+    role: str,
+) -> dict[str, Any]:
+    """Invite one person. Returns the plain token once; only its hash is kept."""
+    require_manage_role(principal)
+    require_write_allowed(db, scope)
+    normalized_email = str(email or "").strip().lower()
+    if "@" not in normalized_email or len(normalized_email) < 3:
+        raise MemberError("Enter a valid email address.")
+    normalized_role = normalize_role(role)
+    if normalized_role == "OWNER":
+        raise MemberError("An invite cannot make someone the owner. Change the role after they join.")
+    if principal_role(principal) != "OWNER" and normalized_role == "ADMIN":
+        raise MemberError("Only the owner can invite a new admin.")
+    if principal.email.lower() == normalized_email:
+        raise MemberError("You are already a member of this workspace. You do not need an invite.")
+
+    existing_user = db.scalar(select(AppUser).where(AppUser.email == normalized_email))
+    if existing_user is not None:
+        already = db.scalar(
+            select(TenantMembership).where(
+                TenantMembership.tenant_id == scope.tenant_id,
+                TenantMembership.user_id == existing_user.id,
+                TenantMembership.status == "ACTIVE",
+            )
+        )
+        if already is not None:
+            raise MemberError("That person is already a member of this workspace.")
+
+    now = _now()
+    pending = db.scalar(
+        select(TenantInvite).where(
+            TenantInvite.tenant_id == scope.tenant_id,
+            TenantInvite.email == normalized_email,
+            TenantInvite.status == "PENDING",
+            TenantInvite.expires_at > now,
+        )
+    )
+    if pending is not None:
+        raise MemberError("That person already has an open invite. Revoke it before inviting again.")
+
+    _require_free_seat(db, scope)
+
+    raw_token = secrets.token_urlsafe(32)
+    invite = TenantInvite(
+        tenant_id=scope.tenant_id,
+        email=normalized_email,
+        role=normalized_role,
+        token_hash=_hash_token(raw_token),
+        invited_by_user_id=principal.user_id,
+        status="PENDING",
+        expires_at=now + timedelta(days=INVITE_DAYS),
+    )
+    db.add(invite)
+    db.commit()
+    db.refresh(invite)
+    record_tenant_audit(
+        db,
+        scope,
+        action="MEMBER_INVITED",
+        resource_type="TENANT_INVITE",
+        resource_id=invite.id,
+        details={"email": normalized_email, "role": normalized_role},
+    )
+    return {
+        "invite_id": invite.id,
+        "email": invite.email,
+        "role": invite.role,
+        "token": raw_token,
+        "invite_url": f"/invite/{raw_token}",
+        "expires_at": invite.expires_at.isoformat(),
+    }
+
+
+def revoke_invite(db: Session, scope: TenantScope, principal: CurrentPrincipal, invite_id: int) -> dict[str, Any]:
+    require_manage_role(principal)
+    require_write_allowed(db, scope)
+    invite = db.scalar(
+        select(TenantInvite).where(TenantInvite.id == invite_id, TenantInvite.tenant_id == scope.tenant_id)
+    )
+    if invite is None or invite.status != "PENDING":
+        raise MemberError("That invite is not open.")
+    invite.status = "REVOKED"
+    invite.revoked_at = _now()
+    db.add(invite)
+    db.commit()
+    record_tenant_audit(db, scope, action="MEMBER_INVITE_REVOKED", resource_type="TENANT_INVITE", resource_id=invite.id, details={"email": invite.email, "role": invite.role})
+    return {"invite_id": invite.id, "status": invite.status, "email": invite.email, "role": invite.role}
+
+
+def _load_pending_invite(db: Session, raw_token: str) -> TenantInvite:
+    token = str(raw_token or "").strip()
+    if not token:
+        raise MemberError("An invite token is required.")
+    invite = db.scalar(select(TenantInvite).where(TenantInvite.token_hash == _hash_token(token)))
+    if invite is None or invite.status != "PENDING":
+        raise MemberError("This invite is not valid. It may have been used or revoked.")
+    if _aware(invite.expires_at) <= _now():
+        raise MemberError("This invite has expired. Ask for a new one.")
+    return invite
+
+
+def preview_invite(db: Session, raw_token: str) -> dict[str, Any]:
+    """Public-safe summary for the accept page. No tenant data beyond its name."""
+    invite = _load_pending_invite(db, raw_token)
+    joined = db.scalar(select(AppUser).where(AppUser.email == invite.email))
+    tenant_name = None
+    inviter_name = None
+    if invite.tenant_id:
+        from app.models import Tenant
+
+        tenant = db.get(Tenant, invite.tenant_id)
+        tenant_name = tenant.name if tenant else None
+    if invite.invited_by_user_id:
+        inviter = db.get(AppUser, invite.invited_by_user_id)
+        inviter_name = inviter.display_name if inviter else None
+    return {
+        "email": invite.email,
+        "role": invite.role,
+        "tenant_name": tenant_name,
+        "invited_by": inviter_name,
+        "expires_at": invite.expires_at.isoformat(),
+        "needs_account": joined is None,
+    }
+
+
+def accept_invite(db: Session, principal: CurrentPrincipal, raw_token: str) -> dict[str, Any]:
+    """Join the inviting tenant. The person's sessions switch to that tenant."""
+    invite = _load_pending_invite(db, raw_token)
+    if invite.email.lower() != principal.email.lower():
+        raise MemberError("Sign in with the email this invite was sent to.")
+    if invite.tenant_id == principal.tenant_id:
+        raise MemberError("You are already a member of this workspace.")
+
+    user = db.get(AppUser, principal.user_id)
+    if user is None:
+        raise MemberError("Your account is unavailable.")
+
+    inviting_scope = TenantScope(tenant_id=invite.tenant_id, actor_user_id=principal.user_id, actor_public_id=principal.user_public_id, session_id=principal.session_id, role=principal.role, request_id=principal.request_id)
+    require_write_allowed(db, inviting_scope)
+    _require_free_seat(db, inviting_scope)
+
+    already = db.scalar(
+        select(TenantMembership).where(
+            TenantMembership.tenant_id == invite.tenant_id,
+            TenantMembership.user_id == user.id,
+            TenantMembership.status == "ACTIVE",
+        )
+    )
+    if already is not None:
+        raise MemberError("You are already a member of this workspace.")
+
+    now = _now()
+    set_database_tenant(db, invite.tenant_id)
+    # The account moves home to the inviting tenant. New sign-ins then open
+    # that workspace; the old personal tenant keeps its old membership row
+    # but no new session points at it.
+    user.tenant_id = invite.tenant_id
+    db.add(user)
+    membership = TenantMembership(tenant_id=invite.tenant_id, user_id=user.id, role=invite.role, status="ACTIVE")
+    db.add(membership)
+    invite.status = "ACCEPTED"
+    invite.accepted_at = now
+    invite.accepted_by_user_id = user.id
+    db.add(invite)
+    # The switching user's own old sessions name the old tenant, so they stop
+    # working at once. This membership is the only open door now.
+    sessions = db.scalars(select(MobileSession).where(MobileSession.user_id == user.id, MobileSession.revoked_at.is_(None))).all()
+    for session in sessions:
+        session.revoked_at = now
+        db.add(session)
+    db.commit()
+    db.refresh(membership)
+    record_tenant_audit(
+        db,
+        inviting_scope,
+        action="MEMBER_JOINED",
+        resource_type="TENANT_MEMBERSHIP",
+        resource_id=membership.id,
+        details={"role": invite.role, "email": invite.email},
+    )
+    return {
+        "tenant_id": invite.tenant_id,
+        "role": invite.role,
+        "membership_id": membership.id,
+        "status": "ACTIVE",
+    }
+
+
+def _target_membership(db: Session, scope: TenantScope, membership_id: int) -> TenantMembership:
+    membership = db.scalar(
+        select(TenantMembership).where(
+            TenantMembership.id == membership_id,
+            TenantMembership.tenant_id == scope.tenant_id,
+        )
+    )
+    if membership is None:
+        raise MemberError("That member is not in this workspace.")
+    return membership
+
+
+def _owner_count(db: Session, tenant_id: str) -> int:
+    return int(
+        db.scalar(
+            select(func.count(TenantMembership.id)).where(
+                TenantMembership.tenant_id == tenant_id,
+                TenantMembership.role == "OWNER",
+                TenantMembership.status == "ACTIVE",
+            )
+        )
+        or 0
+    )
+
+
+def remove_member(db: Session, scope: TenantScope, principal: CurrentPrincipal, membership_id: int) -> dict[str, Any]:
+    """Remove one member. Sessions die at once; the audit row stays."""
+    require_manage_role(principal)
+    require_write_allowed(db, scope)
+    membership = _target_membership(db, scope, membership_id)
+    if membership.id == _own_membership_id(db, scope, principal):
+        raise MemberError("You cannot remove yourself. Ask another owner to remove you.")
+    if membership.role == "OWNER" and _owner_count(db, scope.tenant_id) <= 1:
+        raise MemberError("The last owner cannot be removed.")
+    if membership.role == "OWNER" and principal_role(principal) != "OWNER":
+        raise MemberError("Only the owner can remove an owner.")
+
+    now = _now()
+    membership.status = "REMOVED"
+    db.add(membership)
+    sessions = db.scalars(
+        select(MobileSession).where(
+            MobileSession.user_id == membership.user_id,
+            MobileSession.revoked_at.is_(None),
+        )
+    ).all()
+    for session in sessions:
+        session.revoked_at = now
+        db.add(session)
+    removed_user_id = membership.user_id
+    removed_role = membership.role
+    db.commit()
+    record_tenant_audit(
+        db,
+        scope,
+        action="MEMBER_REMOVED",
+        resource_type="TENANT_MEMBERSHIP",
+        resource_id=membership.id,
+        details={"role": removed_role, "user_id": removed_user_id},
+    )
+    return {"membership_id": membership.id, "status": membership.status, "role": removed_role, "revoked_sessions": len(sessions)}
+
+
+def _own_membership_id(db: Session, scope: TenantScope, principal: CurrentPrincipal) -> int | None:
+    row = db.scalar(
+        select(TenantMembership.id).where(
+            TenantMembership.tenant_id == scope.tenant_id,
+            TenantMembership.user_id == principal.user_id,
+        )
+    )
+    return int(row) if row is not None else None
+
+
+def change_member_role(db: Session, scope: TenantScope, principal: CurrentPrincipal, membership_id: int, role: str) -> dict[str, Any]:
+    """Change one member's role. Only the owner may do this."""
+    require_owner_role(principal)
+    require_write_allowed(db, scope)
+    normalized_role = normalize_role(role)
+    membership = _target_membership(db, scope, membership_id)
+    if membership.status != "ACTIVE":
+        raise MemberError("That member is no longer active.")
+    if membership.role == "OWNER" and normalized_role != "OWNER" and _owner_count(db, scope.tenant_id) <= 1:
+        raise MemberError("The last owner cannot lose the owner role.")
+    old_role = membership.role
+    membership.role = normalized_role
+    db.add(membership)
+    db.commit()
+    record_tenant_audit(
+        db,
+        scope,
+        action="MEMBER_ROLE_CHANGED",
+        resource_type="TENANT_MEMBERSHIP",
+        resource_id=membership.id,
+        details={"from_role": old_role, "to_role": normalized_role},
+    )
+    return {"membership_id": membership.id, "role": membership.role, "previous_role": old_role}

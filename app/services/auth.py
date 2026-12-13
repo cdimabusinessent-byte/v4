@@ -205,16 +205,20 @@ class MobileAuthService:
         user = db.get(AppUser, session.user_id) if session.user_id else db.scalar(select(AppUser).where(AppUser.owner_id == session.owner_id))
         if user is None or not user.is_active:
             raise ValueError("Session user is unavailable.")
-        membership = require_active_membership(db, tenant_id=user.tenant_id, user_id=user.id)
-        set_database_tenant(db, user.tenant_id)
+        # A session belongs to one tenant: the tenant on the session row.
+        # Registration stamps the user's home tenant there; an accepted team
+        # invite later switches the user to the tenant that invited them.
+        tenant_id = session.tenant_id or user.tenant_id
+        membership = require_active_membership(db, tenant_id=tenant_id, user_id=user.id)
+        set_database_tenant(db, tenant_id)
 
         return {
             "owner_id": user.owner_id,
-            "tenant_id": user.tenant_id,
+            "tenant_id": tenant_id,
             "principal": CurrentPrincipal(
                 user_id=user.id,
                 user_public_id=user.public_id,
-                tenant_id=user.tenant_id,
+                tenant_id=tenant_id,
                 role=membership.role,
                 session_id=session.id,
                 email=user.email,
