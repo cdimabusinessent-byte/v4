@@ -24,6 +24,12 @@
       return null;
     }
   };
+  // Show the success line for a few seconds before the reload. An instant
+  // reload hides it, so the user never reads what happened.
+  const reloadAfterMessage = () => {
+    result?.scrollIntoView({ block: "center" });
+    window.setTimeout(() => window.location.reload(), 3000);
+  };
 
   document.querySelector("#profile-test")?.addEventListener("click", () => call("/api/mt5/profiles/test", { method: "POST", body: payload() }, (response) => response.message || "Connection test completed."));
   document.querySelector("#profile-save")?.addEventListener("click", async () => {
@@ -35,12 +41,12 @@
     const approved = await window.BeaconConfirm({ heading: "Activate runtime profile", detail: "This changes the runtime data/execution profile. It does not arm live trading.", phrase: "ACTIVATE" });
     if (!approved) return;
     const response = await call(`/api/mt5/profiles/${button.dataset.profileActivate}/activate`, { method: "POST", body: {} }, () => "Profile active. The isolated account worker will use it. Live trading remains governed separately.");
-    if (response) window.location.reload();
+    if (response) reloadAfterMessage();
   }));
   document.querySelectorAll("[data-profile-delete]").forEach((button) => button.addEventListener("click", async () => {
     const approved = await window.BeaconConfirm({ heading: "Delete inactive profile", detail: "This removes encrypted profile configuration and cannot be undone from this interface.", phrase: "DELETE", danger: true });
     if (!approved) return;
     const response = await call(`/api/mt5/profiles/${button.dataset.profileDelete}`, { method: "DELETE", body: {} }, () => "Profile deleted.");
-    if (response) window.location.reload();
+    if (response) reloadAfterMessage();
   }));
 })();

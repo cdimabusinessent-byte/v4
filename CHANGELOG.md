@@ -1,3 +1,9 @@
+## 2026-12-13 — Administration success message stays visible before reload
+
+- The Activate and Delete buttons reloaded the page at once after a good answer. The success line was written first, but the reload cleared it before anyone could read it. Both buttons now keep the line on screen for 3 seconds, then reload. The page scrolls the line into the middle of the view first, so the result is easy to see. Both buttons use one small helper for this.
+- Tests: a new test in `tests/test_ui_shell.py` proves both handlers use the delayed reload, that no handler reloads at once, and that each handler keeps its own success line. The file now has 10 tests, all pass. `node --check` is clean on the Administration script.
+- Browser check on a local server with the fake broker client from the last entry: Activate was confirmed with ACTIVATE. One second later the result line held "Profile active. The isolated account worker will use it. Live trading remains governed separately." and sat in the view. Four seconds later the page had reloaded and the profile showed ACTIVE with its buttons disabled. Delete was confirmed the same way with DELETE. The line held "Profile deleted." One request each, both 200, then the reload.
+
 ## 2026-12-13 — Administration Activate and Delete confirmed end to end
 
 - A throwaway inactive profile was seeded on the Administration page in the browser. Delete was confirmed: the phrase DELETE was typed, Confirm was clicked, the page sent `DELETE /api/mt5/profiles/1`, the server answered 200, the page reloaded, and the row was gone. The table then showed "No saved MT5 profiles." The profile was re-seeded. Activate was confirmed the same way: the phrase ACTIVATE was typed, and the page sent `POST /api/mt5/profiles/1/activate`. The server answered 200. The profile then showed ACTIVE and Passed. Its Activate and Delete buttons were disabled, as the page intends for an active profile.

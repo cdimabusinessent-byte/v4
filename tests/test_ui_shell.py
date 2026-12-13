@@ -207,3 +207,20 @@ def test_activate_script_shows_profile_active_message():
     script = client.get("/static/js/administration.js").text
     assert '() => "Profile active. The isolated account worker will use it.' in script
     assert "Profile queued for its isolated account worker" not in script
+
+
+def test_profile_success_message_stays_visible_before_reload():
+    client, _db, _headers, _tenant = make_client()
+    script = client.get("/static/js/administration.js").text
+    # Both profile buttons delay the reload so the success line can be read.
+    # No button reloads at once.
+    assert script.count("window.setTimeout(() => window.location.reload(), 3000)") == 1
+    assert script.count("reloadAfterMessage()") == 2
+    assert script.count("window.location.reload()") == 2
+    assert "scrollIntoView" in script
+    activate = script.split("[data-profile-activate]", 1)[1].split("[data-profile-delete]", 1)[0]
+    assert '"Profile active.' in activate
+    assert "reloadAfterMessage()" in activate
+    delete = script.split("[data-profile-delete]", 1)[1]
+    assert '"Profile deleted."' in delete
+    assert "reloadAfterMessage()" in delete
