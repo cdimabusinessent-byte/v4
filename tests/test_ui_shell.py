@@ -212,12 +212,16 @@ def test_activate_script_shows_profile_active_message():
 def test_profile_success_message_stays_visible_before_reload():
     client, _db, _headers, _tenant = make_client()
     script = client.get("/static/js/administration.js").text
-    # Both profile buttons delay the reload so the success line can be read.
-    # No button reloads at once.
+    # Save, Activate, and Delete delay the reload so the success line
+    # can be read. No button reloads at once or after a short flash.
     assert script.count("window.setTimeout(() => window.location.reload(), 3000)") == 1
-    assert script.count("reloadAfterMessage()") == 2
-    assert script.count("window.location.reload()") == 2
+    assert script.count("reloadAfterMessage()") == 3
+    assert script.count("window.location.reload()") == 1
+    assert "500" not in script
     assert "scrollIntoView" in script
+    save = script.split('#profile-save', 1)[1].split('[data-profile-test]', 1)[0]
+    assert 'saved without activation.' in save
+    assert "reloadAfterMessage()" in save
     activate = script.split("[data-profile-activate]", 1)[1].split("[data-profile-delete]", 1)[0]
     assert '"Profile active.' in activate
     assert "reloadAfterMessage()" in activate

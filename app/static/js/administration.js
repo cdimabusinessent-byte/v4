@@ -34,7 +34,7 @@
   document.querySelector("#profile-test")?.addEventListener("click", () => call("/api/mt5/profiles/test", { method: "POST", body: payload() }, (response) => response.message || "Connection test completed."));
   document.querySelector("#profile-save")?.addEventListener("click", async () => {
     const response = await call("/api/mt5/profiles", { method: "POST", body: payload() }, (data) => `Profile ${data.item.label} saved without activation.`);
-    if (response) window.setTimeout(() => window.location.reload(), 500);
+    if (response) reloadAfterMessage();
   });
   document.querySelectorAll("[data-profile-test]").forEach((button) => button.addEventListener("click", () => call(`/api/mt5/profiles/${button.dataset.profileTest}/test`, { method: "POST", body: {} }, () => "Saved profile connection test completed.")));
   document.querySelectorAll("[data-profile-activate]").forEach((button) => button.addEventListener("click", async () => {

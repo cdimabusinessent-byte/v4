@@ -1,3 +1,9 @@
+## 2026-12-13 — Save profile keeps its success message visible before reload
+
+- The Save profile button still reloaded the page after 500 ms. The success line flashed and vanished. It now uses the same helper as Activate and Delete. The line stays on screen for 3 seconds. The page scrolls it into the middle of the view first. Then the page reloads.
+- Tests: the delayed-reload test now covers Save, Activate, and Delete. It proves all three use the helper, that the old 500 ms wait is gone, and that each handler keeps its own success line. `node --check` is clean on the Administration script.
+- Browser check on a local server: the seeded profile was deleted to open the form. The form was filled with a new throwaway profile and Save was clicked. One second later the result line read "Profile Save Check Profile saved without activation." and sat in the view. The request answered 200. Four seconds later the page had reloaded, the result was empty, and the saved profile showed in the table.
+
 ## 2026-12-13 — Administration success message stays visible before reload
 
 - The Activate and Delete buttons reloaded the page at once after a good answer. The success line was written first, but the reload cleared it before anyone could read it. Both buttons now keep the line on screen for 3 seconds, then reload. The page scrolls the line into the middle of the view first, so the result is easy to see. Both buttons use one small helper for this.
