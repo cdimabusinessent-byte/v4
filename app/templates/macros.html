@@ -1,0 +1,48 @@
+{# UI-1 trust layer.
+   The browser shows what the server says. It never computes a new value:
+   freshness text comes from the server's ``freshness_seconds`` and
+   ``status`` fields, and a missing value is never filled with a zero.
+   Evidence statuses map to neutral badges. HEALTHY is not a green light:
+   the status word itself stays visible so "Healthy - insufficient
+   evidence" reads as two facts, never one promise. #}
+{% macro freshness_chip(summary, label="As of") %}
+{% if summary and summary.as_of %}
+{% set age = summary.freshness_seconds or 0 %}
+<span class="freshness-chip{% if age > 60 %} freshness-chip--stale{% endif %}" data-freshness-chip
+      title="{{ label }} {{ summary.as_of }} (server time){% if age %} - {{ age|fmt_duration }} old{% endif %}">
+  {{ label }} {{ summary.as_of[:19]|replace('T', ' ') }}{% if age %} - {{ age|fmt_duration }} old{% endif %}
+</span>
+{% endif %}
+{% endmacro %}
+
+{% macro evidence_badge(status, label=None) %}
+{% set tone = {
+  "HEALTHY": "evidence",
+  "DEGRADED": "warning",
+  "CRITICAL": "critical",
+  "UNAVAILABLE": "unavailable",
+  "INSUFFICIENT_EVIDENCE": "insufficient",
+}.get(status, "unavailable") %}
+<span class="badge badge--{{ tone }}">{{ label or status|title|replace('_', ' ') }}</span>
+{% endmacro %}
+
+{% macro evidence_pair(status, evidence_status, label=None) %}
+{{ evidence_badge(status, label) }}{% if evidence_status %} <span class="evidence-badge">{{ evidence_status|title|replace('_', ' ') }}</span>{% endif %}
+{% endmacro %}
+
+{# A direction label. BUY and SELL are neutral facts with an arrow,
+   never green or red. Direction is not health. #}
+{% macro direction_badge(action) %}
+{% set arrow = "\u2191" if action == "BUY" else "\u2193" if action == "SELL" else "" %}
+<span class="badge badge--direction">{% if arrow %}{{ arrow }} {% endif %}{{ action or "Unavailable" }}</span>
+{% endmacro %}
+
+{# Empty states name the reason and, when the server sent one, the next step.
+   Variants: default (no data), insufficient (measured nothing yet),
+   error (load failure). #}
+{% macro empty_state(colspan, message, next_step=None, variant="default") %}
+<tr><td colspan="{{ colspan }}" class="empty-state empty-state--{{ variant }}">
+  <span class="empty-state__message">{{ message }}</span>
+  {% if next_step %}<span class="empty-state__step">{{ next_step }}</span>{% endif %}
+</td></tr>
+{% endmacro %}

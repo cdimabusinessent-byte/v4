@@ -23,6 +23,56 @@ from app.services.tenancy import CurrentPrincipal
 templates = Jinja2Templates(directory="app/templates")
 
 
+# UI-1 number and time helpers. One place, used everywhere. A missing
+# value is always the em dash, never a zero the browser invented.
+def _fmt_price(value: Any) -> str:
+    if value is None:
+        return "—"
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return "—"
+    return f"{number:,.5f}" if 0 < abs(number) < 100 else f"{number:,.2f}"
+
+
+def _fmt_percent(value: Any) -> str:
+    if value is None:
+        return "—"
+    try:
+        return f"{float(value):.1f}%"
+    except (TypeError, ValueError):
+        return "—"
+
+
+def _fmt_money(value: Any) -> str:
+    if value is None:
+        return "—"
+    try:
+        return f"{float(value):,.2f}"
+    except (TypeError, ValueError):
+        return "—"
+
+
+def _fmt_duration(seconds: Any) -> str:
+    if seconds is None:
+        return "—"
+    try:
+        total = int(seconds)
+    except (TypeError, ValueError):
+        return "—"
+    if total < 60:
+        return f"{total}s"
+    if total < 3600:
+        return f"{total // 60}m {total % 60:02d}s"
+    return f"{total // 3600}h {(total % 3600) // 60}m"
+
+
+templates.env.filters["fmt_price"] = _fmt_price
+templates.env.filters["fmt_percent"] = _fmt_percent
+templates.env.filters["fmt_money"] = _fmt_money
+templates.env.filters["fmt_duration"] = _fmt_duration
+
+
 def _snapshot_dict(snapshot: Any) -> dict[str, Any]:
     return {
         "symbol": snapshot.symbol,

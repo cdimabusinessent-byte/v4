@@ -250,7 +250,39 @@ def parse_symbol_list(raw_symbols: str | None) -> list[str]:
     return [item.strip() for item in raw_symbols.split(",") if item.strip()]
 
 
+# --- No-store for dynamic responses (UI-1) ---
+# A tenant page is never served from a browser cache. Static assets are
+# versioned files and keep their own caching. /health stays cacheable for
+# load balancers and platform probes.
+class NoStoreMiddleware:
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        path = scope.get("path", "")
+        dynamic = not path.startswith("/static/") and path != "/health"
+        if not dynamic:
+            await self.app(scope, receive, send)
+            return
+
+        async def sender(message: Any) -> None:
+            if message.get("type") == "http.response.start":
+                headers = [(k, v) for k, v in message.get("headers", []) if k.lower() != b"cache-control"]
+                headers.append((b"cache-control", b"no-store"))
+                message = {**message, "headers": headers}
+            await send(message)
+
+        await self.app(scope, receive, sender)
+
+
 def _configure_http_middleware(app: FastAPI, settings: Settings) -> None:
+    # Added first so it wraps everything else. Static files set their own
+    # caching in the handler below via the mounted StaticFiles app; the
+    # middleware still forces no-store on HTML/API responses only.
+    app.add_middleware(NoStoreMiddleware)
     if settings.https_redirect_enabled:
         app.add_middleware(HTTPSRedirectMiddleware)
 
