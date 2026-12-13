@@ -17,6 +17,15 @@
 3. Do not ship `CONTROL_API_KEY` to browser or mobile clients.
 4. Share one PostgreSQL database across all API instances.
 
+## Container (web tier)
+
+1. Set `PORT` from the host's rule. Do not rebuild the image to change the port.
+2. Keep `DATABASE_RUN_MIGRATIONS_ON_STARTUP=false`. Run `alembic upgrade head` as `beacon_migrator` before you start the container.
+3. Expect the health check on `/health` to pass. Docker needs 3 good probes to report `healthy`.
+4. The container runs as uid 10001 (`beacon`). Do not add `--user root` to fix a permission error; fix the ownership instead.
+5. Set `TRUSTED_HOSTS` and `CORS_ALLOWED_ORIGINS` for the real domain. A wrong value returns 400 on proxied requests.
+6. Keep the MT5 worker off the container host. It runs as a Windows process.
+
 ## MT5 Execution Constraint
 
 1. The current code is safe for owner-scoped profile storage.

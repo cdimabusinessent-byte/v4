@@ -1,0 +1,73 @@
+# Web/API tier on Render, built from the repo Dockerfile.
+#
+# Why Render: it reads this file from the repo, builds the existing Dockerfile,
+# supplies $PORT, and polls /health before it sends traffic. Nothing in the
+# image is Render-specific, so the same image runs on Fly.io, Railway or a VPS;
+# this file only saves time on Render.
+#
+# Before the first deploy:
+#   1. Run deploy/supabase/bootstrap.sql on the Supabase project.
+#   2. Run `alembic upgrade head` as beacon_migrator.
+#   3. Paste the values Render asks for (marked sync: false below).
+# The container stops at startup if a required production value is missing.
+
+services:
+  - type: web
+    name: beacon-web
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    # "free" sleeps after 15 idle minutes, so a dashboard user gets a cold
+    # start. Use "starter" for real users.
+    plan: starter
+    region: frankfurt
+    branch: production-readiness
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: ENVIRONMENT
+        value: production
+      # The database. Use the session pooler URL (port 5432) as beacon_app.
+      - key: DATABASE_URL
+        sync: false
+      # Migrations run as beacon_migrator, not as the web role.
+      - key: DATABASE_RUN_MIGRATIONS_ON_STARTUP
+        value: "false"
+      - key: SAAS_AUTH_REQUIRED
+        value: "true"
+      - key: SAAS_COOKIE_SECURE
+        value: "true"
+      - key: SAAS_REGISTRATION_ENABLED
+        value: "false"
+      # Production refuses to start while the legacy control API is on.
+      - key: LEGACY_CONTROL_API_ENABLED
+        value: "false"
+      # 32 characters or more, or startup fails in production.
+      - key: SAAS_CSRF_SIGNING_KEY
+        generateValue: true
+      # Fernet key. Must stay the same across hosts, or saved broker passwords
+      # cannot be read. Copy it from the previous host; do not regenerate.
+      - key: MT5_PROFILE_ENCRYPTION_KEY
+        sync: false
+      - key: CONTROL_API_KEY
+        sync: false
+      # Production needs queued MT5 execution, so the web tier never trades.
+      - key: EXECUTION_PROVIDER
+        value: mt5
+      - key: MT5_EXECUTION_MODE
+        value: queue
+      - key: LIVE_TRADING_ARMED
+        value: "false"
+      - key: DRY_RUN
+        value: "true"
+      # NETLIFY_DOMAIN is the site Netlify deploys, e.g. beacon.netlify.app.
+      # The proxy forwards that Host, so it must be listed or every page 400s.
+      - key: TRUSTED_HOSTS
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      # Render ends TLS at its edge, so the app must not redirect again.
+      - key: HTTPS_REDIRECT_ENABLED
+        value: "false"

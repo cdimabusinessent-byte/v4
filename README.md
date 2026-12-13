@@ -74,6 +74,32 @@ Example production launch:
 ./start_Beacon_Production.ps1 -OpenBrowser
 ```
 
+## Docker (any computer, any host)
+
+The web/API tier runs as one Linux container. The image has no fixed port and no host path, so the same image runs on a laptop or on a cloud host.
+
+```bash
+docker build -t beacon-web:local .
+# 7860 is only a default. Pick any port with PORT.
+docker run --rm -p 127.0.0.1:7860:8080 -e PORT=8080 beacon-web:local
+curl -fsS http://127.0.0.1:7860/health
+```
+
+Settings you can change when you start the container:
+
+| Name | Default | What it does |
+|---|---|---|
+| `PORT` | `7860` | The port uvicorn listens on. Set it to the port your host gives you. |
+| `BIND_HOST` | `0.0.0.0` | The address uvicorn binds to. |
+| `WEB_CONCURRENCY` | empty | Number of uvicorn worker processes. |
+| `FORWARDED_ALLOW_IPS` | `*` | Who may send `X-Forwarded-*` headers. Use it behind a proxy or a front door. |
+
+The container runs as the non-root user `beacon` (uid 10001) and has a health check on the same `PORT`. A bad `PORT` stops it with one clear sentence.
+
+For a local run with PostgreSQL, use `docker compose up -d`. In compose, `APP_PORT` is the port inside the container and `WEB_PORT` is the port on your machine.
+
+The MT5 worker is **not** in a container. It needs a Windows desktop and must run as a normal Windows process.
+
 ## Safety Defaults
 
 - `DRY_RUN=true` keeps all trades simulated while still writing them to the database.

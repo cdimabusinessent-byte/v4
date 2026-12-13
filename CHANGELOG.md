@@ -1,5 +1,13 @@
 # Development Changelog
 
+## 2026-12-13 — Portable container image
+
+- Added `docker/entrypoint.py`. It reads `PORT` (default 7860) and starts uvicorn with `--proxy-headers`, so one image runs on any host. Optional: `BIND_HOST`, `WEB_CONCURRENCY`, `FORWARDED_ALLOW_IPS`. A bad `PORT` stops the container with one clear sentence.
+- The `Dockerfile` health check now reads the same `PORT`, and the container runs as the non-root user `beacon` (uid 10001).
+- `compose.yaml` uses `APP_PORT` for the container and `WEB_PORT` for the machine, and sets `restart: unless-stopped`. Using our own name keeps a stray shell `PORT` from moving the app.
+- `.dockerignore` also skips `dist/`, `*.log` and `*.sh`.
+- Proved locally: image built, container ran on `PORT=8080`, `/health` returned `{"status":"ok"}`, Docker reported `healthy`, and `id` showed uid 10001.
+
 ## 2026-12-02 — SAAS-P0 through SAAS-P3
 
 - Added authenticated web sessions, `/api/me`, CSRF protection, session/device management, scrypt password migration, and disabled public registration by default.

@@ -8,6 +8,10 @@
 
 > **Read this first:** P0, P1, and P2 passed on CI/local evidence, and P3 is built locally. None of it has run against a managed Supabase project or a public host yet. This plan exists to reproduce P1/P2 on managed infrastructure, then carry P4–P5 forward. Live trading and public signup stay disabled throughout.
 
+> **2026-12-13 scale note:** the long-run choice and the Netlify removal are recorded in [`SCALE_GROWTH_PLAN.md`](SCALE_GROWTH_PLAN.md). In short: keep Supabase, and replace Netlify with Cloudflare in front of the container host, because Netlify meters proxied API traffic as bandwidth and our cookies need one origin. Netlify stays in this plan as the **current** front door until removal step N4; the preferred end state is one hostname on the container.
+
+> **2026-12-13 web host:** [`render.yaml`](render.yaml) is a ready blueprint for the container host on Render. It builds the repo `Dockerfile`, uses `$PORT`, polls `/health`, and sets the production values the app demands at startup (secure cookie, CSRF key of 32+ characters, queued MT5 execution, `LEGACY_CONTROL_API_ENABLED=false` — it defaults to **true**, so a production deploy fails at startup without it — and no migrations from the web role). Every other host works the same way from the same image; the file only saves setup time on Render.
+
 > **2026-12-13 change:** Hugging Face Spaces is **removed** from the target stack. [`PORTABILITY_PLAN.md`](PORTABILITY_PLAN.md) now ships a `Dockerfile` and `compose.yaml`, so the web/API tier is a plain Linux container that runs on any host with a container runtime. That removes the reason for HF (a demo-tier, sleeping host) and lets you pick a host with a real SLA. Netlify stays as the public front door, and Supabase stays as the database.
 
 ---
@@ -33,7 +37,7 @@ This is workstream **W0**. It is **non-blocking**.
 |---|---|---|---|
 | Source, reviews, CI/CD | GitHub | `production-readiness` is the release branch; PR + required checks | Public repo: never store database dumps or secrets in artifacts |
 | Relational database | Supabase | Managed PostgreSQL with two custom roles: `beacon_migrator` and `beacon_app` (`NOBYPASSRLS`) | Runtime connects over TLS through the session pooler; migrations run separately |
-| Web/API tier | Container host you control (any provider: Fly.io, Railway, Render, a small VPS) | Run this repo's `Dockerfile` image, port 7860, built in CI and pulled by tag | Linux container; MetaTrader5 is Windows-only and must not be imported there |
+| Web/API tier | Container host you control (any provider: Fly.io, Railway, Render, a small VPS) | Run this repo's `Dockerfile` image, built in CI and pulled by tag. The image listens on `PORT` (default 7860), so any host port works | Linux container; MetaTrader5 is Windows-only and must not be imported there |
 | Web front door + static assets | Netlify | Serve `/static/*` from the edge and proxy everything else to the web tier, so cookies stay first-party | Netlify is not a Python host; long requests need async endpoints |
 | MT5 execution | Windows host (existing desktop or Windows VPS) | One `python -m app.mt5_worker` process per tenant/profile | Must remain Windows |
 | Scheduling | Database + worker | Enqueue tenant commands with Supabase `pg_cron` (or an external scheduler); the worker consumes them | No trading-critical loop in the web tier |
@@ -72,7 +76,7 @@ This is workstream **W0**. It is **non-blocking**.
                                        │ HTTPS
                         ┌──────────────▼───────────────┐
                         │ Container host (Dockerfile)  │
-                        │ FastAPI app.main:app :7860   │
+                        │ FastAPI app.main:app $PORT   │
                         │ no startup migrations        │
                         │ no in-process trading loop   │
                         └──────────────┬───────────────┘
@@ -146,13 +150,16 @@ GitHub: source, PR checks, Alembic job, image build to GHCR, backups, tags
 
 The repo now has a production-shaped image:
 
-- `Dockerfile`: Python 3.12 slim, installs `requirements.txt` (the MetaTrader5 marker skips it on Linux), runs `uvicorn app.main:app --host 0.0.0.0 --port 7860`, and has a stdlib `HEALTHCHECK` on `/health`.
-- `compose.yaml`: local two-service run (`web` + `postgres:16`) for testing.
+- `Dockerfile`: Python 3.12 slim, installs `requirements.txt` (the MetaTrader5 marker skips it on Linux), and runs as the non-root user `beacon` (uid 10001).
+- `docker/entrypoint.py`: reads `PORT` (default 7860) and starts `uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers`. Set `PORT` to whatever the host gives you. Nothing is fixed to 7860 except the default.
+- The `HEALTHCHECK` calls `/health` on the same `PORT`, so it stays correct when the port changes.
+- `compose.yaml`: local two-service run (`web` + `postgres:16`) for testing. `APP_PORT` is the container port, `WEB_PORT` is the port on your machine.
 - CI builds the image on every push to `production-readiness` (`build` job, Buildx). The next step is to push it to GHCR so a host can pull a tag instead of building from source.
 
 Host rules:
 
 - One container, one process. No trading loop, no startup migration, no cron inside the web tier.
+- Set `PORT` from the host's rule (Render and Railway set it for you; Fly.io and a VPS usually want a fixed port). Do not change the image to change the port.
 - `ENVIRONMENT=production`, `DATABASE_RUN_MIGRATIONS_ON_STARTUP=false`.
 - `TRUSTED_HOSTS` must include the Netlify domain and the host's own hostname. A wrong value returns 400 on every proxied request.
 - The container must reach the Supabase session pooler on 5432 over TLS. **Prove this before wiring Netlify**: start the image with the staging `DATABASE_URL` and check `/health` plus one login.
@@ -209,7 +216,8 @@ Host rules:
 
 ### W2 — Application portability (done)
 
-- `Dockerfile`, `compose.yaml`, `.dockerignore`, Windows-only MetaTrader5 marker, `/health` without MT5, no startup migration in cloud config, queue mode in the production template.
+- `Dockerfile`, `compose.yaml`, `.dockerignore`, `docker/entrypoint.py`, Windows-only MetaTrader5 marker, `/health` without MT5, no startup migration in cloud config, queue mode in the production template.
+- The image is host-neutral: it reads `PORT`, runs as a non-root user, needs no host path, and has no host config baked in. Proved on 2026-12-13 by running it on port 8080 and getting `{"status":"ok"}` from `/health`.
 - **Status:** built and tested locally; CI `build` job verifies the image builds on `production-readiness`.
 - **Remaining:** push the image to GHCR with a tag, and run one container against Supabase staging.
 
@@ -395,7 +403,8 @@ SELECT version_num FROM alembic_version;
 
 ```bash
 docker build -t beacon-web:local .
-docker run --rm -p 127.0.0.1:7860:7860 --env-file .env.production beacon-web:local
+# 7860 is only a default. Any port works, inside and outside the container.
+docker run --rm -p 127.0.0.1:7860:8080 -e PORT=8080 --env-file .env.production beacon-web:local
 curl -fsS http://127.0.0.1:7860/health
 ```
 

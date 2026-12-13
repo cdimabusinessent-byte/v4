@@ -363,6 +363,20 @@ However, the 2026-12-08 audit does not support the original “complete and veri
 
 The UI shell is implemented; tenant-safe projections passed their P2 gate on 2026-12-11. The remaining breadth work (exhaustive two-tenant resource/export matrix) is tracked in `PRODUCTION_READINESS_PLAN.md` P2.5/P5.
 
+## Scale and growth (2026-12-13)
+
+Decision, recorded in [`SCALE_GROWTH_PLAN.md`](SCALE_GROWTH_PLAN.md):
+
+- **Keep Supabase** for PostgreSQL. Free is staging only (500 MB, no backups, pauses after 7 days of low activity). Pro at $25/month gives 8 GB, 250 GB outgoing data, daily backups and no pausing.
+- **Remove Netlify from the request path.** Its credit plans charge 20 credits per GB of bandwidth and count proxied API answers as bandwidth, so the free 300 credits cover about one live dashboard user. Our cookies and CSRF also need one origin.
+- **Preferred front door: Cloudflare Free** in front of the one container host, with pages and API on the same hostname. Then Cloudflare Pro only if a customer wants a written uptime promise.
+- Netlify removal runs in five steps (N1 to N5): record the decision, give the app its own hostname, prove one origin for cookies and CSRF, move the DNS name, then delete `netlify.toml` and `tools/netlify_build.py` after 30 quiet days. Keep the Netlify site alive as the rollback until then.
+- Database growth: session pooler 5432 at first; shared pooler in transaction mode on 6543 only with `prepare_threshold=None` and `NullPool`, because psycopg3 prepares statements by itself and that breaks in transaction mode.
+
+## Container image (2026-12-13)
+
+The web tier image is host-neutral. `docker/entrypoint.py` reads `PORT` (default 7860), turns on `--proxy-headers`, and stops with one sentence on a bad port. The container runs as the non-root user `beacon` (uid 10001). `compose.yaml` uses `APP_PORT` for the container and `WEB_PORT` for the machine. Proved locally: build ok, `PORT=8080` served `/health` with `{"status":"ok"}`, Docker reported `healthy`. Not yet run on a real host or against Supabase.
+
 ## Next action
 
 Provision the managed staging stack (Supabase PostgreSQL, a container host running the repo Dockerfile, Netlify front door, separate Windows MT5 worker), reproduce P1/P2 there, then execute P3–P5. The UI shell is not the blocker; managed-environment evidence and the remaining SaaS lifecycle are.

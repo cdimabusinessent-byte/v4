@@ -56,7 +56,7 @@ These points already exist and the proposal should keep them, not replace them.
 
 **What to add:**
 
-- `Dockerfile` — Linux image for the **web/API tier only**: install `requirements.txt` (the platform marker already skips MT5), copy the app, run `uvicorn app.main:app --host 0.0.0.0 --port 7860`, expose `/health`.
+- `Dockerfile` — Linux image for the **web/API tier only**: install `requirements.txt` (the platform marker already skips MT5), copy the app, run `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, expose `/health`. (The 2026-12-13 status note below makes the port a setting, default 7860.)
 - `compose.yaml` — two services: `web` and `db` (`postgres:16`), with health checks and `depends_on: condition: service_healthy`.
 
 **Deliberately out of scope:**
@@ -189,7 +189,7 @@ The project already stores the facts such a registry needs:
 Each phase is independently shippable and each has its own gate. Do not start a phase before the previous gate passes.
 
 ### Phase A — Container for the web tier (no app changes)
-1. Add `Dockerfile` (Linux, port 7860, `requirements.txt`).
+1. Add `Dockerfile` (Linux, `requirements.txt`) with the port as a setting, `PORT`, default 7860.
 2. Add `compose.yaml` with `web` + `db` (`postgres:16`), health checks, named volume.
 3. Add `.dockerignore` (exclude `.git`, `*.db`, `output/`, `tests/`, `.env*`).
 4. Fix the CI `build` job trigger.
@@ -197,6 +197,16 @@ Each phase is independently shippable and each has its own gate. Do not start a 
 **Gate:** image builds; container answers `/health`; the SQLite suite still passes (`328 passed, 17 skipped`).
 
 **Status 2026-12-12: built.** `Dockerfile`, `compose.yaml` (web + `postgres:16`, named volume, both health checks) and `.dockerignore` exist. The CI `build` job now runs on `production-readiness`. The image has no `curl`; the health check uses the Python standard library, so the build needs no extra apt package. Evidence of the running container is recorded at the end of this file.
+
+**Status 2026-12-13: made portable.** The image no longer fixes the port to 7860:
+
+- `docker/entrypoint.py` reads `PORT` (default 7860) and starts uvicorn with `--proxy-headers`. Optional settings: `BIND_HOST`, `WEB_CONCURRENCY`, `FORWARDED_ALLOW_IPS`. A bad `PORT` stops the container with one clear sentence.
+- The `HEALTHCHECK` reads the same `PORT`, so a changed port does not break it.
+- The container runs as the non-root user `beacon` (uid 10001). Some hosts refuse a root container.
+- `compose.yaml` uses `APP_PORT` for the container and `WEB_PORT` for your machine. It does not read your shell's `PORT`, because a stray value there must not move the app.
+- `restart: unless-stopped` is set on the web service.
+
+Ruff fatal check passed on the new file. `docker compose config` shows `target: 7860` and `published: 7860`. The image build was started on this laptop.
 
 ### Phase B — Backup and restore that work for both engines
 1. Add a `pg_dump`/restore path next to `backup_and_verify_sqlite`, reusing `restore_drill_records` for evidence.

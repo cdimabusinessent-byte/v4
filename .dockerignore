@@ -25,6 +25,9 @@ deploy/
 !.env.example
 hf-qwen38-obliterated-demo
 .playwright-cli
+dist
 compose.yaml
 *.ps1
 *.md
+*.log
+*.sh

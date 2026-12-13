@@ -20,6 +20,7 @@ services:
   web:
     build: .
     image: beacon-web:local
+    restart: unless-stopped
     environment:
       # Compose runs migrations on start as this role. For production, create
       # beacon_migrator/beacon_app from deploy/postgres/ and give the app
@@ -30,13 +31,17 @@ services:
       ENVIRONMENT: ${ENVIRONMENT:-development}
       SAAS_CSRF_SIGNING_KEY: ${SAAS_CSRF_SIGNING_KEY:-local-development-csrf-signing-key}
       DRY_RUN: ${DRY_RUN:-true}
+      # The port inside the container. APP_PORT is ours on purpose: a stray
+      # PORT value in your shell must not change the container port.
+      PORT: ${APP_PORT:-7860}
     ports:
-      - "127.0.0.1:7860:7860"
+      # WEB_PORT is the port on this machine. APP_PORT is the port in the container.
+      - "127.0.0.1:${WEB_PORT:-7860}:${APP_PORT:-7860}"
     depends_on:
       db:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7860/health', timeout=4)"]
+      test: ["CMD", "python", "-c", "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/health' % os.environ.get('PORT', '7860'), timeout=4)"]
       interval: 30s
       timeout: 5s
       start_period: 60s
