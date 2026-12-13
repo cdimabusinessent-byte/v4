@@ -465,6 +465,11 @@ def run_maintenance(db: Session, settings: Any, *, now: datetime | None = None) 
     scope sees no rows. The tenant list comes from ``tenants``, which is not
     row-level-security scoped, and each tenant runs under its own scope, the
     same per-tenant pattern as ``platform_aggregates``.
+
+    The tenant switch is the same job as row-level security. A cached
+    subscription from the last tenant must not be written under the next
+    one. So each tenant is read fresh under its own scope, its rows are
+    expired before the flush, and it is cleared from the session after.
     """
     stamp = now or _now()
     grace = int(getattr(settings, "billing_dunning_grace_days", DEFAULT_DUNNING_GRACE_DAYS) or 0)
@@ -472,6 +477,7 @@ def run_maintenance(db: Session, settings: Any, *, now: datetime | None = None) 
     tenant_ids = list(db.scalars(select(Tenant.id)).all())
     for tenant_id in tenant_ids:
         set_database_tenant(db, tenant_id)
+        db.expire_all()
         subscription = db.get(Subscription, tenant_id)
         if subscription is None:
             continue
@@ -483,17 +489,19 @@ def run_maintenance(db: Session, settings: Any, *, now: datetime | None = None) 
             if subscription is not None:
                 subscription.status = "TRIAL_ENDED"
                 db.add(subscription)
+            db.flush()
             trials += 1
-            continue
-        if subscription.status == "PAST_DUE" and grace >= 0:
+        elif subscription.status == "PAST_DUE" and grace >= 0:
             changed = _aware(subscription.updated_at) or stamp
             if (stamp - changed) >= timedelta(days=grace):
                 _set_entitlement_status(db, tenant_id, "READ_ONLY")
+                db.flush()
                 dunning += 1
-                continue
-        if subscription.cancel_at_period_end and period_end and period_end <= stamp:
+        elif subscription.cancel_at_period_end and period_end and period_end <= stamp:
             _downgrade(db, tenant_id)
+            db.flush()
             closed += 1
+        db.expunge_all()
     set_database_tenant(db, "")
     db.info.pop("tenant_id", None)
     db.commit()
