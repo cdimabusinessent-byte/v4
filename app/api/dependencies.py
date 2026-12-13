@@ -14,6 +14,7 @@ from app.schemas import Mt5ProfileCreateRequest, OwnerScopedRequest
 from app.models import AppUser
 from app.services.api_keys import verify_key_for_bearer
 from app.services.auth import MobileAuthService
+from app.services.entitlements import PlanRequired, require_feature
 from app.services.tenancy import CurrentPrincipal, TenantScope, PlatformScope, require_active_membership, set_database_tenant
 
 
@@ -210,7 +211,10 @@ def _principal_from_api_key(request: Request, db: Session, raw_key: str) -> Curr
 
     The key row names the tenant and the user. The user must still be
     active and a member of that tenant, the same checks a session makes.
+    Every key login also checks the current plan. A key created on Desk
+    stops working after a downgrade to a plan without ``api.access``.
     The mark ``auth_via_api_key`` tells the browser-only routes to refuse.
+    PlanRequired is raised unchanged, so it still becomes the app's 402.
     """
     row = verify_key_for_bearer(db, raw_key)
     if row is None:
@@ -234,6 +238,7 @@ def _principal_from_api_key(request: Request, db: Session, raw_key: str) -> Curr
         request_id=request.headers.get("X-Request-Id"),
         auth_via_api_key=True,
     )
+    require_feature(db, principal.scope, "api.access")
     request.state.principal = principal
     request.state.api_key_id = row.id
     return principal
@@ -322,6 +327,8 @@ def optional_current_principal(
     settings: Settings = request.app.state.settings
     try:
         principal = _resolve_principal(request, db, authorization, x_session_token)
+    except PlanRequired:
+        raise
     except HTTPException:
         return None
     if principal is not None:

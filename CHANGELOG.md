@@ -1,3 +1,9 @@
+## 2026-12-13 — Key login checks the current plan
+
+- A key now stops working when the tenant plan no longer includes `api.access`. Every key login checks the stored plan snapshot with `require_feature(..., "api.access")`. A downgrade from Desk to Paper now makes the key return 402 `PLAN_REQUIRED`, not 200. The key row is not revoked. Sign-in still works. Restoring Desk makes the same key work again.
+- Evidence: a new test creates a Desk key, downgrades to Paper, checks 402 with `feature` `api.access` and required plans Desk and Enterprise, checks sign-in still returns 200 and the key row stays ACTIVE, then restores Desk and checks 200 again. The full wide set passes (182 tests). Ruff and compile are clean on the changed files.
+- Browser check on a local server: Create key stayed on screen with the reload mark still set. The key returned 200 on `/api/me` as Desk. After a downgrade to Paper it returned 402 `PLAN_REQUIRED/api.access`, while the session returned 200. After Desk was restored it returned 200. Revoke showed “Key revoked. It no longer works.” at about 2 seconds with the mark still set, reloaded by 3 seconds, the row read REVOKED, and the key then returned 401.
+
 ## 2026-12-13 — API key login, real notices, real `/status` check
 
 - API keys now log in. A request may send `Authorization: Bearer beacon_…` where a session token used to go. The server finds the key by its hash (no tenant is trusted from the request), checks the user is active and still a member of the key's workspace, and stamps `last_used_at`. A dead, revoked, or made-up key gets 401. Session sign-in wins if both are sent. A key gets no browser CSRF shortcut: cookie writes still need the CSRF token, and a key can never create or revoke keys (403), so one leaked key cannot make new keys.

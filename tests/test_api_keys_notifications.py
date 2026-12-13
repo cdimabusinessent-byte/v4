@@ -196,6 +196,36 @@ def test_api_key_authenticates_me_and_notifications_write(db):
     assert client.get("/api/me", headers={"Authorization": "Bearer beacon_notreal"}).status_code == 401
 
 
+def test_downgraded_key_stops_working_until_plan_restored(db):
+    from app.services.plans import apply_plan
+
+    app, client, session_headers, tenant_id = _signed_client(db, email="downgrade@example.com")
+    created = client.post("/api/me/api-keys", headers=session_headers, json={"label": "Script"})
+    assert created.status_code == 200, created.text
+    raw_key = created.json()["key"]
+    key_headers = {"Authorization": f"Bearer {raw_key}"}
+    assert client.get("/api/me", headers=key_headers).status_code == 200
+
+    apply_plan(db, tenant_id, "PAPER", status="ACTIVE", source="TEST")
+    db.commit()
+
+    downgraded = client.get("/api/me", headers=key_headers)
+    assert downgraded.status_code == 402, downgraded.text
+    body = downgraded.json()
+    assert body["code"] == "PLAN_REQUIRED"
+    assert body["feature"] == "api.access"
+    assert body["required_plans"] == ["DESK", "ENTERPRISE"]
+
+    # Sign-in still works after a downgrade. The key row is not revoked.
+    assert client.get("/api/me", headers=session_headers).status_code == 200
+    row = db.query(PersonalApiKey).one()
+    assert row.status == "ACTIVE"
+
+    apply_plan(db, tenant_id, "DESK", status="ACTIVE", source="TEST")
+    db.commit()
+    assert client.get("/api/me", headers=key_headers).status_code == 200
+
+
 def test_paid_webhook_writes_billing_notice(db):
     from tests.test_billing_gateways import paid_payload, settings, stripe_signature
     from app.services import billing
