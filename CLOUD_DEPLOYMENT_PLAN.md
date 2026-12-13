@@ -330,7 +330,7 @@ Names only. Values are set in the platform secret store, never committed.
 | `LIVE_TRADING_ARMED` | `false` | `false` | `false` | `false` | Until P5 |
 | `AUTO_TRADING_ENABLED` | `false` | `false` | `false` | `false` | Web tier never self-schedules |
 | `LEGACY_CONTROL_API_ENABLED` | `true` | `false` | `false` | `false` | Fail closed |
-| `TRUSTED_HOSTS` | local hosts | testserver | Netlify domain + host hostname | custom domain + host hostname | Include both or every request 400s |
+| `TRUSTED_HOSTS` | local hosts | testserver | `beacon.go4wealth.org,beacon-web.onrender.com` | public domain + host hostname | Include both or every request 400s |
 | `CORS_ALLOWED_ORIGINS` | empty | empty | empty (same-origin proxy) | empty | Only if bypassing the proxy |
 | `CONTROL_API_KEY` | empty | test | staging secret | production secret | Not for tenant auth |
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | optional | none | staging bot | production bot | Rotate the old token |
@@ -417,7 +417,8 @@ CI already builds the image on `production-readiness`. To deploy by tag, add a G
 1. Create the site from the GitHub repo. Build command and publish directory come from `netlify.toml`.
 2. `netlify.toml` sets a default `WEB_TIER_ORIGIN` (`https://beacon-web.onrender.com`, the `beacon-web` service in `render.yaml`) for every context, so the build works with no UI setup. Set the variable in **Site configuration → Environment variables** to override the file for one context.
 3. Deploy previews must use the staging origin once a staging container exists; production uses the production origin. Never the reverse. Until then, previews inherit the default and the container's `TRUSTED_HOSTS` rejects them.
-4. Custom domain + TLS. Add HSTS after the domain is stable.
+4. Custom domain + TLS. The Netlify site answers on **`beacon.go4wealth.org`**; add it in Netlify under Domain management and let Netlify issue the certificate. Add HSTS after the domain is stable.
+5. The proxy forwards the browser `Host`, so set `TRUSTED_HOSTS` to `beacon.go4wealth.org,beacon-web.onrender.com` (both names) and `CORS_ALLOWED_ORIGINS` to `https://beacon.go4wealth.org`. One missing name means 400 on every page.
 
 The build produces:
 

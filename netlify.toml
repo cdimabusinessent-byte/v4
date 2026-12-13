@@ -1,5 +1,9 @@
 # Netlify front door for Beacon.
 #
+# The public site is https://beacon.go4wealth.org (custom domain on this site).
+# That name must be in the container's TRUSTED_HOSTS, because the proxy
+# forwards it as the Host header.
+#
 # Netlify serves /static/* from the edge and proxies every other request to the
 # web/API container, so the browser sees one origin and the session cookie stays
 # first-party. See CLOUD_DEPLOYMENT_PLAN.md section 12.

@@ -62,10 +62,14 @@ services:
         value: "false"
       - key: DRY_RUN
         value: "true"
-      # NETLIFY_DOMAIN is the site Netlify deploys, e.g. beacon.netlify.app.
-      # The proxy forwards that Host, so it must be listed or every page 400s.
+      # The Netlify proxy forwards the browser Host, so list the public domain
+      # and the Render hostname itself. Example value:
+      #   beacon.go4wealth.org,beacon-web.onrender.com
+      # A host that is not listed gets 400 on every page.
       - key: TRUSTED_HOSTS
         sync: false
+      # Same origin through the proxy, so this is belt and braces.
+      # Example value: https://beacon.go4wealth.org
       - key: CORS_ALLOWED_ORIGINS
         sync: false
       # Render ends TLS at its edge, so the app must not redirect again.

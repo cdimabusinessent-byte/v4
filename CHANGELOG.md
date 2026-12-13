@@ -1,5 +1,11 @@
 # Development Changelog
 
+## 2026-12-13 — Public domain and brand name
+
+- The public site is `https://beacon.go4wealth.org`, served by the Netlify site. The proxy forwards this `Host`, so `TRUSTED_HOSTS` must list `beacon.go4wealth.org` and `beacon-web.onrender.com`, and `CORS_ALLOWED_ORIGINS` is `https://beacon.go4wealth.org`.
+- `render.yaml` comments now show those exact values. `netlify.toml` and `CLOUD_DEPLOYMENT_PLAN.md` record the domain.
+- The navigation rail showed `Beacon Institutional`; it now shows `{{ settings.app_name }}`, which is `Beacon`. Page titles already used that name.
+
 ## 2026-12-13 — Netlify build default
 
 - `netlify.toml` now sets `WEB_TIER_ORIGIN = "https://beacon-web.onrender.com"` in `[build.environment]`. The build failed on Netlify with exit code 1 because the variable was missing from the site settings; a file default makes the build work with no manual setup.
