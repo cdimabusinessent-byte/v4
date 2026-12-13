@@ -377,6 +377,10 @@ Decision, recorded in [`SCALE_GROWTH_PLAN.md`](SCALE_GROWTH_PLAN.md):
 
 The web tier image is host-neutral. `docker/entrypoint.py` reads `PORT` (default 7860), turns on `--proxy-headers`, and stops with one sentence on a bad port. The container runs as the non-root user `beacon` (uid 10001). `compose.yaml` uses `APP_PORT` for the container and `WEB_PORT` for the machine. Proved locally: build ok, `PORT=8080` served `/health` with `{"status":"ok"}`, Docker reported `healthy`. Not yet run on a real host or against Supabase.
 
+## UI/UX design plan (2026-12-13)
+
+[`UI_UX_DESIGN_PLAN.md`](UI_UX_DESIGN_PLAN.md) maps every screen to the projection keys and endpoints it already reads, and lists the small backend additions it needs. It is a plan only; no markup has been rewritten. Five phases: UI-1 trust layer (freshness, evidence badges, empty states), UI-2 action feedback (toasts, command receipts, idempotency, `401` re-auth), UI-3 server-paged tables, UI-4 screen refinement, UI-5 app shell. Two defects found while writing it: `app-shell.js` polls `/api/tenant/runtime` for `last_run`/`last_error` that the endpoint does not return (it overwrites correct values with `Never` after 30 s), and tenant scope returns `strategies: []`, so the Strategies page shows "0 registered" to normal users.
+
 ## Next action
 
 Provision the managed staging stack (Supabase PostgreSQL, a container host running the repo Dockerfile, Netlify front door, separate Windows MT5 worker), reproduce P1/P2 there, then execute P3–P5. The UI shell is not the blocker; managed-environment evidence and the remaining SaaS lifecycle are.
