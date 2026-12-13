@@ -1,3 +1,10 @@
+## 2026-12-13 — P4.3 step 1: golden tests for trading.py
+
+- New `tests/test_trading_golden.py` (14 tests) pins current behavior for all six P4.3 areas before any code moves: snapshot fields (Binance and MT5), execution (dry-run buy and sell trade dictionaries with exact quantity, fee, and realized profit; MT5 lot-volume resolution), risk (the spread block message and full response), reconciliation (dry-run skip and the live Binance response), symbols (selection, volumes, rounding, and the four error messages), and backtesting (exact result keys, seeded MT5 metrics, Monte Carlo and trust values, and the portfolio correlation matrix).
+- Values were captured from the running code with the fake clients in `tests/test_trading.py`. The tests call the public `TradingService` API only, never the domain services directly, so the same goldens must stay green while P4.3 steps 2–3 move code into `app/domain/trading/`. No production code changed in this step.
+- State found, recorded honestly: `TradingService` already writes one-line delegates for snapshot, execution, risk, reconciliation, symbols, and backtesting, and lazily builds the domain services. But the domain services mostly call back into `TradingService`, and the real logic still sits in `app/services/trading.py` (3226 lines). A duplicate later definition of the symbol methods also still sits in the big file and wins. Moving real logic one domain at a time is steps 2–4 and has not started.
+- Evidence: `tests/test_trading_golden.py` 14 pass; wider set (test_trading, golden, portfolio risk, position orchestration, P0 isolation) 92 pass.
+
 ## 2026-12-13 — P4.6: documentation truth pass
 
 - `ARCHITECTURE.md`, `MEMORY.md`, `AUDIT_MEMORY.md`, and `SAAS_SECURITY.md` now state measured facts at commit `9ba94ce`: migration head `20261213_000031_api_keys_notifications` (32 revisions, one head), 33 RLS tenant tables, `app/main.py` 423 lines, `app/api/pages.py` 419, `app/services/bot_runtime.py` 390, `app/services/trading.py` 3226 (P4.3 deferred), and the deleted dead duplicates `app/config.py`/`app/models.py`.

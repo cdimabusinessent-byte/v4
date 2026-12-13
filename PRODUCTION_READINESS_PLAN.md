@@ -438,6 +438,8 @@ Migration 21 (backfill/verify/enforce):
 - Do not change public method names or return shapes during the move.
 - Track line counts in the PR description; update `AUDIT_MEMORY.md`.
 
+- **Step 1 done 2026-12-13:** `tests/test_trading_golden.py` (14 tests) pins current values for snapshot, execution (buy/sell/lot volume), risk (spread block), reconciliation, symbols, and backtesting (single + portfolio). Tests call the public `TradingService` API only, so the same goldens must hold after steps 2–3 move code. `app/services/trading.py` is 3226 lines today; several methods already delegate to `app/domain/trading/` services, but the real logic still sits in the big file. Steps 2–4 (move one domain at a time, switch callers, delete after a release cycle) are not started.
+
 #### P4.4 Finish pro-analysis decomposition
 - `app/domain/analysis/timeframes/base.py` already contains `TimeframeAnalyzerFactory` plus `TimeframeAnalyzer1m/5m/15m/1h/4h/1d`. Move each class into `analyzer_1m.py` … `analyzer_1d.py`; keep re-exports in `base.py`/`__init__.py`.
 - Point `composition.py` at the new modules; keep `app/services/pro_analysis.py` as a compatibility re-export until tests and `main.py` migrate.
