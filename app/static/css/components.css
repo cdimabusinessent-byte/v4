@@ -96,3 +96,7 @@
 @media (max-width: 640px) { .price-grid { grid-template-columns: 1fr; } .locked-panel { display: grid; } }
 
 .row-between { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+
+/* --- Sign-in page (M5 fix 5) --- */
+.login-form { grid-template-columns: minmax(0, 1fr); }
+.login-form .btn { justify-self: start; }

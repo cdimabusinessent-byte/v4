@@ -569,6 +569,15 @@ def test_signin_and_account_pages_carry_the_workspace_picker():
     assert "workspaces_only" in login_js
     assert '/api/me/workspaces/switch' not in login_js
     assert "/api/me/csrf" in client.get("/static/js/api-client.js").text
+    # The sign-in form is one column, so the workspace picker gets the
+    # full panel width and its text is not cut off (M5 fix 5).
+    assert 'class="form-grid login-form"' in login_page.text
+    components_css = client.get("/static/css/components.css").text
+    assert ".login-form { grid-template-columns: minmax(0, 1fr); }" in components_css
+    # The password-accepted message shows once, in the status line only.
+    assert login_js.count("Password accepted") == 1
+    assert "workspace-help" not in login_page.text
+    assert "workspace-help" not in login_js
 
     account_page = client.get("/ui/members", headers=picker_headers)
     assert account_page.status_code == 200

@@ -1,5 +1,11 @@
 # Development Changelog
 
+## 2026-12-13 — Sign-in picker display fixes (M5 fix 5)
+
+- A browser check of fix 4 found two display defects on the sign-in page. The shared three-column form squeezed the workspace dropdown into a narrow cell, so long names were cut off ("demo personal te…"). The password-accepted message also showed twice: once as picker helper text and once as the status line.
+- The sign-in form is now one column (`.login-form` in `components.css`), so the workspace picker spans the full panel width. The duplicate helper element (`#workspace-help`) is removed from the page and the script; the single status line in `login.js` carries the message. The probe-first flow is unchanged: step 0 still probes with `workspaces_only`, step 1 still signs in once with the chosen workspace.
+- Evidence: `tests/test_members.py` 18 pass (the picker page test now asserts the one-column class, the CSS rule, exactly one "Password accepted" string in `login.js`, and no `workspace-help` anywhere); wider set 109 pass; `node --check` clean on the sign-in scripts. Browser check on a local server with a two-workspace user: the picker is 474px wide in a 510px panel and shows "demo personal tenant (home)" in full; the page contains exactly one "Password accepted" text; choosing Atlas Trading Desk still opened the dashboard as TRADER.
+
 ## 2026-12-13 — Sign-in workspace list shown only after the password passes (M5 fix 3)
 
 - Removed the public call `GET /api/auth/workspaces?email=...`. It showed workspace names and roles for any email before a password check and is gone. The sign-in page makes no call on email change. The user types the password and signs in. The server checks the password, then returns the person's workspace list in the sign-in answer. Only then does the page show the list and ask for a choice. Home opens by default. Choosing another workspace switches the session there before the page moves on.

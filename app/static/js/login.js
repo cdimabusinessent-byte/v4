@@ -7,7 +7,6 @@
   const workspaceField = document.querySelector("#workspace-field");
   const workspaceSelect = document.querySelector("#workspace");
   const submitButton = form?.querySelector("button[type=\"submit\"]");
-  const choiceHint = document.querySelector("#workspace-help");
   // State machine: 0 = email+password not yet accepted, 1 = password
   // accepted, now choose the workspace. Workspace names are shown only
   // after the password check passes. A failed check leaks nothing.
@@ -48,9 +47,6 @@
       workspaceSelect.append(option);
     }
     workspaceField.hidden = items.length < 2;
-    if (choiceHint) choiceHint.textContent = items.length >= 2
-      ? "Password accepted. Choose a workspace, then continue."
-      : "Home opens by default. Choose a team workspace to open it instead.";
   };
 
   // Step 0 probes the password with workspaces_only: it returns the list
