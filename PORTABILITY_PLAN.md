@@ -249,6 +249,8 @@ One full cold swap on a clean machine: clone, `install.ps1`, `restore.ps1`, `sta
 
 **Gate:** the swap is done once, by hand, following only the written runbook.
 
+The runbook is [SWAP_RUNBOOK.md](SWAP_RUNBOOK.md). It assumes no computer knowledge: each step names the window, the command and the result to expect.
+
 ---
 
 ## 6. What I recommend you do **not** do
