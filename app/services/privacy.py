@@ -41,6 +41,7 @@ from app.models import (
     TenantRuntimeState,
     Trade,
 )
+from app.services.notifications import notify
 from app.services.tenancy import TenantScope, record_tenant_audit, set_database_tenant
 
 # Tables that carry the tenant's own data. Each one has a tenant_id column.
@@ -150,6 +151,14 @@ class PrivacyService:
                 result="FAILURE",
                 details={"error": str(exc)[:200]},
             )
+            notify(
+                db,
+                scope.tenant_id,
+                "Privacy request failed",
+                "Your privacy request could not finish. Ask support for help.",
+                "PRIVACY",
+            )
+            db.commit()
             raise
 
         item.status = "COMPLETED"
@@ -165,6 +174,17 @@ class PrivacyService:
             resource_id=request_id,
             details={"artifact_reference": item.artifact_reference},
         )
+        if request_type == "EXPORT":
+            title = "Data export ready"
+            body = "Your data export is ready. Ask support if you need the file link."
+        elif request_type == "DELETE":
+            title = "Data deleted"
+            body = "Your workspace data was deleted as you asked."
+        else:
+            title = "Privacy request done"
+            body = "Your privacy request finished."
+        notify(db, scope.tenant_id, title, body, "PRIVACY")
+        db.commit()
         return self._state(item)
 
     def process_pending(self, db: Session, scope: TenantScope, limit: int = 50) -> list[dict[str, Any]]:

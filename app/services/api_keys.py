@@ -118,7 +118,7 @@ def revoke_key(db: Session, principal: CurrentPrincipal, key_id: int) -> dict[st
 
 
 def verify_key(db: Session, scope: TenantScope, raw_key: str) -> PersonalApiKey | None:
-    """Return the active key row for a plain key, or None. Updates last use."""
+    """Return the active key row for a plain key in one tenant, or None."""
     raw = (raw_key or "").strip()
     if not raw.startswith("beacon_"):
         return None
@@ -126,6 +126,30 @@ def verify_key(db: Session, scope: TenantScope, raw_key: str) -> PersonalApiKey 
         select(PersonalApiKey).where(
             PersonalApiKey.key_hash == _hash_key(raw),
             PersonalApiKey.tenant_id == scope.tenant_id,
+            PersonalApiKey.status == "ACTIVE",
+        )
+    )
+    if row is None:
+        return None
+    row.last_used_at = _now()
+    db.add(row)
+    db.commit()
+    return row
+
+
+def verify_key_for_bearer(db: Session, raw_key: str) -> PersonalApiKey | None:
+    """Find the active key row by the plain key alone, or None.
+
+    This is the login check for API requests. The caller brings only the
+    key. The row names the tenant and the user, so no tenant is trusted
+    from the request. A revoked key is not found. Last use is updated.
+    """
+    raw = (raw_key or "").strip()
+    if not raw.startswith("beacon_"):
+        return None
+    row = db.scalar(
+        select(PersonalApiKey).where(
+            PersonalApiKey.key_hash == _hash_key(raw),
             PersonalApiKey.status == "ACTIVE",
         )
     )

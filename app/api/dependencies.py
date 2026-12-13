@@ -11,8 +11,10 @@ from sqlalchemy.orm import Session
 from app.config import Settings
 from app.database import get_db
 from app.schemas import Mt5ProfileCreateRequest, OwnerScopedRequest
+from app.models import AppUser
+from app.services.api_keys import verify_key_for_bearer
 from app.services.auth import MobileAuthService
-from app.services.tenancy import CurrentPrincipal, TenantScope, PlatformScope
+from app.services.tenancy import CurrentPrincipal, TenantScope, PlatformScope, require_active_membership, set_database_tenant
 
 
 def get_trading_service(request: Request) -> Any:
@@ -203,20 +205,66 @@ def _csrf_token(settings: Settings, raw_session_token: str) -> str:
     return hmac.new(key.encode("utf-8"), raw_session_token.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
-def require_current_principal(
+def _principal_from_api_key(request: Request, db: Session, raw_key: str) -> CurrentPrincipal | None:
+    """Build the caller from a personal API key, or None if the key is dead.
+
+    The key row names the tenant and the user. The user must still be
+    active and a member of that tenant, the same checks a session makes.
+    The mark ``auth_via_api_key`` tells the browser-only routes to refuse.
+    """
+    row = verify_key_for_bearer(db, raw_key)
+    if row is None:
+        return None
+    user = db.get(AppUser, row.user_id)
+    if user is None or not user.is_active:
+        return None
+    try:
+        membership = require_active_membership(db, tenant_id=row.tenant_id, user_id=user.id)
+    except ValueError:
+        return None
+    set_database_tenant(db, row.tenant_id)
+    principal = CurrentPrincipal(
+        user_id=user.id,
+        user_public_id=user.public_id,
+        tenant_id=row.tenant_id,
+        role=membership.role,
+        session_id=0,
+        email=user.email,
+        display_name=user.display_name,
+        request_id=request.headers.get("X-Request-Id"),
+        auth_via_api_key=True,
+    )
+    request.state.principal = principal
+    request.state.api_key_id = row.id
+    return principal
+
+
+def _resolve_principal(
     request: Request,
-    db: Session = Depends(get_db),
-    authorization: str | None = Header(default=None, alias="Authorization"),
-    x_session_token: str | None = Header(default=None, alias="X-Session-Token"),
-) -> CurrentPrincipal:
+    db: Session,
+    authorization: str | None,
+    x_session_token: str | None,
+) -> CurrentPrincipal | None:
+    """Resolve session, then API key. Session wins when both are present.
+
+    A bearer value that starts with ``beacon_`` can only be a key, so it
+    goes straight to the key check. Any other bearer value is a session
+    token, as before. A bad key gives 401, never a silent pass.
+    """
     settings: Settings = request.app.state.settings
     raw_token = (x_session_token or "").strip()
-    if not raw_token and (authorization or "").lower().startswith("bearer "):
-        raw_token = (authorization or "")[7:].strip()
+    bearer = ""
+    if (authorization or "").lower().startswith("bearer "):
+        bearer = (authorization or "")[7:].strip()
+    if bearer.startswith("beacon_") and not raw_token:
+        principal = _principal_from_api_key(request, db, bearer)
+        if principal is None:
+            raise HTTPException(status_code=401, detail="Invalid or revoked API key.")
+        return principal
     if not raw_token:
-        raw_token = request.cookies.get(settings.saas_cookie_name, "").strip()
+        raw_token = bearer or request.cookies.get(settings.saas_cookie_name, "").strip()
     if not raw_token:
-        raise HTTPException(status_code=401, detail="Authentication required.")
+        return None
     try:
         context = request.app.state.mobile_auth_service.get_session_context(db, raw_token)
     except ValueError as exc:
@@ -248,6 +296,18 @@ def require_current_principal(
     return resolved
 
 
+def require_current_principal(
+    request: Request,
+    db: Session = Depends(get_db),
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    x_session_token: str | None = Header(default=None, alias="X-Session-Token"),
+) -> CurrentPrincipal:
+    principal = _resolve_principal(request, db, authorization, x_session_token)
+    if principal is None:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    return principal
+
+
 def optional_current_principal(
     request: Request,
     db: Session = Depends(get_db),
@@ -260,43 +320,13 @@ def optional_current_principal(
     between a redirect, a deprecation response, or a legacy development path.
     """
     settings: Settings = request.app.state.settings
-    raw_token = (x_session_token or "").strip()
-    if not raw_token and (authorization or "").lower().startswith("bearer "):
-        raw_token = (authorization or "")[7:].strip()
-    if not raw_token:
-        raw_token = request.cookies.get(settings.saas_cookie_name, "").strip()
-    if not raw_token:
-        return None
     try:
-        context = request.app.state.mobile_auth_service.get_session_context(db, raw_token)
-    except ValueError:
+        principal = _resolve_principal(request, db, authorization, x_session_token)
+    except HTTPException:
         return None
-
-    principal = context.get("principal")
-    if not isinstance(principal, CurrentPrincipal):
-        user = context["user"]
-        session = context["session"]
-        principal = CurrentPrincipal(
-            user_id=int(user.get("internal_id") or 0),
-            user_public_id=str(user.get("user_id") or user.get("owner_id")),
-            tenant_id=str(context.get("tenant_id") or context.get("owner_id")),
-            role="OWNER",
-            session_id=int(session.get("session_id") or 0),
-            email=str(user.get("email") or ""),
-            display_name=str(user.get("display_name") or ""),
-        )
-    resolved = CurrentPrincipal(
-        user_id=principal.user_id,
-        user_public_id=principal.user_public_id,
-        tenant_id=principal.tenant_id,
-        role=principal.role,
-        session_id=principal.session_id,
-        email=principal.email,
-        display_name=principal.display_name,
-        request_id=request.headers.get("X-Request-Id"),
-    )
-    request.state.principal = resolved
-    return resolved
+    if principal is not None:
+        return principal
+    return None
 
 
 def require_legacy_dashboard_access(
@@ -334,6 +364,10 @@ def require_csrf(
     x_csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
 ) -> CurrentPrincipal:
     settings: Settings = request.app.state.settings
+    if getattr(principal, "auth_via_api_key", False):
+        # A key is an API credential, not a browser session. It must not
+        # ride a browser CSRF flow, and cookie writes still need the token.
+        return principal
     cookie_token = request.cookies.get(settings.saas_cookie_name, "").strip()
     if not cookie_token:
         # No cookie means a bearer/header session. The caller had to read

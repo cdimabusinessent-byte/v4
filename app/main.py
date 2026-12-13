@@ -745,9 +745,23 @@ def create_app() -> FastAPI:
         return templates.TemplateResponse(request=request, name="home.html", context={"request": request, "settings": request.app.state.settings, "plans": public_plan_payload()})
 
     @app.get("/status", include_in_schema=False)
-    async def status_page(request: Request) -> dict[str, Any]:
-        """Public status. No tenant data, no secrets, no counts per tenant."""
-        return {"status": "operational", "service": request.app.state.settings.app_name}
+    async def status_page(request: Request, db: Session = Depends(get_db)) -> dict[str, Any]:
+        """Public status from a live database check.
+
+        No tenant data, no secrets, no counts per tenant. The check runs
+        ``SELECT 1`` on the request session. If the database fails, the
+        answer is 503, so a green status is a real signal.
+        """
+        try:
+            db.execute(text("SELECT 1"))
+        except Exception:
+            _log_event("status_database_check_failed", path="/status")
+            return JSONResponse(
+                status_code=503,
+                content={"status": "degraded", "service": request.app.state.settings.app_name, "database": "unavailable"},
+            )
+        checked_at = datetime.now(UTC).isoformat()
+        return {"status": "operational", "service": request.app.state.settings.app_name, "database": "ok", "checked_at": checked_at}
 
     @app.get("/privacy", response_class=HTMLResponse, include_in_schema=False)
     async def privacy_page(request: Request) -> HTMLResponse:

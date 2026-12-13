@@ -20,6 +20,17 @@ class MarkReadBody(BaseModel):
     notification_id: int
 
 
+def _session_only(request: Request) -> None:
+    """Key management needs a browser session, never a key.
+
+    A key must not create or revoke keys. That keeps one leaked key from
+    making more keys. The 403 is a plain refusal with no secret.
+    """
+    principal = getattr(request.state, "principal", None)
+    if principal is not None and getattr(principal, "auth_via_api_key", False):
+        raise HTTPException(status_code=403, detail="API keys cannot manage API keys. Sign in to create or revoke a key.")
+
+
 def build_keys_router(
     *,
     operator_dependency: Callable[..., Any],
@@ -50,6 +61,7 @@ def build_keys_router(
         _: None = Depends(write_dependency),
         db: Session = Depends(database_dependency),
     ) -> dict[str, Any]:
+        _session_only(request)
         try:
             return {"schema_version": "1.0", **key_service.create_key(db, request.state.principal, body.label)}
         except PlanRequired:
@@ -64,6 +76,7 @@ def build_keys_router(
         _: None = Depends(write_dependency),
         db: Session = Depends(database_dependency),
     ) -> dict[str, Any]:
+        _session_only(request)
         try:
             return {"schema_version": "1.0", **key_service.revoke_key(db, request.state.principal, key_id)}
         except PlanRequired:

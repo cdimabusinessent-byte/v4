@@ -49,6 +49,7 @@ class CurrentPrincipal:
     email: str
     display_name: str
     request_id: str | None = None
+    auth_via_api_key: bool = False
 
     @property
     def scope(self) -> TenantScope:

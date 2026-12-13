@@ -119,6 +119,13 @@ def test_public_pages_render_without_login():
     # handlers read, the same way other page tests do.
     from app.config import get_settings
     app.state.settings = get_settings()
+    from app.database import get_db as _get_db
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    engine = create_engine("sqlite+pysqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    session = sessionmaker(bind=engine, expire_on_commit=False)()
+    app.dependency_overrides[_get_db] = lambda: session
     client = TestClient(app)
     home = client.get("/", follow_redirects=False)
     assert home.status_code == 200
@@ -126,7 +133,148 @@ def test_public_pages_render_without_login():
     assert "Command Center" in home.text
     status = client.get("/status")
     assert status.status_code == 200
-    assert status.json()["status"] == "operational"
+    body = status.json()
+    assert body["status"] == "operational"
+    assert body["database"] == "ok"
+    assert body["checked_at"]
     legal = client.get("/privacy")
     assert legal.status_code == 200
     assert "Privacy" in legal.text
+
+
+def _app_client(db):
+    from app.main import create_app, get_db as _get_db
+    from app.config import get_settings
+    app = create_app()
+    app.state.settings = get_settings()
+    app.dependency_overrides[_get_db] = lambda: db
+    # Lifespan does not run under TestClient without a context manager,
+    # so the auth service the handlers read must be set by hand.
+    from app.services.auth import MobileAuthService
+    app.state.mobile_auth_service = MobileAuthService()
+    client = TestClient(app)
+    return app, client
+
+
+def _signed_client(db, email="keyauth@example.com", plan="DESK"):
+    from app.schemas import MobileAuthLoginRequest, MobileAuthRegisterRequest
+    from app.services.auth import MobileAuthService
+    from app.services.plans import apply_plan
+    tenant_id = MobileAuthService().register_user(
+        db,
+        MobileAuthRegisterRequest(email=email, password="correct-horse-battery-staple", display_name=email.split("@")[0], device_name="test"),
+    )["user"]["tenant_id"]
+    apply_plan(db, tenant_id, plan, status="ACTIVE")
+    db.commit()
+    app, client = _app_client(db)
+    login = MobileAuthService().login_user(db, MobileAuthLoginRequest(email=email, password="correct-horse-battery-staple"))
+    return app, client, {"Authorization": f"Bearer {login['session']['token']}"}, tenant_id
+
+
+def test_api_key_authenticates_me_and_notifications_write(db):
+    app, client, session_headers, tenant_id = _signed_client(db)
+    created = client.post("/api/me/api-keys", headers=session_headers, json={"label": "Script"})
+    assert created.status_code == 200, created.text
+    raw_key = created.json()["key"]
+    assert raw_key.startswith("beacon_")
+    key_headers = {"Authorization": f"Bearer {raw_key}"}
+    me = client.get("/api/me", headers=key_headers)
+    assert me.status_code == 200, me.text
+    assert me.json()["email"] == "keyauth@example.com"
+    notes = client.get("/api/me/notifications", headers=key_headers)
+    assert notes.status_code == 200, notes.text
+    # A key must not manage keys.
+    blocked_create = client.post("/api/me/api-keys", headers=key_headers, json={"label": "Nope"})
+    assert blocked_create.status_code == 403
+    assert client.post(f"/api/me/api-keys/{created.json()['id']}/revoke", headers=key_headers).status_code == 403
+    # Session still works, and revoking with the session kills the key at once.
+    revoked = client.post(f"/api/me/api-keys/{created.json()['id']}/revoke", headers=session_headers)
+    assert revoked.status_code == 200
+    dead = client.get("/api/me", headers=key_headers)
+    assert dead.status_code == 401
+    # A bad key is a clean 401, never a pass.
+    assert client.get("/api/me", headers={"Authorization": "Bearer beacon_notreal"}).status_code == 401
+
+
+def test_paid_webhook_writes_billing_notice(db):
+    from tests.test_billing_gateways import paid_payload, settings, stripe_signature
+    from app.services import billing
+    tenant = _tenant(db, "paidnote", "PAPER")
+    config = settings()
+    raw = json.dumps(paid_payload(tenant.id)).encode()
+    result = billing.record_webhook(db, config, "stripe", stripe_signature("whsec_stripe", raw), raw)
+    assert result["status"] == "applied"
+    db.expire_all()
+    rows = db.query(TenantNotification).filter_by(tenant_id=tenant.id, kind="BILLING").all()
+    assert any("Payment received" in row.title for row in rows)
+    # A replay writes no second notice.
+    again = billing.record_webhook(db, config, "stripe", stripe_signature("whsec_stripe", raw), raw)
+    assert again["status"] == "duplicate"
+    db.expire_all()
+    assert len(db.query(TenantNotification).filter_by(tenant_id=tenant.id, kind="BILLING").all()) == len(rows)
+
+
+def test_failed_webhook_writes_payment_failed_notice(db):
+    from tests.test_billing_gateways import settings, stripe_signature
+    from app.services import billing
+    tenant = _tenant(db, "failnote", "TRADER")
+    payload = {
+        "id": "evt_fail_note_1",
+        "type": "invoice.payment_failed",
+        "data": {"object": {"id": "in_fail_note", "customer": "cus_note", "subscription": "sub_note", "metadata": {"tenant_id": tenant.id, "plan_code": "TRADER"}}},
+    }
+    raw = json.dumps(payload).encode()
+    result = billing.record_webhook(db, settings(), "stripe", stripe_signature("whsec_stripe", raw), raw)
+    assert result["status"] == "applied"
+    db.expire_all()
+    rows = db.query(TenantNotification).filter_by(tenant_id=tenant.id, kind="BILLING").all()
+    assert any("Payment failed" in row.title for row in rows)
+
+
+def test_trial_end_and_dunning_write_notices(db):
+    from datetime import UTC, datetime, timedelta
+    from tests.test_billing_gateways import settings
+    from app.services import billing
+    from app.services.plans import apply_plan
+    from app.models import Subscription
+    tenant = _tenant(db, "trialnote", "DESK")
+    tid = tenant.id
+    sub = Subscription(tenant_id=tid, plan_code="DESK", status="TRIALING", trial_ends_at=datetime.now(UTC) - timedelta(minutes=1), provider="internal", seats=1)
+    db.add(sub)
+    db.commit()
+    result = billing.run_maintenance(db, settings(), now=datetime.now(UTC))
+    assert result["trials_ended"] == 1
+    db.expire_all()
+    rows = db.query(TenantNotification).filter_by(tenant_id=tid, kind="BILLING").all()
+    assert any("Trial ended" in row.title for row in rows)
+
+    other = _tenant(db, "dunnote", "DESK")
+    oid = other.id
+    apply_plan(db, oid, "DESK", status="ACTIVE")
+    sub2 = db.get(Subscription, oid)
+    sub2.status = "PAST_DUE"
+    sub2.updated_at = datetime.now(UTC) - timedelta(days=30)
+    db.add(sub2)
+    db.commit()
+    result2 = billing.run_maintenance(db, settings(), now=datetime.now(UTC))
+    assert result2["dunning_read_only"] >= 1
+    db.expire_all()
+    rows2 = db.query(TenantNotification).filter_by(tenant_id=oid, kind="BILLING").all()
+    assert any("read-only" in row.title for row in rows2)
+
+
+def test_privacy_export_result_writes_notice(db):
+    from app.models import TenantPrivacyRequest
+    from app.services.privacy import PrivacyService
+    from app.services.tenancy import TenantScope
+    tenant = _tenant(db, "privnote", "PAPER")
+    user = _user(db, tenant, "privnote@example.com")
+    req = TenantPrivacyRequest(tenant_id=tenant.id, requested_by_user_id=user.id, request_type="EXPORT", status="PENDING")
+    db.add(req)
+    db.commit()
+    scope = TenantScope(tenant_id=tenant.id, actor_user_id=user.id, actor_public_id=user.public_id, session_id=1, role="OWNER")
+    state = PrivacyService().process_pending(db, scope)
+    assert state and state[0]["status"] == "COMPLETED"
+    db.expire_all()
+    rows = db.query(TenantNotification).filter_by(tenant_id=tenant.id, kind="PRIVACY").all()
+    assert any("export" in row.title.lower() for row in rows)

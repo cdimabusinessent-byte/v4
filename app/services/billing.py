@@ -26,9 +26,11 @@ from sqlalchemy.orm import Session
 
 from app.models import BillingWebhookEvent, Invoice, Subscription, Tenant, TenantEntitlement
 from app.services import billing_gateways as gateways
+from app.services.notifications import notify
 from app.services.plans import (
     DEFAULT_PLAN_CODE,
     PLAN_CATALOG,
+    PLAN_NAMES,
     apply_plan,
     public_plan_payload,
     tenant_plan_payload,
@@ -258,6 +260,13 @@ def _apply(db: Session, event: gateways.BillingEvent, tenant_id: str, now: datet
         # Grace: the snapshot stays ACTIVE until the dunning job acts.
         subscription.status = "PAST_DUE"
         db.add(subscription)
+        notify(
+            db,
+            tenant_id,
+            "Payment failed",
+            "Your last payment did not go through. Your plan stays in grace for now. Fix the card on the billing page.",
+            "BILLING",
+        )
         return
 
     plan_code = (event.plan_code or subscription.plan_code or DEFAULT_PLAN_CODE).upper()
@@ -296,6 +305,14 @@ def _apply(db: Session, event: gateways.BillingEvent, tenant_id: str, now: datet
         subscription.trial_ends_at = None
     db.add(subscription)
     _record_invoice(db, tenant_id, event, now)
+    if event.kind == gateways.PAID:
+        notify(
+            db,
+            tenant_id,
+            "Payment received",
+            f"You are on the {PLAN_NAMES.get(plan_code, plan_code)} plan. Thank you.",
+            "BILLING",
+        )
 
 
 def record_webhook(
@@ -489,16 +506,37 @@ def run_maintenance(db: Session, settings: Any, *, now: datetime | None = None) 
             if subscription is not None:
                 subscription.status = "TRIAL_ENDED"
                 db.add(subscription)
+            notify(
+                db,
+                tenant_id,
+                "Trial ended",
+                "Your free trial ended. You are on the Paper plan now, read-only. Choose a plan on the billing page to write again.",
+                "BILLING",
+            )
             db.flush()
             trials += 1
         elif subscription.status == "PAST_DUE" and grace >= 0:
             changed = _aware(subscription.updated_at) or stamp
             if (stamp - changed) >= timedelta(days=grace):
                 _set_entitlement_status(db, tenant_id, "READ_ONLY")
+                notify(
+                    db,
+                    tenant_id,
+                    "Plan is read-only",
+                    "The grace days passed with no payment. Reads and exits stay open. Fix the card on the billing page to write again.",
+                    "BILLING",
+                )
                 db.flush()
                 dunning += 1
         elif subscription.cancel_at_period_end and period_end and period_end <= stamp:
             _downgrade(db, tenant_id)
+            notify(
+                db,
+                tenant_id,
+                "Plan ended",
+                "Your paid period ended. You are on the Paper plan now. Choose a plan on the billing page to upgrade again.",
+                "BILLING",
+            )
             db.flush()
             closed += 1
         db.expunge_all()
