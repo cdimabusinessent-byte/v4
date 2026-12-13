@@ -365,7 +365,7 @@ The UI shell is implemented; tenant-safe projections passed their P2 gate on 202
 
 ## Next action
 
-Provision the managed staging stack (Supabase PostgreSQL, Hugging Face Space, Netlify front door, separate Windows MT5 worker), reproduce P1/P2 there, then execute P3–P5. The UI shell is not the blocker; managed-environment evidence and the remaining SaaS lifecycle are.
+Provision the managed staging stack (Supabase PostgreSQL, a container host running the repo Dockerfile, Netlify front door, separate Windows MT5 worker), reproduce P1/P2 there, then execute P3–P5. The UI shell is not the blocker; managed-environment evidence and the remaining SaaS lifecycle are.
 
 ---
 
@@ -607,4 +607,4 @@ This is a real foundation, not a finished SaaS. Public registration and live tra
 
 ## Next implementation action
 
-Provision the managed staging stack next: Supabase PostgreSQL (`beacon_migrator`/`beacon_app`), Hugging Face Docker Space, Netlify front door, and a separate Windows MT5 worker host. Reproduce migrations 19–23 up/down and the RLS/worker gates there, then start P3 (privacy/entitlements/token lifecycle). Do not enable public signup or live trading from CI/local evidence alone.
+Provision the managed staging stack next: Supabase PostgreSQL (`beacon_migrator`/`beacon_app`), a container host running the repo Dockerfile, Netlify front door, and a separate Windows MT5 worker host. Reproduce the migration up/down and the RLS/worker gates there, then start P3 (privacy/entitlements/token lifecycle). Do not enable public signup or live trading from CI/local evidence alone.

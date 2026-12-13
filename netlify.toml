@@ -1,0 +1,26 @@
+# Netlify front door for Beacon.
+#
+# Netlify serves /static/* from the edge and proxies every other request to the
+# web/API container, so the browser sees one origin and the session cookie stays
+# first-party. See CLOUD_DEPLOYMENT_PLAN.md section 12.
+#
+# Set WEB_TIER_ORIGIN (https://<web-tier-host>) in the Netlify site environment
+# for each deploy context: production points at the production host, deploy
+# previews point at staging. The build fails if it is missing.
+
+[build]
+  # The app has no Node build step; a small Python script copies the static
+  # assets and writes _redirects/_headers from WEB_TIER_ORIGIN.
+  command = "python3 tools/netlify_build.py"
+  publish = "dist"
+
+[build.environment]
+  PYTHON_VERSION = "3.12"
+
+[context.production.environment]
+  # Set the value in the Netlify UI; it is a public URL, not a secret.
+  # WEB_TIER_ORIGIN = "https://api.example.com"
+
+[context.deploy-preview.environment]
+  # Deploy previews must never point at production.
+  # WEB_TIER_ORIGIN = "https://staging-api.example.com"
