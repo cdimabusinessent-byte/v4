@@ -174,7 +174,7 @@ Host rules:
 - The proxy has a request timeout (historically ~26 seconds). Long backtests, ML training, and bulk exports must be asynchronous jobs.
 - Cache: `no-store` for HTML and `/api/*`; short-lived caching for `/static/*` until filenames are content-hashed.
 - Headers: `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, and a report-only CSP first. A strict CSP needs nonces/hashes and belongs with the P4 template cleanup.
-- Deploy previews must point at the staging web tier, never production. Use deploy contexts and per-context `WEB_TIER_ORIGIN`.
+- Deploy previews must point at the staging web tier, never production. Use deploy contexts and per-context `WEB_TIER_ORIGIN`; the file default applies only while no staging host exists.
 - No secrets in the Netlify build. The build script only reads the upstream URL, which is public information.
 - Custom domain + automatic TLS. Enable HSTS only after the domain is stable.
 
@@ -415,8 +415,8 @@ CI already builds the image on `production-readiness`. To deploy by tag, add a G
 ### 12.2 Netlify site
 
 1. Create the site from the GitHub repo. Build command and publish directory come from `netlify.toml`.
-2. Set `WEB_TIER_ORIGIN` in **Site configuration → Environment variables** for Production and for Deploy previews (previews point at staging).
-3. Deploy previews use the staging origin; production uses the production origin. Never the reverse.
+2. `netlify.toml` sets a default `WEB_TIER_ORIGIN` (`https://beacon-web.onrender.com`, the `beacon-web` service in `render.yaml`) for every context, so the build works with no UI setup. Set the variable in **Site configuration → Environment variables** to override the file for one context.
+3. Deploy previews must use the staging origin once a staging container exists; production uses the production origin. Never the reverse. Until then, previews inherit the default and the container's `TRUSTED_HOSTS` rejects them.
 4. Custom domain + TLS. Add HSTS after the domain is stable.
 
 The build produces:

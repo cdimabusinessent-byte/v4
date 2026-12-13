@@ -4,9 +4,11 @@
 # web/API container, so the browser sees one origin and the session cookie stays
 # first-party. See CLOUD_DEPLOYMENT_PLAN.md section 12.
 #
-# Set WEB_TIER_ORIGIN (https://<web-tier-host>) in the Netlify site environment
-# for each deploy context: production points at the production host, deploy
-# previews point at staging. The build fails if it is missing.
+# WEB_TIER_ORIGIN is the web/API container. It is a public URL, not a secret.
+# The value below is the default for every deploy context. If you rename the
+# Render service, change this one line. A value set in the Netlify UI for a
+# single context overrides this default, so staging previews can point at a
+# staging container without touching this file.
 
 [build]
   # The app has no Node build step; a small Python script copies the static
@@ -16,11 +18,15 @@
 
 [build.environment]
   PYTHON_VERSION = "3.12"
+  # The Render service in render.yaml is named beacon-web, so this is its URL.
+  WEB_TIER_ORIGIN = "https://beacon-web.onrender.com"
 
 [context.production.environment]
-  # Set the value in the Netlify UI; it is a public URL, not a secret.
+  # Override here only if production needs a different origin (for example a
+  # custom domain or Cloudflare in front of the container).
   # WEB_TIER_ORIGIN = "https://api.example.com"
 
 [context.deploy-preview.environment]
-  # Deploy previews must never point at production.
+  # Point previews at staging once a staging container exists. Until then they
+  # inherit the default above.
   # WEB_TIER_ORIGIN = "https://staging-api.example.com"

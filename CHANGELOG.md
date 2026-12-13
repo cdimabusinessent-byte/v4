@@ -1,5 +1,11 @@
 # Development Changelog
 
+## 2026-12-13 — Netlify build default
+
+- `netlify.toml` now sets `WEB_TIER_ORIGIN = "https://beacon-web.onrender.com"` in `[build.environment]`. The build failed on Netlify with exit code 1 because the variable was missing from the site settings; a file default makes the build work with no manual setup.
+- A value set in the Netlify UI for one context still overrides the file, so staging previews can point at a staging container later.
+- Proved locally: `tomllib` parsed the file, and `python tools/netlify_build.py` with that value wrote 15 files, including `_redirects` with the Render origin.
+
 ## 2026-12-13 — Portable container image
 
 - Added `docker/entrypoint.py`. It reads `PORT` (default 7860) and starts uvicorn with `--proxy-headers`, so one image runs on any host. Optional: `BIND_HOST`, `WEB_CONCURRENCY`, `FORWARDED_ALLOW_IPS`. A bad `PORT` stops the container with one clear sentence.
