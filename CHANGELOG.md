@@ -1,3 +1,9 @@
+## 2026-12-13 — Administration Activate and Delete clicked end to end
+
+- A seeded inactive MT5 profile (Visual Demo Profile) was opened on the Administration page in the browser. Clicking Activate opened the confirm dialog with the title Activate runtime profile, the phrase field shown, and the required phrase ACTIVATE. Clicking Cancel closed the dialog. No request went to `/api/mt5/profiles`. The profile stayed INACTIVE and both buttons stayed enabled. Clicking Delete opened the confirm dialog with the title Delete inactive profile, the phrase field shown, the required phrase DELETE, and the danger style on Confirm. Clicking Cancel closed it the same way. No request went out. The profile stayed on the page, still INACTIVE, with both buttons enabled.
+- Nothing was broken in this round. No product code changed. One new test in `tests/test_ui_shell.py` proves the page renders a saved inactive profile with both buttons enabled. The file now has 6 tests, all pass. `node --check` is clean on the Administration and dialog scripts, and the old broken dialog name is gone.
+- This proves the cancel path end to end. It does not prove the confirm path. Confirming Activate would run a live MT5 connection test, and confirming Delete would remove the profile. Neither was run in the browser.
+
 ## 2026-12-13 — System health reads the right answer; Administration confirm fixed
 
 - The System health dialog read `/api/ui/workspaces/command-center`. That answer has no `system_health` block, so every line showed an em dash. The dialog now reads `/api/ui/workspaces/administration`, which carries `system_health`. The field names already matched.

@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.main import create_app, get_db
-from app.models import AppUser, Base
+from app.models import AppUser, Base, Mt5Profile
 from app.schemas import MobileAuthLoginRequest, MobileAuthRegisterRequest
 from app.services.auth import MobileAuthService
 
@@ -92,6 +92,35 @@ def test_admin_script_uses_real_confirm_dialog():
     assert "phrase: \"ACTIVATE\"" in script
     assert "heading: \"Delete inactive profile\"" in script
     assert "phrase: \"DELETE\"" in script
+
+
+def test_admin_page_renders_saved_profile_buttons():
+    client, db, headers, tenant_id = make_client()
+    user = db.scalar(select(AppUser).where(AppUser.email == "owner@example.com"))
+    assert user is not None
+    db.add(
+        Mt5Profile(
+            tenant_id=tenant_id,
+            owner_id=user.owner_id,
+            label="Visual Demo Profile",
+            login=12345,
+            password_encrypted="not-used-on-this-page",
+            server="Broker-Demo",
+            symbols_csv="EURUSD",
+            volume_lots=0.01,
+            is_active=False,
+        )
+    )
+    db.commit()
+    page = client.get("/ui/administration", headers=headers)
+    assert page.status_code == 200, page.text[:300]
+    assert "Visual Demo Profile" in page.text
+    assert "data-profile-activate=" in page.text
+    assert "data-profile-delete=" in page.text
+    assert ">Activate</button>" in page.text
+    assert ">Delete</button>" in page.text
+    assert "disabled" not in page.text.split("data-profile-activate=", 1)[1].split(">", 1)[0]
+    assert "disabled" not in page.text.split("data-profile-delete=", 1)[1].split(">", 1)[0]
 
 
 def test_sign_out_revokes_session():
