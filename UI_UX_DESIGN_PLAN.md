@@ -91,7 +91,7 @@ All writes go through `BeaconApi.request()`, which adds `X-CSRF-Token` from `ses
 | G3 | Tables render every row; filter is client-side (`tables.js`) | 200-row blotters on a phone; no paging despite `/api/ui/journals` |
 | G4 | No `X-Idempotency-Key`, no double-submit guard beyond `disabled` | A retry after a timeout can enqueue twice |
 | G5 | A `401` throws a red text block | No in-app re-authentication; the user loses context |
-| G6 | `strategies` is `[]` for tenant scope until tenant-owned strategies exist | The Strategies page shows "0 registered" to a normal user |
+| G6 | `strategies` is `[]` for tenant scope until tenant-owned strategies exist | The Strategies page shows "0 registered" to a normal user; the catalog should be read-only for tenants (see §15.1) |
 | G7 | `freshness_seconds` and `as_of` exist but only Command Center hints at staleness | Old data can look live |
 | G8 | `login.html` uses inline styles; pages use inline `style` attributes | Blocks a strict CSP (PWA plan 6.4) |
 | G9 | Desktop-only controls just disappear under 768 px | No reason is given on mobile |
@@ -173,7 +173,7 @@ Each row states: what the screen is for, the exact data keys, the primary action
 
 - **Purpose:** show lifecycle evidence.
 - **Data:** `strategies[]` with `latest_scorecard` (`evaluation_stage`, `sample_size`, `expectancy`, `max_drawdown_pct`, `improves_portfolio`), `missing_activation_evidence`.
-- **Known gap (G6):** tenant scope returns `strategies: []`. Render an honest empty state: "The strategy registry is platform-owned. Your tenant does not own strategies yet." Do not show "0 registered" as if it were a measurement.
+- **Decision (§15.1):** the catalog is platform-owned and every tenant reads it, with plan-gated actions and an honest empty state — "The strategy registry is published by Beacon. Your plan can run these strategies." Do not show "0 registered" as if it were a measurement.
 - **Detail:** keep `activation_ready` and `missing_activation_evidence`; the lifecycle strip highlights only stages the server reports.
 
 ### 6.4 Portfolio & Risk (`/ui/portfolio-risk`)
@@ -234,6 +234,8 @@ Each row states: what the screen is for, the exact data keys, the primary action
 | `empty_state` | three variants: no data, insufficient evidence, load failure | templates |
 | `sheet` | mobile bottom sheet for filters and details; desktop uses a side panel | CSS only |
 | `skeleton` | header + 3 rows, `aria-busy` on the region | CSS only |
+| `locked_panel` | feature name, required plans, one "Compare plans" link; sits where the control would be | `GET /api/billing/plan` |
+| `plan_badge` | current plan, state, trial days left | `GET /api/billing/plan` |
 
 `result-panel` (raw JSON) is retired from read paths. It stays only inside Administration's *Advanced* disclosure for support.
 
@@ -333,8 +335,18 @@ Each phase ends with the full SQLite suite green and one screenshot review per c
 
 ---
 
-## 15. Open questions
+## 15. Answered (2026-12-13)
 
-1. Is the Strategies workspace meant for every tenant, or platform operators only? (B5 decides the whole screen.)
-2. Do we show account currency and balance on the Command Center? No endpoint returns a balance today; adding one is a data-exposure decision, not a UI decision.
-3. Should command receipts survive a page reload (read from `GET /api/tenant/commands`) or be session-only?
+1. **Strategies** — every tenant sees the published catalog **read-only**; only a platform operator publishes or retires a strategy. Owning and running a strategy is plan-gated. See [`SAAS_MEMBERSHIP_PLAN.md`](SAAS_MEMBERSHIP_PLAN.md) §1.
+2. **Balance** — not in v1. The Command Center shows open notional and account currency instead; a balance card needs a new broker data path.
+3. **Command receipts** — durable. Read the last 5 from `GET /api/tenant/commands` on render, so a receipt survives a reload.
+
+## 16. Plan gating in the UI
+
+The product is a membership SaaS. Every screen must show what the tenant's plan includes, and must show locked features as locked, not hidden. The rules live in [`SAAS_MEMBERSHIP_PLAN.md`](SAAS_MEMBERSHIP_PLAN.md) §8:
+
+- plan badge and trial countdown in the top bar;
+- a `locked_panel` where a control would be, naming the plan that unlocks it;
+- a `402 PLAN_REQUIRED` reply opens the same panel inline;
+- usage meters only where the server reports a real number;
+- exits, stops, privacy requests and account deletion are never locked.

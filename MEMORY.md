@@ -381,6 +381,10 @@ The web tier image is host-neutral. `docker/entrypoint.py` reads `PORT` (default
 
 [`UI_UX_DESIGN_PLAN.md`](UI_UX_DESIGN_PLAN.md) maps every screen to the projection keys and endpoints it already reads, and lists the small backend additions it needs. It is a plan only; no markup has been rewritten. Five phases: UI-1 trust layer (freshness, evidence badges, empty states), UI-2 action feedback (toasts, command receipts, idempotency, `401` re-auth), UI-3 server-paged tables, UI-4 screen refinement, UI-5 app shell. Two defects found while writing it: `app-shell.js` polls `/api/tenant/runtime` for `last_run`/`last_error` that the endpoint does not return (it overwrites correct values with `Never` after 30 s), and tenant scope returns `strategies: []`, so the Strategies page shows "0 registered" to normal users.
 
+## SaaS membership plan (2026-12-13)
+
+[`SAAS_MEMBERSHIP_PLAN.md`](SAAS_MEMBERSHIP_PLAN.md) turns the product into a plan-gated membership service. Four plans (`PAPER` free, `TRADER` $49, `DESK` $149, `ENTERPRISE` custom), a stable feature-code catalog, and these rules: locked features stay visible, a downgrade never blocks an exit, live execution stops at once on downgrade, reads stay open for 30 days in grace. Code today has only `TenantEntitlement(plan_code, max_profiles, max_active_workers, live_execution_allowed)` and three quota helpers; the plan adds `plans`, `subscriptions`, `subscription_events`, `usage_counters`, `tenant_invites` and `invoices` (migration 27), a single `require_feature`/`require_quota` gate, 402/429/403 error codes, Stripe Checkout + portal + webhook inbox, and roles OWNER/ADMIN/TRADER/VIEWER with seats. Six phases M1–M6; M1–M3 work before Stripe with manual grants.
+
 ## Next action
 
 Provision the managed staging stack (Supabase PostgreSQL, a container host running the repo Dockerfile, Netlify front door, separate Windows MT5 worker), reproduce P1/P2 there, then execute P3–P5. The UI shell is not the blocker; managed-environment evidence and the remaining SaaS lifecycle are.
