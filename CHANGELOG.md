@@ -1,11 +1,21 @@
 # Development Changelog
 
+## 2026-12-13 — Seat gate reads the stored snapshot; invite accept keeps the home workspace (M5 fix)
+
+- The seat gate now reads `max_members` from the tenant's stored entitlement snapshot (`TenantEntitlement.limits_json`), the same source every other quota gate uses. An empty snapshot falls back to the plan's catalog limits, so old rows keep working. A snapshot that differs from the catalog now governs. This matches what the tenant bought and paid for.
+- Accepting an invite now only adds a membership. It does not move the person's home workspace (`AppUser.tenant_id`) and does not end any sign-in. The old flow rewrote the home tenant and revoked every session, which left the personal workspace with no way back in. The person's home tenant stays home.
+- A person opens a joined workspace by choosing it at sign-in (`tenant_id` on the login request, checked against an active membership) or by switching: `POST /api/me/workspaces/switch` issues a new session for that workspace, and `GET /api/me/workspaces` lists every workspace the person belongs to, home first. A plain sign-in still opens the home workspace.
+- The invite being accepted already holds its seat, so it does not count against itself at accept time. Other open invites still count.
+- Removing a member now ends only that person's sessions in the workspace they were removed from. Their home workspace sessions keep working.
+- The invite page copy says accepting adds a workspace, not that it switches the account.
+- Evidence: `tests/test_members.py` 15 pass (3 new: snapshot limit governs and refuses at the snapshot limit, empty snapshot falls back, removal ends only that workspace's sessions; the accept test now proves home tenant and prior sessions survive), wider set 106 pass, ruff clean.
+
 ## 2026-12-13 — Members and seats: invites, roles, seat quotas (M5)
 
 - A tenant invites people with `POST /api/tenant/members/invites`. One seat is held per active member and per open invite. Past the plan's `max_members`, the server answers 429 `QUOTA_EXCEEDED` for the `max_members` metric.
 - Roles: OWNER (all, plus plan and billing), ADMIN (invite and remove, but no new admins, no role changes, no removing the owner), TRADER (works, cannot invite), VIEWER (reads only). Only the owner changes roles. The last owner cannot be demoted or removed.
 - Token hashes only: an invite stores the token hash, never the plain token. The plain token comes back once, in `invite_url`. An invite lasts seven days, works once, and stops when revoked. `/invite/{token}` is the accept page. `POST /api/invites/accept` needs the email the invite was sent to.
-- Accepting moves the account home to the inviting tenant. New sign-ins open that workspace. Old sessions stop at once, so nobody keeps a door into the old personal tenant.
+- Accepting an invite adds a membership only. The person's home workspace stays home and no sign-in ends. (Fixed after M5 landed: the first build moved the account home and revoked every session, orphaning the personal workspace. The person now chooses the workspace at sign-in or switches to it.)
 - Removing a member sets the membership to REMOVED and revokes that person's sessions at once. The audit row stays.
 - New `tenant_invites` table in migration `20261213_000030_tenant_invites`, with a forced RLS policy and a manifest entry. A session now belongs to the tenant on its session row; registration stamps the home tenant there.
 - `/ui/members` is the member screen (nav item ten): seat count, invite form, member table with role changes and remove, and the open invites table. The invite link is shown once, to copy and share by hand; email delivery is not wired yet.

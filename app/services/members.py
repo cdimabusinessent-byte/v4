@@ -13,9 +13,11 @@ Roles follow the plan document:
 * TRADER works in the workspace but cannot invite or remove anyone;
 * VIEWER only reads. Cuts and emergency stops stay open for every role.
 
-An accepted invite switches the person to the inviting tenant. From then on
-their sessions belong to that tenant, and their old personal tenant is left
-behind. Their old sessions stop working because they name the old tenant.
+An accepted invite adds a membership in the inviting tenant. It does not
+move the person's home workspace and it does not end any sign-in. The
+person chooses the workspace at sign-in, or switches to it with
+``POST /api/me/workspaces/switch``. Their old sessions keep working in
+the workspace they name.
 """
 
 from __future__ import annotations
@@ -30,7 +32,7 @@ from sqlalchemy.orm import Session
 
 from app.models import AppUser, MobileSession, TenantInvite, TenantMembership
 from app.services.entitlements import QuotaExceeded, require_write_allowed
-from app.services.plans import limits_for
+from app.services.entitlements import _limits as _snapshot_limits
 from app.services.tenancy import CurrentPrincipal, TenantScope, record_tenant_audit, set_database_tenant
 
 INVITE_DAYS = 7
@@ -82,12 +84,18 @@ def normalize_role(role: str) -> str:
 
 
 def _seat_limit(db: Session, scope: TenantScope) -> int:
+    """Seat limit from the stored entitlement snapshot, never the catalog.
+
+    The snapshot is what the tenant bought, so a snapshot that differs from
+    the catalog entry for its plan code still governs. An empty snapshot
+    falls back to the plan's limits, the same rule the quota gates use.
+    """
     from app.models import TenantEntitlement
 
     entitlement = db.get(TenantEntitlement, scope.tenant_id)
     if entitlement is None:
         return 0
-    return int(limits_for(entitlement.plan_code).get(SEAT_METRIC) or 0)
+    return int(_snapshot_limits(entitlement).get(SEAT_METRIC, 0))
 
 
 def _active_member_count(db: Session, tenant_id: str) -> int:
@@ -102,22 +110,23 @@ def _active_member_count(db: Session, tenant_id: str) -> int:
     )
 
 
-def _pending_invite_count(db: Session, tenant_id: str) -> int:
+def _pending_invite_count(db: Session, tenant_id: str, *, exclude_invite_id: int | None = None) -> int:
     now = _now()
-    rows = db.scalars(
-        select(TenantInvite.expires_at).where(
-            TenantInvite.tenant_id == tenant_id,
-            TenantInvite.status == "PENDING",
-        )
-    ).all()
-    return sum(1 for expires_at in rows if _aware(expires_at) > now)
+    stmt = select(TenantInvite.id, TenantInvite.expires_at).where(
+        TenantInvite.tenant_id == tenant_id,
+        TenantInvite.status == "PENDING",
+    )
+    if exclude_invite_id is not None:
+        stmt = stmt.where(TenantInvite.id != exclude_invite_id)
+    rows = db.execute(stmt).all()
+    return sum(1 for _invite_id, expires_at in rows if _aware(expires_at) > now)
 
 
-def seat_usage(db: Session, scope: TenantScope) -> dict[str, Any]:
+def seat_usage(db: Session, scope: TenantScope, *, exclude_invite_id: int | None = None) -> dict[str, Any]:
     """Seats in use (people plus open invites) against the plan limit."""
     limit = _seat_limit(db, scope)
     members = _active_member_count(db, scope.tenant_id)
-    pending = _pending_invite_count(db, scope.tenant_id)
+    pending = _pending_invite_count(db, scope.tenant_id, exclude_invite_id=exclude_invite_id)
     return {
         "metric": SEAT_METRIC,
         "limit": limit,
@@ -128,8 +137,8 @@ def seat_usage(db: Session, scope: TenantScope) -> dict[str, Any]:
     }
 
 
-def _require_free_seat(db: Session, scope: TenantScope) -> dict[str, Any]:
-    usage = seat_usage(db, scope)
+def _require_free_seat(db: Session, scope: TenantScope, *, exclude_invite_id: int | None = None) -> dict[str, Any]:
+    usage = seat_usage(db, scope, exclude_invite_id=exclude_invite_id)
     if usage["limit"] and usage["used"] >= usage["limit"]:
         resets_at = _now() + timedelta(days=30)
         raise QuotaExceeded(SEAT_METRIC, int(usage["limit"]), int(usage["used"]), resets_at)
@@ -318,12 +327,14 @@ def preview_invite(db: Session, raw_token: str) -> dict[str, Any]:
 
 
 def accept_invite(db: Session, principal: CurrentPrincipal, raw_token: str) -> dict[str, Any]:
-    """Join the inviting tenant. The person's sessions switch to that tenant."""
+    """Add a membership in the inviting workspace.
+
+    The person's home workspace stays home. No sign-in ends. The person
+    opens this workspace by choosing it at sign-in or by switching.
+    """
     invite = _load_pending_invite(db, raw_token)
     if invite.email.lower() != principal.email.lower():
         raise MemberError("Sign in with the email this invite was sent to.")
-    if invite.tenant_id == principal.tenant_id:
-        raise MemberError("You are already a member of this workspace.")
 
     user = db.get(AppUser, principal.user_id)
     if user is None:
@@ -331,7 +342,9 @@ def accept_invite(db: Session, principal: CurrentPrincipal, raw_token: str) -> d
 
     inviting_scope = TenantScope(tenant_id=invite.tenant_id, actor_user_id=principal.user_id, actor_public_id=principal.user_public_id, session_id=principal.session_id, role=principal.role, request_id=principal.request_id)
     require_write_allowed(db, inviting_scope)
-    _require_free_seat(db, inviting_scope)
+    # This invite already holds its seat, so it must not count against
+    # itself. Other open invites still count.
+    _require_free_seat(db, inviting_scope, exclude_invite_id=invite.id)
 
     already = db.scalar(
         select(TenantMembership).where(
@@ -345,23 +358,15 @@ def accept_invite(db: Session, principal: CurrentPrincipal, raw_token: str) -> d
 
     now = _now()
     set_database_tenant(db, invite.tenant_id)
-    # The account moves home to the inviting tenant. New sign-ins then open
-    # that workspace; the old personal tenant keeps its old membership row
-    # but no new session points at it.
-    user.tenant_id = invite.tenant_id
-    db.add(user)
+    # Membership only. The person's home workspace (user.tenant_id) does not
+    # change and no session is revoked, so the personal workspace they
+    # already use keeps working.
     membership = TenantMembership(tenant_id=invite.tenant_id, user_id=user.id, role=invite.role, status="ACTIVE")
     db.add(membership)
     invite.status = "ACCEPTED"
     invite.accepted_at = now
     invite.accepted_by_user_id = user.id
     db.add(invite)
-    # The switching user's own old sessions name the old tenant, so they stop
-    # working at once. This membership is the only open door now.
-    sessions = db.scalars(select(MobileSession).where(MobileSession.user_id == user.id, MobileSession.revoked_at.is_(None))).all()
-    for session in sessions:
-        session.revoked_at = now
-        db.add(session)
     db.commit()
     db.refresh(membership)
     record_tenant_audit(
@@ -370,10 +375,11 @@ def accept_invite(db: Session, principal: CurrentPrincipal, raw_token: str) -> d
         action="MEMBER_JOINED",
         resource_type="TENANT_MEMBERSHIP",
         resource_id=membership.id,
-        details={"role": invite.role, "email": invite.email},
+        details={"role": invite.role, "email": invite.email, "home_tenant_unchanged": True},
     )
     return {
         "tenant_id": invite.tenant_id,
+        "home_tenant_id": user.tenant_id,
         "role": invite.role,
         "membership_id": membership.id,
         "status": "ACTIVE",
@@ -406,7 +412,7 @@ def _owner_count(db: Session, tenant_id: str) -> int:
 
 
 def remove_member(db: Session, scope: TenantScope, principal: CurrentPrincipal, membership_id: int) -> dict[str, Any]:
-    """Remove one member. Sessions die at once; the audit row stays."""
+    """Remove one member. Sessions for this workspace die at once; the audit row stays."""
     require_manage_role(principal)
     require_write_allowed(db, scope)
     membership = _target_membership(db, scope, membership_id)
@@ -423,6 +429,7 @@ def remove_member(db: Session, scope: TenantScope, principal: CurrentPrincipal, 
     sessions = db.scalars(
         select(MobileSession).where(
             MobileSession.user_id == membership.user_id,
+            MobileSession.tenant_id == scope.tenant_id,
             MobileSession.revoked_at.is_(None),
         )
     ).all()

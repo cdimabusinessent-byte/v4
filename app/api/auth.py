@@ -4,6 +4,7 @@ from typing import Any, Callable
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -20,6 +21,10 @@ from app.models import TenantAuditEvent, TenantPrivacyRequest
 from app.schemas import MobileAuthLoginRequest, MobileAuthRegisterRequest
 from app.services.entitlements import require_feature
 from app.services.tenancy import TenantScope, record_tenant_audit
+
+
+class _SwitchBody(BaseModel):
+    tenant_id: str = Field(min_length=1, max_length=64)
 
 
 def _principal_scope(result: dict[str, Any]) -> TenantScope:
@@ -148,6 +153,27 @@ def build_auth_router(
         auth: Any = Depends(get_mobile_auth_service),
     ) -> dict[str, Any]:
         return {"revoked": auth.revoke_all_sessions(db, principal, except_session_id=principal.session_id)}
+
+    @router.get("/api/me/workspaces")
+    async def current_workspaces(
+        principal: Any = Depends(require_current_principal),
+        db: Session = Depends(database_dependency),
+        auth: Any = Depends(get_mobile_auth_service),
+    ) -> dict[str, Any]:
+        return {"items": auth.list_workspaces(db, principal.user_id), "current_tenant_id": principal.tenant_id}
+
+    @router.post("/api/me/workspaces/switch")
+    async def switch_workspace(
+        payload: _SwitchBody, request: Request,
+        principal: Any = Depends(require_csrf),
+        db: Session = Depends(database_dependency),
+        auth: Any = Depends(get_mobile_auth_service),
+    ) -> JSONResponse:
+        try:
+            result = auth.switch_workspace_session(db, principal, payload.tenant_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        return _web_session_response(request, result)
 
     @router.get("/api/me/audit")
     async def current_user_audit(

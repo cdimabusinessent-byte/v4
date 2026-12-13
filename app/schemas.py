@@ -135,3 +135,6 @@ class MobileAuthLoginRequest(BaseModel):
     email: str = Field(min_length=3, max_length=255)
     password: str = Field(min_length=1, max_length=255)
     device_name: str | None = Field(default=None, max_length=120)
+    # Optional workspace choice. Without it the session opens the person's
+    # home workspace. A person may also belong to invited workspaces.
+    tenant_id: str | None = Field(default=None, max_length=64)

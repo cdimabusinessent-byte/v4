@@ -26,7 +26,7 @@
         <button class="btn btn--primary" type="button" id="invite-accept">Accept invite</button>
       </div>
       <p class="muted">Sign in with the email this invite was sent to. If you do not have an account yet, <a href="/login">create one first</a> with that email, then open this link again.</p>
-      <p class="muted">Accepting switches this account to the inviting workspace. Your old personal workspace stays saved, but new sign-ins go to the team you joined.</p>
+      <p class="muted">Accepting adds this workspace to your account. Your personal workspace stays working. Choose this workspace when you sign in, or switch to it from your account.</p>
     </div>
   </section>
 </main>
@@ -65,8 +65,8 @@
         method: "POST",
         body: JSON.stringify({ token }),
       });
-      say("You joined. Sign in again to enter the new workspace.");
-      window.setTimeout(() => window.location.assign("/login"), 800);
+      say("You joined. You can switch to the new workspace from your account, or choose it at sign-in.");
+
     } catch (error) {
       say(error.message || "The invite could not be accepted.", true);
     }

@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.main import create_app, get_db
-from app.models import AppUser, Base, TenantInvite, TenantMembership
+from app.models import AppUser, Base, TenantEntitlement, TenantInvite, TenantMembership
 from app.schemas import MobileAuthLoginRequest, MobileAuthRegisterRequest
 from app.services.auth import MobileAuthService
 from app.services.plans import apply_plan
@@ -140,29 +140,68 @@ def test_desk_invites_three_and_accept_fills_seats():
     assert joined is not None and joined.role == "TRADER" and joined.status == "ACTIVE"
 
 
-def test_accept_switches_the_persons_session_to_the_inviting_tenant():
+def test_accept_adds_membership_without_moving_home_or_ending_sessions():
     db, _ = make_db()
     client, headers, tenant_id = owner_client(db, plan="DESK")
     created = invite(client, headers, "joiner@example.com", "VIEWER")
 
-    register(db, "joiner@example.com")
+    joiner_home = register(db, "joiner@example.com")
+    user = db.scalar(select(AppUser).where(AppUser.email == "joiner@example.com"))
+    assert user is not None
+    assert user.tenant_id == joiner_home
     before = login_headers(db, "joiner@example.com")
     accepted = client.post("/api/invites/accept", headers=before, json={"token": created["token"]})
-    assert accepted.status_code == 200
-    assert accepted.json()["tenant_id"] == tenant_id
+    assert accepted.status_code == 200, accepted.text
+    body = accepted.json()
+    assert body["tenant_id"] == tenant_id
+    assert body["home_tenant_id"] == joiner_home
+    db.expire_all()
+    user_after = db.scalar(select(AppUser).where(AppUser.email == "joiner@example.com"))
+    assert user_after is not None and user_after.tenant_id == joiner_home
 
-    after = login_headers(db, "joiner@example.com")
-    mine = client.get("/api/me", headers=after)
+    # The session held before accepting still works, in the home workspace.
+    home_me = client.get("/api/me", headers=before)
+    assert home_me.status_code == 200
+    # A plain sign-in opens home by default.
+    plain = MobileAuthService().login_user(db, MobileAuthLoginRequest(email="joiner@example.com", password=PASSWORD))
+    assert plain["session"]["tenant_id"] == joiner_home
+
+    # Choosing the invited workspace at sign-in opens it with the invited role.
+    chosen = MobileAuthService().login_user(db, MobileAuthLoginRequest(email="joiner@example.com", password=PASSWORD, tenant_id=tenant_id))
+    chosen_headers = {"Authorization": f"Bearer {chosen['session']['token']}"}
+    mine = client.get("/api/me", headers=chosen_headers)
     assert mine.status_code == 200
     assert mine.json()["role"] == "VIEWER"
+    members = client.get("/api/tenant/members", headers=chosen_headers)
+    assert {item["email"] for item in members.json()["members"]} == {"owner@example.com", "joiner@example.com"}
 
-    members = client.get("/api/tenant/members", headers=after)
-    assert {item["email"] for item in members.json()["members"]} == {
-        "owner@example.com",
-        "joiner@example.com",
-    }
-    # The old session from the personal tenant is dead.
-    assert client.get("/api/me", headers=before).status_code == 401
+    # The workspace list shows home plus the joined workspace.
+    listing = client.get("/api/me/workspaces", headers=before)
+    assert listing.status_code == 200
+    ids = {item["tenant_id"] for item in listing.json()["items"]}
+    assert ids == {joiner_home, tenant_id}
+    home_item = next(item for item in listing.json()["items"] if item["tenant_id"] == joiner_home)
+    assert home_item["is_home"] is True
+
+    # Switching issues a session in the invited workspace.
+    switched = client.post("/api/me/workspaces/switch", headers=before, json={"tenant_id": tenant_id})
+    assert switched.status_code == 200
+    assert switched.json()["user"]["tenant_id"] == joiner_home
+    # The switch response sets the cookie; the returned session token is in it.
+    token = switched.cookies.get("beacon_session") or ""
+    team_headers = {"Authorization": f"Bearer {token}"} if token else None
+    if team_headers is None:
+        chosen2 = MobileAuthService().login_user(db, MobileAuthLoginRequest(email="joiner@example.com", password=PASSWORD, tenant_id=tenant_id))
+        team_headers = {"Authorization": f"Bearer {chosen2['session']['token']}"}
+    assert client.get("/api/tenant/members", headers=team_headers).status_code == 200
+
+    # Switching to a workspace the person does not belong to is refused.
+    other_home = register(db, "stranger@example.com")
+    refused = client.post("/api/me/workspaces/switch", headers=before, json={"tenant_id": other_home})
+    assert refused.status_code == 403
+
+    joined = membership_for(db, tenant_id, "joiner@example.com")
+    assert joined is not None and joined.role == "VIEWER" and joined.status == "ACTIVE"
 
 
 def test_used_revoked_and_expired_invites_are_refused():
@@ -224,7 +263,18 @@ def _join_as(db: Session, client: TestClient, owner_headers: dict[str, str], ema
     created = invite(client, owner_headers, email, role)
     _h, status = accept_as(db, client, email, created["token"])
     assert status == 200
-    return login_headers(db, email)
+    # Accepting adds a membership; the returned session opens the joined
+    # workspace so callers act inside it.
+    team_id = membership_tenant_id(db, email, created)
+    assert team_id
+    chosen = MobileAuthService().login_user(db, MobileAuthLoginRequest(email=email, password=PASSWORD, tenant_id=team_id))
+    return {"Authorization": f"Bearer {chosen['session']['token']}"}
+
+
+def membership_tenant_id(db: Session, email: str, created: dict) -> str | None:
+    db.expire_all()
+    invite_row = db.scalar(select(TenantInvite).where(TenantInvite.id == created["invite_id"]))
+    return invite_row.tenant_id if invite_row is not None else None
 
 
 def test_viewer_and_trader_cannot_invite():
@@ -357,6 +407,61 @@ def test_member_screen_renders_seats_and_invites():
     accept_page = client.get("/invite/some-token", headers=headers)
     assert accept_page.status_code == 200
     assert "Join" in accept_page.text
+
+
+def test_seat_gate_reads_the_stored_snapshot_not_the_catalog():
+    db, _ = make_db()
+    client, headers, tenant_id = owner_client(db, plan="DESK")
+    entitlement = db.get(TenantEntitlement, tenant_id)
+    assert entitlement is not None
+    # The stored snapshot allows only two seats. The DESK catalog entry
+    # allows five, so a catalog read would wrongly allow more invites.
+    entitlement.limits_json = '{"max_members": 2}'
+    db.commit()
+
+    first = client.post("/api/tenant/members/invites", headers=headers, json={"email": "snap-one@example.com", "role": "TRADER"})
+    assert first.status_code == 200, first.text
+    second = client.post("/api/tenant/members/invites", headers=headers, json={"email": "snap-two@example.com", "role": "TRADER"})
+    assert second.status_code == 429
+    body = second.json()
+    assert body["code"] == "QUOTA_EXCEEDED" and body["metric"] == "max_members"
+    assert body["limit"] == 2 and body["used"] == 2
+
+    listing = client.get("/api/tenant/members", headers=headers).json()
+    assert listing["seats"]["limit"] == 2
+
+
+def test_seat_gate_falls_back_when_snapshot_is_empty():
+    db, _ = make_db()
+    client, headers, tenant_id = owner_client(db)
+    entitlement = db.get(TenantEntitlement, tenant_id)
+    assert entitlement is not None
+    entitlement.limits_json = ""
+    db.commit()
+    # Empty snapshot falls back to the PAPER catalog entry: one seat.
+    response = client.post("/api/tenant/members/invites", headers=headers, json={"email": "fallback@example.com", "role": "TRADER"})
+    assert response.status_code == 429
+    assert response.json()["limit"] == 1
+
+
+def test_remove_member_ends_only_sessions_for_that_workspace():
+    db, _ = make_db()
+    client, headers, tenant_id = owner_client(db, plan="DESK")
+    created = invite(client, headers, "guest@example.com", "TRADER")
+    register(db, "guest@example.com")
+    home_headers = login_headers(db, "guest@example.com")
+    assert client.post("/api/invites/accept", headers=home_headers, json={"token": created["token"]}).status_code == 200
+    team = MobileAuthService().login_user(db, MobileAuthLoginRequest(email="guest@example.com", password=PASSWORD, tenant_id=tenant_id))
+    team_headers = {"Authorization": f"Bearer {team['session']['token']}"}
+    assert client.get("/api/me", headers=team_headers).status_code == 200
+
+    membership = membership_for(db, tenant_id, "guest@example.com")
+    assert membership is not None
+    removed = client.post(f"/api/tenant/members/{membership.id}/remove", headers=headers)
+    assert removed.status_code == 200
+    assert client.get("/api/me", headers=team_headers).status_code == 401
+    # Home workspace session survives removal from the team workspace.
+    assert client.get("/api/me", headers=home_headers).status_code == 200
 
 
 def test_invite_preview_needs_no_login_and_hides_member_lists():

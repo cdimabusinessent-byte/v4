@@ -94,10 +94,59 @@ class MobileAuthService:
             db.add(user)
             db.commit()
 
-        session = self._create_session(db, user=user, device_name=payload.device_name)
+        session = self._create_session(db, user=user, device_name=payload.device_name, tenant_id=self._resolve_home_or_chosen_tenant(db, user, getattr(payload, "tenant_id", None)))
         return {
             "user": self._serialize_user(user),
             "session": session,
+        }
+
+    def _resolve_home_or_chosen_tenant(self, db: Session, user: AppUser, requested: str | None) -> str:
+        """Home workspace by default, or a chosen workspace the user belongs to."""
+        choice = str(requested or "").strip()
+        if not choice:
+            return user.tenant_id
+        require_active_membership(db, tenant_id=choice, user_id=user.id)
+        return choice
+
+    def list_workspaces(self, db: Session, user_id: int) -> list[dict[str, Any]]:
+        """Every active workspace this person belongs to, home first."""
+        user = db.get(AppUser, user_id)
+        if user is None:
+            return []
+        rows = db.execute(
+            select(TenantMembership, Tenant).join(Tenant, Tenant.id == TenantMembership.tenant_id).where(
+                TenantMembership.user_id == user.id,
+                TenantMembership.status == "ACTIVE",
+            )
+        ).all()
+        items = []
+        for membership, tenant in rows:
+            items.append(
+                {
+                    "id": membership.tenant_id,
+                    "tenant_id": membership.tenant_id,
+                    "name": tenant.name if tenant else membership.tenant_id,
+                    "role": membership.role,
+                    "is_home": membership.tenant_id == user.tenant_id,
+                }
+            )
+        items.sort(key=lambda item: (not item["is_home"], item["name"]))
+        return items
+
+    def switch_workspace_session(self, db: Session, principal: CurrentPrincipal, tenant_id: str) -> dict[str, Any]:
+        """New session in one workspace this person already belongs to."""
+        user = db.get(AppUser, principal.user_id)
+        if user is None or not user.is_active:
+            raise ValueError("Session user is unavailable.")
+        target = str(tenant_id or "").strip()
+        if not target:
+            raise ValueError("A workspace is required.")
+        require_active_membership(db, tenant_id=target, user_id=user.id)
+        session = self._create_session(db, user=user, tenant_id=target)
+        return {
+            "user": self._serialize_user(user),
+            "session": session,
+            "tenant_id": target,
         }
 
     def create_password_reset_token(self, db: Session, email: str) -> str | None:
@@ -206,8 +255,8 @@ class MobileAuthService:
         if user is None or not user.is_active:
             raise ValueError("Session user is unavailable.")
         # A session belongs to one tenant: the tenant on the session row.
-        # Registration stamps the user's home tenant there; an accepted team
-        # invite later switches the user to the tenant that invited them.
+        # Sign-in stamps the chosen workspace (home by default). Accepting a
+        # team invite never rewrites this or the user's home tenant.
         tenant_id = session.tenant_id or user.tenant_id
         membership = require_active_membership(db, tenant_id=tenant_id, user_id=user.id)
         set_database_tenant(db, tenant_id)
@@ -274,12 +323,12 @@ class MobileAuthService:
         db.commit()
         return changed
 
-    def _create_session(self, db: Session, user: AppUser, device_name: str | None = None) -> dict[str, Any]:
+    def _create_session(self, db: Session, user: AppUser, device_name: str | None = None, tenant_id: str | None = None) -> dict[str, Any]:
         self._trim_active_sessions(db, user.owner_id)
         raw_token = secrets.token_urlsafe(32)
         session = MobileSession(
             user_id=user.id,
-            tenant_id=user.tenant_id,
+            tenant_id=str(tenant_id or user.tenant_id),
             owner_id=user.owner_id,
             token_hash=self._hash_token(raw_token),
             device_name=(device_name or "").strip() or None,
