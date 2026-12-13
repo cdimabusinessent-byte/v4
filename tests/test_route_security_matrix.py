@@ -53,6 +53,12 @@ PUBLIC_ROUTES = {
     # catalog values only, never tenant plan state or usage.
     ("/api/plans", "GET"),
     ("/pricing", "GET"),
+    # The provider list names the gateways this deployment can sell through. It
+    # holds no key and no tenant state.
+    ("/api/billing/providers", "GET"),
+    # A provider calls the webhook with no session. The shared secret over the
+    # raw body is the only credential, so an unsigned call gets 401.
+    ("/api/billing/webhook/{provider}", "POST"),
 }
 
 

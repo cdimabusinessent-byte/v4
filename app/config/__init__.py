@@ -138,6 +138,29 @@ class Settings(BaseSettings):
     mobile_auth_rate_limit_window_seconds: int = 60
     mobile_auth_rate_limit_max_attempts: int = 10
 
+    # Billing. Every gateway is optional; a gateway opens when its keys are set.
+    billing_enabled: bool = False
+    billing_provider: str = "stripe"
+    billing_public_url: str = ""
+    billing_trial_days: int = 14
+    billing_dunning_grace_days: int = 7
+    stripe_secret_key: str = ""
+    stripe_webhook_secret: str = ""
+    stripe_portal_return_url: str = ""
+    paystack_secret_key: str = ""
+    paystack_webhook_secret: str = ""
+    paystack_base_url: str = "https://api.paystack.co"
+    coinbase_commerce_api_key: str = ""
+    coinbase_commerce_webhook_secret: str = ""
+    coinbase_commerce_base_url: str = "https://api.commerce.coinbase.com"
+    custom_gateway_name: str = "Custom gateway"
+    custom_gateway_checkout_url: str = ""
+    custom_gateway_portal_url: str = ""
+    custom_gateway_api_key: str = ""
+    custom_gateway_webhook_secret: str = ""
+    custom_gateway_webhook_header: str = "X-Beacon-Signature"
+    custom_gateway_redirect_key: str = "url"
+
     # Risk settings
     risk_max_spread_pips: float = 0.0
     risk_daily_loss_limit_pct: float = 3.0
@@ -383,6 +406,8 @@ class Settings(BaseSettings):
             raise ValueError("Production SaaS requires queued MT5 execution through isolated account workers.")
         if self.legacy_control_api_enabled:
             raise ValueError("Production SaaS requires LEGACY_CONTROL_API_ENABLED=false.")
+        if self.billing_enabled and not self.billing_public_url.strip():
+            raise ValueError("Production billing requires BILLING_PUBLIC_URL for checkout return links.")
 
     @property
     def telegram_is_configured(self) -> bool:

@@ -10,6 +10,7 @@ from fastapi.responses import HTMLResponse, Response
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
+from app.services.billing import billing_context, provider_options
 from app.services.dashboard import DashboardService
 from app.services.entitlements import require_feature, usage_for
 from app.services.plans import FEATURE_LABELS, PLAN_CATALOG, PLAN_NAMES, public_plan_payload, tenant_plan_payload
@@ -151,6 +152,8 @@ def build_dashboard_router(
                         feature: [spec.name for spec in ordered if feature in spec.features]
                         for feature in FEATURE_LABELS
                     },
+                    "billing": billing_context(db, scope.tenant_id),
+                    "providers": provider_options(request.app.state.settings),
                 }
             )
         return templates.TemplateResponse(request=request, name=template_name, context=context)

@@ -2,21 +2,46 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
+from app.services import billing as billing_service
+from app.services.billing import BillingError
 from app.services.plans import public_plan_payload, tenant_plan_payload
+
+BILLING_ROLES = {"OWNER", "ADMIN"}
+
+
+class CheckoutBody(BaseModel):
+    plan_code: str = Field(min_length=2, max_length=40)
+    provider: str | None = Field(default=None, max_length=20)
+
+
+class TrialBody(BaseModel):
+    plan_code: str = Field(min_length=2, max_length=40)
+
+
+def _billing_actor(principal: Any) -> Any:
+    role = str(getattr(principal, "role", "") or "").upper()
+    if role not in BILLING_ROLES:
+        raise HTTPException(status_code=403, detail="Only the account owner can change billing.")
+    return principal
 
 
 def build_billing_router(
     *,
     operator_dependency: Callable[..., Any],
+    write_dependency: Callable[..., Any],
     database_dependency: Callable[..., Any],
 ) -> APIRouter:
-    """Plan and membership endpoints.
+    """Plan, checkout, portal, invoice and webhook endpoints.
 
     ``/api/plans`` is public: it is the pricing page data and contains only
     catalog values. ``/api/billing/plan`` is tenant-scoped and returns the
     stored snapshot, so the browser never derives a feature list by itself.
+    ``/api/billing/webhook/{provider}`` is the one endpoint without a session:
+    the provider signs the raw body with a shared secret.
     """
     router = APIRouter(tags=["billing"])
 
@@ -33,5 +58,106 @@ def build_billing_router(
         tenant_id = request.state.principal.tenant_id
         payload = tenant_plan_payload(db, tenant_id)
         return {"schema_version": "1.0", **payload}
+
+    @router.get("/api/billing/providers")
+    async def providers(request: Request) -> dict[str, Any]:
+        return {
+            "schema_version": "1.0",
+            **billing_service.provider_options(request.app.state.settings),
+        }
+
+    @router.post("/api/billing/checkout")
+    async def checkout(
+        payload: CheckoutBody,
+        request: Request,
+        _: Any = Depends(write_dependency),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        principal = _billing_actor(request.state.principal)
+        try:
+            result = billing_service.start_checkout(
+                db,
+                request.app.state.settings,
+                tenant_id=principal.tenant_id,
+                email=principal.email,
+                plan_code=payload.plan_code,
+                provider=payload.provider,
+            )
+        except BillingError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"schema_version": "1.0", **result}
+
+    @router.post("/api/billing/portal")
+    async def portal(
+        request: Request,
+        _: Any = Depends(write_dependency),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        principal = _billing_actor(request.state.principal)
+        try:
+            result = billing_service.start_portal(
+                db, request.app.state.settings, tenant_id=principal.tenant_id
+            )
+        except BillingError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"schema_version": "1.0", **result}
+
+    @router.get("/api/billing/invoices")
+    async def invoices(
+        request: Request,
+        _: None = Depends(operator_dependency),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        tenant_id = request.state.principal.tenant_id
+        items = billing_service.tenant_invoices(db, tenant_id)
+        return {"schema_version": "1.0", "items": items, "total": len(items)}
+
+    @router.post("/api/billing/trial")
+    async def trial(
+        payload: TrialBody,
+        request: Request,
+        _: Any = Depends(write_dependency),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        principal = _billing_actor(request.state.principal)
+        try:
+            result = billing_service.start_trial(
+                db,
+                request.app.state.settings,
+                tenant_id=principal.tenant_id,
+                plan_code=payload.plan_code,
+            )
+        except BillingError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"schema_version": "1.0", **result}
+
+    @router.post("/api/billing/webhook/{provider}")
+    async def webhook(provider: str, request: Request, db: Session = Depends(database_dependency)) -> dict[str, Any]:
+        raw = await request.body()
+        try:
+            result = billing_service.record_webhook(
+                db,
+                request.app.state.settings,
+                provider,
+                dict(request.headers),
+                raw,
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=401, detail=str(exc)) from exc
+        except BillingError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"schema_version": "1.0", **result}
+
+    @router.post("/api/billing/maintenance")
+    async def maintenance(
+        request: Request,
+        _: None = Depends(operator_dependency),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        principal = request.state.principal
+        if str(getattr(principal, "role", "")).upper() != "PLATFORM_ADMIN":
+            raise HTTPException(status_code=403, detail="Platform administrator access required.")
+        result = billing_service.run_maintenance(db, request.app.state.settings)
+        return {"schema_version": "1.0", **result}
 
     return router

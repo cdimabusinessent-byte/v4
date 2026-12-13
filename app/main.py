@@ -584,6 +584,7 @@ def create_app() -> FastAPI:
     app.include_router(
         build_billing_router(
             operator_dependency=require_current_principal,
+            write_dependency=require_csrf,
             database_dependency=get_db,
         )
     )

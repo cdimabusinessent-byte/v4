@@ -126,7 +126,8 @@ Migrations, split so each phase stays small:
 
 - **27 `20261213_000027_saas_plans`** (done): `plans` + seed, `subscriptions` + RLS, the four entitlement columns, backfill of every existing tenant.
 - **28 `20261213_000028_usage_counters`** (done): metered use per tenant, metric and month, with RLS.
-- **29+ (later)**: `subscription_events`, `tenant_invites`, `invoices`.
+- **29 `20261213_000029_billing_gateways`** (done): `billing_webhook_events`, `invoices`, `subscriptions.trial_used`, with RLS.
+- **30+ (later)**: `tenant_invites`.
 
 ---
 
@@ -197,16 +198,18 @@ Seat rules: seats come from the plan. Inviting past the seat count returns `QUOT
 
 **Provider choice: Stripe.** The plan needs hosted Checkout, a customer portal, proration, trials, tax, and webhooks. No billing service in the tool catalog covers it, so this is a direct integration, not a managed pick from the catalog.
 
+**Decision (M4, done):** the plan is not tied to one payment company. One interface, four adapters: Stripe, Paystack, Coinbase Commerce, and a custom signed gateway for Bybit Pay or an own checkout. A gateway opens when its own keys are set.
+
 | Piece | Decision |
 |---|---|
-| Checkout | Stripe Checkout session, one price per plan and interval, `client_reference_id` = `tenant_id` |
-| Portal | Stripe Billing Portal for card change, invoices, cancellation |
-| Webhooks | `/api/billing/webhook`, signature verified, `subscription_events` inbox, idempotent by `provider_event_id`, retried safely |
-| Trial | 14 days, no card for `PAPER` upgrade to `TRADER` trial; one trial per user + payment method fingerprint |
-| Tax | Stripe Tax on; prices shown excluding tax, total shown at checkout |
-| Dunning | Stripe smart retries; `PAST_DUE` sets snapshot `READ_ONLY` after 7 days |
+| Checkout | The server asks the chosen provider for a hosted page and returns the link. Plan, tenant and price are in the request; the browser never gets a key. |
+| Portal | Stripe Billing Portal where the provider has one. Paystack and Coinbase send the customer to their own receipt. A custom gateway can set `CUSTOM_GATEWAY_PORTAL_URL`. |
+| Webhooks | `POST /api/billing/webhook/{provider}`, signature verified over the raw body, `billing_webhook_events` inbox, idempotent by `(provider, provider_event_id)` |
+| Trial | 14 days, no card, one per tenant (`subscriptions.trial_used`). The maintenance job ends it to `PAPER` + `READ_ONLY`. |
+| Tax | Set at the provider. Beacon shows the plan price. |
+| Dunning | A failed payment keeps the plan for `BILLING_DUNNING_GRACE_DAYS` (7), then the job sets `READ_ONLY` |
 | Refunds | Manual, audited; no in-app refund button |
-| Secrets | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_*` in env; never in the database or the browser |
+| Secrets | Provider keys in env only: `STRIPE_*`, `PAYSTACK_*`, `COINBASE_COMMERCE_*`, `CUSTOM_GATEWAY_*`; never in the database or the browser |
 
 Card data never reaches Beacon. The webhook is the only writer of subscription state, except a platform-operator manual grant, which writes `source=MANUAL_GRANT` and an audit row.
 
@@ -296,7 +299,7 @@ Grouped by why they matter. Each one is a provision, not a promise.
 | **M1 — Catalog and snapshot** | **Done.** `plans` + seed, `subscriptions`, the four `tenant_entitlements` columns, migration 27, `app/services/plans.py`, `GET /api/plans`, `GET /api/billing/plan`, `tests/test_saas_plans.py` | PAPER/TRADER/DESK/ENTERPRISE resolve from one row; migration backfills an existing tenant; upgrade and downgrade proven on SQLite |
 | **M2 — Enforcement** | **Done.** `app/services/entitlements.py` (`require_feature`, `require_quota`, `consume_quota`, `require_write_allowed`), the 402/429/403 handlers, gates on research, exports, automation commands and the second profile, `tests/test_plan_gating.py` | A PAPER tenant gets 402 on portfolio backtests, CSV export and automation; a full quota gets 429 with `resets_at`; a read-only membership keeps reads; the emergency halt is never gated |
 | **M3 — UI lock layer** | **Done.** Plan badge in the top bar, `partials/locked_panel.html`, locked panels on Command Center (`exec.auto`), Research Lab (`research.portfolio`, `data.export`), Positions (`data.export`) and Administration (`profiles.multi`), public `/pricing`, read-only `/ui/billing`, and a "Plan & usage" nav entry | Locked features are visible and name the plan that unlocks them; the billing page shows the same payload as `GET /api/billing/plan` |
-| **M4 — Billing** | Stripe Checkout, portal, webhook inbox, trial, dunning, invoices mirror | A test-mode upgrade changes the snapshot within one webhook |
+| **M4 — Billing** | **Done.** Checkout, portal, webhook inbox, trial, dunning and the invoice mirror behind four gateways: Stripe, Paystack, Coinbase Commerce and a custom signed gateway. Module `app/services/billing.py` and `app/services/billing_gateways.py`; migration 29. | A signed webhook changes the snapshot once; a replay changes nothing; a trial or a failed payment reaches `READ_ONLY` through the maintenance job |
 | **M5 — Members and seats** | invites, roles, seat quotas, member screen | A DESK tenant invites 3 people; a PAPER tenant is refused at 1 |
 | **M6 — Product extras** | onboarding, notifications, API keys, status page, legal pages | Checklist and notifications live; API key works for DESK |
 

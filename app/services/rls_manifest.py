@@ -7,6 +7,7 @@ Keep this manifest in sync with the migrations that enable row-level security:
 * ``20261202_000022_execution_cost_tenant`` - execution-cost tables
 * ``20261213_000027_saas_plans`` - subscriptions
 * ``20261213_000028_usage_counters`` - usage counters
+* ``20261213_000029_billing_gateways`` - billing webhook inbox and invoices
 
 Every table in this tuple must have a ``tenant_id`` column, ``ENABLE ROW LEVEL
 SECURITY``, ``FORCE ROW LEVEL SECURITY``, and at least one policy. Tables that
@@ -21,6 +22,7 @@ from __future__ import annotations
 
 RLS_TENANT_TABLES: tuple[str, ...] = (
     "account_risk_ledger",
+    "billing_webhook_events",
     "alert_deliveries",
     "broker_fill_journal",
     "broker_position_journal",
@@ -28,6 +30,7 @@ RLS_TENANT_TABLES: tuple[str, ...] = (
     "execution_cost_observations",
     "execution_cost_profiles",
     "execution_requests",
+    "invoices",
     "mt5_execution_jobs",
     "mt5_profiles",
     "mt5_worker_leases",

@@ -1,0 +1,480 @@
+"""Billing state machine: checkout, portal, webhook inbox, trial and invoices.
+
+The payment provider is the source of truth for money. This module is the
+source of truth for access: only a verified webhook, a platform-operator grant,
+or the trial and dunning job writes a subscription.
+
+Flow of one payment:
+
+1. ``start_checkout`` asks the provider for a hosted page and returns its link.
+2. The customer pays on the provider's page. Card data never reaches Beacon.
+3. The provider calls ``POST /api/billing/webhook/{provider}``.
+4. ``record_webhook`` checks the signature, writes the event once, and applies
+   it to the subscription and the entitlement snapshot.
+"""
+
+from __future__ import annotations
+
+import json
+import uuid
+from datetime import UTC, datetime, timedelta
+from typing import Any, Callable, Mapping
+from urllib.parse import urlencode
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models import BillingWebhookEvent, Invoice, Subscription, Tenant, TenantEntitlement
+from app.services import billing_gateways as gateways
+from app.services.plans import (
+    DEFAULT_PLAN_CODE,
+    PLAN_CATALOG,
+    apply_plan,
+    public_plan_payload,
+    tenant_plan_payload,
+)
+
+Poster = Callable[..., Any]
+
+DEFAULT_TRIAL_DAYS = 14
+DEFAULT_DUNNING_GRACE_DAYS = 7
+
+_PROVIDER_STATUS = {
+    "ACTIVE": "ACTIVE",
+    "TRIALING": "ACTIVE",
+    "PAST_DUE": "ACTIVE",
+    "UNPAID": "READ_ONLY",
+    "INCOMPLETE_EXPIRED": "READ_ONLY",
+    "CANCELED": "ACTIVE",
+    "PAUSED": "READ_ONLY",
+}
+
+
+class BillingError(RuntimeError):
+    """A billing request the caller must answer with a 4xx, not a 500."""
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _aware(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
+def _post(url: str, *, headers: dict[str, str], data: Any = None, json: Any = None, timeout: float = 10.0) -> Any:
+    import requests
+
+    return requests.post(url, headers=headers, data=data, json=json, timeout=timeout)
+
+
+def _send(request: gateways.CheckoutRequest, settings: Any, poster: Poster | None = None) -> str:
+    """Send one provider request and return the link it points at."""
+    caller = poster or _post
+    headers = dict(request.headers)
+    if request.form:
+        headers.setdefault("Content-Type", "application/x-www-form-urlencoded")
+        answer = caller(
+            request.url,
+            headers=headers,
+            data=urlencode(request.body),
+            timeout=settings.request_timeout_seconds,
+        )
+    else:
+        headers.setdefault("Content-Type", "application/json")
+        answer = caller(
+            request.url,
+            headers=headers,
+            json=request.body,
+            timeout=settings.request_timeout_seconds,
+        )
+    if not getattr(answer, "ok", False):
+        raise BillingError(
+            f"The payment provider refused the request (HTTP {getattr(answer, 'status_code', '?')})."
+        )
+    try:
+        payload = answer.json()
+    except ValueError as exc:
+        raise BillingError("The payment provider sent an answer that is not JSON.") from exc
+    value: Any = payload
+    for key in request.redirect_keys:
+        value = value.get(key) if isinstance(value, dict) else None
+    if not isinstance(value, str) or not value.startswith("http"):
+        raise BillingError("The payment provider did not return a checkout link.")
+    return value
+
+
+def _public_url(settings: Any, path: str) -> str:
+    base = str(getattr(settings, "billing_public_url", "") or "").rstrip("/")
+    return f"{base}{path}" if base else path
+
+
+def provider_options(settings: Any) -> dict[str, Any]:
+    """The gateways this deployment can sell through, without any secret."""
+    options = [
+        {
+            "code": gateway.code,
+            "label": gateway.label,
+            "description": gateway.description,
+            "portal": gateway.portal,
+            "trial": gateway.trial,
+        }
+        for gateway in gateways.gateway_options(settings)
+    ]
+    return {
+        "enabled": bool(options),
+        "default": gateways.resolve_provider(settings, None) if options else "",
+        "trial_days": int(getattr(settings, "billing_trial_days", DEFAULT_TRIAL_DAYS) or 0),
+        "providers": options,
+    }
+
+
+def start_checkout(
+    db: Session,
+    settings: Any,
+    *,
+    tenant_id: str,
+    email: str,
+    plan_code: str,
+    provider: str | None = None,
+    poster: Poster | None = None,
+) -> dict[str, Any]:
+    """Open a hosted checkout page for one paid plan."""
+    code = (plan_code or "").strip().upper()
+    spec = PLAN_CATALOG.get(code)
+    if spec is None or not spec.is_public:
+        raise BillingError("That plan does not exist.")
+    if spec.price_cents <= 0:
+        raise BillingError("That plan has no price. Ask support for a quotation.")
+    chosen = gateways.resolve_provider(settings, provider)
+    if not chosen:
+        raise BillingError("Billing is not open yet. Ask support to grant a plan.")
+    reference = f"beacon-{tenant_id[:12]}-{uuid.uuid4().hex[:12]}"
+    request = gateways.checkout_request(
+        settings,
+        chosen,
+        tenant_id=tenant_id,
+        email=email,
+        plan_code=spec.code,
+        plan_name=spec.name,
+        amount_cents=spec.price_cents,
+        currency=spec.currency,
+        interval=spec.interval,
+        success_url=_public_url(settings, "/ui/billing?checkout=done"),
+        cancel_url=_public_url(settings, "/ui/billing?checkout=canceled"),
+        reference=reference,
+    )
+    url = _send(request, settings, poster)
+    # The provider is written on the subscription only when its webhook first
+    # confirms a payment. A browser callback proves nothing.
+    return {"provider": chosen, "url": url, "reference": reference, "plan_code": spec.code}
+
+
+def start_portal(
+    db: Session,
+    settings: Any,
+    *,
+    tenant_id: str,
+    poster: Poster | None = None,
+) -> dict[str, Any]:
+    """Open the provider's own page for cards, invoices and cancellation."""
+    subscription = db.get(Subscription, tenant_id)
+    provider = (subscription.provider if subscription else "") or ""
+    if provider in {"", "internal"}:
+        raise BillingError("This account has no payment provider yet. Pay for a plan first.")
+    customer_id = (subscription.provider_customer_id if subscription else "") or ""
+    request = gateways.portal_request(
+        settings,
+        provider,
+        customer_id=customer_id,
+        return_url=_public_url(settings, "/ui/billing"),
+    )
+    if request is None:
+        raise BillingError("This provider has no customer portal. Read your invoices here.")
+    if not request.redirect_keys:
+        return {"provider": provider, "url": request.url}
+    return {"provider": provider, "url": _send(request, settings, poster)}
+
+
+def _tenant_for_customer(db: Session, provider: str, customer_id: str | None) -> str | None:
+    if not customer_id:
+        return None
+    return db.scalar(
+        select(Subscription.tenant_id).where(
+            Subscription.provider == provider,
+            Subscription.provider_customer_id == customer_id,
+        )
+    )
+
+
+def _set_entitlement_status(db: Session, tenant_id: str, status: str) -> None:
+    entitlement = db.get(TenantEntitlement, tenant_id)
+    if entitlement is not None:
+        entitlement.status = status
+        db.add(entitlement)
+
+
+def _record_invoice(db: Session, tenant_id: str, event: gateways.BillingEvent, now: datetime) -> None:
+    if not event.invoice_id:
+        return
+    row = db.get(Invoice, {"provider": event.provider, "provider_invoice_id": event.invoice_id})
+    if row is None:
+        row = Invoice(
+            provider=event.provider,
+            provider_invoice_id=event.invoice_id,
+            tenant_id=tenant_id,
+            created_at=now,
+        )
+        db.add(row)
+    row.tenant_id = tenant_id
+    row.amount_cents = int(event.amount_cents or 0)
+    row.currency = (event.currency or "USD").upper()[:3]
+    row.status = "PAID" if event.kind == gateways.PAID else "OPEN"
+    row.period_end = event.period_end
+    row.hosted_url = event.hosted_url
+    row.pdf_url = event.pdf_url
+
+
+def _downgrade(db: Session, tenant_id: str, *, status: str = "ACTIVE", source: str = "PLAN") -> None:
+    apply_plan(db, tenant_id, DEFAULT_PLAN_CODE, status=status, source=source)
+    subscription = db.get(Subscription, tenant_id)
+    if subscription is not None:
+        subscription.cancel_at_period_end = False
+        subscription.ended_at = _now()
+        db.add(subscription)
+
+
+def _apply(db: Session, event: gateways.BillingEvent, tenant_id: str, now: datetime) -> None:
+    subscription = db.get(Subscription, tenant_id)
+    if subscription is None:
+        subscription = Subscription(tenant_id=tenant_id, plan_code=DEFAULT_PLAN_CODE, seats=1)
+        db.add(subscription)
+        db.flush()
+
+    if event.kind == gateways.FAILED:
+        # Grace: the snapshot stays ACTIVE until the dunning job acts.
+        subscription.status = "PAST_DUE"
+        db.add(subscription)
+        return
+
+    plan_code = (event.plan_code or subscription.plan_code or DEFAULT_PLAN_CODE).upper()
+    entitlement_status = _PROVIDER_STATUS.get((event.status or "").upper(), "ACTIVE")
+
+    if event.kind == gateways.CANCELED:
+        subscription.cancel_at_period_end = True
+        subscription.status = "CANCELED"
+        if event.period_end:
+            subscription.current_period_end = event.period_end
+        db.add(subscription)
+        if not event.period_end or event.period_end <= now:
+            _downgrade(db, tenant_id)
+        return
+
+    if event.kind not in {gateways.PAID, gateways.UPDATED}:
+        return
+
+    if event.kind == gateways.PAID:
+        entitlement_status = "ACTIVE"
+    apply_plan(db, tenant_id, plan_code, status=entitlement_status, source="PROVIDER")
+    subscription = db.get(Subscription, tenant_id)
+    if subscription is None:
+        return
+    subscription.provider = event.provider
+    subscription.status = "ACTIVE" if event.kind == gateways.PAID else (event.status or "ACTIVE")
+    if event.customer_id:
+        subscription.provider_customer_id = event.customer_id
+    if event.subscription_id:
+        subscription.provider_subscription_id = event.subscription_id
+    if event.period_end:
+        subscription.current_period_end = event.period_end
+    if event.cancel_at_period_end is not None:
+        subscription.cancel_at_period_end = event.cancel_at_period_end
+    if event.kind == gateways.PAID:
+        subscription.trial_ends_at = None
+    db.add(subscription)
+    _record_invoice(db, tenant_id, event, now)
+
+
+def record_webhook(
+    db: Session,
+    settings: Any,
+    provider: str,
+    headers: Mapping[str, str],
+    raw: bytes,
+    *,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Verify, store once, then apply one provider event."""
+    code = (provider or "").strip().lower()
+    if code not in gateways.GATEWAY_CODES:
+        raise BillingError("Unknown payment provider.")
+    if not gateways.is_enabled(settings, code):
+        raise BillingError("This payment provider is not open.")
+    if not gateways.verify_webhook(settings, code, headers, raw):
+        raise PermissionError("Webhook signature mismatch.")
+    try:
+        payload = json.loads(raw.decode() if isinstance(raw, bytes) else raw)
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise BillingError("The event body is not JSON.") from exc
+    if not isinstance(payload, dict):
+        raise BillingError("The event body is not a JSON object.")
+    event = gateways.parse_event(code, payload)
+    if event is None:
+        raise BillingError("The event has no identifier.")
+
+    seen = db.scalar(
+        select(BillingWebhookEvent.id).where(
+            BillingWebhookEvent.provider == code,
+            BillingWebhookEvent.provider_event_id == event.event_id,
+        )
+    )
+    if seen is not None:
+        return {"status": "duplicate", "provider": code, "event_id": event.event_id}
+
+    stamp = now or _now()
+    row = BillingWebhookEvent(
+        provider=code,
+        provider_event_id=event.event_id,
+        kind=event.kind,
+        status="RECEIVED",
+        tenant_id=event.tenant_id,
+        payload_json=json.dumps(payload)[:20000],
+        received_at=stamp,
+    )
+    db.add(row)
+    try:
+        db.flush()
+    except Exception:
+        db.rollback()
+        return {"status": "duplicate", "provider": code, "event_id": event.event_id}
+
+    if event.kind == gateways.IGNORED:
+        row.status = "IGNORED"
+        row.processed_at = stamp
+        db.commit()
+        return {"status": "ignored", "provider": code, "event_id": event.event_id}
+
+    tenant_id = event.tenant_id or _tenant_for_customer(db, code, event.customer_id)
+    if tenant_id and db.get(Tenant, tenant_id) is None:
+        tenant_id = None
+    if not tenant_id:
+        row.status = "FAILED"
+        row.error = "No tenant matches this event."
+        row.processed_at = stamp
+        db.commit()
+        return {"status": "unmatched", "provider": code, "event_id": event.event_id}
+
+    row.tenant_id = tenant_id
+    try:
+        _apply(db, event, tenant_id, stamp)
+    except BillingError as exc:
+        row.status = "FAILED"
+        row.error = str(exc)[:255]
+    else:
+        row.status = "APPLIED"
+        row.processed_at = stamp
+    db.commit()
+    return {
+        "status": row.status.lower(),
+        "provider": code,
+        "event_id": event.event_id,
+        "tenant_id": tenant_id,
+        "kind": event.kind,
+    }
+
+
+def start_trial(db: Session, settings: Any, *, tenant_id: str, plan_code: str) -> dict[str, Any]:
+    """Give one paid plan a free trial, once per tenant, with no card."""
+    days = int(getattr(settings, "billing_trial_days", DEFAULT_TRIAL_DAYS) or 0)
+    if days <= 0:
+        raise BillingError("Trials are closed.")
+    code = (plan_code or "").strip().upper()
+    spec = PLAN_CATALOG.get(code)
+    if spec is None or spec.price_cents <= 0:
+        raise BillingError("That plan has no trial.")
+    subscription = db.get(Subscription, tenant_id)
+    if subscription is None:
+        subscription = Subscription(tenant_id=tenant_id, plan_code=DEFAULT_PLAN_CODE, seats=1)
+        db.add(subscription)
+    if subscription.trial_used:
+        raise BillingError("This account already used its trial.")
+    ends = _now() + timedelta(days=days)
+    apply_plan(db, tenant_id, spec.code, status="ACTIVE", source="TRIAL")
+    subscription = db.get(Subscription, tenant_id)
+    assert subscription is not None
+    subscription.trial_used = True
+    subscription.trial_ends_at = ends
+    subscription.status = "TRIALING"
+    db.add(subscription)
+    db.commit()
+    return {
+        "plan_code": spec.code,
+        "status": "TRIALING",
+        "trial_ends_at": ends.isoformat(),
+        "trial_days": days,
+    }
+
+
+def run_maintenance(db: Session, settings: Any, *, now: datetime | None = None) -> dict[str, int]:
+    """End finished trials, apply dunning, and close cancelled periods.
+
+    Called by a scheduled job. Safe to run twice: every step checks state.
+    """
+    stamp = now or _now()
+    grace = int(getattr(settings, "billing_dunning_grace_days", DEFAULT_DUNNING_GRACE_DAYS) or 0)
+    trials = dunning = closed = 0
+    for subscription in db.scalars(select(Subscription)).all():
+        tenant_id = subscription.tenant_id
+        trial_end = _aware(subscription.trial_ends_at)
+        period_end = _aware(subscription.current_period_end)
+        if subscription.status == "TRIALING" and trial_end and trial_end <= stamp:
+            _downgrade(db, tenant_id, status="READ_ONLY", source="TRIAL")
+            subscription = db.get(Subscription, tenant_id) or subscription
+            subscription.status = "TRIAL_ENDED"
+            db.add(subscription)
+            trials += 1
+            continue
+        if subscription.status == "PAST_DUE" and grace >= 0:
+            changed = _aware(subscription.updated_at) or stamp
+            if (stamp - changed) >= timedelta(days=grace):
+                _set_entitlement_status(db, tenant_id, "READ_ONLY")
+                dunning += 1
+                continue
+        if subscription.cancel_at_period_end and period_end and period_end <= stamp:
+            _downgrade(db, tenant_id)
+            closed += 1
+    db.commit()
+    return {"trials_ended": trials, "dunning_read_only": dunning, "periods_closed": closed}
+
+
+def tenant_invoices(db: Session, tenant_id: str, limit: int = 50) -> list[dict[str, Any]]:
+    rows = db.scalars(
+        select(Invoice)
+        .where(Invoice.tenant_id == tenant_id)
+        .order_by(Invoice.created_at.desc())
+        .limit(max(1, min(limit, 200)))
+    ).all()
+    return [
+        {
+            "provider": row.provider,
+            "invoice_id": row.provider_invoice_id,
+            "amount_cents": row.amount_cents,
+            "currency": row.currency,
+            "status": row.status,
+            "created_at": row.created_at.isoformat() if row.created_at else None,
+            "hosted_url": row.hosted_url,
+            "pdf_url": row.pdf_url,
+        }
+        for row in rows
+    ]
+
+
+def billing_context(db: Session, tenant_id: str) -> dict[str, Any]:
+    """Everything the billing page and the plan gate read."""
+    return {
+        "plan": tenant_plan_payload(db, tenant_id),
+        "plans": public_plan_payload(),
+        "invoices": tenant_invoices(db, tenant_id),
+    }

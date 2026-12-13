@@ -1,5 +1,23 @@
 # Development Changelog
 
+## 2026-12-13 — Billing: checkout, portal, webhook inbox, trial, invoices (M4)
+
+- Billing is not tied to one payment company. Four gateways sit behind one interface in `app/services/billing_gateways.py`:
+  - `stripe` — card checkout and the Stripe billing portal.
+  - `paystack` — card and bank transfer, signed with SHA512.
+  - `coinbase` — crypto through Coinbase Commerce.
+  - `custom` — any hosted checkout that takes a JSON POST and signs its webhook with a shared secret (Bybit Pay, an own gateway).
+- A gateway opens only when its own keys are set. `GET /api/billing/providers` lists the open ones. No key ever reaches the browser.
+- `POST /api/billing/checkout` asks the provider for a hosted page and returns its link. The server holds the secret key. `POST /api/billing/portal` opens the provider's own page for cards, invoices and cancellation.
+- `POST /api/billing/webhook/{provider}` checks the signature over the raw body. A bad or missing signature gets 401 and writes nothing.
+- New `billing_webhook_events` table is the inbox. `(provider, provider_event_id)` is unique, so a provider retry changes the plan once and stores one row.
+- New `invoices` table mirrors the provider invoices. `GET /api/billing/invoices` is tenant-scoped; `GET /api/ui/*` never mixes tenants.
+- Trial: `POST /api/billing/trial` starts one free trial per account (`subscriptions.trial_used`). The maintenance job ends it to `PAPER` and `READ_ONLY`.
+- Dunning: a failed payment keeps the plan for the grace days, then the job sets `READ_ONLY`. Reads and exits stay open.
+- Migration `20261213_000029_billing_gateways`: the two tables, `subscriptions.trial_used`, and a forced RLS policy on each new table. The two tables are in `app/services/rls_manifest.py`.
+- `/ui/billing` now has a Change plan panel (provider choice, plan buttons, trial), a Manage payment button, and an invoice table.
+- Evidence: `361 passed, 17 deselected` before the route-matrix entry, `tests/test_billing_gateways.py` 14 pass, route matrix 7 pass. Seen in a browser on a local server with Stripe keys set: the plan buttons, trial offer, invoice row and provider choice render; Manage payment reported the provider error in the panel.
+
 ## 2026-12-13 — Plan refusals render as a panel, not raw JSON
 
 - `api-client.js` keeps the answer body on the error (`error.payload`), so a page can read the code.
