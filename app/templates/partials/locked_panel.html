@@ -1,0 +1,16 @@
+{# A locked feature stays visible. It names the plan that unlocks it and never
+   covers a number or a safety control. Use:
+     {% from "partials/locked_panel.html" import locked_panel %}
+     {{ locked_panel("Portfolio backtests", "Run many symbols together.", ['TRADER','DESK','ENTERPRISE'], plan_names) }}
+#}
+{% macro locked_panel(title, detail, required_plans, plan_names) %}
+<section class="locked-panel" role="note" aria-label="Locked feature">
+  <div class="locked-panel__body">
+    <div class="eyebrow">Plan upgrade</div>
+    <h3>{{ title }}</h3>
+    <p>{{ detail }}</p>
+    <p class="muted">Included from {{ plan_names.get(required_plans|first, required_plans|first) }} and higher plans.</p>
+  </div>
+  <a class="btn btn--primary" href="/pricing">Compare plans</a>
+</section>
+{% endmacro %}

@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Plan & usage · {{ settings.app_name }}{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <div class="eyebrow">Membership</div>
+    <h1>Plan and usage</h1>
+    <p>Your plan decides which workspaces act and which stay locked. Reads and exits always stay open.</p>
+  </div>
+  <span class="badge badge--{{ 'healthy' if plan.status == 'ACTIVE' else 'warning' }}">{{ plan.status|replace('_', ' ') }}</span>
+</header>
+
+<section class="grid grid--3">
+  <article class="panel">
+    <header class="panel-header"><div><h2 class="panel-title">Current plan</h2><div class="panel-subtitle">Set by your subscription.</div></div></header>
+    <div class="panel-body stack">
+      <div><span class="muted">Plan</span><div class="metric-value">{{ plan.plan.name }}</div></div>
+      <div><span class="muted">Price</span><div>{{ ('$%.2f'|format(plan.plan.price_cents / 100)) if plan.plan.price_cents else 'Free' }} per {{ plan.plan.interval|lower }}</div></div>
+      <div><span class="muted">Granted by</span><div>{{ 'Subscription' if plan.source == 'PLAN' else plan.source|replace('_', ' ')|title }}</div></div>
+      <div><span class="muted">Seats</span><div>{{ plan.subscription.seats if plan.subscription else 1 }}</div></div>
+    </div>
+  </article>
+
+  <article class="panel">
+    <header class="panel-header"><div><h2 class="panel-title">Renewal</h2><div class="panel-subtitle">Money is handled by the payment provider, not here.</div></div></header>
+    <div class="panel-body stack">
+      {% if plan.subscription and plan.subscription.trial_ends_at %}
+      <div><span class="muted">Trial ends</span><div>{{ plan.subscription.trial_ends_at[:10] }}</div></div>
+      {% elif plan.subscription and plan.subscription.current_period_end %}
+      <div><span class="muted">Current period ends</span><div>{{ plan.subscription.current_period_end[:10] }}</div></div>
+      {% if plan.subscription.cancel_at_period_end %}<div class="warning-text">Cancels at the end of this period.</div>{% endif %}
+      {% else %}
+      <div><span class="muted">Renewal</span><div>The free plan does not expire.</div></div>
+      {% endif %}
+      <p class="muted">Changing a plan is not open in this release. Ask support and an operator can grant it.</p>
+    </div>
+  </article>
+
+  <article class="panel">
+    <header class="panel-header"><div><h2 class="panel-title">Research runs this month</h2><div class="panel-subtitle">Counted by the server.</div></div></header>
+    <div class="panel-body stack">
+      <div class="metric-value">{{ usage.used }} <span class="muted">of</span> {{ usage.limit if usage.limit else 'no limit' }}</div>
+      {% if usage.limit %}
+      <div class="meter" role="img" aria-label="{{ usage.used }} of {{ usage.limit }} research runs used">
+        <span style="width: {{ [100, (usage.used / usage.limit * 100)|round(0, 'floor')|int]|min }}%"></span>
+      </div>
+      <div class="muted">Resets {{ usage.resets_at[:10] }}</div>
+      {% endif %}
+      {% if plan.limits.max_profiles %}<div class="muted">Profiles: {{ plan.limits.max_profiles }} · Active workers: {{ plan.limits.max_active_workers }}</div>{% endif %}
+    </div>
+  </article>
+</section>
+
+<section class="panel">
+  <header class="panel-header"><div><h2 class="panel-title">What your plan includes</h2><div class="panel-subtitle">Locked features stay visible and name the plan that unlocks them.</div></div><a href="/pricing">Compare plans</a></header>
+  <div class="table-shell">
+    <table class="data-table">
+      <thead><tr><th>Feature</th><th>Status</th><th>Unlocked by</th></tr></thead>
+      <tbody>
+        {% for feature, label in feature_labels.items() %}{% if feature != 'strategies.publish' %}
+        {% set unlocked = feature in plan.features %}
+        <tr>
+          <td><strong>{{ label }}</strong><div class="dim mono">{{ feature }}</div></td>
+          <td><span class="badge badge--{{ 'healthy' if unlocked else 'info' }}">{{ 'Included' if unlocked else 'Locked' }}</span></td>
+          <td>{% if unlocked %}Your plan{% else %}{{ unlock_plans.get(feature, [])|join(', ') or '—' }}{% endif %}</td>
+        </tr>
+        {% endif %}{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel">
+  <header class="panel-header"><div><h2 class="panel-title">All plans</h2><div class="panel-subtitle">Launch prices. Tax is shown at checkout when billing opens.</div></div></header>
+  <div class="table-shell">
+    <table class="data-table">
+      <thead><tr><th>Plan</th><th>Price</th><th>Profiles</th><th>Live workers</th><th>Members</th><th>Research runs</th></tr></thead>
+      <tbody>
+        {% for item in plans %}
+        <tr>
+          <td><strong>{{ item.name }}</strong>{% if item.code == plan.plan.code %} <span class="badge badge--info">Current</span>{% endif %}</td>
+          <td class="number">{% if item.code == 'ENTERPRISE' %}Custom{% elif item.price_cents %}${{ '%.0f'|format(item.price_cents / 100) }} / mo{% else %}Free{% endif %}</td>
+          <td class="number">{{ item.limits.get('max_profiles', '—') }}</td>
+          <td class="number">{{ item.limits.get('max_active_workers', '—') }}</td>
+          <td class="number">{{ item.limits.get('max_members', '—') }}</td>
+          <td class="number">{{ item.limits.get('research_runs_per_month', '—') }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

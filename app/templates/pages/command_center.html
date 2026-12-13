@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "partials/locked_panel.html" import locked_panel %}
 {% block title %}Command Center · {{ settings.app_name }}{% endblock %}
 {% block content %}
 <header class="page-heading">
@@ -9,6 +10,9 @@
     <button class="btn btn--ghost" data-action="auto-trading" data-enabled="false" data-result="#run-result">Stop automation</button>
   </div>
 </header>
+{% if 'exec.auto' not in plan.features %}
+{{ locked_panel("Scheduled automation", "Scheduled strategy evaluation and its start and stop controls. Manual runs and paper cycles stay available on your plan.", ['TRADER','DESK','ENTERPRISE'], plan_names) }}
+{% endif %}
 {% if snapshot_error %}
 <section class="safety-banner safety-banner--warning" role="alert"><strong>Market Data Error</strong><span>{{ snapshot_error }}</span></section>
 {% endif %}

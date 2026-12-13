@@ -11,7 +11,8 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
 from app.services.dashboard import DashboardService
-from app.services.entitlements import require_feature
+from app.services.entitlements import require_feature, usage_for
+from app.services.plans import FEATURE_LABELS, PLAN_CATALOG, PLAN_NAMES, public_plan_payload, tenant_plan_payload
 from app.services.mt5_profiles import Mt5ProfileService
 from app.services.trading import TradingService
 from app.services.tenancy import CurrentPrincipal
@@ -99,6 +100,11 @@ async def _page_context(
             "mt5_profiles": profiles,
             "mt5_profile_encryption_ready": profile_service.encryption_ready,
             "current_principal": principal,
+            # The plan snapshot the shell reads. One payload, no joins in the
+            # template, and the same shape the API returns.
+            "plan": tenant_plan_payload(db, principal.tenant_id),
+            "plan_names": PLAN_NAMES,
+            "feature_labels": FEATURE_LABELS,
         }
     )
     return context
@@ -122,6 +128,7 @@ def build_dashboard_router(
         "/ui/research-lab": ("research-lab", "pages/research_lab.html"),
         "/ui/operations": ("operations", "pages/operations.html"),
         "/ui/administration": ("administration", "pages/administration.html"),
+        "/ui/billing": ("billing", "pages/billing.html"),
     }
 
     async def render_page(
@@ -133,6 +140,19 @@ def build_dashboard_router(
         profile_service: Mt5ProfileService,
     ) -> HTMLResponse:
         context = await _page_context(request, db, trading_service, profile_service, page_id)
+        if page_id == "billing":
+            scope = context["current_principal"].scope
+            ordered = sorted(PLAN_CATALOG.values(), key=lambda spec: spec.sort_order)
+            context.update(
+                {
+                    "plans": public_plan_payload(),
+                    "usage": usage_for(db, scope, "research_runs_per_month"),
+                    "unlock_plans": {
+                        feature: [spec.name for spec in ordered if feature in spec.features]
+                        for feature in FEATURE_LABELS
+                    },
+                }
+            )
         return templates.TemplateResponse(request=request, name=template_name, context=context)
 
     for path, (page_id, template_name) in pages.items():

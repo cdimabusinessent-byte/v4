@@ -158,6 +158,7 @@ class UiProjectionService:
         ("research-lab", "Research Lab", "/ui/research-lab"),
         ("operations", "Operations", "/ui/operations"),
         ("administration", "Administration", "/ui/administration"),
+        ("billing", "Plan & usage", "/ui/billing"),
     )
 
     TIMEFRAME_HIERARCHY = (

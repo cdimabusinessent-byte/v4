@@ -122,6 +122,27 @@ PLAN_CATALOG: dict[str, PlanSpec] = {
 
 PLAN_CODES: tuple[str, ...] = tuple(PLAN_CATALOG)
 
+FEATURE_LABELS: dict[str, str] = {
+    "exec.paper": "Paper execution",
+    "exec.live": "Live broker execution",
+    "exec.auto": "Scheduled automation",
+    "profiles.multi": "More than one MT5 profile",
+    "workers.multi": "More than one active worker",
+    "research.backtest": "Single-symbol backtests",
+    "research.portfolio": "Portfolio and batch backtests",
+    "research.export": "Research artifact export",
+    "strategies.run": "Run published strategies",
+    "strategies.publish": "Publish or retire strategies",
+    "risk.var": "Measured VaR and expected shortfall",
+    "ops.evidence": "Deployment, restore and rotation evidence",
+    "data.export": "Journal and audit CSV export",
+    "api.access": "Personal API keys",
+    "support.priority": "Priority support",
+    "branding": "Remove Beacon branding",
+}
+
+PLAN_NAMES: dict[str, str] = {code: spec.name for code, spec in PLAN_CATALOG.items()}
+
 
 def _spec(code: str) -> PlanSpec:
     """Return the catalog entry, or the free plan for an unknown code."""

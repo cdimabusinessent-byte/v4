@@ -1,5 +1,14 @@
 # Development Changelog
 
+## 2026-12-13 — Plan badge, locked panels, pricing and billing pages (M3)
+
+- The top bar shows the current plan and links to `/ui/billing`. A trial or non-active membership gets its own chip.
+- Added `partials/locked_panel.html`. A locked feature stays visible, says what it does, and names the plan that unlocks it. Applied to: automation on the Command Center, portfolio backtests and export on the Research Lab, journal export on Positions, and a second MT5 profile on Administration.
+- Added the public `/pricing` page: four plan cards, the feature matrix, and a sign-in link. `strategies.publish` is platform-only, so it is not shown there.
+- Added the read-only `/ui/billing` page: current plan, renewal state, research-run meter, feature list with the unlocking plan, and an all-plans table. It renders the same payload as `GET /api/billing/plan`.
+- Every workspace keeps its old test hooks; only extra elements were added.
+- Proved: full SQLite suite `347 passed` (5 new in `tests/test_billing_ui.py`), ruff fatal checks clean. Looked at the pages in a browser on a local server: the badge, the locked panels, the pricing page and the billing page render, and the price column shows `Custom` for Enterprise.
+
 ## 2026-12-13 — Plan enforcement (M2)
 
 - Added `app/services/entitlements.py`: `require_feature`, `require_quota`, `consume_quota` and `require_write_allowed`. Every gate reads the tenant snapshot.

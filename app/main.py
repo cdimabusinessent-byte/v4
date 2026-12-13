@@ -26,6 +26,7 @@ from app.api.auth import build_auth_router
 from app.api.administration import build_administration_router
 from app.api.billing import build_billing_router
 from app.services.entitlements import PlanRequired, QuotaExceeded, SubscriptionInactive
+from app.services.plans import FEATURE_LABELS, public_plan_payload
 from app.api.dependencies import (
     _build_auth_rate_limit_key,
     _build_mobile_profile_contract,
@@ -594,6 +595,20 @@ def create_app() -> FastAPI:
     @app.get("/login", response_class=HTMLResponse, include_in_schema=False)
     async def login_page(request: Request) -> HTMLResponse:
         return templates.TemplateResponse(request=request, name="login.html", context={"request": request, "settings": request.app.state.settings})
+
+    @app.get("/pricing", response_class=HTMLResponse, include_in_schema=False)
+    async def pricing_page(request: Request) -> HTMLResponse:
+        """Public plan comparison. Catalog values only, never tenant state."""
+        return templates.TemplateResponse(
+            request=request,
+            name="pricing.html",
+            context={
+                "request": request,
+                "settings": request.app.state.settings,
+                "plans": public_plan_payload(),
+                "feature_labels": FEATURE_LABELS,
+            },
+        )
 
     @app.get("/legacy-dashboard", response_class=HTMLResponse, include_in_schema=False)
     async def dashboard(
