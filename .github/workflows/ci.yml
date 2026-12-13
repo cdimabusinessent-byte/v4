@@ -30,13 +30,19 @@ jobs:
       - name: Run Ruff (fatal errors)
         run: ruff check . --select E9,F63,F7,F82
 
+      # Both reports are advisory until P4. They print to the log and leave a
+      # warning, so a red "error" annotation does not hide a real gate failure.
       - name: Run Ruff (full report, advisory until P4)
-        continue-on-error: true
-        run: ruff check .
+        shell: bash
+        run: |
+          ruff check . | tee ruff-full.log
+          echo "::warning title=Ruff (advisory)::$(tail -n 1 ruff-full.log)"
 
       - name: Run MyPy (advisory until P4)
-        continue-on-error: true
-        run: mypy app/
+        shell: bash
+        run: |
+          mypy app/ | tee mypy.log
+          echo "::warning title=MyPy (advisory)::$(tail -n 1 mypy.log)"
 
   unit-tests-sqlite:
     name: Unit Tests (SQLite)
