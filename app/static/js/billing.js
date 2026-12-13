@@ -9,6 +9,13 @@
     result.classList.toggle("is-error", Boolean(isError));
   };
 
+  // Show the success line for a few seconds before the reload. A quick
+  // reload hides it, so the user never reads what happened.
+  const reloadAfterMessage = () => {
+    result?.scrollIntoView({ block: "center" });
+    window.setTimeout(() => window.location.reload(), 3000);
+  };
+
   async function post(path, body) {
     try {
       const answer = await window.BeaconApi.request(path, {
@@ -42,7 +49,7 @@
       const answer = window.confirm("Start a free trial of the Trader plan? One trial per account.");
       if (!answer) return;
       await post("/api/billing/trial", { plan_code: button.dataset.billingTrial });
-      if (result && !result.classList.contains("is-error")) window.setTimeout(() => window.location.reload(), 600);
+      if (result && !result.classList.contains("is-error")) reloadAfterMessage();
     });
   });
 

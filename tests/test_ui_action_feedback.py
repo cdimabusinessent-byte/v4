@@ -172,3 +172,22 @@ def test_action_feedback_markup_and_scripts():
 
     components = client.get("/static/css/components.css").text
     assert ".command-receipt" not in components  # no dead CSS invented for UI-2
+
+
+def test_shell_actions_keep_success_visible_before_reload():
+    db, _ = make_db()
+    register(db, "ui2-reload@example.com")
+    client = make_client(db)
+    headers = login_headers(db, "ui2-reload@example.com")
+    shell = client.get("/static/js/app-shell.js").text
+    # Automation, emergency halt, and overlap save show their line first.
+    assert shell.count("reloadAfterMessage(button.dataset.result)") == 3
+    assert shell.count("window.setTimeout(() => window.location.reload(), 3000)") == 1
+    assert shell.count("window.location.reload()") == 1
+    assert "scrollIntoView" in shell
+    auto = shell.split('[data-action=auto-trading]', 1)[1].split('[data-action=emergency-halt]', 1)[0]
+    assert "Automation start queued" in auto
+    halt = shell.split('[data-action=emergency-halt]', 1)[1].split('[data-action=manage-positions]', 1)[0]
+    assert "Entry halt queued" in halt
+    overlap = shell.split('[data-action=save-overlap]', 1)[1].split('// --- Scheduler line', 1)[0]
+    assert "Overlap setting saved." in overlap

@@ -10,6 +10,14 @@
     node.textContent = text;
     node.classList.add("is-visible");
     node.classList.toggle("is-error", Boolean(isError));
+    return node;
+  };
+
+  // Show the success line for a few seconds before the reload. An instant
+  // reload hides it, so the user never reads what happened.
+  const reloadAfterMessage = (node) => {
+    node?.scrollIntoView({ block: "center" });
+    window.setTimeout(() => window.location.reload(), 3000);
   };
 
   (async () => {
@@ -40,7 +48,8 @@
         body: JSON.stringify({ tenant_id: target }),
       });
       if (answer && answer.csrf_token) sessionStorage.setItem("beacon.csrfToken", answer.csrf_token);
-      window.location.reload();
+      const workspaceName = select.selectedOptions[0]?.textContent || "That workspace";
+      reloadAfterMessage(show(`Switched to ${workspaceName}. Reloading…`));
     } catch (error) {
       show(error.message || "The workspace could not be switched.", true);
     }

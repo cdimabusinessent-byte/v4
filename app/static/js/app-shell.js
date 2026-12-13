@@ -18,6 +18,13 @@
 
   const nodeFor = (selector) => (typeof selector === "string" ? document.querySelector(selector) : selector);
 
+  // Show the success line for a few seconds before the reload. An instant
+  // reload hides it, so the user never reads what happened.
+  const reloadAfterMessage = (node) => {
+    nodeFor(node)?.scrollIntoView({ block: "center" });
+    window.setTimeout(() => window.location.reload(), 3000);
+  };
+
   // Show text only. Never JSON. The panel keeps its class contract so
   // plan-error.js can still replace it with the locked panel.
   const showText = (selector, text, isError = false) => {
@@ -153,7 +160,7 @@
     showText(button.dataset.result, line || (enabled ? "Automation start queued." : "Automation stop queued."));
     toast(line || (enabled ? "Automation start queued." : "Automation stop queued."));
     await refreshReceipts();
-    location.reload();
+    reloadAfterMessage(button.dataset.result);
   });
 
   bindGuarded("[data-action=emergency-halt]", async (button) => {
@@ -166,7 +173,7 @@
     showText(button.dataset.result, line || (enabled ? "Entry halt queued." : "Entry halt release queued."));
     toast(line || (enabled ? "Entry halt queued." : "Entry halt release queued."));
     await refreshReceipts();
-    location.reload();
+    reloadAfterMessage(button.dataset.result);
   });
 
   bindGuarded("[data-action=manage-positions]", async (button) => {
@@ -201,7 +208,7 @@
     const disabled = button.dataset.disabled !== "true";
     const payload = await BeaconApi.request("/api/settings/pro-analysis-overlap", { method: "POST", idempotencyKey: "save-overlap", body: JSON.stringify({ disabled }) });
     showText(button.dataset.result, payload && payload.message ? payload.message : "Overlap setting saved.");
-    location.reload();
+    reloadAfterMessage(button.dataset.result);
   });
 
   // --- Scheduler line (UI-2, step 1: G10 fix) ------------------------------
