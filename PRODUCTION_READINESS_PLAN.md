@@ -453,6 +453,7 @@ Migration 21 (backfill/verify/enforce):
 #### P4.6 Documentation truth pass
 - Update `ARCHITECTURE.md`, `MEMORY.md`, `AUDIT_MEMORY.md`, and `SAAS_SECURITY.md` with actual line counts, migration head, test results, and open gaps.
 - Add a CI doc check or release checklist item so stale claims are caught.
+- **Done 2026-12-13:** `ARCHITECTURE.md`, `MEMORY.md`, `AUDIT_MEMORY.md`, and `SAAS_SECURITY.md` updated with measured line counts, migration head `20261213_000031_api_keys_notifications`, the 33-table RLS manifest, P4.1/P4.2/P4.4/P4.5 status, and fresh test counts. Older dated sections remain as history.
 
 ---
 

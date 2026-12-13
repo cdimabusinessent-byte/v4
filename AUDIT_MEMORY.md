@@ -998,3 +998,26 @@ P0.7 is still required. Do not start P1 until the P0 exit gate is actually green
 - PostgreSQL suite: 13 tests skip without Docker; migrations have not run against PostgreSQL.
 - No broker fills, so calibration cells stay empty and the EV gate keeps mean confidence (`STRATEGY_TUNING_GUIDE.md` items 1 and 2).
 - Strategy guide items 4 (size from the number of independent views) and 7 (1m time stop) are not started.
+
+
+---
+
+## P4.6 Documentation Truth Pass — 2026-12-13
+
+**Commit:** `9ba94ce` baseline (P4.5). This pass changed documents only.
+
+### Verified facts
+
+- Migration head `20261213_000031_api_keys_notifications`, 32 revisions, one head.
+- RLS manifest: 33 tenant tables.
+- `app/main.py` 423 lines; `app/api/pages.py` 419; `app/services/bot_runtime.py` 390; `app/services/trading.py` 3226; `app/config/__init__.py` 479; `app/models/__init__.py` 68.
+- `app/config.py` and `app/models.py` are deleted. `app/services/strategy_engine.py` (13 lines) and `app/services/pro_analysis.py` (12 lines) remain as re-export shims.
+- P3 built locally; P4.1/P4.2/P4.4/P4.5 done; P4.3 deferred; P5 and managed Supabase staging open.
+- Fresh ten-file test run: 105 passed. Doc-only change: no code test impact.
+
+### What changed
+
+- `ARCHITECTURE.md`: status block, 33-table manifest, migration head, router layout, P4 roadmap line.
+- `SAAS_SECURITY.md`: status block, manifest count, API key login note.
+- `MEMORY.md`: status block, migration head, dated status section.
+- `AUDIT_MEMORY.md`: this section. Older dated sections stay as history; do not read their counts as current.

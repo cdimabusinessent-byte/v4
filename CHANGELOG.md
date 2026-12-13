@@ -1,3 +1,9 @@
+## 2026-12-13 — P4.6: documentation truth pass
+
+- `ARCHITECTURE.md`, `MEMORY.md`, `AUDIT_MEMORY.md`, and `SAAS_SECURITY.md` now state measured facts at commit `9ba94ce`: migration head `20261213_000031_api_keys_notifications` (32 revisions, one head), 33 RLS tenant tables, `app/main.py` 423 lines, `app/api/pages.py` 419, `app/services/bot_runtime.py` 390, `app/services/trading.py` 3226 (P4.3 deferred), and the deleted dead duplicates `app/config.py`/`app/models.py`.
+- Status lines now read: P0/P1/P2 passed (P2 on CI/local evidence, managed Supabase re-run pending), P3 built locally, P4.1/P4.2/P4.4/P4.5 done. P5 release gates and managed staging stay open. Older dated sections in `MEMORY.md` and `AUDIT_MEMORY.md` remain as history and are labelled as superseded.
+- Evidence: documents only, no code change. A fresh ten-file test run passed 105 tests on 2026-12-13.
+
 ## 2026-12-13 — P4.5: inline routes moved out of main.py; legacy page crash fixed
 
 - `app/main.py` went from 1101 lines to 423. The public pages (`/`, `/status`, `/privacy`, `/terms`, `/login`, `/pricing`, `/invite/{token}`), `/legacy-dashboard`, `/api/status`, `/api/risk/emergency-stop`, `/api/reconciliation/status`, `/api/journal/executions`, `/metrics`, and `/api/ml/*` now live in `app/api/pages.py` as `build_pages_router`, wired in `create_app` the same way as the other routers. Startup helpers (bot state, MT5 startup checks, snapshot loaders), the no-store middleware, the background trading and reconciliation loops, and the billing maintenance loop moved to `app/services/bot_runtime.py`. `app/main.py` keeps only lifespan, app creation, the plan error handlers, and re-exports, so every old import from `app.main` still works and tests needed no import changes.
