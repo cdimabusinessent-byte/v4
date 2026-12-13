@@ -1,0 +1,81 @@
+"""UI-5: nav groups, account menu with sign-out, system health sheet."""
+
+from __future__ import annotations
+
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.main import create_app, get_db
+from app.models import AppUser, Base
+from app.schemas import MobileAuthLoginRequest, MobileAuthRegisterRequest
+from app.services.auth import MobileAuthService
+
+PASSWORD = "correct-horse-battery-staple"
+
+
+def make_client() -> tuple[TestClient, Session, dict[str, str], str]:
+    engine = create_engine(
+        "sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    db = factory()
+    auth = MobileAuthService()
+    auth.register_user(
+        db,
+        MobileAuthRegisterRequest(
+            email="owner@example.com", password=PASSWORD, display_name="owner", device_name="test"
+        ),
+    )
+    result = auth.login_user(
+        db, MobileAuthLoginRequest(email="owner@example.com", password=PASSWORD)
+    )
+    app = create_app()
+    app.dependency_overrides[get_db] = lambda: db
+    client = TestClient(app)
+    client.__enter__()
+    user = db.scalar(select(AppUser).where(AppUser.email == "owner@example.com"))
+    assert user is not None
+    headers = {"Authorization": f"Bearer {result['session']['token']}"}
+    return client, db, headers, user.tenant_id
+
+
+def test_shell_markup_groups_and_account_menu():
+    client, _db, headers, _tenant = make_client()
+    page = client.get("/", headers=headers)
+    assert page.status_code == 200, page.text[:300]
+    assert page.text.count("nav-label") >= 3
+    assert "Monitor" in page.text
+    assert "Operate" in page.text
+    assert "Workspace" in page.text
+    assert 'id="account-menu-button"' in page.text
+    assert 'id="sign-out-button"' in page.text
+    assert "Sign out" in page.text
+    assert 'id="system-health-button"' in page.text
+    assert 'id="system-health-dialog"' in page.text
+    assert "High-impact controls stay on desktop so a mis-tap cannot place a trade." in page.text
+
+
+def test_shell_script_and_css():
+    client, _db, _headers, _tenant = make_client()
+    script = client.get("/static/js/shell.js").text
+    assert "/api/auth/logout" in script
+    assert "beacon.csrfToken" in script
+    assert "/login" in script
+    assert "/api/ui/workspaces/command-center" in script
+    css = client.get("/static/css/components.css").text
+    assert ".account-menu__dropdown" in css
+    assert "#system-health-dialog" in css
+
+
+def test_sign_out_revokes_session():
+    client, db, headers, _tenant = make_client()
+    # Bearer sessions skip CSRF by design; the endpoint must still revoke.
+    answer = client.post("/api/auth/logout", headers=headers)
+    assert answer.status_code == 200, answer.text[:300]
+    assert answer.json() == {"status": "logged_out"}
+    # The same token must no longer authenticate.
+    after = client.get("/api/me", headers=headers)
+    assert after.status_code == 401, after.text[:300]

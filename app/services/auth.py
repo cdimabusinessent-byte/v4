@@ -297,6 +297,16 @@ class MobileAuthService:
             "session": self._serialize_session_record(session),
         }
 
+    def revoke_session_by_id(self, db: Session, session_id: int) -> dict[str, Any]:
+        session = db.get(MobileSession, session_id)
+        if session is None:
+            raise ValueError("Invalid session token.")
+        session.revoked_at = datetime.now(UTC)
+        db.add(session)
+        db.commit()
+        db.refresh(session)
+        return self._serialize_session_record(session)
+
     def revoke_session(self, db: Session, raw_token: str) -> dict[str, Any]:
         self.purge_stale_sessions(db)
         token_hash = self._hash_token(raw_token)

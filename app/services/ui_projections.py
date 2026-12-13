@@ -162,6 +162,24 @@ class UiProjectionService:
         ("members", "Members & seats", "/ui/members"),
     )
 
+    NAVIGATION_GROUPS = (
+        (
+            "Monitor",
+            ("command-center", "market-intelligence", "strategies"),
+        ),
+        (
+            "Operate",
+            (
+                "portfolio-risk",
+                "positions-execution",
+                "research-lab",
+                "operations",
+                "administration",
+            ),
+        ),
+        ("Workspace", ("billing", "members")),
+    )
+
     TIMEFRAME_HIERARCHY = (
         {"timeframe": "1D", "role": "Overall market direction", "layer": "BIAS"},
         {"timeframe": "4H", "role": "Market structure and trend", "layer": "STRUCTURE"},
@@ -269,6 +287,7 @@ class UiProjectionService:
             "navigation": [
                 {"id": item[0], "label": item[1], "href": item[2]} for item in self.NAVIGATION
             ],
+            "navigation_groups": self._navigation_groups(),
             "command_center": command.model_dump(mode="json"),
             "system_health": system.model_dump(mode="json"),
             "portfolio_risk": risk.model_dump(mode="json"),
@@ -384,6 +403,7 @@ class UiProjectionService:
             "navigation": [
                 {"id": item[0], "label": item[1], "href": item[2]} for item in self.NAVIGATION
             ],
+            "navigation_groups": self._navigation_groups(),
             "command_center": command.model_dump(mode="json"),
             "system_health": system.model_dump(mode="json"),
             "portfolio_risk": risk.model_dump(mode="json"),
@@ -403,6 +423,19 @@ class UiProjectionService:
             "execution_cost_profiles": cost_profiles,
             "timeframe_hierarchy": list(self.TIMEFRAME_HIERARCHY),
         }
+
+    @staticmethod
+    def _navigation_groups() -> list[dict[str, Any]]:
+        lookup = {
+            item[0]: {"id": item[0], "label": item[1], "href": item[2]}
+            for item in UiProjectionService.NAVIGATION
+        }
+        groups: list[dict[str, Any]] = []
+        for label, ids in UiProjectionService.NAVIGATION_GROUPS:
+            entries = [lookup[item_id] for item_id in ids if item_id in lookup]
+            if entries:
+                groups.append({"label": label, "entries": entries})
+        return groups
 
     @staticmethod
     def _positions(db: Session, tenant_id: str) -> list[dict[str, Any]]:

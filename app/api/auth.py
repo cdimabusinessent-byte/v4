@@ -127,9 +127,16 @@ def build_auth_router(
         db: Session = Depends(database_dependency),
         auth: Any = Depends(get_mobile_auth_service),
     ) -> JSONResponse:
+        # Revoke the session the caller authenticated with, whichever
+        # transport carried it (cookie or bearer). This is the sign-out the
+        # account menu calls; a bearer session must die too.
+        auth.revoke_session_by_id(db, principal.session_id)
         raw_token = request.cookies.get(request.app.state.settings.saas_cookie_name, "")
         if raw_token:
-            auth.revoke_session(db, raw_token)
+            try:
+                auth.revoke_session(db, raw_token)
+            except ValueError:
+                pass
         response = JSONResponse({"status": "logged_out"})
         response.delete_cookie(request.app.state.settings.saas_cookie_name, path="/")
         return response

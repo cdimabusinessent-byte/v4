@@ -17,6 +17,7 @@
   <script src="/static/js/app-shell.js" defer></script>
   <script src="/static/js/reauth.js" defer></script>
   <script src="/static/js/workspace-picker.js" defer></script>
+  <script src="/static/js/shell.js" defer></script>
   {% block head %}{% endblock %}
 </head>
 <body data-workspace="{{ active_page }}" data-compat-refresh="void refreshStatus();">
@@ -27,14 +28,19 @@
         <span class="brand-mark" aria-hidden="true">B</span>
         <span class="brand-name">{{ settings.app_name }}</span>
       </a>
-      <div class="nav-label">Workspaces</div>
-      <nav>
+      <nav aria-label="Primary">
+        {% for group in navigation_groups %}
+        <div class="nav-label">{{ group.label }}</div>
         <ul class="nav-list">
-          {% for item in navigation %}
+          {% for item in group.entries %}
           <li><a class="nav-link" href="{{ item.href }}" {% if active_page == item.id %}aria-current="page"{% endif %}><span class="nav-dot" aria-hidden="true"></span><span>{{ item.label }}</span></a></li>
           {% endfor %}
         </ul>
+        {% endfor %}
       </nav>
+      <div class="nav-rail__footer">
+        <button class="btn" type="button" id="system-health-button" aria-haspopup="dialog">System health</button>
+      </div>
     </aside>
     <div class="app-body">
       <header class="topbar" aria-label="System status">
@@ -58,6 +64,19 @@
             <select class="select" id="workspace-picker" aria-label="Switch workspace"></select>
           </label>
           <span class="muted">{{ current_principal.display_name }}</span><span class="badge badge--info">{{ current_principal.role }}</span>
+          <span class="account-menu">
+            <button class="btn" type="button" id="account-menu-button" aria-haspopup="menu" aria-expanded="false">Account</button>
+            <span class="account-menu__dropdown" id="account-menu-dropdown" role="menu" hidden>
+              <span class="account-menu__item muted">{{ current_principal.email }}</span>
+              <a class="account-menu__item" role="menuitem" href="/ui/billing">Plan &amp; usage</a>
+              <a class="account-menu__item" role="menuitem" href="/ui/members">Members &amp; seats</a>
+              <button class="account-menu__item" type="button" role="menuitem" id="sign-out-button">Sign out</button>
+            </span>
+          </span>
+          <dialog id="system-health-dialog" aria-labelledby="system-health-title">
+            <form method="dialog"><header class="panel-header"><h2 class="panel-title" id="system-health-title">System health</h2><button class="btn" value="close">Close</button></header></form>
+            <div class="panel-body stack"><div class="result-panel" id="system-health-result" role="status" aria-live="polite">Loading…</div></div>
+          </dialog>
         </div>
       </header>
       {% if system_health.live_armed %}
@@ -70,7 +89,7 @@
       <div class="safety-banner safety-banner--safe" role="status"><strong>DEVELOPMENT SAFE MODE</strong><span>Live execution is disarmed. No institutional control exceptions are active.</span></div>
       {% endif %}
       <main class="page" id="main-content" tabindex="-1">
-        <div class="mobile-restriction" role="note">Monitoring mode: capital-impacting and complex configuration controls require a desktop operator session.</div>
+        <div class="mobile-restriction" role="note">Monitoring mode: capital-impacting and complex configuration controls require a desktop operator session. High-impact controls stay on desktop so a mis-tap cannot place a trade.</div>
         {% block content %}{% endblock %}
         <div class="result-panel" id="global-result" role="status" aria-live="polite"></div>
       </main>
