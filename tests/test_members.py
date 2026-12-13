@@ -464,6 +464,91 @@ def test_remove_member_ends_only_sessions_for_that_workspace():
     assert client.get("/api/me", headers=home_headers).status_code == 200
 
 
+def test_signin_workspace_picker_data_and_repair_of_moved_home():
+    db, _ = make_db()
+    client, headers, tenant_id = owner_client(db, plan="DESK")
+    created = invite(client, headers, "moved@example.com", "TRADER")
+
+    personal_home = register(db, "moved@example.com")
+    home_headers = login_headers(db, "moved@example.com")
+    assert client.post("/api/invites/accept", headers=home_headers, json={"token": created["token"]}).status_code == 200
+
+    # Picker data before any move: home plus the joined workspace.
+    picker = client.get("/api/auth/workspaces", params={"email": "moved@example.com"})
+    assert picker.status_code == 200
+    items = picker.json()["items"]
+    assert {item["tenant_id"] for item in items} == {personal_home, tenant_id}
+    assert picker.json()["home_tenant_id"] == personal_home
+    assert client.get("/api/auth/workspaces", params={"email": "nobody@example.com"}).json()["items"] == []
+
+    # Simulate the old flow: home moved to the inviting tenant, sessions ended.
+    user = db.scalar(select(AppUser).where(AppUser.email == "moved@example.com"))
+    assert user is not None
+    user.tenant_id = tenant_id
+    db.commit()
+    picker_moved = client.get("/api/auth/workspaces", params={"email": "moved@example.com"}).json()
+    assert picker_moved["home_tenant_id"] == tenant_id
+
+    from app.services.members import repair_home_tenants
+
+    first = repair_home_tenants(db)
+    db.commit()
+    assert first["repaired"] == 1 and first["emails"] == ["moved@example.com"]
+    db.expire_all()
+    restored = db.scalar(select(AppUser).where(AppUser.email == "moved@example.com"))
+    assert restored is not None and restored.tenant_id == personal_home
+    # Invited membership stays.
+    joined = membership_for(db, tenant_id, "moved@example.com")
+    assert joined is not None and joined.status == "ACTIVE" and joined.role == "TRADER"
+    # Second run changes nothing.
+    second = repair_home_tenants(db)
+    db.commit()
+    assert second["repaired"] == 0
+    db.expire_all()
+    again = db.scalar(select(AppUser).where(AppUser.email == "moved@example.com"))
+    assert again is not None and again.tenant_id == personal_home
+
+    # Sign-in repairs a moved account by itself and opens home.
+    user2 = db.scalar(select(AppUser).where(AppUser.email == "moved@example.com"))
+    assert user2 is not None
+    user2.tenant_id = tenant_id
+    db.commit()
+    signed = MobileAuthService().login_user(db, MobileAuthLoginRequest(email="moved@example.com", password=PASSWORD))
+    assert signed["session"]["tenant_id"] == personal_home
+    db.expire_all()
+    after_login = db.scalar(select(AppUser).where(AppUser.email == "moved@example.com"))
+    assert after_login is not None and after_login.tenant_id == personal_home
+    assert {item["tenant_id"] for item in signed["workspaces"]} == {personal_home, tenant_id}
+
+    # A person who never accepted an invite into their home is untouched.
+    untouched_home = register(db, "calm@example.com")
+    quiet = repair_home_tenants(db, emails=["calm@example.com"])
+    db.commit()
+    assert quiet["repaired"] == 0
+    db.expire_all()
+    calm = db.scalar(select(AppUser).where(AppUser.email == "calm@example.com"))
+    assert calm is not None and calm.tenant_id == untouched_home
+
+
+def test_signin_and_account_pages_carry_the_workspace_picker():
+    db, _ = make_db()
+    client, headers, tenant_id = owner_client(db, plan="DESK")
+    created = invite(client, headers, "picker@example.com", "VIEWER")
+    register(db, "picker@example.com")
+    assert client.post("/api/invites/accept", headers=login_headers(db, "picker@example.com"), json={"token": created["token"]}).status_code == 200
+    picker_headers = login_headers(db, "picker@example.com")
+
+    login_page = client.get("/login")
+    assert login_page.status_code == 200
+    assert 'id="workspace"' in login_page.text
+    assert "/static/js/login.js" in login_page.text
+
+    account_page = client.get("/ui/members", headers=picker_headers)
+    assert account_page.status_code == 200
+    assert 'id="workspace-picker"' in account_page.text
+    assert "/static/js/workspace-picker.js" in account_page.text
+
+
 def test_invite_preview_needs_no_login_and_hides_member_lists():
     db, _ = make_db()
     client, headers, _ = owner_client(db, plan="DESK")

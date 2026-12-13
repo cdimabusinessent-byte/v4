@@ -15,6 +15,7 @@
   <script src="/static/js/dialogs.js" defer></script>
   <script src="/static/js/tables.js" defer></script>
   <script src="/static/js/app-shell.js" defer></script>
+  <script src="/static/js/workspace-picker.js" defer></script>
   {% block head %}{% endblock %}
 </head>
 <body data-workspace="{{ active_page }}" data-compat-refresh="void refreshStatus();">
@@ -51,6 +52,10 @@
             {% if plan and plan.status != 'ACTIVE' %}<span class="plan-badge__state">{{ plan.status|replace('_', ' ') }}</span>{% endif %}
             {% if plan and plan.subscription and plan.subscription.trial_ends_at %}<span class="plan-badge__state">Trial</span>{% endif %}
           </a>
+          <label class="field" id="workspace-picker-field" hidden>
+            <span class="muted">Workspace</span>
+            <select class="select" id="workspace-picker" aria-label="Switch workspace"></select>
+          </label>
           <span class="muted">{{ current_principal.display_name }}</span><span class="badge badge--info">{{ current_principal.role }}</span>
         </div>
       </header>

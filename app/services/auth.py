@@ -94,10 +94,24 @@ class MobileAuthService:
             db.add(user)
             db.commit()
 
+        # Repair an account the old invite accept flow moved home, so this
+        # sign-in opens the personal workspace again. Idempotent: a person
+        # whose home was never moved is untouched.
+        from app.services.members import repair_home_tenants
+
+        try:
+            repaired = repair_home_tenants(db, emails=[user.email])
+            if repaired["repaired"]:
+                db.commit()
+                db.refresh(user)
+        except Exception:
+            db.rollback()
+
         session = self._create_session(db, user=user, device_name=payload.device_name, tenant_id=self._resolve_home_or_chosen_tenant(db, user, getattr(payload, "tenant_id", None)))
         return {
             "user": self._serialize_user(user),
             "session": session,
+            "workspaces": self.list_workspaces(db, user.id),
         }
 
     def _resolve_home_or_chosen_tenant(self, db: Session, user: AppUser, requested: str | None) -> str:
@@ -132,6 +146,21 @@ class MobileAuthService:
             )
         items.sort(key=lambda item: (not item["is_home"], item["name"]))
         return items
+
+    def workspaces_for_email(self, db: Session, email: str) -> dict[str, Any]:
+        """Workspaces a sign-in picker may offer for one email.
+
+        Names and roles only. No session is created here and no tenant
+        data beyond the workspace list is returned. An unknown email
+        returns an empty list, like a wrong password would.
+        """
+        normalized = str(email or "").strip().lower()
+        if not normalized:
+            return {"items": [], "home_tenant_id": ""}
+        user = db.scalar(select(AppUser).where(AppUser.email == normalized))
+        if user is None or not user.is_active:
+            return {"items": [], "home_tenant_id": ""}
+        return {"items": self.list_workspaces(db, user.id), "home_tenant_id": user.tenant_id}
 
     def switch_workspace_session(self, db: Session, principal: CurrentPrincipal, tenant_id: str) -> dict[str, Any]:
         """New session in one workspace this person already belongs to."""

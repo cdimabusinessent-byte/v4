@@ -1,5 +1,14 @@
 # Development Changelog
 
+## 2026-12-13 — Workspace picker on sign-in and account pages; moved-home accounts repaired (M5 fix 2)
+
+- Sign-in page: a workspace list appears when the person belongs to more than one workspace. Home is marked and opens by default. Pick a different workspace before you sign in to open it. The list comes from `GET /api/auth/workspaces?email=...`, which returns names and roles only and creates no session. An unknown email gets an empty list.
+- Account pages: the top bar now carries the same picker (loaded on every page that extends `base.html`). It lists every workspace the person belongs to, marks home, and switching reloads in the new workspace. A person with one workspace sees no picker.
+- Sign-in now returns the person's workspace list, so clients can offer the same choice.
+- Repair: `repair_home_tenants()` in `app/services/members.py` puts home back for accounts the first M5 build moved. It moves home only when the person owns an active personal workspace, home names a workspace they accepted an invite for, and the personal workspace was created before that acceptance. The invited membership stays. Running it again changes nothing. `login_user` runs it for that account, so a moved account repairs itself at its next sign-in and opens home. The repair writes a `HOME_TENANT_REPAIRED` audit row in the personal workspace.
+- Route matrix: `GET /api/auth/workspaces` is public by design (picker data only, no session, empty for unknown email).
+- Evidence: `tests/test_members.py` 17 pass (2 new: picker data plus repair and sign-in repair, pages carry the picker), wider set 108 pass, ruff clean on Python files. The picker pages were checked by tests for the picker markup and scripts; I did not view them in a browser.
+
 ## 2026-12-13 — Seat gate reads the stored snapshot; invite accept keeps the home workspace (M5 fix)
 
 - The seat gate now reads `max_members` from the tenant's stored entitlement snapshot (`TenantEntitlement.limits_json`), the same source every other quota gate uses. An empty snapshot falls back to the plan's catalog limits, so old rows keep working. A snapshot that differs from the catalog now governs. This matches what the tenant bought and paid for.

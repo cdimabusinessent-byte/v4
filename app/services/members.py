@@ -18,6 +18,14 @@ move the person's home workspace and it does not end any sign-in. The
 person chooses the workspace at sign-in, or switches to it with
 ``POST /api/me/workspaces/switch``. Their old sessions keep working in
 the workspace they name.
+
+Repair: the first M5 build moved the account home to the inviting tenant
+and ended every sign-in. ``repair_home_tenants`` puts such an account
+back: when a person owns a personal workspace, accepted an invite for
+the workspace their home now names, and the personal workspace was
+created before that acceptance, home moves back to the personal
+workspace. The invited membership stays. Running it again changes
+nothing.
 """
 
 from __future__ import annotations
@@ -30,7 +38,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import AppUser, MobileSession, TenantInvite, TenantMembership
+from app.models import AppUser, MobileSession, Tenant, TenantInvite, TenantMembership
 from app.services.entitlements import QuotaExceeded, require_write_allowed
 from app.services.entitlements import _limits as _snapshot_limits
 from app.services.tenancy import CurrentPrincipal, TenantScope, record_tenant_audit, set_database_tenant
@@ -483,3 +491,88 @@ def change_member_role(db: Session, scope: TenantScope, principal: CurrentPrinci
         details={"from_role": old_role, "to_role": normalized_role},
     )
     return {"membership_id": membership.id, "role": membership.role, "previous_role": old_role}
+
+
+def _personal_home(db: Session, user_id: int) -> Tenant | None:
+    """The personal workspace this person owns, if they still have one active."""
+    rows = db.execute(
+        select(Tenant, TenantMembership.created_at)
+        .join(TenantMembership, TenantMembership.tenant_id == Tenant.id)
+        .where(
+            TenantMembership.user_id == user_id,
+            TenantMembership.role == "OWNER",
+            TenantMembership.status == "ACTIVE",
+            Tenant.kind == "PERSONAL",
+            Tenant.status == "ACTIVE",
+        )
+        .order_by(TenantMembership.created_at, TenantMembership.id)
+    ).all()
+    return rows[0][0] if rows else None
+
+
+def repair_home_tenants(db: Session, *, emails: list[str] | None = None) -> dict[str, Any]:
+    """Put home back for accounts the old invite accept flow moved.
+
+    An account is moved when all of these hold: their home workspace is
+    not their own personal workspace; they accepted an invite for the
+    workspace their home now names; and their personal workspace was
+    created before that acceptance. Home then moves back to the personal
+    workspace. The invited membership stays. A second run changes nothing.
+
+    ``emails`` limits the repair to those accounts. Without it, every
+    user is checked. The caller commits. Returns counts and the emails
+    repaired.
+    """
+    from app.services.tenancy import set_database_tenant as _set_tenant  # local, avoids loop at import
+
+    stmt = select(AppUser)
+    if emails:
+        wanted = {str(e).strip().lower() for e in emails if str(e).strip()}
+        if not wanted:
+            return {"checked": 0, "repaired": 0, "emails": []}
+        stmt = stmt.where(func.lower(AppUser.email).in_(wanted))
+    users = db.scalars(stmt.order_by(AppUser.id)).all()
+    repaired: list[str] = []
+    for user in users:
+        personal = _personal_home(db, user.id)
+        if personal is None or personal.id == user.tenant_id:
+            continue
+        invite = db.scalar(
+            select(TenantInvite).where(
+                TenantInvite.tenant_id == user.tenant_id,
+                TenantInvite.status == "ACCEPTED",
+                TenantInvite.accepted_by_user_id == user.id,
+            )
+        )
+        if invite is None or invite.accepted_at is None:
+            continue
+        # The personal workspace must pre-date the acceptance, or the
+        # person created it after joining and home is not a moved account.
+        personal_membership = db.scalar(
+            select(TenantMembership).where(
+                TenantMembership.tenant_id == personal.id,
+                TenantMembership.user_id == user.id,
+                TenantMembership.role == "OWNER",
+            )
+        )
+        if personal_membership is None or personal_membership.created_at is None:
+            continue
+        if _aware(personal_membership.created_at) >= _aware(invite.accepted_at):
+            continue
+        old_home = user.tenant_id
+        user.tenant_id = personal.id
+        db.add(user)
+        db.flush()
+        _set_tenant(db, personal.id)
+        scope = TenantScope(tenant_id=personal.id, actor_user_id=user.id)
+        record_tenant_audit(
+            db,
+            scope,
+            action="HOME_TENANT_REPAIRED",
+            resource_type="USER",
+            resource_id=str(user.id),
+            details={"from_tenant_id": old_home, "to_tenant_id": personal.id},
+            commit=False,
+        )
+        repaired.append(user.email)
+    return {"checked": len(users), "repaired": len(repaired), "emails": sorted(repaired)}
