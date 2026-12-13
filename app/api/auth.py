@@ -18,7 +18,12 @@ from app.api.dependencies import (
 from app.database import get_db
 from app.models import TenantAuditEvent, TenantPrivacyRequest
 from app.schemas import MobileAuthLoginRequest, MobileAuthRegisterRequest
-from app.services.tenancy import record_tenant_audit
+from app.services.tenancy import TenantScope, record_tenant_audit
+
+
+def _principal_scope(result: dict[str, Any]) -> TenantScope:
+    user = result.get("user") or {}
+    return TenantScope(tenant_id=str(user.get("tenant_id") or ""))
 
 
 def build_auth_router(
@@ -37,11 +42,49 @@ def build_auth_router(
     ) -> JSONResponse:
         if not request.app.state.settings.saas_registration_enabled:
             raise HTTPException(status_code=403, detail="Public registration is disabled.")
+        invite_code = request.headers.get("X-Invite-Code") or request.headers.get("X-Registration-Invite")
         try:
-            result = auth.register_user(db, payload)
+            if request.app.state.settings.saas_registration_invite_required:
+                result = auth.register_user(
+                    db,
+                    payload,
+                    invite_code=invite_code,
+                    invite_required=True,
+                )
+            else:
+                result = auth.register_user(db, payload)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        record_tenant_audit(db, _principal_scope(result), action="USER_REGISTERED", resource_type="USER", resource_id=result["user"]["user_id"])
         return _web_session_response(request, result)
+
+    @router.post("/api/auth/password-reset/request")
+    async def request_password_reset(
+        request: Request,
+        payload: dict[str, Any],
+        db: Session = Depends(database_dependency),
+        auth: Any = Depends(get_mobile_auth_service),
+    ) -> dict[str, Any]:
+        # The token is delivered out of band (email). The response is the same
+        # whether or not the email exists, so it leaks nothing.
+        email = str(payload.get("email") or "")
+        token = auth.create_password_reset_token(db, email)
+        deliver = getattr(request.app.state, "password_reset_deliver", None)
+        if token is not None and callable(deliver):
+            deliver(email, token)
+        return {"status": "ok"}
+
+    @router.post("/api/auth/password-reset/confirm")
+    async def confirm_password_reset(
+        payload: dict[str, Any],
+        db: Session = Depends(database_dependency),
+        auth: Any = Depends(get_mobile_auth_service),
+    ) -> dict[str, Any]:
+        try:
+            auth.reset_password(db, str(payload.get("token") or ""), str(payload.get("new_password") or ""))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"status": "password_changed"}
 
     @router.post("/api/auth/login")
     async def web_login(
@@ -109,9 +152,60 @@ def build_auth_router(
     async def current_user_audit(
         principal: Any = Depends(require_current_principal),
         db: Session = Depends(database_dependency),
+        action: str | None = None,
+        resource_type: str | None = None,
+        result: str | None = None,
+        limit: int = 200,
+        offset: int = 0,
     ) -> dict[str, Any]:
-        rows = db.scalars(select(TenantAuditEvent).where(TenantAuditEvent.tenant_id == principal.tenant_id).order_by(TenantAuditEvent.created_at.desc()).limit(200)).all()
-        return {"items": [{"action": row.action, "resource_type": row.resource_type, "resource_id": row.resource_id, "result": row.result, "request_id": row.request_id, "created_at": row.created_at.isoformat()} for row in rows]}
+        stmt = select(TenantAuditEvent).where(TenantAuditEvent.tenant_id == principal.tenant_id)
+        if action:
+            stmt = stmt.where(TenantAuditEvent.action == action)
+        if resource_type:
+            stmt = stmt.where(TenantAuditEvent.resource_type == resource_type)
+        if result:
+            stmt = stmt.where(TenantAuditEvent.result == result)
+        safe_limit = max(1, min(limit, 500))
+        safe_offset = max(0, offset)
+        rows = db.scalars(stmt.order_by(TenantAuditEvent.created_at.desc()).offset(safe_offset).limit(safe_limit)).all()
+        items = [
+            {
+                "action": row.action,
+                "resource_type": row.resource_type,
+                "resource_id": row.resource_id,
+                "result": row.result,
+                "request_id": row.request_id,
+                "created_at": row.created_at.isoformat(),
+            }
+            for row in rows
+        ]
+        return {"items": items, "limit": safe_limit, "offset": safe_offset}
+
+    @router.get("/api/me/audit/export")
+    async def current_user_audit_export(
+        principal: Any = Depends(require_current_principal),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        """Export the tenant's audit history. Free-text detail is excluded."""
+        rows = db.scalars(
+            select(TenantAuditEvent)
+            .where(TenantAuditEvent.tenant_id == principal.tenant_id)
+            .order_by(TenantAuditEvent.created_at.desc())
+            .limit(1000)
+        ).all()
+        return {
+            "items": [
+                {
+                    "action": row.action,
+                    "resource_type": row.resource_type,
+                    "resource_id": row.resource_id,
+                    "result": row.result,
+                    "request_id": row.request_id,
+                    "created_at": row.created_at.isoformat(),
+                }
+                for row in rows
+            ]
+        }
 
     @router.post("/api/me/privacy-requests")
     async def create_privacy_request(
@@ -136,6 +230,21 @@ def build_auth_router(
         db: Session = Depends(database_dependency),
     ) -> dict[str, Any]:
         rows = db.scalars(select(TenantPrivacyRequest).where(TenantPrivacyRequest.tenant_id == principal.tenant_id, TenantPrivacyRequest.requested_by_user_id == principal.user_id).order_by(TenantPrivacyRequest.requested_at.desc())).all()
-        return {"items": [{"id": row.id, "request_type": row.request_type, "status": row.status, "requested_at": row.requested_at.isoformat(), "completed_at": row.completed_at.isoformat() if row.completed_at else None} for row in rows]}
+        return {"items": [{"id": row.id, "request_type": row.request_type, "status": row.status, "artifact_reference": row.artifact_reference, "requested_at": row.requested_at.isoformat(), "completed_at": row.completed_at.isoformat() if row.completed_at else None} for row in rows]}
+
+    @router.post("/api/me/privacy-requests/process")
+    async def process_my_privacy_requests(
+        principal: Any = Depends(require_csrf),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        """Run this tenant's pending privacy requests now (export or delete)."""
+        from app.services.privacy import PrivacyService
+
+        service = PrivacyService()
+        try:
+            items = service.process_pending(db, principal.scope)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"items": items, "processed": len(items)}
 
     return router

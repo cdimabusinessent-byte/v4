@@ -124,6 +124,7 @@ class Settings(BaseSettings):
     # SaaS settings
     saas_auth_required: bool = True
     saas_registration_enabled: bool = False
+    saas_registration_invite_required: bool = False
     saas_cookie_name: str = "beacon_session"
     saas_cookie_secure: bool = False
     saas_csrf_signing_key: str = ""
@@ -374,6 +375,8 @@ class Settings(BaseSettings):
             raise ValueError("Production SaaS session cookies must be Secure.")
         if len(self.saas_csrf_signing_key.strip()) < 32:
             raise ValueError("Production SaaS requires a CSRF signing key of at least 32 characters.")
+        if self.saas_csrf_signing_key.strip() == "development-only-beacon-csrf-key":
+            raise ValueError("Production SaaS must not use the development CSRF signing key.")
         if self.production_postgresql_required and not self.database_url.lower().startswith(("postgresql://", "postgresql+psycopg://")):
             raise ValueError("Production SaaS requires PostgreSQL for tenant row-level security.")
         if self.effective_mt5_execution_mode != "queue":

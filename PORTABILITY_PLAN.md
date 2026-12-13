@@ -194,7 +194,7 @@ Each phase is independently shippable and each has its own gate. Do not start a 
 3. Add `.dockerignore` (exclude `.git`, `*.db`, `output/`, `tests/`, `.env*`).
 4. Fix the CI `build` job trigger.
 
-**Gate:** image builds; container answers `/health`; the SQLite suite still passes (`320 passed, 17 skipped`).
+**Gate:** image builds; container answers `/health`; the SQLite suite still passes (`328 passed, 17 skipped`).
 
 **Status 2026-12-12: built.** `Dockerfile`, `compose.yaml` (web + `postgres:16`, named volume, both health checks) and `.dockerignore` exist. The CI `build` job now runs on `production-readiness`. The image has no `curl`; the health check uses the Python standard library, so the build needs no extra apt package. Evidence of the running container is recorded at the end of this file.
 

@@ -49,6 +49,7 @@ def _setup_worker(
     entitlement = TenantEntitlement(
         tenant_id=tenant.id,
         max_active_workers=max_active_workers,
+        live_execution_allowed=True,
     )
     db.add_all([profile, entitlement])
     db.commit()

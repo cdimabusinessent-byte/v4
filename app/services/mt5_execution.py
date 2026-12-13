@@ -20,7 +20,7 @@ from app.services.strategy_attribution import StrategyAttributionService
 from app.services.trade_accounting import TradeAccountingService
 from app.services.execution_costs import ExecutionCostService
 from app.services.mt5_workers import Mt5WorkerLeaseService
-from app.services.tenancy import TenantScope, set_database_tenant
+from app.services.tenancy import TenantScope, require_live_execution, set_database_tenant
 
 
 class Mt5ExecutionService:
@@ -388,6 +388,13 @@ class Mt5ExecutionService:
             error = f"Queued MT5 execution blocked before broker submission: {emergency_reason}"
             self.fail_job(db, job, error)
             return {"status": "FAILED", "error": error, "client_order_id": job.client_order_id}
+
+        if job.action in {"BUY", "SELL"}:
+            try:
+                require_live_execution(db, scope.tenant_id)
+            except PermissionError as exc:
+                self.fail_job(db, job, str(exc))
+                return {"status": "FAILED", "error": str(exc), "client_order_id": job.client_order_id}
 
         if profile_service is not None:
             active_profile = profile_service.get_active_profile(db, scope)

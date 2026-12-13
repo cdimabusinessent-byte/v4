@@ -13,7 +13,7 @@ from app.config import Settings
 from app.models import Mt5Profile, TenantEntitlement
 from app.schemas import Mt5ProfileCreateRequest
 from app.services.mt5 import Mt5TradingClient
-from app.services.tenancy import TenantScope, record_tenant_audit, set_database_tenant
+from app.services.tenancy import TenantScope, record_tenant_audit, require_profile_slot, set_database_tenant
 
 logger = logging.getLogger("beacon.mt5_profiles")
 
@@ -70,10 +70,10 @@ class Mt5ProfileService:
         fernet = self._get_fernet()
         primary_symbol, normalized_symbols = self._resolve_primary_symbol(payload.primary_symbol, payload.symbols)
 
-        entitlement = db.get(TenantEntitlement, scope.tenant_id)
-        current_count = len(db.scalars(select(Mt5Profile.id).where(Mt5Profile.tenant_id == scope.tenant_id)).all())
-        if entitlement is not None and current_count >= entitlement.max_profiles:
-            raise ValueError("MT5 profile quota reached for this tenant.")
+        try:
+            require_profile_slot(db, scope)
+        except PermissionError as exc:
+            raise ValueError(str(exc)) from exc
 
         if payload.set_active:
             self._deactivate_tenant_profiles(db, scope.tenant_id)

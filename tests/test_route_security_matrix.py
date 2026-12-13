@@ -42,6 +42,11 @@ PUBLIC_ROUTES = {
     ("/login", "GET"),
     ("/api/auth/login", "POST"),
     ("/api/auth/register", "POST"),
+    # Password reset is public by design: the caller has no session yet. The
+    # request endpoint answers the same for every email, and the confirm
+    # endpoint needs a single-use token that goes only to the mailbox owner.
+    ("/api/auth/password-reset/request", "POST"),
+    ("/api/auth/password-reset/confirm", "POST"),
     ("/api/mobile/auth/login", "POST"),
     ("/api/mobile/auth/register", "POST"),
 }

@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Mt5Profile, Mt5WorkerLease, TenantEntitlement
 from app.database import tenant_transaction
-from app.services.tenancy import TenantScope
+from app.services.tenancy import TenantScope, require_worker_slot
 
 
 @dataclass
@@ -39,16 +39,7 @@ class Mt5WorkerLeaseService:
             )
             if profile is None:
                 raise ValueError("Active MT5 profile not found.")
-            entitlement = db.get(TenantEntitlement, scope.tenant_id)
-            active_leases = db.scalars(
-                select(Mt5WorkerLease).where(
-                    Mt5WorkerLease.tenant_id == scope.tenant_id,
-                    Mt5WorkerLease.expires_at > datetime.now(UTC),
-                )
-            ).all()
-            existing = next((item for item in active_leases if item.profile_id == profile_id), None)
-            if existing is None and entitlement is not None and len(active_leases) >= entitlement.max_active_workers:
-                raise PermissionError("Active worker quota reached for this tenant.")
+            require_worker_slot(db, scope, profile_id)
             now = datetime.now(UTC)
             lease = db.scalar(
                 select(Mt5WorkerLease).where(

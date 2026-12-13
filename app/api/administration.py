@@ -360,11 +360,17 @@ def build_administration_router(
     ) -> dict[str, Any]:
         if not request.app.state.settings.saas_registration_enabled:
             raise HTTPException(status_code=403, detail="Public registration is disabled.")
+        invite_code = request.headers.get("X-Invite-Code") or request.headers.get("X-Registration-Invite")
         rate_key = request.app.state.auth_rate_limiter.retry_after_seconds(db, "register:" + payload.email)
         if rate_key is not None:
             raise HTTPException(status_code=429, detail=f"Too many register attempts. Retry in {rate_key} seconds.")
         try:
-            result = mobile_auth_service.register_user(db, payload)
+            if request.app.state.settings.saas_registration_invite_required:
+                result = mobile_auth_service.register_user(
+                    db, payload, invite_code=invite_code, invite_required=True,
+                )
+            else:
+                result = mobile_auth_service.register_user(db, payload)
         except ValueError as exc:
             request.app.state.auth_rate_limiter.record_failure(db, "register:" + payload.email)
             raise HTTPException(status_code=400, detail=str(exc)) from exc

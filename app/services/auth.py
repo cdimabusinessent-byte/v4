@@ -10,23 +10,44 @@ from uuid import uuid4
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import AppUser, MobileSession, Tenant, TenantEntitlement, TenantMembership
+from app.models import AppUser, MobileSession, PasswordResetToken, RegistrationInvite, Tenant, TenantEntitlement, TenantMembership
 from app.schemas import MobileAuthLoginRequest, MobileAuthRegisterRequest
 from app.services.tenancy import CurrentPrincipal, require_active_membership, set_database_tenant
 
 
 class MobileAuthService:
-    def __init__(self, session_days: int = 30, max_active_sessions_per_user: int = 5, revoked_retention_days: int = 7):
+    def __init__(
+        self,
+        session_days: int = 30,
+        max_active_sessions_per_user: int = 5,
+        revoked_retention_days: int = 7,
+        password_reset_hours: int = 24,
+        invite_days: int = 14,
+    ):
         self.session_days = max(1, int(session_days))
         self.max_active_sessions_per_user = max(1, int(max_active_sessions_per_user))
         self.revoked_retention_days = max(1, int(revoked_retention_days))
+        self.password_reset_hours = max(1, int(password_reset_hours))
+        self.invite_days = max(1, int(invite_days))
 
-    def register_user(self, db: Session, payload: MobileAuthRegisterRequest) -> dict[str, Any]:
+    def register_user(
+        self,
+        db: Session,
+        payload: MobileAuthRegisterRequest,
+        *,
+        invite_code: str | None = None,
+        invite_required: bool = False,
+    ) -> dict[str, Any]:
         self.purge_stale_sessions(db)
         normalized_email = payload.email.strip().lower()
         existing = db.scalar(select(AppUser).where(AppUser.email == normalized_email))
         if existing is not None:
             raise ValueError("User already exists for that email.")
+        invite: RegistrationInvite | None = None
+        if invite_required:
+            invite = self._claim_invite(db, invite_code)
+            if invite is None:
+                raise ValueError("A valid invite code is required to register.")
 
         public_id = str(uuid4())
         tenant_id = str(uuid4())
@@ -46,6 +67,10 @@ class MobileAuthService:
         db.flush()
         db.add(TenantMembership(tenant_id=tenant_id, user_id=user.id, role="OWNER", status="ACTIVE"))
         db.add(TenantEntitlement(tenant_id=tenant_id, plan_code="PAPER", max_profiles=3, max_active_workers=1, live_execution_allowed=False))
+        if invite is not None:
+            invite.used_at = datetime.now(UTC)
+            invite.used_by_email = normalized_email
+            db.add(invite)
         db.commit()
         db.refresh(user)
 
@@ -73,6 +98,92 @@ class MobileAuthService:
             "user": self._serialize_user(user),
             "session": session,
         }
+
+    def create_password_reset_token(self, db: Session, email: str) -> str | None:
+        """Create a one-time reset token for an active user, or None.
+
+        The caller must deliver the token out of band (email). It is returned
+        here so a test or a mailer can send it; it is never logged.
+        """
+        self.purge_stale_sessions(db)
+        user = db.scalar(select(AppUser).where(AppUser.email == email.strip().lower()))
+        if user is None or not user.is_active:
+            return None
+        raw_token = secrets.token_urlsafe(32)
+        row = PasswordResetToken(
+            user_id=user.id,
+            token_hash=self._hash_token(raw_token),
+            expires_at=datetime.now(UTC) + timedelta(hours=self.password_reset_hours),
+        )
+        db.add(row)
+        db.commit()
+        return raw_token
+
+    def reset_password(self, db: Session, raw_token: str, new_password: str) -> bool:
+        """Set a new password from a one-time token and revoke all sessions."""
+        if not raw_token.strip():
+            raise ValueError("Password reset token is required.")
+        if len(new_password) < 8:
+            raise ValueError("Password must be at least 8 characters.")
+        token_hash = self._hash_token(raw_token)
+        row = db.scalar(select(PasswordResetToken).where(PasswordResetToken.token_hash == token_hash))
+        if row is None or row.used_at is not None:
+            raise ValueError("Password reset token is invalid or already used.")
+        expires_at = row.expires_at
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=UTC)
+        if expires_at <= datetime.now(UTC):
+            raise ValueError("Password reset token has expired.")
+        user = db.get(AppUser, row.user_id)
+        if user is None or not user.is_active:
+            raise ValueError("Password reset token is invalid or already used.")
+        user.password_hash = self._hash_password(new_password)
+        user.updated_at = datetime.now(UTC)
+        db.add(user)
+        row.used_at = datetime.now(UTC)
+        db.add(row)
+        # Every old session dies with the password change.
+        sessions = db.scalars(
+            select(MobileSession).where(MobileSession.user_id == user.id, MobileSession.revoked_at.is_(None))
+        ).all()
+        now = datetime.now(UTC)
+        for session in sessions:
+            session.revoked_at = now
+            db.add(session)
+        db.commit()
+        return True
+
+    def create_registration_invite(
+        self, db: Session, *, created_by_user_id: int | None = None
+    ) -> str:
+        """Mint one invite code. The plain code is returned once, to its creator."""
+        self.purge_stale_sessions(db)
+        raw_code = secrets.token_urlsafe(24)
+        row = RegistrationInvite(
+            code_hash=self._hash_token(raw_code),
+            created_by_user_id=created_by_user_id,
+            expires_at=datetime.now(UTC) + timedelta(days=self.invite_days),
+        )
+        db.add(row)
+        db.commit()
+        return raw_code
+
+    def _claim_invite(self, db: Session, invite_code: str | None) -> RegistrationInvite | None:
+        code = (invite_code or "").strip()
+        if not code:
+            return None
+        row = db.scalar(
+            select(RegistrationInvite).where(RegistrationInvite.code_hash == self._hash_token(code))
+        )
+        if row is None or row.used_at is not None:
+            return None
+        if row.expires_at is not None:
+            expires_at = row.expires_at
+            if expires_at.tzinfo is None:
+                expires_at = expires_at.replace(tzinfo=UTC)
+            if expires_at <= datetime.now(UTC):
+                return None
+        return row
 
     def get_session_context(self, db: Session, raw_token: str) -> dict[str, Any]:
         self.purge_stale_sessions(db)

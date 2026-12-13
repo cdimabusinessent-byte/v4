@@ -119,6 +119,54 @@ def require_entitlement(db: Session, scope: TenantScope, *, capability: str) -> 
     return entitlement
 
 
+def require_profile_slot(db: Session, scope: TenantScope) -> None:
+    """Block creating a profile when the tenant is at its profile limit.
+
+    A missing entitlement row means the tenant predates entitlements (the
+    local desktop tenant); it is not blocked, matching the old behaviour.
+    """
+    entitlement = db.get(TenantEntitlement, scope.tenant_id)
+    if entitlement is None:
+        return
+    from app.models import Mt5Profile
+
+    count = len(db.scalars(select(Mt5Profile.id).where(Mt5Profile.tenant_id == scope.tenant_id)).all())
+    if count >= entitlement.max_profiles:
+        raise PermissionError("MT5 profile quota reached for this tenant.")
+
+
+def require_worker_slot(db: Session, scope: TenantScope, profile_id: int) -> None:
+    """Block a new worker lease when the tenant is at its worker limit."""
+    entitlement = db.get(TenantEntitlement, scope.tenant_id)
+    if entitlement is None:
+        return
+    from datetime import UTC, datetime
+
+    from app.models import Mt5WorkerLease
+
+    now = datetime.now(UTC)
+    active = db.scalars(
+        select(Mt5WorkerLease).where(
+            Mt5WorkerLease.tenant_id == scope.tenant_id,
+            Mt5WorkerLease.expires_at > now,
+        )
+    ).all()
+    existing = next((item for item in active if item.profile_id == profile_id), None)
+    if existing is None and len(active) >= entitlement.max_active_workers:
+        raise PermissionError("Active worker quota reached for this tenant.")
+
+
+def require_live_execution(db: Session, tenant_id: str) -> None:
+    """Block live execution for a tenant whose plan does not allow it.
+
+    A missing entitlement row means the tenant predates entitlements, so it
+    is not blocked. This keeps the local desktop tenant working.
+    """
+    entitlement = db.get(TenantEntitlement, tenant_id)
+    if entitlement is not None and not entitlement.live_execution_allowed:
+        raise PermissionError("The tenant plan does not permit live execution.")
+
+
 def record_tenant_audit(
     db: Session,
     scope: TenantScope,
