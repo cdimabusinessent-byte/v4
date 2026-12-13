@@ -1,3 +1,9 @@
+## 2026-12-13 — Screen refinements (UI-4)
+
+- Plan phase UI-4, built fourth. The sign-in page no longer carries an inline `style`; the panel uses `.login-panel` in `components.css` instead. The Research backtest form shows a preview panel that lists exactly what will be sent (symbol, candles, balance, amount, fee override or its fallback) and updates as the user types, before anything runs. The Administration profile form is grouped into three labelled steps — Account, Connection, Symbols and volume — and the subtitle states the order: test, then save.
+- Evidence: new `tests/test_ui_screen_refinement.py` (2 tests: login panel class and no inline style, preview and step markup), plus UI-1, UI-2, UI-3 files — 12 pass; `node --check` clean. Browser check on a local server: sign-in panel 512 px wide with no style attribute; Research preview shows "Preview — nothing has run yet" with current values before submit; Administration fields carry ten labels across three step headings.
+
+
 ## 2026-12-13 — Server-paged journals and mobile card lists (UI-3)
 
 - The plan is `UI_UX_DESIGN_PLAN.md` phase UI-3, built third. The four journal tables (executions, risk decisions, incidents, experiments) now page on the server through `GET /api/ui/journals/{dataset}` with page size 25, debounced server search, Previous/Next controls, and a row count line. The old client-side row-hide filter no longer owns a paged table; it still serves the remaining client tables. Cells come from the server answer only; a missing value is an em dash, never a zero. Below 768 px each table becomes a labelled field list: header text becomes the field label, so no value is invented in the browser.

@@ -135,3 +135,7 @@
   .data-table .empty-state { display: grid; }
   .data-table .empty-state::before { content: ""; }
 }
+
+/* --- UI-4 screen refinement --- */
+.login-panel { max-width: 32rem; margin: 8vh auto; }
+.stepper-label { grid-column: 1 / -1; margin: 4px 0 0; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }

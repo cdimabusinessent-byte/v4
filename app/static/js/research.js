@@ -3,7 +3,43 @@
 
   const form = document.querySelector("#backtest-form");
   const result = document.querySelector("#backtest-result");
+  const preview = document.querySelector("#backtest-preview");
   if (!form || !result) return;
+
+  // UI-4: show exactly what will be sent before anything runs.
+  const showPreview = () => {
+    if (!preview) return;
+    const values = new FormData(form);
+    const symbol = String(values.get("symbol") || "").trim();
+    const describe = (name, fallback) => {
+      const raw = String(values.get(name) || "").trim();
+      return raw || fallback;
+    };
+    preview.replaceChildren();
+    const heading = document.createElement("h3");
+    heading.textContent = "Preview — nothing has run yet";
+    preview.append(heading);
+    const grid = document.createElement("dl");
+    grid.className = "result-grid";
+    const rows = [
+      ["Symbol", symbol || "—"],
+      ["History candles", describe("history_limit", "1000")],
+      ["Initial balance", describe("initial_balance", "1000")],
+      ["Trade amount", describe("trade_amount", "50")],
+      ["Fee override", describe("fee_rate", "none — profile fallback")],
+    ];
+    for (const [term, value] of rows) {
+      const dt = document.createElement("dt");
+      dt.textContent = term;
+      const dd = document.createElement("dd");
+      dd.textContent = value;
+      grid.append(dt, dd);
+    }
+    preview.append(grid);
+  };
+
+  form.addEventListener("input", showPreview);
+  showPreview();
 
   const show = (data) => {
     result.replaceChildren();
