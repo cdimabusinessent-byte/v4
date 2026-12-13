@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -91,16 +91,6 @@ def build_auth_router(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {"status": "password_changed"}
-
-    @router.get("/api/auth/workspaces")
-    async def auth_workspaces(
-        email: str = Query(default="", max_length=255),
-        db: Session = Depends(database_dependency),
-        auth: Any = Depends(get_mobile_auth_service),
-    ) -> dict[str, Any]:
-        # Sign-in picker data: workspace names and roles for one email.
-        # No session is created. An unknown email gets an empty list.
-        return auth.workspaces_for_email(db, email)
 
     @router.post("/api/auth/login")
     async def web_login(

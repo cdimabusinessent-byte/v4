@@ -147,21 +147,6 @@ class MobileAuthService:
         items.sort(key=lambda item: (not item["is_home"], item["name"]))
         return items
 
-    def workspaces_for_email(self, db: Session, email: str) -> dict[str, Any]:
-        """Workspaces a sign-in picker may offer for one email.
-
-        Names and roles only. No session is created here and no tenant
-        data beyond the workspace list is returned. An unknown email
-        returns an empty list, like a wrong password would.
-        """
-        normalized = str(email or "").strip().lower()
-        if not normalized:
-            return {"items": [], "home_tenant_id": ""}
-        user = db.scalar(select(AppUser).where(AppUser.email == normalized))
-        if user is None or not user.is_active:
-            return {"items": [], "home_tenant_id": ""}
-        return {"items": self.list_workspaces(db, user.id), "home_tenant_id": user.tenant_id}
-
     def switch_workspace_session(self, db: Session, principal: CurrentPrincipal, tenant_id: str) -> dict[str, Any]:
         """New session in one workspace this person already belongs to."""
         user = db.get(AppUser, principal.user_id)

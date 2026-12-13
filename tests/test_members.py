@@ -473,21 +473,29 @@ def test_signin_workspace_picker_data_and_repair_of_moved_home():
     home_headers = login_headers(db, "moved@example.com")
     assert client.post("/api/invites/accept", headers=home_headers, json={"token": created["token"]}).status_code == 200
 
-    # Picker data before any move: home plus the joined workspace.
-    picker = client.get("/api/auth/workspaces", params={"email": "moved@example.com"})
-    assert picker.status_code == 200
-    items = picker.json()["items"]
-    assert {item["tenant_id"] for item in items} == {personal_home, tenant_id}
-    assert picker.json()["home_tenant_id"] == personal_home
-    assert client.get("/api/auth/workspaces", params={"email": "nobody@example.com"}).json()["items"] == []
+    # The picker data appears only in the sign-in answer, after the
+    # password passes. There is no public lookup by email.
+    signed_in = MobileAuthService().login_user(db, MobileAuthLoginRequest(email="moved@example.com", password=PASSWORD))
+    picked = {item["tenant_id"]: item for item in signed_in["workspaces"]}
+    assert set(picked) == {personal_home, tenant_id}
+    assert picked[personal_home]["is_home"] is True
+    assert picked[tenant_id]["role"] == "TRADER"
+    assert client.get("/api/auth/workspaces", params={"email": "moved@example.com"}).status_code == 404
 
     # Simulate the old flow: home moved to the inviting tenant, sessions ended.
     user = db.scalar(select(AppUser).where(AppUser.email == "moved@example.com"))
     assert user is not None
     user.tenant_id = tenant_id
     db.commit()
-    picker_moved = client.get("/api/auth/workspaces", params={"email": "moved@example.com"}).json()
-    assert picker_moved["home_tenant_id"] == tenant_id
+    signed_moved = MobileAuthService().login_user(db, MobileAuthLoginRequest(email="moved@example.com", password=PASSWORD))
+    home_item = next(item for item in signed_moved["workspaces"] if item["is_home"])
+    # Sign-in repaired the moved home before it built this answer.
+    assert home_item["tenant_id"] == personal_home
+    # Move home again to check the repair function on its own.
+    user_again = db.scalar(select(AppUser).where(AppUser.email == "moved@example.com"))
+    assert user_again is not None
+    user_again.tenant_id = tenant_id
+    db.commit()
 
     from app.services.members import repair_home_tenants
 
@@ -519,6 +527,13 @@ def test_signin_workspace_picker_data_and_repair_of_moved_home():
     after_login = db.scalar(select(AppUser).where(AppUser.email == "moved@example.com"))
     assert after_login is not None and after_login.tenant_id == personal_home
     assert {item["tenant_id"] for item in signed["workspaces"]} == {personal_home, tenant_id}
+    # A wrong password gives no workspace list at all.
+    wrong = client.post(
+        "/api/auth/login",
+        json={"email": "moved@example.com", "password": "wrong-password-1", "device_name": "test"},
+    )
+    assert wrong.status_code == 401
+    assert "workspaces" not in wrong.json()
 
     # A person who never accepted an invite into their home is untouched.
     untouched_home = register(db, "calm@example.com")
@@ -542,11 +557,18 @@ def test_signin_and_account_pages_carry_the_workspace_picker():
     assert login_page.status_code == 200
     assert 'id="workspace"' in login_page.text
     assert "/static/js/login.js" in login_page.text
+    # The page script must not ask for the workspace list before sign-in.
+    login_js = client.get("/static/js/login.js").text
+    assert "/api/auth/workspaces" not in login_js
+    assert "renderWorkspaces" in login_js
 
     account_page = client.get("/ui/members", headers=picker_headers)
     assert account_page.status_code == 200
     assert 'id="workspace-picker"' in account_page.text
     assert "/static/js/workspace-picker.js" in account_page.text
+    base_css = client.get("/static/css/base.css").text
+    assert ".topbar-actions .field" in base_css
+    assert ".topbar-actions .select" in base_css
 
 
 def test_invite_preview_needs_no_login_and_hides_member_lists():

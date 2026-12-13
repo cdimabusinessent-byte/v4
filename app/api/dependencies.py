@@ -408,6 +408,8 @@ def _web_session_response(request: Request, result: dict[str, Any]) -> JSONRespo
             "user": result["user"],
             "csrf_token": _csrf_token(settings, raw_token),
             "expires_at": result["session"]["expires_at"],
+            # Only ever present after login_user checked the password.
+            "workspaces": result.get("workspaces", []),
         }
     )
     response.set_cookie(

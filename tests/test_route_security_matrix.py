@@ -41,9 +41,6 @@ PUBLIC_ROUTES = {
     ("/health", "GET"),
     ("/login", "GET"),
     ("/api/auth/login", "POST"),
-    # The sign-in workspace picker reads names and roles for one email. It
-    # creates no session and returns nothing for an unknown email.
-    ("/api/auth/workspaces", "GET"),
     ("/api/auth/register", "POST"),
     # Password reset is public by design: the caller has no session yet. The
     # request endpoint answers the same for every email, and the confirm

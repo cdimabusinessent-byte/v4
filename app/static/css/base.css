@@ -28,6 +28,9 @@ button, a, input, select, textarea { outline: none; }
 .app-body { grid-column: 2; min-width: 0; }
 .topbar { position: sticky; top: 0; z-index: 25; min-height: var(--topbar-height); display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: 10px var(--space-5); background: rgba(7, 11, 18, .94); border-bottom: 1px solid var(--border); backdrop-filter: blur(12px); }
 .topbar-status, .topbar-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.topbar-actions .field { display: flex; align-items: center; gap: 6px; }
+.topbar-actions .field[hidden] { display: none; }
+.topbar-actions .select { width: auto; min-width: 170px; max-width: 260px; }
 .page { max-width: 1680px; margin: 0 auto; padding: var(--space-5); }
 .page-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-5); margin-bottom: var(--space-5); }
 .page-heading h1 { margin: 0; font-size: clamp(24px, 2.2vw, 34px); line-height: 1.15; }

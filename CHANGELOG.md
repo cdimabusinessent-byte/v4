@@ -1,5 +1,13 @@
 # Development Changelog
 
+## 2026-12-13 — Sign-in workspace list shown only after the password passes (M5 fix 3)
+
+- Removed the public call `GET /api/auth/workspaces?email=...`. It showed workspace names and roles for any email before a password check and is gone. The sign-in page makes no call on email change. The user types the password and signs in. The server checks the password, then returns the person's workspace list in the sign-in answer. Only then does the page show the list and ask for a choice. Home opens by default. Choosing another workspace switches the session there before the page moves on.
+- A wrong password returns no workspace list. The browser shows only "Invalid email or password."
+- Top bar style fix: the account picker (`#workspace-picker-field`) is now one row with the plan badge, the user name, and the role. Before, the shared form style made it a tall stacked block wider than the top bar.
+- Visual check: I started the app on a local SQLite database with one user in two workspaces. Wrong password: no names shown. Right password: "Demo personal tenant (home)" and "Atlas Trading Desk" shown, home first. Continue with the team workspace: the dashboard opened in the team workspace with role VIEWER, and the top bar picker showed "Atlas Trading Desk" in one row on a wide window. Screenshots were taken and described to me; the picker worked in both states.
+- Evidence: `tests/test_members.py` 17 pass, route matrix pass (the public route is removed), ruff clean.
+
 ## 2026-12-13 — Workspace picker on sign-in and account pages; moved-home accounts repaired (M5 fix 2)
 
 - Sign-in page: a workspace list appears when the person belongs to more than one workspace. Home is marked and opens by default. Pick a different workspace before you sign in to open it. The list comes from `GET /api/auth/workspaces?email=...`, which returns names and roles only and creates no session. An unknown email gets an empty list.
