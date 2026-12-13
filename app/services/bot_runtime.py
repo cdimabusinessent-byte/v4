@@ -1,0 +1,390 @@
+"""Bot runtime helpers, background loops, and HTTP middleware."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import threading
+from datetime import UTC, datetime
+from time import monotonic
+from typing import Any
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
+from starlette.middleware.httpsredirect import HTTPSRedirectMiddleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from app.config import Settings
+from app.database import SessionLocal, get_db
+from app.services import billing as billing_service
+from app.services.observability import ObservabilityStore
+from app.services.telegram import TelegramNotifier
+from app.services.trading import TradingService
+
+logger = logging.getLogger("beacon.bot")
+
+
+def _log_event(event: str, **fields: Any) -> None:
+    payload = {"event": event, **fields}
+    logger.info(json.dumps(payload, default=str))
+
+
+def build_bot_state(settings: Settings) -> dict[str, Any]:
+    if settings.can_place_live_orders:
+        mode = "LIVE_ARMED" if settings.live_trading_enabled else "LIVE_DISARMED"
+    else:
+        mode = "DRY_RUN"
+
+    return {
+        "last_run": None,
+        "last_result": None,
+        "last_error": None,
+        "mode": mode,
+        "auto_trading_enabled": False,
+        "live_trading_armed": settings.live_trading_armed,
+        "selected_execution_symbols": [],
+        "pro_analysis_overlap_enabled": not settings.pro_analysis_execution_disable_overlap,
+        "startup_self_check": None,
+        "reconciliation_last_run": None,
+        "reconciliation_last_error": None,
+    }
+
+
+def build_snapshot_error_message(exc: Exception) -> str:
+    detail = str(exc).strip() or exc.__class__.__name__
+    return f"Could not load live market data: {detail}"
+
+
+def build_mt5_position_fallback(settings: Settings) -> dict[str, int | None]:
+    return {
+        "active_positions": None,
+        "cap": max(0, int(settings.risk_mt5_max_active_positions)),
+    }
+
+
+def should_defer_mt5_startup_checks(settings: Settings) -> bool:
+    uses_mt5 = settings.effective_execution_provider == "mt5" or settings.effective_market_data_provider == "mt5"
+    return uses_mt5 and settings.live_trading_enabled and not settings.mt5_eager_startup_checks_enabled
+
+
+def build_deferred_mt5_startup_state() -> dict[str, str]:
+    return {
+        "status": "skipped",
+        "reason": "mt5_startup_checks_deferred",
+        "error": "MT5 terminal checks were deferred so the frontend can load while the terminal reconnects.",
+    }
+
+
+def has_deferred_mt5_startup(request: Request) -> bool:
+    startup_self_check = getattr(request.app.state, "bot_state", {}).get("startup_self_check") or {}
+    return startup_self_check.get("reason") == "mt5_startup_checks_deferred"
+
+
+def mark_mt5_runtime_ready(request: Request, profile: dict[str, Any] | None = None) -> None:
+    bot_state = getattr(request.app.state, "bot_state", None)
+    if not isinstance(bot_state, dict):
+        return
+
+    profile_id = None
+    if isinstance(profile, dict):
+        profile_id = profile.get("id")
+
+    ready_state = {
+        "status": "ready",
+        "reason": "runtime_profile_activated",
+        "profile_id": profile_id,
+        "error": None,
+    }
+    bot_state["startup_self_check"] = ready_state
+    bot_state["startup_reconciliation"] = ready_state.copy()
+    bot_state["last_error"] = None
+
+
+def serialize_snapshot(snapshot: Any) -> dict[str, Any]:
+    return {
+        "symbol": snapshot.symbol,
+        "signal_symbol": snapshot.signal_symbol,
+        "execution_symbol": snapshot.execution_symbol,
+        "market_data_symbol": snapshot.market_data_symbol,
+        "market_data_provider": snapshot.market_data_provider,
+        "latest_price": snapshot.latest_price,
+        "rsi": snapshot.rsi,
+        "position_quantity": snapshot.position_quantity,
+        "suggested_action": snapshot.suggested_action,
+        "strategy_vote_action": snapshot.strategy_vote_action,
+        "confidence": snapshot.confidence,
+        "regime": snapshot.regime,
+        "strategies": snapshot.strategy_names,
+    }
+
+
+async def build_runtime_activation_snapshot(
+    db: Session,
+    trading_service: TradingService,
+    settings: Settings,
+) -> dict[str, Any]:
+    if hasattr(trading_service, "build_snapshot_with_runtime_settings"):
+        snapshot = await trading_service.build_snapshot_with_runtime_settings(
+            db,
+            settings,
+            market_data_symbol=settings.mt5_symbol,
+        )
+    else:
+        snapshot = await trading_service.build_snapshot(db)
+    return serialize_snapshot(snapshot)
+
+
+async def load_mt5_position_status(settings: Settings, trading_service: TradingService) -> dict[str, int | None]:
+    cap = max(0, int(settings.risk_mt5_max_active_positions))
+    if settings.effective_execution_provider != "mt5":
+        return {"active_positions": None, "cap": cap}
+
+    try:
+        active = int(await trading_service.mt5.get_active_positions_count())
+    except Exception:
+        active = None
+    return {"active_positions": active, "cap": cap}
+
+
+async def load_mt5_symbol_readiness(settings: Settings, trading_service: TradingService) -> list[dict[str, Any]]:
+    if settings.effective_execution_provider != "mt5":
+        return []
+
+    readiness: list[dict[str, Any]] = []
+    for symbol in settings.effective_mt5_symbols:
+        try:
+            payload = await trading_service.mt5.check_auto_execution_ready(symbol)
+            readiness.append(
+                {
+                    "symbol": symbol,
+                    "ready": bool(payload.get("ready", False)),
+                    "retcode": payload.get("retcode"),
+                    "comment": payload.get("comment", ""),
+                    "error": None,
+                }
+            )
+        except Exception as exc:
+            readiness.append(
+                {
+                    "symbol": symbol,
+                    "ready": False,
+                    "retcode": None,
+                    "comment": "",
+                    "error": str(exc),
+                }
+            )
+    return readiness
+
+
+def load_mt5_live_order_toggle_states(settings: Settings, trading_service: TradingService) -> list[dict[str, Any]]:
+    if settings.effective_execution_provider != "mt5":
+        return []
+    if not hasattr(trading_service, "get_mt5_live_order_toggle_states"):
+        return []
+    return trading_service.get_mt5_live_order_toggle_states()
+
+
+def parse_symbol_list(raw_symbols: str | None) -> list[str]:
+    if not raw_symbols:
+        return []
+    return [item.strip() for item in raw_symbols.split(",") if item.strip()]
+
+
+
+# --- No-store for dynamic responses (UI-1) ---
+# A tenant page is never served from a browser cache. Static assets are
+# versioned files and keep their own caching. /health stays cacheable for
+# load balancers and platform probes.
+class NoStoreMiddleware:
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        path = scope.get("path", "")
+        dynamic = not path.startswith("/static/") and path != "/health"
+        if not dynamic:
+            await self.app(scope, receive, send)
+            return
+
+        async def sender(message: Any) -> None:
+            if message.get("type") == "http.response.start":
+                headers = [(k, v) for k, v in message.get("headers", []) if k.lower() != b"cache-control"]
+                headers.append((b"cache-control", b"no-store"))
+                message = {**message, "headers": headers}
+            await send(message)
+
+        await self.app(scope, receive, sender)
+
+
+def _configure_http_middleware(app: FastAPI, settings: Settings) -> None:
+    # Added first so it wraps everything else. Static files set their own
+    # caching in the handler below via the mounted StaticFiles app; the
+    # middleware still forces no-store on HTML/API responses only.
+    app.add_middleware(NoStoreMiddleware)
+    if settings.https_redirect_enabled:
+        app.add_middleware(HTTPSRedirectMiddleware)
+
+    if settings.effective_trusted_hosts:
+        app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.effective_trusted_hosts)
+
+    if settings.gzip_minimum_size > 0:
+        app.add_middleware(GZipMiddleware, minimum_size=max(100, int(settings.gzip_minimum_size)))
+
+    if settings.effective_cors_allowed_origins or settings.cors_allowed_origin_regex.strip():
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=settings.effective_cors_allowed_origins,
+            allow_origin_regex=settings.cors_allowed_origin_regex.strip() or None,
+            allow_credentials=settings.cors_allow_credentials,
+            allow_methods=["GET", "POST", "OPTIONS"],
+            allow_headers=["Authorization", "Content-Type", "X-CSRF-Token", "X-Session-Token", "X-Idempotency-Key", "X-Request-Id"],
+        )
+
+
+async def _background_trading_loop(app: FastAPI) -> None:
+    settings: Settings = app.state.settings
+    observability: ObservabilityStore = app.state.observability
+    previous_cycle_started = monotonic()
+    while True:
+        cycle_started = monotonic()
+        if cycle_started - previous_cycle_started > (settings.poll_interval_seconds * 1.5):
+            observability.increment("bot_missed_cycles_total")
+            _log_event("missed_cycle_detected", elapsed_seconds=cycle_started - previous_cycle_started)
+        previous_cycle_started = cycle_started
+
+        db = SessionLocal()
+        try:
+            result = await app.state.trading_service.run_auto_cycle(db)
+            app.state.bot_state["last_run"] = datetime.now(UTC).isoformat()
+            app.state.bot_state["last_result"] = result
+            app.state.bot_state["last_error"] = None
+            observability.increment("bot_cycles_total")
+            observability.touch_cycle()
+            _log_event("trading_cycle_ok", mode=result.get("mode", "single"))
+
+            if isinstance(result, dict) and result.get("execution_block"):
+                block = str(result.get("execution_block", "")).lower()
+                if "spread" in block:
+                    observability.increment("bot_spread_blowouts_total")
+                if "drawdown" in block:
+                    observability.increment("bot_drawdown_blocks_total")
+                if "rejected" in block:
+                    observability.increment("bot_order_rejects_total")
+
+            notifier: TelegramNotifier | None = getattr(app.state, "telegram_notifier", None)
+            if notifier and settings.telegram_enabled:
+                await notifier.send_cycle_summary(result)
+        except Exception as exc:  # pragma: no cover - safety net for the loop
+            app.state.bot_state["last_run"] = datetime.now(UTC).isoformat()
+            app.state.bot_state["last_error"] = str(exc)
+            observability.increment("bot_cycle_failures_total")
+            _log_event("trading_cycle_failed", error=str(exc))
+        finally:
+            db.close()
+        await asyncio.sleep(settings.poll_interval_seconds)
+
+
+async def _background_reconciliation_loop(app: FastAPI) -> None:
+    settings: Settings = app.state.settings
+    observability: ObservabilityStore = app.state.observability
+    while True:
+        db = SessionLocal()
+        try:
+            result = await app.state.trading_service.reconcile_broker_state(db)
+            app.state.bot_state["reconciliation_last_run"] = datetime.now(UTC).isoformat()
+            app.state.bot_state["reconciliation_last_error"] = None
+            app.state.bot_state["reconciliation_last_result"] = result
+            observability.increment("bot_reconciliation_runs_total")
+            observability.touch_reconciliation()
+            _log_event("reconciliation_ok", provider=result.get("provider"), status=result.get("status"))
+        except Exception as exc:  # pragma: no cover - safety net for the loop
+            app.state.bot_state["reconciliation_last_run"] = datetime.now(UTC).isoformat()
+            app.state.bot_state["reconciliation_last_error"] = str(exc)
+            observability.increment("bot_reconciliation_failures_total")
+            _log_event("reconciliation_failed", error=str(exc))
+        finally:
+            db.close()
+        await asyncio.sleep(max(15, settings.reconciliation_interval_seconds))
+
+
+
+# One pass at a time inside this process. Across processes on PostgreSQL,
+# the advisory lock in run_billing_maintenance_once does the same job.
+_billing_maintenance_run_lock = threading.Lock()
+
+_BILLING_MAINTENANCE_LOCK_KEY = 912_607_311
+
+
+def billing_maintenance_enabled(settings: Settings) -> bool:
+    """The scheduled billing loop runs only when billing is enabled."""
+    return bool(getattr(settings, "billing_enabled", False))
+
+
+def _skipped_billing_result() -> dict[str, int]:
+    return {"trials_ended": 0, "dunning_read_only": 0, "periods_closed": 0, "skipped": 1}
+
+
+async def _background_billing_maintenance_loop(app: FastAPI) -> None:
+    """Run trial and dunning maintenance on a schedule in the web process."""
+    settings: Settings = app.state.settings
+    while billing_maintenance_enabled(settings):
+        try:
+            result = await run_billing_maintenance_once(settings, SessionLocal)
+            if result.get("skipped"):
+                _log_event("billing_maintenance_skipped", **result)
+            else:
+                _log_event("billing_maintenance_ok", **result)
+        except Exception as exc:  # pragma: no cover - safety net for the loop
+            _log_event("billing_maintenance_failed", error=str(exc))
+        await asyncio.sleep(max(60, settings.billing_maintenance_interval_seconds))
+
+
+async def run_billing_maintenance_once(settings: Settings, session_factory: Any) -> dict[str, int]:
+    """Run one maintenance pass and return its counts.
+
+    Separated from the loop so a test can prove that the scheduled pass ends
+    a finished trial. The manual endpoint shares the same counts shape.
+
+    A pass is skipped when billing is disabled, and when another pass is
+    already running. Inside one process a plain lock stops the overlap. On
+    PostgreSQL an advisory lock on a held connection stops a second web
+    process from running the same pass at the same time.
+    """
+    if not billing_maintenance_enabled(settings):
+        return _skipped_billing_result()
+    if not _billing_maintenance_run_lock.acquire(blocking=False):
+        return _skipped_billing_result()
+    db = session_factory()
+    lock_connection = None
+    try:
+        bind = db.get_bind()
+        if bind.dialect.name == "postgresql":
+            lock_connection = bind.connect()
+            acquired = lock_connection.execute(
+                text("SELECT pg_try_advisory_lock(:key)"),
+                {"key": _BILLING_MAINTENANCE_LOCK_KEY},
+            ).scalar()
+            if not acquired:
+                return _skipped_billing_result()
+        result = dict(billing_service.run_maintenance(db, settings))
+        result["skipped"] = 0
+        return result
+    finally:
+        if lock_connection is not None:
+            try:
+                lock_connection.execute(
+                    text("SELECT pg_advisory_unlock(:key)"),
+                    {"key": _BILLING_MAINTENANCE_LOCK_KEY},
+                )
+            finally:
+                lock_connection.close()
+        db.close()
+        _billing_maintenance_run_lock.release()
+

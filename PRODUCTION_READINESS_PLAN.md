@@ -448,6 +448,7 @@ Migration 21 (backfill/verify/enforce):
 - Move `/api/status`, `/api/reconciliation/status`, `/api/journal/executions`, `/metrics`, `/api/ml/*`, and `/legacy-dashboard` into routers.
 - Keep exact paths and response shapes; add deprecation headers where behavior changes.
 - Target < 500 lines after P0, < 300 after cleanup; do not chase < 200 at the cost of compatibility.
+- **Done 2026-12-13:** `app/main.py` is 423 lines (from 1101). The public pages, `/api/status`, reconciliation status, journal, metrics, and ML routes now live in `app/api/pages.py` (`build_pages_router`, same paths and shapes). Startup helpers, no-store middleware, background loops, and billing maintenance moved to `app/services/bot_runtime.py`. `app/main.py` keeps lifespan, app creation, and re-exports, so old imports (`app.main.build_bot_state`, `get_trading_service`, the billing maintenance names) still work. Route parity check: 124 routes before and after, no missing or extra route. The legacy dashboard now passes the real plan payload, which fixes a `plan is undefined` crash in the shared shell (pre-existing bug, visible only with the legacy flag on).
 
 #### P4.6 Documentation truth pass
 - Update `ARCHITECTURE.md`, `MEMORY.md`, `AUDIT_MEMORY.md`, and `SAAS_SECURITY.md` with actual line counts, migration head, test results, and open gaps.
