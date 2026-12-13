@@ -23,7 +23,36 @@ class TenantRuntimeService:
             db.add(state)
             db.commit()
             db.refresh(state)
-        return self._state(state)
+        return self._state_with_activity(db, scope, state)
+
+    def _state_with_activity(self, db: Session, scope: TenantScope, state: TenantRuntimeState) -> dict[str, Any]:
+        """Runtime state plus this tenant's own last activity (UI-2, gap G10).
+
+        ``last_run`` and ``last_error`` come from the tenant's own command
+        rows, never from process-wide bot state, so one tenant can never
+        see (or overwrite) another tenant's scheduler line.
+        """
+        payload = self._state(state)
+        recent = db.scalars(
+            select(TenantCommand)
+            .where(TenantCommand.tenant_id == scope.tenant_id)
+            .order_by(TenantCommand.created_at.desc(), TenantCommand.id.desc())
+            .limit(10)
+        ).all()
+        last_run: datetime | None = None
+        last_error: str | None = None
+        for row in recent:
+            finished = row.completed_at or row.created_at
+            if last_run is None and finished is not None:
+                last_run = finished
+            if last_error is None and row.status == "FAILED" and row.error:
+                last_error = row.error
+            if last_run is not None and last_error is not None:
+                break
+        payload["last_run"] = last_run.isoformat() if last_run else None
+        payload["last_cycle"] = payload["last_run"]
+        payload["last_error"] = last_error
+        return payload
 
     def select_profile(self, db: Session, scope: TenantScope, profile_id: int) -> dict[str, Any]:
         self.get_state(db, scope)
@@ -35,7 +64,7 @@ class TenantRuntimeService:
         db.add(state)
         db.commit()
         db.refresh(state)
-        return self._state(state)
+        return self._state_with_activity(db, scope, state)
 
     def enqueue(self, db: Session, scope: TenantScope, command_type: str, payload: dict[str, Any], idempotency_key: str | None = None) -> dict[str, Any]:
         command_type = command_type.strip().upper()
@@ -53,7 +82,7 @@ class TenantRuntimeService:
         return self._command(command)
 
     def list_commands(self, db: Session, scope: TenantScope, limit: int = 100) -> list[dict[str, Any]]:
-        rows = db.scalars(select(TenantCommand).where(TenantCommand.tenant_id == scope.tenant_id).order_by(TenantCommand.created_at.desc()).limit(min(max(limit, 1), 200))).all()
+        rows = db.scalars(select(TenantCommand).where(TenantCommand.tenant_id == scope.tenant_id).order_by(TenantCommand.created_at.desc(), TenantCommand.id.desc()).limit(min(max(limit, 1), 200))).all()
         return [self._command(row) for row in rows]
 
     async def process_next(self, db: Session, scope: TenantScope, trading_service: Any) -> dict[str, Any] | None:

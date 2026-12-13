@@ -15,6 +15,7 @@
   <script src="/static/js/dialogs.js" defer></script>
   <script src="/static/js/tables.js" defer></script>
   <script src="/static/js/app-shell.js" defer></script>
+  <script src="/static/js/reauth.js" defer></script>
   <script src="/static/js/workspace-picker.js" defer></script>
   {% block head %}{% endblock %}
 </head>
@@ -77,6 +78,7 @@
   </div>
   {% include "partials/confirmation_dialog.html" %}
   <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
+  {# UI-2: 401 re-auth sheet is built by reauth.js only when a 401 happens. #}
   {% block scripts %}{% endblock %}
 </body>
 </html>
