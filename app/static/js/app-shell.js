@@ -206,7 +206,7 @@
 
   bindGuarded("[data-action=save-overlap]", async (button) => {
     const disabled = button.dataset.disabled !== "true";
-    const payload = await BeaconApi.request("/api/settings/pro-analysis-overlap", { method: "POST", idempotencyKey: "save-overlap", body: JSON.stringify({ disabled }) });
+    const payload = await BeaconApi.request("/api/settings/pro-analysis-overlap", { method: "POST", idempotencyKey: "save-overlap", body: JSON.stringify({ enabled: !disabled }) });
     showText(button.dataset.result, payload && payload.message ? payload.message : "Overlap setting saved.");
     reloadAfterMessage(button.dataset.result);
   });

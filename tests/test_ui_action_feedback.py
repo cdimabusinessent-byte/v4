@@ -191,3 +191,49 @@ def test_shell_actions_keep_success_visible_before_reload():
     assert "Entry halt queued" in halt
     overlap = shell.split('[data-action=save-overlap]', 1)[1].split('// --- Scheduler line', 1)[0]
     assert "Overlap setting saved." in overlap
+    # The server reads 'enabled'. The script must send that field.
+    assert "body: JSON.stringify({ enabled: !disabled })" in overlap
+    assert "{ disabled }" not in overlap
+
+
+def test_command_center_overlap_button_matches_server_state():
+    db, _ = make_db()
+    tenant_id = register(db, "overlap-ui@example.com")
+    apply_plan(db, tenant_id, "DESK")
+    db.commit()
+    client = make_client(db)
+    headers = login_headers(db, "overlap-ui@example.com")
+    page = client.get("/", headers=headers)
+    assert page.status_code == 200, page.text[:500]
+    # The button exists and names the action for the current state.
+    # Only a platform admin may change this server-wide setting, so a
+    # normal owner never sees a button that would only fail.
+    assert 'data-action="save-overlap"' not in page.text
+    assert 'id="overlap-result"' not in page.text
+    assert "London / New York overlap" not in page.text
+    assert "data-overlap-status" not in page.text
+
+
+def test_command_center_overlap_button_shows_for_platform_admin():
+    db, _ = make_db()
+    tenant_id = register(db, "overlap-admin@example.com")
+    apply_plan(db, tenant_id, "DESK")
+    db.commit()
+    # Grant the platform role the same way the bootstrap tool does.
+    from app.models import TenantMembership
+    membership = db.scalar(
+        select(TenantMembership).where(TenantMembership.tenant_id == tenant_id)
+    )
+    assert membership is not None
+    membership.role = "PLATFORM_ADMIN"
+    db.commit()
+    client = make_client(db)
+    headers = login_headers(db, "overlap-admin@example.com")
+    page = client.get("/", headers=headers)
+    assert page.status_code == 200, page.text[:500]
+    assert 'data-action="save-overlap"' in page.text
+    assert 'id="overlap-result"' in page.text
+    assert "London / New York overlap" in page.text
+    assert "data-overlap-status" in page.text
+    assert 'data-disabled="false"' in page.text
+    assert "Disable overlap" in page.text
