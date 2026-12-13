@@ -52,3 +52,6 @@ trading_bot.db
 beacon.db
 beacon_v4.db
 pytest-cache-files-*/
+
+# Live testing credentials (never commit)
+*credentials*.md
