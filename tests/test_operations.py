@@ -143,3 +143,9 @@ def test_database_readiness_fails_production_sqlite() -> None:
     with Session(engine) as db:
         assert OperationsService.database_readiness(db, production=False)["ready"] is True
         assert OperationsService.database_readiness(db, production=True)["ready"] is False
+
+
+def test_pg_version_major_reads_client_version_output() -> None:
+    assert OperationsService._pg_version_major("pg_restore (PostgreSQL) 16.16\n") == 16
+    assert OperationsService._pg_version_major("pg_dump (PostgreSQL) 17.2 (Ubuntu 17.2-1)\n") == 17
+    assert OperationsService._pg_version_major("no version here") is None

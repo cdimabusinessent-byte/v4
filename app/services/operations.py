@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shlex
 import shutil
 import sqlite3
@@ -208,6 +209,44 @@ class OperationsService:
         return [found]
 
     @staticmethod
+    def _pg_version_major(text: str) -> int | None:
+        """Read the major version from pg_dump/pg_restore --version output."""
+        match = re.search(r"(\d+)\.\d+", text)
+        return int(match.group(1)) if match else None
+
+    @staticmethod
+    def _pg_client_major(command: list[str]) -> int | None:
+        """Ask a client tool for its version. Any failure returns None."""
+        try:
+            done = subprocess.run([*command, "--version"], capture_output=True, check=False)
+        except OSError:
+            return None
+        if done.returncode != 0:
+            return None
+        return OperationsService._pg_version_major(done.stdout.decode(errors="replace"))
+
+    @staticmethod
+    def _pg_server_major(database_url: str) -> int | None:
+        """Ask the server for its major version. Any failure returns None."""
+        try:
+            url = make_url(database_url)
+            if url.drivername == "postgresql":
+                # The project installs psycopg 3, not psycopg2.
+                url = url.set(drivername="postgresql+psycopg")
+            engine = create_engine(url)
+            try:
+                with engine.connect() as connection:
+                    version_number = connection.exec_driver_sql("SHOW server_version_num").scalar_one()
+            finally:
+                engine.dispose()
+        except Exception:
+            return None
+        try:
+            return int(version_number) // 10000
+        except (TypeError, ValueError):
+            return None
+
+    @staticmethod
     def _pg_connection(database_url: str) -> tuple[list[str], dict[str, str]]:
         """Turn a database URL into client arguments. The password goes in the environment, not argv."""
         url = make_url(database_url)
@@ -274,6 +313,17 @@ class OperationsService:
         if not backup.exists():
             raise ValueError("PostgreSQL backup file does not exist.")
         connection_args, connection_env = OperationsService._pg_connection(database_url)
+        # A newer client sends settings the older server rejects, for example
+        # "SET transaction_timeout" from a version 17 client into a version 16
+        # server. Check first so the error names the real cause.
+        client_major = OperationsService._pg_client_major(OperationsService._pg_client_command("pg_restore"))
+        server_major = OperationsService._pg_server_major(database_url)
+        if client_major and server_major and client_major > server_major:
+            raise RuntimeError(
+                f"pg_restore {client_major} cannot restore into PostgreSQL {server_major}. "
+                "Use PostgreSQL client tools with the same major version as the server, or set "
+                f"{OperationsService.PG_CLIENT_ENV['pg_restore']} to the matching pg_restore."
+            )
         with backup.open("rb") as handle:
             restore = subprocess.run(
                 [

@@ -194,7 +194,7 @@ Each phase is independently shippable and each has its own gate. Do not start a 
 3. Add `.dockerignore` (exclude `.git`, `*.db`, `output/`, `tests/`, `.env*`).
 4. Fix the CI `build` job trigger.
 
-**Gate:** image builds; container answers `/health`; the SQLite suite still passes (`319 passed, 15 skipped`).
+**Gate:** image builds; container answers `/health`; the SQLite suite still passes (`320 passed, 15 skipped`).
 
 **Status 2026-12-12: built.** `Dockerfile`, `compose.yaml` (web + `postgres:16`, named volume, both health checks) and `.dockerignore` exist. The CI `build` job now runs on `production-readiness`. The image has no `curl`; the health check uses the Python standard library, so the build needs no extra apt package. Evidence of the running container is recorded at the end of this file.
 
@@ -208,6 +208,8 @@ Each phase is independently shippable and each has its own gate. Do not start a 
 **Status 2026-12-12: built.** `OperationsService.backup_and_verify_postgres` writes a custom-format `pg_dump`, reads the archive back with `pg_restore --list`, and fingerprints it. `restore_postgres` restores into an empty database only. `run_postgres_restore_drill` compares the row count of every table and writes `restore_drill_records`. `python -m tools.portability` exposes `backup`, `restore` and `health`; `scripts/backup.ps1`, `scripts/restore.ps1` and `scripts/health.ps1` are thin wrappers. `tests/test_postgres_backup.py` covers the drill and the empty-target refusal (2 passed against PostgreSQL 16).
 
 Note: the client tools are found on `PATH`, or set `BEACON_PG_DUMP_BIN` / `BEACON_PG_RESTORE_BIN` to a full command. That is how the drill ran here, through `docker exec` inside the `postgres:16-alpine` container, because PostgreSQL client tools are not installed on this laptop.
+
+Note: the client tools must be the same major version as the server. A version 17 `pg_restore` sends `SET transaction_timeout = 0`, which a version 16 server rejects. `restore_postgres` now checks both versions first and raises a message that names the cause. The CI PostgreSQL job pins `/usr/lib/postgresql/16/bin` for the same reason.
 
 ### Phase C — Portable MT5 settings
 1. Make the machine-level `MT5_TERMINAL_PATH` win over the profile path, or validate the profile path at worker start.

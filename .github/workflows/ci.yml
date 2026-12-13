@@ -91,6 +91,21 @@ jobs:
           pip install -r requirements.txt
           pip install -r requirements-test.txt
 
+      # The backup drill restores a dump into the postgres:16 service above.
+      # Client tools from a newer major version fail against it, so pin them.
+      - name: Use PostgreSQL 16 client tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          bindir=/usr/lib/postgresql/16/bin
+          if [ ! -x "$bindir/pg_dump" ]; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client-16
+          fi
+          "$bindir/pg_dump" --version
+          echo "BEACON_PG_DUMP_BIN=$bindir/pg_dump" >> "$GITHUB_ENV"
+          echo "BEACON_PG_RESTORE_BIN=$bindir/pg_restore" >> "$GITHUB_ENV"
+
       - name: Run PostgreSQL tests
         env:
           RUN_POSTGRES_TESTS: "1"
