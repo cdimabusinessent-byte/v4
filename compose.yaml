@@ -1,0 +1,46 @@
+# Two services only: the web tier and PostgreSQL 16.
+# No MT5 service (Windows terminal required) and no Redis (nothing uses it).
+name: beacon
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-beacon}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-beacon}
+      POSTGRES_DB: ${POSTGRES_DB:-beacon}
+    volumes:
+      - beacon_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  web:
+    build: .
+    image: beacon-web:local
+    environment:
+      # Compose runs migrations on start as this role. For production, create
+      # beacon_migrator/beacon_app from deploy/postgres/ and give the app
+      # the beacon_app URL instead. Do not put a password with URL special
+      # characters in this variable without percent-encoding it.
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-beacon}:${POSTGRES_PASSWORD:-beacon}@db:5432/${POSTGRES_DB:-beacon}
+      DATABASE_RUN_MIGRATIONS_ON_STARTUP: "true"
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      SAAS_CSRF_SIGNING_KEY: ${SAAS_CSRF_SIGNING_KEY:-local-development-csrf-signing-key}
+      DRY_RUN: ${DRY_RUN:-true}
+    ports:
+      - "127.0.0.1:7860:7860"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7860/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+
+volumes:
+  beacon_db_data:

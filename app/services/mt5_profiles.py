@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from cryptography.fernet import Fernet
@@ -12,6 +14,23 @@ from app.models import Mt5Profile, TenantEntitlement
 from app.schemas import Mt5ProfileCreateRequest
 from app.services.mt5 import Mt5TradingClient
 from app.services.tenancy import TenantScope, record_tenant_audit, set_database_tenant
+
+logger = logging.getLogger("beacon.mt5_profiles")
+
+
+def validate_mt5_terminal_path(path: str) -> str:
+    """Return the terminal path when the file exists, or raise a readable error."""
+    resolved = (path or "").strip()
+    if not resolved:
+        raise RuntimeError(
+            "MT5 terminal path is not set. Set MT5_TERMINAL_PATH in .env for this machine."
+        )
+    if not Path(resolved).exists():
+        raise RuntimeError(
+            f"MT5 terminal not found at {resolved}. Install MetaTrader 5 on this machine, "
+            "log in once, then set MT5_TERMINAL_PATH in .env and start the worker again."
+        )
+    return resolved
 
 
 class Mt5ProfileService:
@@ -364,7 +383,7 @@ class Mt5ProfileService:
         if self.settings.effective_market_data_provider == "mt5":
             market_data_symbol = primary_symbol or self.settings.mt5_symbol
         return {
-            "mt5_terminal_path": (payload.terminal_path or self.settings.mt5_terminal_path).strip(),
+            "mt5_terminal_path": self._resolve_terminal_path(payload.terminal_path),
             "mt5_login": int(payload.login),
             "mt5_password": payload.password,
             "mt5_server": payload.server.strip(),
@@ -374,13 +393,30 @@ class Mt5ProfileService:
             "mt5_volume_lots": float(payload.volume_lots),
         }
 
+    def _resolve_terminal_path(self, profile_path: str | None) -> str:
+        """The machine setting wins. A path stored with a profile is only a fallback.
+
+        A path saved on the old laptop is wrong on the new one, so the value in
+        .env for this machine is preferred whenever that file exists.
+        """
+        machine_path = (self.settings.mt5_terminal_path or "").strip()
+        stored_path = (profile_path or "").strip()
+        if machine_path and Path(machine_path).exists():
+            if stored_path and stored_path != machine_path:
+                logger.info("Using the machine MT5 path %s; the profile path %s is ignored.", machine_path, stored_path)
+            return machine_path
+        if stored_path and Path(stored_path).exists():
+            logger.warning("MT5_TERMINAL_PATH %s does not exist; using the profile path %s.", machine_path, stored_path)
+            return stored_path
+        return machine_path or stored_path
+
     def _build_runtime_update(self, profile: Mt5Profile) -> dict[str, Any]:
         primary_symbol, normalized_symbols = self._resolve_primary_symbol(None, profile.symbols_csv.split(",") if profile.symbols_csv else [])
         market_data_symbol = self.settings.market_data_symbol
         if self.settings.effective_market_data_provider == "mt5":
             market_data_symbol = primary_symbol or self.settings.mt5_symbol
         return {
-            "mt5_terminal_path": profile.terminal_path or self.settings.mt5_terminal_path,
+            "mt5_terminal_path": self._resolve_terminal_path(profile.terminal_path),
             "mt5_login": int(profile.login),
             "mt5_password": self._decrypt_password(profile.password_encrypted),
             "mt5_server": profile.server,

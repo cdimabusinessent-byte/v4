@@ -2,13 +2,17 @@ from __future__ import annotations
 
 import hashlib
 import json
-import sqlite3
+import os
+import shlex
 import shutil
+import sqlite3
+import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Union
 
-from sqlalchemy import desc, select, text
+from sqlalchemy import create_engine, desc, inspect, select, text
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
 from app.models import AlertDelivery, DeploymentEvidence, OperationalEvent, RestoreDrillRecord, SecretRotationRecord
@@ -185,6 +189,168 @@ class OperationsService:
         db.commit()
         db.refresh(row)
         return {"id": row.id, "status": row.status, "source_tables": row.source_tables, "restored_tables": row.restored_tables}
+
+    PG_CLIENT_ENV = {"pg_dump": "BEACON_PG_DUMP_BIN", "pg_restore": "BEACON_PG_RESTORE_BIN"}
+
+    @staticmethod
+    def _pg_client_command(name: str) -> list[str]:
+        """Find the PostgreSQL client tool, or use the configured command prefix."""
+        override = os.environ.get(OperationsService.PG_CLIENT_ENV[name], "").strip()
+        if override:
+            tokens = shlex.split(override, posix=os.name != "nt")
+            return [token[1:-1] if len(token) > 1 and token[0] == token[-1] == '"' else token for token in tokens]
+        found = shutil.which(name)
+        if not found:
+            raise RuntimeError(
+                f"{name} was not found. Install the PostgreSQL client tools or set "
+                f"{OperationsService.PG_CLIENT_ENV[name]} to the full command."
+            )
+        return [found]
+
+    @staticmethod
+    def _pg_connection(database_url: str) -> tuple[list[str], dict[str, str]]:
+        """Turn a database URL into client arguments. The password goes in the environment, not argv."""
+        url = make_url(database_url)
+        if not url.drivername.startswith("postgresql"):
+            raise ValueError("PostgreSQL backup and restore require a postgresql:// database URL.")
+        if not url.database:
+            raise ValueError("The PostgreSQL database URL must include a database name.")
+        arguments = [
+            "--host", url.host or "localhost",
+            "--port", str(url.port or 5432),
+            "--username", url.username or "postgres",
+            "--dbname", url.database,
+        ]
+        environment = {"PGPASSWORD": url.password} if url.password else {}
+        return arguments, environment
+
+    @staticmethod
+    def backup_and_verify_postgres(database_url: str, destination: Path) -> dict[str, Any]:
+        """Write a custom-format pg_dump and prove it can be read back."""
+        destination = destination.resolve()
+        if destination.exists():
+            raise ValueError("PostgreSQL backup destination must not already exist.")
+        connection_args, connection_env = OperationsService._pg_connection(database_url)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        partial = destination.with_name(destination.name + ".partial")
+        with partial.open("wb") as handle:
+            dump = subprocess.run(
+                [*OperationsService._pg_client_command("pg_dump"), *connection_args, "--format=custom"],
+                stdout=handle,
+                stderr=subprocess.PIPE,
+                env={**os.environ, **connection_env},
+                check=False,
+            )
+        if dump.returncode != 0:
+            partial.unlink(missing_ok=True)
+            raise RuntimeError(f"pg_dump failed: {dump.stderr.decode(errors='replace')[:2000]}")
+        with partial.open("rb") as handle:
+            listing = subprocess.run(
+                [*OperationsService._pg_client_command("pg_restore"), "--list"],
+                stdin=handle,
+                capture_output=True,
+                env={**os.environ, **connection_env},
+                check=False,
+            )
+        if listing.returncode != 0:
+            partial.unlink(missing_ok=True)
+            raise RuntimeError(f"Backup listing failed: {listing.stderr.decode(errors='replace')[:2000]}")
+        table_data = [line for line in listing.stdout.decode(errors="replace").splitlines() if " TABLE DATA " in line]
+        if not table_data:
+            partial.unlink(missing_ok=True)
+            raise RuntimeError("PostgreSQL backup contains no table data.")
+        partial.replace(destination)
+        return {
+            "destination": str(destination),
+            "bytes": destination.stat().st_size,
+            "tables": len(table_data),
+            "sha256": OperationsService._file_fingerprint(destination),
+        }
+
+    @staticmethod
+    def restore_postgres(database_url: str, backup: Path) -> dict[str, Any]:
+        """Restore a custom-format backup into an empty database."""
+        backup = backup.resolve()
+        if not backup.exists():
+            raise ValueError("PostgreSQL backup file does not exist.")
+        connection_args, connection_env = OperationsService._pg_connection(database_url)
+        with backup.open("rb") as handle:
+            restore = subprocess.run(
+                [
+                    *OperationsService._pg_client_command("pg_restore"),
+                    *connection_args,
+                    "--no-owner",
+                    "--no-privileges",
+                    "--exit-on-error",
+                ],
+                stdin=handle,
+                capture_output=True,
+                env={**os.environ, **connection_env},
+                check=False,
+            )
+        if restore.returncode != 0:
+            raise RuntimeError(f"pg_restore failed: {restore.stderr.decode(errors='replace')[:2000]}")
+        return {"backup": str(backup), "restored": True}
+
+    def run_postgres_restore_drill(
+        self,
+        db: Session,
+        scope: Scope,
+        *,
+        source_url: str,
+        restore_url: str,
+        backup: Path,
+        actor: str,
+    ) -> dict[str, Any]:
+        """Dump the source, restore into an empty target, and compare row counts."""
+        backup = backup.resolve()
+        if backup.exists():
+            raise ValueError("Restore drill backup path must not already exist.")
+        if self._postgres_snapshot(restore_url)["tables"]:
+            raise ValueError("Restore drill target database must be empty.")
+        backup_result = self.backup_and_verify_postgres(source_url, backup)
+        self.restore_postgres(restore_url, backup)
+        source_summary = self._postgres_snapshot(source_url)
+        restored_summary = self._postgres_snapshot(restore_url)
+        status = "PASSED" if source_summary["row_counts"] == restored_summary["row_counts"] else "FAILED"
+        row = RestoreDrillRecord(
+            tenant_id=scope.tenant_id,
+            status=status,
+            source_fingerprint=hashlib.sha256(json.dumps(source_summary, sort_keys=True).encode()).hexdigest(),
+            backup_fingerprint=backup_result["sha256"],
+            source_tables=source_summary["tables"],
+            restored_tables=restored_summary["tables"],
+            details_json=json.dumps(
+                {
+                    "engine": "postgresql",
+                    "backup_bytes": backup_result["bytes"],
+                    "archive_tables": backup_result["tables"],
+                    "source": source_summary,
+                    "restored": restored_summary,
+                },
+                sort_keys=True,
+            ),
+            actor=actor[:128],
+        )
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+        return {"id": row.id, "status": row.status, "source_tables": row.source_tables, "restored_tables": row.restored_tables}
+
+    @staticmethod
+    def _postgres_snapshot(database_url: str) -> dict[str, Any]:
+        """Read table names and row counts without changing anything."""
+        engine = create_engine(database_url, pool_pre_ping=True)
+        try:
+            names = sorted(inspect(engine).get_table_names(schema="public"))
+            with engine.connect() as connection:
+                row_counts = {
+                    name: int(connection.execute(text(f'SELECT COUNT(*) FROM "{name}"')).scalar_one())
+                    for name in names
+                }
+        finally:
+            engine.dispose()
+        return {"tables": len(names), "row_counts": row_counts}
 
     def record_secret_rotation(
         self,

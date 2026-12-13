@@ -10,7 +10,7 @@ from uuid import uuid4
 from app.config import get_settings
 from app.database import WorkerSessionLocal, ensure_database_schema
 from app.services.mt5_execution import Mt5ExecutionService
-from app.services.mt5_profiles import Mt5ProfileService
+from app.services.mt5_profiles import Mt5ProfileService, validate_mt5_terminal_path
 from app.services.mt5_workers import Mt5WorkerLeaseService
 from app.services.tenancy import TenantScope
 from app.services.tenant_runtime import TenantRuntimeService
@@ -31,9 +31,20 @@ async def run_worker_loop(*, tenant_id: str, profile_id: int, worker_id: str | N
     lease_service = Mt5WorkerLeaseService(base_settings.saas_worker_lease_seconds)
 
     db = WorkerSessionLocal()
+    lease = None
     try:
         lease = lease_service.acquire(db, scope, profile_id, worker_id)
         worker_settings = profile_service.build_worker_settings(db, profile_id, scope)
+        # Fail with a readable message before any job runs. A missing terminal
+        # is a machine setup problem, not a trading error.
+        validate_mt5_terminal_path(worker_settings.mt5_terminal_path)
+    except Exception:
+        if lease is not None:
+            try:
+                lease_service.release(db, scope, profile_id, worker_id, lease.fencing_token)
+            except Exception:
+                logger.exception("Failed to release MT5 worker lease after a startup error")
+        raise
     finally:
         db.close()
 

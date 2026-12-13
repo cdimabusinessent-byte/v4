@@ -15,6 +15,7 @@ ENV/
 .env.local
 .env.production
 *.env
+old env.txt
 
 # Database
 *.db
