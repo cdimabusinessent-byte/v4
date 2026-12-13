@@ -20,6 +20,8 @@
       result.textContent = `Event ${response.id} recorded with ${response.severity} severity.`;
       form.reset();
     } catch (error) {
+      if (window.BeaconPlanError && window.BeaconPlanError.render(result, error)) return;
+      result.classList.remove("is-plan-error");
       result.textContent = error.message;
     }
   });

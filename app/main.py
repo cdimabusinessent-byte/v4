@@ -26,7 +26,7 @@ from app.api.auth import build_auth_router
 from app.api.administration import build_administration_router
 from app.api.billing import build_billing_router
 from app.services.entitlements import PlanRequired, QuotaExceeded, SubscriptionInactive
-from app.services.plans import FEATURE_LABELS, public_plan_payload
+from app.services.plans import FEATURE_LABELS, PLAN_NAMES, public_plan_payload
 from app.api.dependencies import (
     _build_auth_rate_limit_key,
     _build_mobile_profile_contract,
@@ -476,7 +476,9 @@ def _configure_plan_error_handlers(app: FastAPI) -> None:
                 "detail": str(exc),
                 "code": "PLAN_REQUIRED",
                 "feature": exc.feature,
+                "feature_label": FEATURE_LABELS.get(exc.feature, exc.feature),
                 "required_plans": exc.required_plans,
+                "required_plan_names": [PLAN_NAMES.get(code, code) for code in exc.required_plans],
                 "message": "This feature is not in your plan.",
             },
         )
@@ -490,6 +492,9 @@ def _configure_plan_error_handlers(app: FastAPI) -> None:
                 "detail": str(exc),
                 "code": "QUOTA_EXCEEDED",
                 "metric": exc.metric,
+                "metric_label": FEATURE_LABELS.get(
+                    exc.metric, exc.metric.replace("_", " ").strip().capitalize()
+                ),
                 "limit": exc.limit,
                 "used": exc.used,
                 "resets_at": exc.resets_at.isoformat(),

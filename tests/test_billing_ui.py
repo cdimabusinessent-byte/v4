@@ -119,6 +119,31 @@ def test_billing_page_reads_the_plan_endpoint_shape() -> None:
         db.close()
 
 
+def test_plan_refusal_payload_gives_the_page_labels_for_the_locked_panel() -> None:
+    db, _ = make_db()
+    client, headers, _ = signed_in(db)
+    try:
+        refused = client.post(
+            "/api/backtest/portfolio",
+            json={"symbols": ["EURUSD", "GBPUSD"], "history_limit": 200, "initial_balance": 1000},
+            headers=headers,
+        )
+        assert refused.status_code == 402, refused.text
+        body = refused.json()
+        assert body["feature_label"] == "Portfolio and batch backtests"
+        assert body["required_plan_names"] == ["Trader", "Desk", "Enterprise"]
+        assert body["message"]
+
+        asset = client.get("/static/js/plan-error.js")
+        assert asset.status_code == 200, asset.text
+        assert "locked-panel" in asset.text
+        page = client.get("/", headers=headers)
+        assert "/static/js/plan-error.js" in page.text
+    finally:
+        client.__exit__(None, None, None)
+        db.close()
+
+
 def test_free_plan_sees_locked_panels_that_name_the_plan() -> None:
     db, _ = make_db()
     client, headers, tenant_id = signed_in(db)

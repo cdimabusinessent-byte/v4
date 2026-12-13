@@ -48,6 +48,8 @@
     try {
       show(await window.BeaconApi.request(`/api/backtest/run?${params}`, { method: "POST", write: true }));
     } catch (error) {
+      if (window.BeaconPlanError && window.BeaconPlanError.render(result, error)) return;
+      result.classList.remove("is-plan-error");
       result.textContent = error.message;
     }
   });

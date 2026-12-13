@@ -74,6 +74,8 @@ def test_free_plan_refuses_portfolio_backtest_with_402() -> None:
         assert body["code"] == "PLAN_REQUIRED"
         assert body["feature"] == "research.portfolio"
         assert body["required_plans"] == ["TRADER", "DESK", "ENTERPRISE"]
+        assert body["required_plan_names"] == ["Trader", "Desk", "Enterprise"]
+        assert body["feature_label"] == "Portfolio and batch backtests"
     finally:
         close(client, db)
 
@@ -144,6 +146,7 @@ def test_quota_refuses_with_429_and_a_reset_time() -> None:
         body = response.json()
         assert body["code"] == "QUOTA_EXCEEDED"
         assert body["metric"] == "research_runs_per_month"
+        assert body["metric_label"] == "Research runs per month"
         assert body["limit"] == 1
         assert body["used"] == 1
         assert response.headers["Retry-After"]

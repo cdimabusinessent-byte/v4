@@ -82,6 +82,9 @@
 .locked-panel__body { display: grid; gap: 6px; max-width: 62ch; }
 .locked-panel h3 { font-size: 15px; font-weight: 750; }
 .locked-panel p { margin: 0; color: var(--text-muted); }
+.locked-panel--inline { margin-top: 12px; }
+.result-panel.is-plan-error { padding: 0; border: 0; background: transparent; white-space: normal; }
+.result-panel.is-plan-error .locked-panel { margin-top: 0; }
 .meter { height: 8px; overflow: hidden; background: var(--bg-0); border: 1px solid var(--border); border-radius: 999px; }
 .meter > span { display: block; height: 100%; background: var(--blue); }
 .price-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4); }

@@ -10,9 +10,14 @@
     const type = response.headers.get("content-type") || "";
     const responseBody = type.includes("application/json") ? await response.json() : await response.text();
     if (!response.ok) {
-      const detail = typeof responseBody === "object" ? responseBody.detail || JSON.stringify(responseBody) : responseBody;
+      const payload = typeof responseBody === "object" && responseBody ? responseBody : null;
+      const detail = payload ? payload.detail || payload.message || JSON.stringify(payload) : responseBody;
       const error = new Error(detail || `Request failed (${response.status})`);
       error.status = response.status;
+      // The plan and quota handlers send a code, so the page can explain the
+      // refusal instead of printing the body as text.
+      error.payload = payload;
+      error.code = payload ? payload.code : undefined;
       throw error;
     }
     return responseBody;
