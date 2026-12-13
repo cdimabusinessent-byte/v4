@@ -2,7 +2,7 @@
 
 ## 2026-12-13 — Plan refusals render as a panel, not raw JSON
 
-- `api-client.js` keeps the answer body on the error (`error.payload`, `error.code`), so a page can read the code.
+- `api-client.js` keeps the answer body on the error (`error.payload`), so a page can read the code.
 - New `app/static/js/plan-error.js` replaces the result panel with the same locked panel the pages use:
   - 402: the server's message, the feature name ("Scheduled automation"), the plans that unlock it, and a "Compare plans" link.
   - 429: the server's message, the meter ("1 of 1 used"), the reset date and time in the reader's locale, and a "See plan and usage" link.

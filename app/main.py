@@ -492,9 +492,7 @@ def _configure_plan_error_handlers(app: FastAPI) -> None:
                 "detail": str(exc),
                 "code": "QUOTA_EXCEEDED",
                 "metric": exc.metric,
-                "metric_label": FEATURE_LABELS.get(
-                    exc.metric, exc.metric.replace("_", " ").strip().capitalize()
-                ),
+                "metric_label": FEATURE_LABELS.get(exc.metric, exc.metric.replace("_", " ").capitalize()),
                 "limit": exc.limit,
                 "used": exc.used,
                 "resets_at": exc.resets_at.isoformat(),

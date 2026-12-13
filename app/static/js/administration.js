@@ -20,9 +20,7 @@
       result.textContent = success(response);
       return response;
     } catch (error) {
-      if (window.BeaconPlanError && window.BeaconPlanError.render(result, error)) return null;
-      result.classList.remove("is-plan-error");
-      result.textContent = error.message;
+      if (!window.BeaconPlanError || !window.BeaconPlanError.render(result, error)) result.textContent = error.message;
       return null;
     }
   };

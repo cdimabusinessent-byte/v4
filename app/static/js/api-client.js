@@ -14,10 +14,9 @@
       const detail = payload ? payload.detail || payload.message || JSON.stringify(payload) : responseBody;
       const error = new Error(detail || `Request failed (${response.status})`);
       error.status = response.status;
-      // The plan and quota handlers send a code, so the page can explain the
-      // refusal instead of printing the body as text.
+      // Plan refusals carry labels in the body, so the page can explain the
+      // refusal instead of printing it as text.
       error.payload = payload;
-      error.code = payload ? payload.code : undefined;
       throw error;
     }
     return responseBody;

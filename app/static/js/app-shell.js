@@ -4,10 +4,9 @@
     node.textContent = typeof value === "string" ? value : JSON.stringify(value, null, 2);
     node.classList.add("is-visible"); node.classList.toggle("is-error", isError);
   };
-  const showError = (id, error) => {
-    const node = document.querySelector(id || "#global-result");
-    if (node && window.BeaconPlanError && window.BeaconPlanError.render(node, error)) return;
-    result(id || "#global-result", `${error.message}\nReference: ${new Date().toISOString()}`, true);
+  const showError = (selector, error) => {
+    if (window.BeaconPlanError && window.BeaconPlanError.render(document.querySelector(selector), error)) return;
+    result(selector, `${error.message}\nReference: ${new Date().toISOString()}`, true);
   };
   const toast = (message) => {
     const region = document.querySelector("#toast-region"); if (!region) return;
