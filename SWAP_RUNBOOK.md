@@ -224,7 +224,26 @@ You should see one line for `db` with the word **healthy**.
 
 ## 8. On the NEW computer: put the data in
 
-**Step 8.1** Type the restore command. The word `restore` at the end is your confirmation. The script refuses to run without it:
+**Step 8.1** Check that the restore tool is on this computer. Type:
+
+```
+pg_restore --version
+```
+
+If you see a version number, go to step 8.2.
+
+If you see `not recognized`, the tool is not installed. Use the copy inside the database container instead. Type `docker ps` and read the name of the line that ends with `postgres:16`. Then type these two lines with that name in place of `beacon-db-1`:
+
+```
+$env:BEACON_PG_DUMP_BIN = "docker exec -i beacon-db-1 pg_dump"
+$env:BEACON_PG_RESTORE_BIN = "docker exec -i beacon-db-1 pg_restore"
+```
+
+These two lines work only in this window. If you open a new PowerShell window, type them again.
+
+The container has version 16 tools, which match the version 16 database. A newer tool must not be used: it sends a setting that version 16 rejects.
+
+**Step 8.2** Type the restore command. The word `restore` at the end is your confirmation. The script refuses to run without it:
 
 ```
 .\scripts\restore.ps1 -Backup "E:\beacon-backup-2026-12-13.dump" -DatabaseUrl "postgresql://beacon:beacon@localhost:5432/beacon" -ConfirmText restore
@@ -232,15 +251,35 @@ You should see one line for `db` with the word **healthy**.
 
 Wait. Do not close the window.
 
-**Step 8.2** The script needs an empty database. If it stops and says the database is not empty, do this: `docker compose down -v` then `docker compose up -d db`, wait 30 seconds, and run step 8.1 again. Warning: `-v` deletes the data in Docker. Only do this on the new computer, before the restore.
+**Step 8.3** The script needs an empty database. If it stops and says the database is not empty, do this: `docker compose down -v` then `docker compose up -d db`, wait 30 seconds, and run step 8.2 again. Warning: `-v` deletes the data in Docker. Only do this on the new computer, before the restore.
 
-**Step 8.3** Update the database structure to the latest version. (The start script in step 9.1 also does this, but do it now so you see the result.) Type:
+**Step 8.4** Update the database structure to the latest version. (The start script in step 9.1 also does this, but do it now so you see the result.) Type:
 
 ```
 .\.venv\Scripts\python.exe -m alembic upgrade head
 ```
 
 You should see one or more lines that end with `Running upgrade`. The last line must not be an error.
+
+**Step 8.5 (only for real customers)** If this computer will serve paying customers, use the two database accounts that the production design needs. One account builds and changes the tables. The other account runs the program and obeys the tenant rules. Do not skip this on a customer machine, because one account cannot do both jobs safely.
+
+Create the two accounts. Type this line, and put your own two passwords in place of the capital letters:
+
+```
+Get-Content deploy\postgres\roles.sql | docker exec -i beacon-db-1 psql -U beacon -d beacon -v app_password='YOUR-APP-PASSWORD' -v migrator_password='YOUR-MIGRATOR-PASSWORD'
+```
+
+The file `deploy/postgres/roles.sql` makes these two accounts:
+
+- `beacon_migrator` — changes the table structure. Use it only for step 8.4.
+- `beacon_app` — runs the website and the worker. It cannot see the rows of another customer.
+
+Then change two settings in `.env`:
+
+- `DATABASE_URL` for the program: `postgresql://beacon_app:YOUR-APP-PASSWORD@localhost:5432/beacon`
+- the migration command in step 8.4 must use the other account: `postgresql://beacon_migrator:YOUR-MIGRATOR-PASSWORD@localhost:5432/beacon`
+
+If you keep the single `beacon` account, the program can see all customers. That is fine for your own test on one computer. It is not fine for customers.
 
 ---
 
@@ -347,7 +386,8 @@ That is your way back.
 |---|---|---|
 | `The system cannot find the path specified` | You are in the wrong folder. | Type `cd $HOME\v4` and try again. |
 | `pg_dump is not available` | The backup tool is not installed. | Use the two `$env:` lines in step 4.6. |
-| `the target database is not empty` | The new database already has tables. | Do step 8.2. |
+| `pg_restore failed` or `pg_restore: not recognized` | The restore tool is not installed, or the wrong version is used. | Use the two `$env:` lines in step 8.1. |
+| `the target database is not empty` | The new database already has tables. | Do step 8.3. |
 | `could not execute query: ERROR: unrecognized configuration parameter "transaction_timeout"` | The backup tools are a newer version than the database. | Use the tools inside the container, as in step 4.6. |
 | `MT5 terminal not found` | The path in `.env` is wrong. | Fix `MT5_TERMINAL_PATH` in `.env`. Use the real path on this computer. |
 | The Server view stays empty | The worker is not running or the lease is old. | Look at the worker window. Read the last line. Start the worker again. |
