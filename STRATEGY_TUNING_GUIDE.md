@@ -277,7 +277,7 @@ on the strong 1m down-trend (max 1.0). On 1h it blocks nothing, because the only
 Ten seeds of the strong 1m up-trend: 516 entries before, 495 after, 21 blocked.
 
 Other gates: regime accuracy 85.7 % (target ≥ 80), 1.9 flips per 100 bars (target ≤ 5),
-full suite 320 passed, 15 skipped.
+full suite 320 passed, 17 skipped.
 
 A trade must move these numbers in the right direction. A higher 1h count is only good if
 expectancy also rises, and expectancy cannot be measured here yet.

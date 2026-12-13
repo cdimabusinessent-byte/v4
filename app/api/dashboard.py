@@ -162,7 +162,7 @@ def build_dashboard_router(
             "portfolio-risk": ["portfolio_risk", "portfolio_exposures", "risk_decisions"],
             "positions-execution": ["positions", "executions"],
             "research-lab": ["experiments", "execution_cost_profiles"],
-            "operations": ["operations_summary", "incidents", "alerts", "deployment_evidence", "restore_drills", "secret_rotations"],
+            "operations": ["operations_summary", "incidents", "alerts", "deployment_evidence", "restore_drills", "secret_rotations", "live_workers"],
             "administration": ["system_health"],
         }
         keys = mapping.get(workspace, [])

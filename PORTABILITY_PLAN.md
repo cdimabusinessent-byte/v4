@@ -194,7 +194,7 @@ Each phase is independently shippable and each has its own gate. Do not start a 
 3. Add `.dockerignore` (exclude `.git`, `*.db`, `output/`, `tests/`, `.env*`).
 4. Fix the CI `build` job trigger.
 
-**Gate:** image builds; container answers `/health`; the SQLite suite still passes (`320 passed, 15 skipped`).
+**Gate:** image builds; container answers `/health`; the SQLite suite still passes (`320 passed, 17 skipped`).
 
 **Status 2026-12-12: built.** `Dockerfile`, `compose.yaml` (web + `postgres:16`, named volume, both health checks) and `.dockerignore` exist. The CI `build` job now runs on `production-readiness`. The image has no `curl`; the health check uses the Python standard library, so the build needs no extra apt package. Evidence of the running container is recorded at the end of this file.
 
@@ -225,6 +225,8 @@ Note: the client tools must be the same major version as the server. A version 1
 2. No new tables, no new write path.
 
 **Gate:** suite passes; panel renders from existing lease data.
+
+**Status 2026-12-13: built.** `UiProjectionService._live_workers` reads `mt5_worker_leases` joined to `mt5_profiles`, keeps only live leases (`expires_at > now`), orders them by `worker_id`, and counts the jobs claimed by each worker from `mt5_execution_jobs.claimed_by_worker_id`. It adds one key, `live_workers`, to both the tenant and the platform projection, and to the `operations` workspace payload. The Operations page shows it as a "Server view" panel: worker ID, profile, heartbeat age, lease expiry, fencing token and claimed jobs. No table, no column and no write path changed. `tests/test_live_workers_view.py` covers the live case and the expired-lease case (2 passed against PostgreSQL 16).
 
 ### Manual step on any new machine: MetaTrader 5
 

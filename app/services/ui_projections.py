@@ -5,11 +5,14 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
-from sqlalchemy import desc, select
+from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
 from app.models import (
     DeploymentEvidence,
+    Mt5ExecutionJob,
+    Mt5Profile,
+    Mt5WorkerLease,
     PositionManagementState,
     ResearchExperiment,
     RestoreDrillRecord,
@@ -19,7 +22,6 @@ from app.models import (
 )
 from app.services.execution_costs import ExecutionCostService
 from app.services.tenancy import PlatformScope, TenantScope
-
 
 EvidenceStatus = Literal["HEALTHY", "DEGRADED", "CRITICAL", "UNAVAILABLE", "INSUFFICIENT_EVIDENCE"]
 
@@ -135,6 +137,13 @@ def _freshness(value: datetime | None) -> int:
         return 0
     aware = value if value.tzinfo else value.replace(tzinfo=UTC)
     return max(0, int((datetime.now(UTC) - aware).total_seconds()))
+
+
+def _seconds_until(value: datetime | None, now: datetime) -> int:
+    if value is None:
+        return 0
+    aware = value if value.tzinfo else value.replace(tzinfo=UTC)
+    return max(0, int((aware - now).total_seconds()))
 
 
 class UiProjectionService:
@@ -274,6 +283,7 @@ class UiProjectionService:
             "deployment_evidence": self._deployment_evidence(db, tenant_id) if tenant_id != "platform" else [],
             "restore_drills": self._restore_drills(db, tenant_id) if tenant_id != "platform" else [],
             "secret_rotations": self._secret_rotations(db, tenant_id) if tenant_id != "platform" else [],
+            "live_workers": self._live_workers(db, tenant_id),
             "execution_cost_profiles": cost_profiles,
             "timeframe_hierarchy": list(self.TIMEFRAME_HIERARCHY),
         }
@@ -387,6 +397,7 @@ class UiProjectionService:
             "deployment_evidence": self._deployment_evidence(db, tenant_id),
             "restore_drills": self._restore_drills(db, tenant_id),
             "secret_rotations": self._secret_rotations(db, tenant_id),
+            "live_workers": self._live_workers(db, None),
             "execution_cost_profiles": cost_profiles,
             "timeframe_hierarchy": list(self.TIMEFRAME_HIERARCHY),
         }
@@ -501,6 +512,48 @@ class UiProjectionService:
                 "created_at": _iso(row.created_at),
             }
             for row in rows
+        ]
+
+    @staticmethod
+    def _live_workers(db: Session, tenant_id: str | None) -> list[dict[str, Any]]:
+        """Group the live worker leases by worker_id. Read-only: no new tables."""
+        now = datetime.now(UTC)
+        lease_filters = [Mt5WorkerLease.expires_at > now]
+        if tenant_id is not None:
+            lease_filters.append(Mt5WorkerLease.tenant_id == tenant_id)
+        rows = db.execute(
+            select(Mt5WorkerLease, Mt5Profile.label)
+            .join(Mt5Profile, Mt5Profile.id == Mt5WorkerLease.profile_id)
+            .where(*lease_filters)
+            .order_by(Mt5WorkerLease.worker_id, Mt5WorkerLease.profile_id)
+        ).all()
+        claimed: dict[str, int] = {}
+        worker_ids = sorted({lease.worker_id for lease, _ in rows})
+        if worker_ids:
+            claim_filters = [Mt5ExecutionJob.claimed_by_worker_id.in_(worker_ids)]
+            if tenant_id is not None:
+                claim_filters.append(Mt5ExecutionJob.tenant_id == tenant_id)
+            for worker_id, count in db.execute(
+                select(Mt5ExecutionJob.claimed_by_worker_id, func.count())
+                .where(*claim_filters)
+                .group_by(Mt5ExecutionJob.claimed_by_worker_id)
+            ).all():
+                claimed[str(worker_id)] = int(count)
+        return [
+            {
+                "worker_id": lease.worker_id,
+                "tenant_id": lease.tenant_id,
+                "profile_id": lease.profile_id,
+                "profile_label": label,
+                "fencing_token": lease.fencing_token,
+                "acquired_at": _iso(lease.acquired_at),
+                "heartbeat_at": _iso(lease.heartbeat_at),
+                "expires_at": _iso(lease.expires_at),
+                "heartbeat_age_seconds": _freshness(lease.heartbeat_at),
+                "expires_in_seconds": _seconds_until(lease.expires_at, now),
+                "claimed_jobs": claimed.get(lease.worker_id, 0),
+            }
+            for lease, label in rows
         ]
 
     @staticmethod
