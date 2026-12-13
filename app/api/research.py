@@ -8,6 +8,12 @@ from sqlalchemy.orm import Session
 
 from app.api.dependencies import require_platform_access
 from app.schemas import ExecutionCostObservationRequest, PortfolioBacktestRequest
+from app.services.entitlements import (
+    consume_quota,
+    require_feature,
+    require_quota,
+    require_write_allowed,
+)
 from app.services.execution_costs import ExecutionCostService
 from app.services.tenancy import CurrentPrincipal, PlatformScope
 from app.services.trading import TradingService
@@ -38,13 +44,23 @@ def build_research_router(
         trading_service: TradingService = Depends(trading_dependency),
         db: Session = Depends(database_dependency),
     ) -> dict[str, Any]:
+        require_write_allowed(db, principal.scope)
+        require_feature(db, principal.scope, "research.backtest")
+        require_quota(db, principal.scope, "research_runs_per_month")
         try:
             kwargs = {"history_limit": history_limit, "initial_balance": initial_balance, "trade_amount": trade_amount, "fee_rate": fee_rate, "market_data_symbol": market_data_symbol}
             if _accepts_keyword(trading_service.run_backtest, "db"):
                 kwargs["db"] = db
             if _accepts_keyword(trading_service.run_backtest, "tenant_id"):
                 kwargs["tenant_id"] = principal.scope.tenant_id
-            return await trading_service.run_backtest(**kwargs)
+            result = await trading_service.run_backtest(**kwargs)
+            consume_quota(db, principal.scope, "research_runs_per_month")
+            db.commit()
+            return result
+        except HTTPException:
+            raise
+        except PermissionError:
+            raise
         except Exception as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -61,10 +77,13 @@ def build_research_router(
         trading_service: TradingService = Depends(trading_dependency),
         db: Session = Depends(database_dependency),
     ) -> dict[str, Any]:
+        require_write_allowed(db, principal.scope)
+        require_feature(db, principal.scope, "research.portfolio")
         requested = [item.strip() for item in (symbols or "").split(",") if item.strip()]
         targets = list(dict.fromkeys(requested)) or request.app.state.settings.effective_mt5_symbols
         if not targets:
             raise HTTPException(status_code=400, detail="No MT5 symbols configured.")
+        require_quota(db, principal.scope, "research_runs_per_month", amount=len(targets))
         results, errors = [], {}
         for symbol in targets:
             try:
@@ -76,6 +95,9 @@ def build_research_router(
                 results.append(await trading_service.run_backtest(**kwargs))
             except Exception as exc:
                 errors[symbol] = str(exc)
+        if results:
+            consume_quota(db, principal.scope, "research_runs_per_month", amount=len(results))
+            db.commit()
         return {"symbols": targets, "results": results, "errors": errors}
 
     @router.post("/api/backtest/portfolio")
@@ -85,13 +107,21 @@ def build_research_router(
         trading_service: TradingService = Depends(trading_dependency),
         db: Session = Depends(database_dependency),
     ) -> dict[str, Any]:
+        require_write_allowed(db, principal.scope)
+        require_feature(db, principal.scope, "research.portfolio")
+        require_quota(db, principal.scope, "research_runs_per_month")
         try:
             kwargs = {"history_limit": payload.history_limit, "initial_balance": payload.initial_balance}
             if _accepts_keyword(trading_service.run_portfolio_backtest, "db"):
                 kwargs["db"] = db
             if _accepts_keyword(trading_service.run_portfolio_backtest, "tenant_id"):
                 kwargs["tenant_id"] = principal.scope.tenant_id
-            return await trading_service.run_portfolio_backtest(payload.symbols, **kwargs)
+            result = await trading_service.run_portfolio_backtest(payload.symbols, **kwargs)
+            consume_quota(db, principal.scope, "research_runs_per_month")
+            db.commit()
+            return result
+        except PermissionError:
+            raise
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 

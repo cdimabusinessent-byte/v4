@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import pytest
@@ -23,6 +24,37 @@ from app.services.tenancy import CurrentPrincipal, TenantScope
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 TEST_PRINCIPAL = CurrentPrincipal(user_id=1, user_public_id="test-user", tenant_id="local", role="OWNER", session_id=1, email="operator@example.com", display_name="Test Operator")
+
+
+@pytest.fixture(autouse=True)
+def provisioned_local_plan():
+    """These tests exercise paid features, so the local tenant holds DESK.
+
+    The suite checks endpoint behaviour, not the plan gate; a separate file,
+    tests/test_plan_gating.py, owns the refusal cases.
+    """
+    from app.models import TenantEntitlement
+    from app.services.plans import PLAN_CATALOG
+
+    spec = PLAN_CATALOG["DESK"]
+    db = SessionLocal()
+    try:
+        row = db.get(TenantEntitlement, TEST_PRINCIPAL.tenant_id)
+        if row is None:
+            row = TenantEntitlement(tenant_id=TEST_PRINCIPAL.tenant_id)
+            db.add(row)
+        row.plan_code = "DESK"
+        row.max_profiles = int(spec.limits["max_profiles"])
+        row.max_active_workers = int(spec.limits["max_active_workers"])
+        row.live_execution_allowed = "exec.live" in spec.features
+        row.features_json = json.dumps(list(spec.features))
+        row.limits_json = json.dumps(dict(spec.limits))
+        row.status = "ACTIVE"
+        row.source = "MANUAL_GRANT"
+        db.commit()
+    finally:
+        db.close()
+    yield
 
 
 @pytest.fixture(autouse=True)

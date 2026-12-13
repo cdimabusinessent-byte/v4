@@ -25,6 +25,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from app.api.auth import build_auth_router
 from app.api.administration import build_administration_router
 from app.api.billing import build_billing_router
+from app.services.entitlements import PlanRequired, QuotaExceeded, SubscriptionInactive
 from app.api.dependencies import (
     _build_auth_rate_limit_key,
     _build_mobile_profile_contract,
@@ -463,9 +464,55 @@ def get_mobile_auth_service(request: Request) -> MobileAuthService:
     return request.app.state.mobile_auth_service
 
 
+def _configure_plan_error_handlers(app: FastAPI) -> None:
+    """Plan and quota refusals carry a stable code the browser can act on."""
+
+    @app.exception_handler(PlanRequired)
+    async def _plan_required(_: Request, exc: PlanRequired) -> JSONResponse:
+        return JSONResponse(
+            status_code=402,
+            content={
+                "detail": str(exc),
+                "code": "PLAN_REQUIRED",
+                "feature": exc.feature,
+                "required_plans": exc.required_plans,
+                "message": "This feature is not in your plan.",
+            },
+        )
+
+    @app.exception_handler(QuotaExceeded)
+    async def _quota_exceeded(_: Request, exc: QuotaExceeded) -> JSONResponse:
+        return JSONResponse(
+            status_code=429,
+            headers={"Retry-After": str(exc.retry_after_seconds)},
+            content={
+                "detail": str(exc),
+                "code": "QUOTA_EXCEEDED",
+                "metric": exc.metric,
+                "limit": exc.limit,
+                "used": exc.used,
+                "resets_at": exc.resets_at.isoformat(),
+                "message": "This plan's limit for the current period is reached.",
+            },
+        )
+
+    @app.exception_handler(SubscriptionInactive)
+    async def _subscription_inactive(_: Request, exc: SubscriptionInactive) -> JSONResponse:
+        return JSONResponse(
+            status_code=403,
+            content={
+                "detail": str(exc),
+                "code": "SUBSCRIPTION_INACTIVE",
+                "status": exc.status,
+                "message": "Your subscription needs attention. Read access stays open.",
+            },
+        )
+
+
 def create_app() -> FastAPI:
     settings = get_settings()
     app = FastAPI(title=settings.app_name, lifespan=lifespan)
+    _configure_plan_error_handlers(app)
     app.mount("/static", StaticFiles(directory="app/static"), name="static")
     app.include_router(
         build_dashboard_router(

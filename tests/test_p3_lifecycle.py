@@ -51,6 +51,28 @@ def register(auth: MobileAuthService, db: Session, email: str) -> dict:
     )
 
 
+def _grant_plan(db: Session, tenant_id: str, code: str = "DESK") -> None:
+    """Give the tenant a plan that includes the feature under test."""
+    import json
+
+    from app.services.plans import PLAN_CATALOG
+
+    spec = PLAN_CATALOG[code]
+    row = db.get(TenantEntitlement, tenant_id)
+    if row is None:
+        row = TenantEntitlement(tenant_id=tenant_id)
+        db.add(row)
+    row.plan_code = spec.code
+    row.max_profiles = int(spec.limits["max_profiles"])
+    row.max_active_workers = int(spec.limits["max_active_workers"])
+    row.live_execution_allowed = "exec.live" in spec.features
+    row.features_json = json.dumps(list(spec.features))
+    row.limits_json = json.dumps(dict(spec.limits))
+    row.status = "ACTIVE"
+    row.source = "MANUAL_GRANT"
+    db.commit()
+
+
 def _two_tenants(db: Session) -> tuple[TenantScope, TenantScope, dict, dict]:
     auth = MobileAuthService()
     a = register(auth, db, "alice@example.com")
@@ -337,6 +359,7 @@ def test_audit_search_filters_and_pages() -> None:
     record_tenant_audit(db, scope_a, action="ALPHA_ONE", resource_type="NOTE", result="SUCCESS")
     record_tenant_audit(db, scope_a, action="ALPHA_TWO", resource_type="NOTE", result="FAILURE")
     record_tenant_audit(db, scope_b, action="ALPHA_ONE", resource_type="NOTE", result="SUCCESS")
+    _grant_plan(db, scope_a.tenant_id)
 
     settings = Settings(database_url="sqlite:///:memory:", saas_cookie_secure=False)
     app = create_app()

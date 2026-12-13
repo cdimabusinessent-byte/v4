@@ -16,6 +16,7 @@ from app.api.dependencies import (
     require_mobile_session,
 )
 from app.database import get_db
+from app.services.entitlements import require_feature, require_write_allowed
 from app.schemas import MobileAuthLoginRequest, MobileAuthRegisterRequest, Mt5ProfileActivateRequest, Mt5ProfileCreateRequest, OwnerScopedRequest
 from app.services.trading import TradingService
 
@@ -53,6 +54,10 @@ def build_administration_router(
         trading_service: TradingService = Depends(trading_dependency),
         mt5_profile_service: Any = Depends(profile_dependency),
     ) -> dict[str, Any]:
+        # A second profile is the `profiles.multi` feature; the first stays free.
+        if mt5_profile_service.list_profiles(db, principal.scope):
+            require_write_allowed(db, principal.scope)
+            require_feature(db, principal.scope, "profiles.multi")
         try:
             _reject_caller_ownership(payload)
             create_payload = payload.model_copy(update={"set_active": False})
@@ -441,6 +446,13 @@ def build_administration_router(
     ) -> dict[str, Any]:
         payload = await request.json()
         command_type = str(payload.pop("command_type", ""))
+        # Emergency halt, pair and volume changes stay ungated: a halt must
+        # never depend on a plan, and a plan must never trap risk.
+        feature_for_command = {"RUN_CYCLE": "exec.paper", "SET_AUTOMATION": "exec.auto"}
+        feature = feature_for_command.get(command_type)
+        if feature:
+            require_write_allowed(db, principal.scope)
+            require_feature(db, principal.scope, feature)
         try:
             return request.app.state.tenant_runtime.enqueue(db, principal.scope, command_type, payload, x_idempotency_key)
         except ValueError as exc:

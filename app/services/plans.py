@@ -141,13 +141,20 @@ def live_execution_allowed(code: str) -> bool:
 
 
 def has_feature(entitlement: TenantEntitlement | None, feature: str) -> bool:
-    """Read a feature from the stored snapshot, never from the plan name."""
+    """Read a feature from the stored snapshot, never from the plan name.
+
+    A row created before the snapshot existed (or by a fixture that sets only
+    the legacy columns) has an empty list. It resolves from the catalog entry
+    for its ``plan_code``, so an old row is never locked out by accident.
+    """
     if entitlement is None:
         return False
     try:
         stored = json.loads(entitlement.features_json or "[]")
     except ValueError:
         stored = []
+    if not stored:
+        stored = list(_spec(entitlement.plan_code).features)
     return feature in stored
 
 

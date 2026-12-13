@@ -18,6 +18,7 @@ from app.api.dependencies import (
 from app.database import get_db
 from app.models import TenantAuditEvent, TenantPrivacyRequest
 from app.schemas import MobileAuthLoginRequest, MobileAuthRegisterRequest
+from app.services.entitlements import require_feature
 from app.services.tenancy import TenantScope, record_tenant_audit
 
 
@@ -187,6 +188,7 @@ def build_auth_router(
         db: Session = Depends(database_dependency),
     ) -> dict[str, Any]:
         """Export the tenant's audit history. Free-text detail is excluded."""
+        require_feature(db, principal.scope, "data.export")
         rows = db.scalars(
             select(TenantAuditEvent)
             .where(TenantAuditEvent.tenant_id == principal.tenant_id)

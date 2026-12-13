@@ -1,5 +1,14 @@
 # Development Changelog
 
+## 2026-12-13 — Plan enforcement (M2)
+
+- Added `app/services/entitlements.py`: `require_feature`, `require_quota`, `consume_quota` and `require_write_allowed`. Every gate reads the tenant snapshot.
+- Three refusals now carry a stable code: `402 PLAN_REQUIRED` (with the feature and the plans that include it), `429 QUOTA_EXCEEDED` (with `limit`, `used`, `resets_at` and `Retry-After`), `403 SUBSCRIPTION_INACTIVE`.
+- Gated: single backtests (`research.backtest`), batch and portfolio backtests (`research.portfolio`), journal and audit CSV export (`data.export`), `SET_AUTOMATION` and `RUN_CYCLE` commands, and a second MT5 profile (`profiles.multi`). The emergency halt, pair and volume commands, and every exit stay open.
+- Added `usage_counters` and migration `20261213_000028_usage_counters` with a forced RLS policy, so a monthly quota is counted by the server.
+- An old entitlement row with an empty snapshot falls back to its plan's features and limits instead of being locked out.
+- Tests: new `tests/test_plan_gating.py`, and the migration seed is compared row by row with `PLAN_CATALOG`. Full SQLite suite `342 passed`; PostgreSQL RLS `6 passed`; ruff fatal checks clean.
+
 ## 2026-12-13 — Membership plans (M1)
 
 - Added the plan catalog: `PAPER` (free), `TRADER`, `DESK`, `ENTERPRISE`, each with a fixed feature list and limits. One module, `app/services/plans.py`, owns the data so a database without the seed still resolves a plan.

@@ -212,6 +212,28 @@ def test_migration_seeds_plans_and_backfills_existing_tenants(tmp_path: Path) ->
     assert entitlement[4] == "PLAN"
     assert tuple(subscription) == ("TRADER", "ACTIVE", "internal")
 
+    # The seeded rows must equal the catalog the application reads, or a
+    # migrated database and a fresh one would sell different plans.
+    with engine.connect() as connection:
+        seeded = {
+            row[0]: row
+            for row in connection.execute(
+                text(
+                    "SELECT code, name, price_cents, currency, interval, features_json, limits_json "
+                    "FROM plans"
+                )
+            )
+        }
+    assert set(seeded) == set(PLAN_CATALOG)
+    for code, spec in PLAN_CATALOG.items():
+        row = seeded[code]
+        assert row[1] == spec.name, f"{code} name drifted"
+        assert row[2] == spec.price_cents, f"{code} price drifted"
+        assert row[3] == spec.currency, f"{code} currency drifted"
+        assert row[4] == spec.interval, f"{code} interval drifted"
+        assert json.loads(row[5]) == list(spec.features), f"{code} features drifted"
+        assert json.loads(row[6]) == spec.limits, f"{code} limits drifted"
+
     command.downgrade(config, "20261212_000026_password_reset_and_invites")
     inspector = inspect(engine)
     assert "plans" not in inspector.get_table_names()

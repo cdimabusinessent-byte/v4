@@ -1,0 +1,146 @@
+"""Plan and quota gates.
+
+Every gate reads the stored ``TenantEntitlement`` snapshot, never the plan name
+and never the browser. A tenant with no entitlement row predates plans (the
+local desktop tenant); it is not gated, matching the older quota helpers.
+
+Three exceptions carry the whole contract:
+
+* :class:`PlanRequired` -> HTTP 402, code ``PLAN_REQUIRED``
+* :class:`QuotaExceeded` -> HTTP 429, code ``QUOTA_EXCEEDED``
+* :class:`SubscriptionInactive` -> HTTP 403, code ``SUBSCRIPTION_INACTIVE``
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models import TenantEntitlement, UsageCounter
+from app.services.plans import PLAN_CATALOG, has_feature, limits_for
+from app.services.tenancy import TenantScope
+
+
+class PlanRequired(PermissionError):
+    def __init__(self, feature: str, required_plans: list[str]) -> None:
+        super().__init__("This feature is not in your plan.")
+        self.feature = feature
+        self.required_plans = required_plans
+
+
+class QuotaExceeded(PermissionError):
+    def __init__(self, metric: str, limit: int, used: int, resets_at: datetime) -> None:
+        super().__init__("This plan's limit for the current period is reached.")
+        self.metric = metric
+        self.limit = limit
+        self.used = used
+        self.resets_at = resets_at
+
+    @property
+    def retry_after_seconds(self) -> int:
+        return max(1, int((self.resets_at - datetime.now(UTC)).total_seconds()))
+
+
+class SubscriptionInactive(PermissionError):
+    def __init__(self, status: str) -> None:
+        super().__init__("Your subscription needs attention. Read access stays open.")
+        self.status = status
+
+
+def required_plans_for(feature: str) -> list[str]:
+    return [code for code, spec in PLAN_CATALOG.items() if feature in spec.features]
+
+
+def _month_window(now: datetime | None = None) -> tuple[datetime, datetime]:
+    current = now or datetime.now(UTC)
+    start = current.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    if start.month == 12:
+        resets = start.replace(year=start.year + 1, month=1)
+    else:
+        resets = start.replace(month=start.month + 1)
+    return start, resets
+
+
+def _entitlement(db: Session, scope: TenantScope) -> TenantEntitlement | None:
+    return db.get(TenantEntitlement, scope.tenant_id)
+
+
+def require_write_allowed(db: Session, scope: TenantScope) -> TenantEntitlement | None:
+    """Refuse a write when the membership is read-only or suspended."""
+    entitlement = _entitlement(db, scope)
+    if entitlement is None:
+        return None
+    if str(entitlement.status or "ACTIVE").upper() != "ACTIVE":
+        raise SubscriptionInactive(str(entitlement.status).upper())
+    return entitlement
+
+
+def require_feature(db: Session, scope: TenantScope, feature: str) -> TenantEntitlement | None:
+    """Refuse a locked feature for this tenant's plan."""
+    entitlement = _entitlement(db, scope)
+    if entitlement is None:
+        return None
+    if not has_feature(entitlement, feature):
+        raise PlanRequired(feature, required_plans_for(feature))
+    return entitlement
+
+
+def _limits(entitlement: TenantEntitlement) -> dict[str, int]:
+    try:
+        raw = json.loads(entitlement.limits_json or "{}")
+    except ValueError:
+        raw = {}
+    if not raw:
+        # Same fallback as the feature list: an old row uses its plan's limits.
+        return limits_for(entitlement.plan_code)
+    return {key: int(value) for key, value in raw.items() if isinstance(value, (int, float))}
+
+
+def require_quota(db: Session, scope: TenantScope, metric: str, amount: int = 1) -> None:
+    """Refuse a metered action when the period limit is reached. Read only."""
+    entitlement = _entitlement(db, scope)
+    if entitlement is None:
+        return
+    limit = _limits(entitlement).get(metric, 0)
+    if limit <= 0:
+        return
+    period_start, resets_at = _month_window()
+    used = db.scalar(
+        select(UsageCounter.count).where(
+            UsageCounter.tenant_id == scope.tenant_id,
+            UsageCounter.metric == metric,
+            UsageCounter.period_start == period_start,
+        )
+    ) or 0
+    if used + amount > limit:
+        raise QuotaExceeded(metric, limit, int(used), resets_at)
+
+
+def consume_quota(db: Session, scope: TenantScope, metric: str, amount: int = 1) -> int:
+    """Increment the period counter. The caller commits."""
+    period_start, _ = _month_window()
+    row = db.get(UsageCounter, {"tenant_id": scope.tenant_id, "metric": metric, "period_start": period_start})
+    if row is None:
+        row = UsageCounter(tenant_id=scope.tenant_id, metric=metric, period_start=period_start, count=0)
+        db.add(row)
+    row.count = int(row.count or 0) + max(0, amount)
+    db.flush()
+    return row.count
+
+
+def usage_for(db: Session, scope: TenantScope, metric: str) -> dict[str, int | str]:
+    """Current use, limit and reset time, for the billing screen."""
+    entitlement = _entitlement(db, scope)
+    limit = _limits(entitlement).get(metric, 0) if entitlement else 0
+    period_start, resets_at = _month_window()
+    used = db.scalar(
+        select(UsageCounter.count).where(
+            UsageCounter.tenant_id == scope.tenant_id,
+            UsageCounter.metric == metric,
+            UsageCounter.period_start == period_start,
+        )
+    ) or 0
+    return {"metric": metric, "used": int(used), "limit": int(limit), "resets_at": resets_at.isoformat()}

@@ -125,7 +125,8 @@ updated_at
 Migrations, split so each phase stays small:
 
 - **27 `20261213_000027_saas_plans`** (done): `plans` + seed, `subscriptions` + RLS, the four entitlement columns, backfill of every existing tenant.
-- **28+ (later)**: `subscription_events`, `usage_counters`, `tenant_invites`, `invoices`.
+- **28 `20261213_000028_usage_counters`** (done): metered use per tenant, metric and month, with RLS.
+- **29+ (later)**: `subscription_events`, `tenant_invites`, `invoices`.
 
 ---
 
@@ -293,7 +294,7 @@ Grouped by why they matter. Each one is a provision, not a promise.
 | Phase | Scope | Ends with |
 |---|---|---|
 | **M1 — Catalog and snapshot** | **Done.** `plans` + seed, `subscriptions`, the four `tenant_entitlements` columns, migration 27, `app/services/plans.py`, `GET /api/plans`, `GET /api/billing/plan`, `tests/test_saas_plans.py` | PAPER/TRADER/DESK/ENTERPRISE resolve from one row; migration backfills an existing tenant; upgrade and downgrade proven on SQLite |
-| **M2 — Enforcement** | `require_feature` + `require_quota` on the table in §5.3, 402/429/403 mapping, audit rows | A PAPER tenant gets 402 on live execution and portfolio backtests; exits still work |
+| **M2 — Enforcement** | **Done.** `app/services/entitlements.py` (`require_feature`, `require_quota`, `consume_quota`, `require_write_allowed`), the 402/429/403 handlers, gates on research, exports, automation commands and the second profile, `tests/test_plan_gating.py` | A PAPER tenant gets 402 on portfolio backtests, CSV export and automation; a full quota gets 429 with `resets_at`; a read-only membership keeps reads; the emergency halt is never gated |
 | **M3 — UI lock layer** | plan badge, locked panels, `/pricing`, `/ui/billing` read-only, nav locks | Locked screens are visible and explain the plan that unlocks them |
 | **M4 — Billing** | Stripe Checkout, portal, webhook inbox, trial, dunning, invoices mirror | A test-mode upgrade changes the snapshot within one webhook |
 | **M5 — Members and seats** | invites, roles, seat quotas, member screen | A DESK tenant invites 3 people; a PAPER tenant is refused at 1 |

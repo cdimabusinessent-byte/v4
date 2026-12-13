@@ -11,6 +11,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
 from app.services.dashboard import DashboardService
+from app.services.entitlements import require_feature
 from app.services.mt5_profiles import Mt5ProfileService
 from app.services.trading import TradingService
 from app.services.tenancy import CurrentPrincipal
@@ -194,6 +195,7 @@ def build_dashboard_router(
 
     @router.get("/api/ui/export/{dataset}.csv")
     async def export_journal(dataset: str, request: Request, _: None = Depends(operator_dependency), db: Session = Depends(database_dependency)) -> Response:
+        require_feature(db, request.state.principal.scope, "data.export")
         projection = DashboardService.ui_context(db, request.app.state, request.state.principal.tenant_id)
         allowed = {"executions", "risk_decisions", "incidents", "alerts", "experiments"}
         if dataset not in allowed:
