@@ -34,7 +34,7 @@
   document.querySelectorAll("[data-profile-activate]").forEach((button) => button.addEventListener("click", async () => {
     const approved = await window.BeaconConfirm({ heading: "Activate runtime profile", detail: "This changes the runtime data/execution profile. It does not arm live trading.", phrase: "ACTIVATE" });
     if (!approved) return;
-    const response = await call(`/api/mt5/profiles/${button.dataset.profileActivate}/activate`, { method: "POST", body: {} }, () => "Profile queued for its isolated account worker. Live trading remains governed separately.");
+    const response = await call(`/api/mt5/profiles/${button.dataset.profileActivate}/activate`, { method: "POST", body: {} }, () => "Profile active. The isolated account worker will use it. Live trading remains governed separately.");
     if (response) window.location.reload();
   }));
   document.querySelectorAll("[data-profile-delete]").forEach((button) => button.addEventListener("click", async () => {

@@ -2,15 +2,35 @@
 
 from __future__ import annotations
 
+from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.main import create_app, get_db
+from app.config import Settings
+from app.main import create_app, get_db, get_mt5_profile_service
 from app.models import AppUser, Base, Mt5Profile
-from app.schemas import MobileAuthLoginRequest, MobileAuthRegisterRequest
+from app.schemas import (
+    MobileAuthLoginRequest,
+    MobileAuthRegisterRequest,
+    Mt5ProfileCreateRequest,
+)
 from app.services.auth import MobileAuthService
+from app.services.mt5_profiles import Mt5ProfileService
+
+
+class FakeMt5Client:
+    """Connection test answers OK, with no real broker call."""
+
+    def __init__(self, _settings: Settings) -> None:
+        pass
+
+    async def get_account_info(self) -> dict:
+        return {"equity": 1000.0, "balance": 1000.0}
+
+    async def get_active_positions_count(self) -> int:
+        return 0
 
 PASSWORD = "correct-horse-battery-staple"
 
@@ -132,3 +152,58 @@ def test_sign_out_revokes_session():
     # The same token must no longer authenticate.
     after = client.get("/api/me", headers=headers)
     assert after.status_code == 401, after.text[:300]
+
+
+def _seeded_profile_client() -> tuple[TestClient, Session, dict[str, str], int]:
+    client, db, headers, _tenant = make_client()
+    user = db.scalar(select(AppUser).where(AppUser.email == "owner@example.com"))
+    assert user is not None
+    scope = MobileAuthService().get_session_context(db, headers["Authorization"].removeprefix("Bearer "))["principal"].scope
+    settings = Settings(mt5_profile_encryption_key=Fernet.generate_key().decode())
+    service = Mt5ProfileService(settings, mt5_client_factory=FakeMt5Client)
+    client.app.dependency_overrides[get_mt5_profile_service] = lambda: service
+    created = service.create_profile(
+        db,
+        Mt5ProfileCreateRequest(
+            label="Confirm Check Profile",
+            login=12345,
+            password="broker-secret",
+            server="Broker-Demo",
+            primary_symbol="EURUSD",
+            symbols=["EURUSD"],
+            volume_lots=0.01,
+            set_active=False,
+        ),
+        scope,
+    )
+    return client, db, headers, int(created["id"])
+
+
+def test_confirm_delete_removes_profile():
+    client, db, headers, profile_id = _seeded_profile_client()
+    answer = client.request("DELETE", f"/api/mt5/profiles/{profile_id}", json={}, headers=headers)
+    assert answer.status_code == 200, answer.text[:300]
+    assert answer.json()["deleted_id"] == profile_id
+    assert db.get(Mt5Profile, profile_id) is None
+
+
+def test_confirm_activate_makes_profile_active():
+    client, db, headers, profile_id = _seeded_profile_client()
+    answer = client.post(f"/api/mt5/profiles/{profile_id}/activate", json={}, headers=headers)
+    assert answer.status_code == 200, answer.text[:300]
+    payload = answer.json()
+    assert payload["item"]["id"] == profile_id
+    assert payload["item"]["is_active"] is True
+    assert payload["active_profile"]["id"] == profile_id
+    assert payload["worker_status"] == "PENDING"
+    profile = db.get(Mt5Profile, profile_id)
+    assert profile is not None
+    assert profile.is_active is True
+    assert profile.last_connection_ok is True
+
+
+def test_activate_script_shows_profile_active_message():
+    client, _db, _headers, _tenant = make_client()
+    script = client.get("/static/js/administration.js").text
+    assert '() => "Profile active. The isolated account worker will use it.' in script
+    assert "Profile queued for its isolated account worker" not in script
