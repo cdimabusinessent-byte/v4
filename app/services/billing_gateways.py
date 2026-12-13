@@ -423,14 +423,37 @@ def _stripe_event(payload: dict[str, Any]) -> BillingEvent:
     return BillingEvent(provider=STRIPE, event_id=event_id, kind=IGNORED)
 
 
+def _paystack_customer(data: dict[str, Any]) -> str | None:
+    """A Paystack customer reference, from any shape Paystack sends it in.
+
+    A charge carries ``customer.customer_code``. A subscription event may
+    carry only the email or the customer on the nested subscription. Any of
+    them finds the tenant, so a renewal is never dropped.
+    """
+    raw = data.get("customer")
+    if isinstance(raw, str) and raw.strip():
+        return raw.strip()
+    customer = _mapping(raw)
+    subscription = _mapping(data.get("subscription"))
+    for candidate in (
+        customer.get("customer_code"),
+        customer.get("email"),
+        data.get("email"),
+        subscription.get("customer"),
+    ):
+        if candidate:
+            return str(candidate)
+    return None
+
+
 def _paystack_event(payload: dict[str, Any]) -> BillingEvent:
     kind_raw = str(payload.get("event") or "")
     data = _mapping(payload.get("data"))
-    metadata = _mapping(data.get("metadata"))
-    customer = _mapping(data.get("customer"))
-    event_id = str(data.get("id") or data.get("reference") or payload.get("event") or "")
+    metadata = _mapping(data.get("metadata")) or _mapping(_mapping(data.get("subscription")).get("metadata"))
+    event_id = str(data.get("id") or data.get("reference") or data.get("subscription_code") or payload.get("event") or "")
     tenant_id = metadata.get("tenant_id")
     plan_code = metadata.get("plan_code")
+    customer_id = _paystack_customer(data)
     if kind_raw == "charge.success":
         return BillingEvent(
             provider=PAYSTACK,
@@ -438,7 +461,7 @@ def _paystack_event(payload: dict[str, Any]) -> BillingEvent:
             kind=PAID,
             tenant_id=str(tenant_id) if tenant_id else None,
             plan_code=str(plan_code).upper() if plan_code else None,
-            customer_id=str(customer.get("customer_code") or customer.get("email") or "") or None,
+            customer_id=customer_id,
             subscription_id=str(data.get("reference") or "") or None,
             status="ACTIVE",
             invoice_id=str(data.get("reference") or "") or None,
@@ -451,6 +474,8 @@ def _paystack_event(payload: dict[str, Any]) -> BillingEvent:
             event_id=event_id,
             kind=FAILED,
             tenant_id=str(tenant_id) if tenant_id else None,
+            customer_id=customer_id,
+            subscription_id=str(data.get("subscription_code") or "") or None,
             status="PAST_DUE",
         )
     if kind_raw in {"subscription.disable", "subscription.not_renew"}:
@@ -459,7 +484,10 @@ def _paystack_event(payload: dict[str, Any]) -> BillingEvent:
             event_id=event_id,
             kind=CANCELED,
             tenant_id=str(tenant_id) if tenant_id else None,
+            customer_id=customer_id,
+            subscription_id=str(data.get("subscription_code") or "") or None,
             status="CANCELED",
+            period_end=_iso(data.get("next_payment_date")),
         )
     return BillingEvent(provider=PAYSTACK, event_id=event_id, kind=IGNORED)
 

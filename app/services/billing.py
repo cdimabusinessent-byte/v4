@@ -324,31 +324,42 @@ def record_webhook(
     if event is None:
         raise BillingError("The event has no identifier.")
 
-    seen = db.scalar(
-        select(BillingWebhookEvent.id).where(
+    stamp = now or _now()
+    row = db.scalar(
+        select(BillingWebhookEvent).where(
             BillingWebhookEvent.provider == code,
             BillingWebhookEvent.provider_event_id == event.event_id,
         )
     )
-    if seen is not None:
+    # A settled event changes nothing the second time. A failed one, or one a
+    # crash left half-written, is applied again: the provider retries it and
+    # the state machine is idempotent, so a retry can only help.
+    if row is not None and row.status in {"APPLIED", "IGNORED"}:
         return {"status": "duplicate", "provider": code, "event_id": event.event_id}
-
-    stamp = now or _now()
-    row = BillingWebhookEvent(
-        provider=code,
-        provider_event_id=event.event_id,
-        kind=event.kind,
-        status="RECEIVED",
-        tenant_id=event.tenant_id,
-        payload_json=json.dumps(payload)[:20000],
-        received_at=stamp,
-    )
-    db.add(row)
-    try:
-        db.flush()
-    except Exception:
-        db.rollback()
-        return {"status": "duplicate", "provider": code, "event_id": event.event_id}
+    if row is None:
+        row = BillingWebhookEvent(
+            provider=code,
+            provider_event_id=event.event_id,
+            kind=event.kind,
+            status="RECEIVED",
+            tenant_id=event.tenant_id,
+            payload_json=json.dumps(payload)[:20000],
+            received_at=stamp,
+        )
+        db.add(row)
+        try:
+            db.flush()
+        except Exception:
+            # Another request inserted the same event first.
+            db.rollback()
+            return {"status": "duplicate", "provider": code, "event_id": event.event_id}
+    else:
+        row.kind = event.kind
+        row.status = "RECEIVED"
+        row.error = None
+        row.processed_at = None
+        row.payload_json = json.dumps(payload)[:20000]
+        db.add(row)
 
     if event.kind == gateways.IGNORED:
         row.status = "IGNORED"
@@ -369,15 +380,41 @@ def record_webhook(
     row.tenant_id = tenant_id
     try:
         _apply(db, event, tenant_id, stamp)
-    except BillingError as exc:
-        row.status = "FAILED"
-        row.error = str(exc)[:255]
-    else:
-        row.status = "APPLIED"
-        row.processed_at = stamp
+    except Exception as exc:  # noqa: BLE001 - one bad event must not poison the inbox
+        db.rollback()
+        failed = db.scalar(
+            select(BillingWebhookEvent).where(
+                BillingWebhookEvent.provider == code,
+                BillingWebhookEvent.provider_event_id == event.event_id,
+            )
+        )
+        if failed is None:
+            failed = BillingWebhookEvent(
+                provider=code,
+                provider_event_id=event.event_id,
+                kind=event.kind,
+                payload_json=json.dumps(payload)[:20000],
+                received_at=stamp,
+            )
+            db.add(failed)
+        failed.tenant_id = tenant_id
+        failed.status = "FAILED"
+        failed.error = str(exc)[:255]
+        failed.processed_at = stamp
+        db.commit()
+        return {
+            "status": "failed",
+            "provider": code,
+            "event_id": event.event_id,
+            "tenant_id": tenant_id,
+            "kind": event.kind,
+            "retryable": True,
+        }
+    row.status = "APPLIED"
+    row.processed_at = stamp
     db.commit()
     return {
-        "status": row.status.lower(),
+        "status": "applied",
         "provider": code,
         "event_id": event.event_id,
         "tenant_id": tenant_id,

@@ -227,6 +227,107 @@ def test_paid_webhook_changes_the_snapshot_once() -> None:
     db.close()
 
 
+def test_a_failed_event_is_retried_not_blocked(monkeypatch) -> None:
+    db, _ = make_db()
+    tenant_id = register(db, "retry@example.com")
+    db.commit()
+    config = settings()
+    raw = json.dumps(paid_payload(tenant_id)).encode()
+    real_apply = billing._apply
+
+    def broken_apply(*args, **kwargs):
+        raise RuntimeError("the database went away")
+
+    monkeypatch.setattr(billing, "_apply", broken_apply)
+    first = billing.record_webhook(db, config, "stripe", stripe_signature("whsec_stripe", raw), raw)
+    assert first["status"] == "failed", first
+    assert first["retryable"] is True
+    row = db.scalar(select(BillingWebhookEvent))
+    assert row is not None and row.status == "FAILED"
+    assert db.get(TenantEntitlement, tenant_id).plan_code == "PAPER"
+
+    # The provider sends the same event again. It must apply this time.
+    monkeypatch.setattr(billing, "_apply", real_apply)
+    second = billing.record_webhook(db, config, "stripe", stripe_signature("whsec_stripe", raw), raw)
+    assert second["status"] == "applied", second
+    assert db.get(TenantEntitlement, tenant_id).plan_code == "TRADER"
+    rows = db.scalars(select(BillingWebhookEvent)).all()
+    assert len(rows) == 1, rows
+    assert rows[0].status == "APPLIED"
+    assert rows[0].error is None
+    db.close()
+
+
+def test_paystack_renewal_cancel_and_failure_find_their_tenant() -> None:
+    db, _ = make_db()
+    tenant_id = register(db, "paystack@example.com")
+    db.commit()
+    config = settings()
+
+    def send(event: str, data: dict) -> dict:
+        raw = json.dumps({"event": event, "data": data}).encode()
+        return billing.record_webhook(
+            db, config, "paystack", paystack_signature("whsec_paystack", raw), raw
+        )
+
+    paid = send(
+        "charge.success",
+        {
+            "id": 1,
+            "reference": "ref_first",
+            "amount": 4900,
+            "currency": "USD",
+            "metadata": {"tenant_id": tenant_id, "plan_code": "TRADER"},
+            "customer": {"customer_code": "CUS_live", "email": "paystack@example.com"},
+        },
+    )
+    assert paid["status"] == "applied", paid
+    assert db.get(Subscription, tenant_id).provider_customer_id == "CUS_live"
+
+    # A renewal charge has no metadata. The customer code finds the tenant.
+    renewal = send(
+        "charge.success",
+        {
+            "id": 2,
+            "reference": "ref_renewal",
+            "amount": 4900,
+            "currency": "USD",
+            "customer": {"customer_code": "CUS_live"},
+        },
+    )
+    assert renewal["status"] == "applied", renewal
+    assert renewal["tenant_id"] == tenant_id
+
+    # A disabled subscription finds the tenant the same way and keeps the
+    # current period, so the plan survives to its end.
+    future = (datetime.now(UTC) + timedelta(days=20)).strftime("%Y-%m-%dT%H:%M:%S+00:00")
+    canceled = send(
+        "subscription.disable",
+        {
+            "subscription_code": "SUB_1",
+            "customer": {"customer_code": "CUS_live"},
+            "next_payment_date": future,
+        },
+    )
+    assert canceled["status"] == "applied", canceled
+    subscription = db.get(Subscription, tenant_id)
+    assert subscription.cancel_at_period_end is True
+    assert db.get(TenantEntitlement, tenant_id).plan_code == "TRADER"
+
+    # A failed invoice also carries no metadata, only the customer.
+    failed = send(
+        "invoice.payment_failed",
+        {
+            "id": 77,
+            "subscription": {"subscription_code": "SUB_1"},
+            "customer": {"customer_code": "CUS_live"},
+        },
+    )
+    assert failed["status"] == "applied", failed
+    assert db.get(Subscription, tenant_id).status == "PAST_DUE"
+    db.close()
+
+
 def test_invoice_paid_writes_one_invoice_row() -> None:
     db, _ = make_db()
     tenant_id = register(db, "invoice@example.com")
