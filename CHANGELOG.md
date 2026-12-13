@@ -1,4 +1,8 @@
-# Development Changelog
+## 2026-12-13 — Server-paged journals and mobile card lists (UI-3)
+
+- The plan is `UI_UX_DESIGN_PLAN.md` phase UI-3, built third. The four journal tables (executions, risk decisions, incidents, experiments) now page on the server through `GET /api/ui/journals/{dataset}` with page size 25, debounced server search, Previous/Next controls, and a row count line. The old client-side row-hide filter no longer owns a paged table; it still serves the remaining client tables. Cells come from the server answer only; a missing value is an em dash, never a zero. Below 768 px each table becomes a labelled field list: header text becomes the field label, so no value is invented in the browser.
+- Evidence: new `tests/test_ui_paged_tables.py` (2 tests: endpoint pages 60 rows as 25/25/10 and searches, page markup and script and CSS). Wider set: billing, plans, members, gating, tenancy, route matrix, app, config, UI-1 and UI-2 files — 120 pass; ruff clean; `node --check` clean. Browser check on a local server with 60 seeded executions: page 1 shows 25 rows with "Page 1 of 3 · 60 rows" and Previous disabled; Next loads page 2; search `SYM007USD` returns "Page 1 of 1 · 1 row"; at 390 px width the page has no horizontal scroll and fields show as labelled cards.
+
 
 ## 2026-12-13 — Trust layer: freshness chips, neutral evidence badges, no-store (UI-1)
 

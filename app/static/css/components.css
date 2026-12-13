@@ -120,3 +120,18 @@
 .empty-state__step { color: var(--text-dim); font-size: 12px; max-width: 62ch; }
 .empty-state--insufficient .empty-state__message { color: var(--text-muted); }
 .empty-state--error .empty-state__message { color: var(--red); }
+
+/* --- Paged journals and card lists (UI-3) --- */
+.journal-pager { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 16px; border-top: 1px solid var(--border); }
+.journal-pager .btn { min-height: 36px; }
+@media (max-width: 767px) {
+  /* Tables become labelled field lists. The header text comes from the
+     first row of cells, so no value is invented in the browser. */
+  .data-table thead { display: none; }
+  .data-table tbody tr { display: grid; gap: 2px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+  .data-table td { display: flex; justify-content: space-between; gap: 14px; padding: 2px 0; border: 0; text-align: right; }
+  .data-table td::before { content: attr(data-label); color: var(--text-muted); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; text-align: left; }
+  .data-table .sticky-cell { position: static; background: transparent; }
+  .data-table .empty-state { display: grid; }
+  .data-table .empty-state::before { content: ""; }
+}
