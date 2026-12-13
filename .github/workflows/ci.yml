@@ -35,14 +35,18 @@ jobs:
       - name: Run Ruff (full report, advisory until P4)
         shell: bash
         run: |
+          set +e
           ruff check . | tee ruff-full.log
-          echo "::warning title=Ruff (advisory)::$(tail -n 1 ruff-full.log)"
+          echo "::warning title=Ruff (advisory)::$(grep -E '^(Found|All checks)' ruff-full.log | tail -n 1)"
+          exit 0
 
       - name: Run MyPy (advisory until P4)
         shell: bash
         run: |
+          set +e
           mypy app/ | tee mypy.log
-          echo "::warning title=MyPy (advisory)::$(tail -n 1 mypy.log)"
+          echo "::warning title=MyPy (advisory)::$(grep -E '^(Found|Success)' mypy.log | tail -n 1)"
+          exit 0
 
   unit-tests-sqlite:
     name: Unit Tests (SQLite)
