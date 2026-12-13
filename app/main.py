@@ -24,6 +24,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api.auth import build_auth_router
 from app.api.administration import build_administration_router
+from app.api.billing import build_billing_router
 from app.api.dependencies import (
     _build_auth_rate_limit_key,
     _build_mobile_profile_contract,
@@ -527,6 +528,12 @@ def create_app() -> FastAPI:
             database_dependency=get_db,
             trading_dependency=get_trading_service,
             profile_dependency=get_mt5_profile_service,
+        )
+    )
+    app.include_router(
+        build_billing_router(
+            operator_dependency=require_current_principal,
+            database_dependency=get_db,
         )
     )
     app.include_router(

@@ -1,5 +1,15 @@
 # Development Changelog
 
+## 2026-12-13 — Membership plans (M1)
+
+- Added the plan catalog: `PAPER` (free), `TRADER`, `DESK`, `ENTERPRISE`, each with a fixed feature list and limits. One module, `app/services/plans.py`, owns the data so a database without the seed still resolves a plan.
+- Added the `plans` table and the `subscriptions` table (one row per tenant, provider fields for Stripe later). `subscriptions` has a forced row-level security policy on PostgreSQL and is in the RLS manifest.
+- Added the entitlement snapshot columns `features_json`, `limits_json`, `status`, `source` to `tenant_entitlements`, so a plan check needs one row and no join.
+- Migration `20261213_000027_saas_plans` seeds the four plans, backfills every existing tenant from its old `plan_code`, and gives each tenant a subscription row. Down migration drops the tables and columns.
+- Registration now calls `provision_tenant_plan()` instead of hard-coding a `PAPER` row, so a new tenant always has a snapshot and a subscription.
+- Added `GET /api/plans` (public catalog, pricing data) and `GET /api/billing/plan` (tenant plan, features, limits, subscription state).
+- Proved: full SQLite suite `334 passed` (6 new in `tests/test_saas_plans.py`), PostgreSQL RLS suite `6 passed`, ruff fatal checks clean. The migration up/down and the legacy backfill are covered on SQLite.
+
 ## 2026-12-13 — Public domain and brand name
 
 - The public site is `https://beacon.go4wealth.org`, served by the Netlify site. The proxy forwards this `Host`, so `TRUSTED_HOSTS` must list `beacon.go4wealth.org` and `beacon-web.onrender.com`, and `CORS_ALLOWED_ORIGINS` is `https://beacon.go4wealth.org`.

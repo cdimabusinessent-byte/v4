@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from .tenancy import Base, Tenant, TenantMembership, TenantAuditEvent, TenantPrivacyRequest, TenantEntitlement, TenantRuntimeState, TenantCommand
+from .billing import Plan, Subscription
 from .trading import Trade, PositionManagementState
 from .mt5 import Mt5Profile, Mt5ExecutionJob, Mt5WorkerLease
 from .users import AppUser, MobileSession, AuthRateLimitEntry
@@ -20,6 +21,9 @@ __all__ = [
     "TenantEntitlement",
     "TenantRuntimeState",
     "TenantCommand",
+    # Billing
+    "Plan",
+    "Subscription",
     # Trading
     "Trade",
     "PositionManagementState",

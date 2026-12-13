@@ -49,6 +49,9 @@ PUBLIC_ROUTES = {
     ("/api/auth/password-reset/confirm", "POST"),
     ("/api/mobile/auth/login", "POST"),
     ("/api/mobile/auth/register", "POST"),
+    # The plan catalog is public by design: it is the pricing page data and
+    # carries catalog values only, never tenant plan state or usage.
+    ("/api/plans", "GET"),
 }
 
 

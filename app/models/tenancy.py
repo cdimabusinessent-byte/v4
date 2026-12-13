@@ -104,6 +104,12 @@ class TenantEntitlement(Base):
     max_profiles: Mapped[int] = mapped_column(Integer, default=3)
     max_active_workers: Mapped[int] = mapped_column(Integer, default=1)
     live_execution_allowed: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Snapshot of the plan, so one row answers a request without a join.
+    # Rebuilt by app.services.plans whenever the subscription changes.
+    features_json: Mapped[str] = mapped_column(Text, default="[]")
+    limits_json: Mapped[str] = mapped_column(Text, default="{}")
+    status: Mapped[str] = mapped_column(String(20), default="ACTIVE", index=True)
+    source: Mapped[str] = mapped_column(String(20), default="PLAN")
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(UTC),

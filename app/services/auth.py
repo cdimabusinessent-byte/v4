@@ -10,8 +10,9 @@ from uuid import uuid4
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import AppUser, MobileSession, PasswordResetToken, RegistrationInvite, Tenant, TenantEntitlement, TenantMembership
+from app.models import AppUser, MobileSession, PasswordResetToken, RegistrationInvite, Tenant, TenantMembership
 from app.schemas import MobileAuthLoginRequest, MobileAuthRegisterRequest
+from app.services.plans import provision_tenant_plan
 from app.services.tenancy import CurrentPrincipal, require_active_membership, set_database_tenant
 
 
@@ -66,7 +67,7 @@ class MobileAuthService:
         db.add(user)
         db.flush()
         db.add(TenantMembership(tenant_id=tenant_id, user_id=user.id, role="OWNER", status="ACTIVE"))
-        db.add(TenantEntitlement(tenant_id=tenant_id, plan_code="PAPER", max_profiles=3, max_active_workers=1, live_execution_allowed=False))
+        provision_tenant_plan(db, tenant_id)
         if invite is not None:
             invite.used_at = datetime.now(UTC)
             invite.used_by_email = normalized_email

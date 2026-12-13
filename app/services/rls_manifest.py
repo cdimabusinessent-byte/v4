@@ -5,6 +5,7 @@ Keep this manifest in sync with the migrations that enable row-level security:
 * ``20261202_000017_saas_tenancy`` - ``PRIVATE_TABLES``
 * ``20261202_000020_tenant_evidence_and_keys`` - evidence tables
 * ``20261202_000022_execution_cost_tenant`` - execution-cost tables
+* ``20261213_000027_saas_plans`` - subscriptions
 
 Every table in this tuple must have a ``tenant_id`` column, ``ENABLE ROW LEVEL
 SECURITY``, ``FORCE ROW LEVEL SECURITY``, and at least one policy. Tables that
@@ -38,6 +39,7 @@ RLS_TENANT_TABLES: tuple[str, ...] = (
     "risk_decisions",
     "secret_rotation_records",
     "strategy_trade_attribution",
+    "subscriptions",
     "tenant_audit_events",
     "tenant_commands",
     "tenant_entitlements",

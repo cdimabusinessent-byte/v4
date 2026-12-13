@@ -34,9 +34,9 @@ Prices are launch defaults and can change in one place (`plans` seed data).
 
 | Code | Name | Price | Profiles | Live workers | Live execution | Research | Members | Purpose |
 |---|---|---|---|---|---|---|---|---|
-| `PAPER` | Paper | $0 | 1 | 1 | No | Backtest only, 50 runs/month | 1 | Evaluate the system with no capital at risk |
-| `TRADER` | Trader | $49 / month | 3 | 1 | Yes, one account | Backtest + portfolio, 500 runs/month | 1 | One operator, one live broker account |
-| `DESK` | Desk | $149 / month | 10 | 3 | Yes, up to 3 accounts | Full lab, 5 000 runs/month | 5 | A small desk, several accounts, several people |
+| `PAPER` | Paper | $0 | 3 | 1 | No | Backtest only, 50 runs/month | 1 | Evaluate the system with no capital at risk |
+| `TRADER` | Trader | $49 / month | 5 | 1 | Yes, one account | Backtest + portfolio, 500 runs/month | 1 | One operator, one live broker account |
+| `DESK` | Desk | $149 / month | 15 | 3 | Yes, up to 3 accounts | Full lab, 5 000 runs/month | 5 | A small desk, several accounts, several people |
 | `ENTERPRISE` | Enterprise | Custom | Custom | Custom | Yes | Full lab + dedicated worker host | Custom | Contract, SLA, data terms |
 
 Annual price: 20 % off, paid up front. Every paid plan starts with a **14-day trial** of its tier. The `PAPER` plan never expires.
@@ -120,9 +120,12 @@ source             -- PLAN | MANUAL_GRANT | TRIAL
 updated_at
 ```
 
-`plan_code` stops being a free string: it is validated against `plans.code`. A nightly job (and the webhook handler) rebuilds the snapshot from `plans` + `subscriptions`.
+`plan_code` stops being a free string: it is validated against `plans.code` in `app.services.plans` and resolved to `PAPER` when unknown. The existing `tenant_entitlements` table gets no foreign key, because SQLite cannot add one without rebuilding the table; the new `subscriptions.plan_code` does carry the foreign key. A webhook or a platform-operator change rebuilds the snapshot.
 
-Migration plan: `20261213_000027_saas_plans` adds the tables, seeds the four plans, backfills one `subscriptions` row per tenant from the existing `plan_code`, and rewrites `tenant_entitlements` with the two JSON columns and `status`. Down migration drops the added columns and tables.
+Migrations, split so each phase stays small:
+
+- **27 `20261213_000027_saas_plans`** (done): `plans` + seed, `subscriptions` + RLS, the four entitlement columns, backfill of every existing tenant.
+- **28+ (later)**: `subscription_events`, `usage_counters`, `tenant_invites`, `invoices`.
 
 ---
 
@@ -172,7 +175,7 @@ The browser shows the message from the server and the upgrade link for `PLAN_REQ
 
 ## 6. Membership and roles
 
-Roles inside one tenant: `OWNER`, `ADMIN`, `TRADER`, `VIEWER`.
+Roles inside one tenant: `OWNER`, `ADMIN`, `TRADER`, `VIEWER`. Today the code has only the `OWNER` membership role plus the separate `PLATFORM_ADMIN` role; the table below is the target.
 
 | Capability | OWNER | ADMIN | TRADER | VIEWER |
 |---|---|---|---|---|
@@ -252,7 +255,7 @@ Only where a limit exists and the number is real: research runs this month, prof
 Grouped by why they matter. Each one is a provision, not a promise.
 
 **Access and identity**
-- Email verification and password-reset delivery (provider: Resend or Postmark; both are deployment integrations).
+- Email verification. Password-reset tokens already exist (`password_reset_tokens`, migration 26); what is missing is the delivery provider (Resend or Postmark), so the token never reaches the inbox yet.
 - Optional TOTP second factor, recovery codes, enforced for `OWNER` on `DESK`+.
 - Session list with device labels and "revoke all other sessions" (endpoint exists).
 - Invites with role, expiry, single use.
@@ -289,7 +292,7 @@ Grouped by why they matter. Each one is a provision, not a promise.
 
 | Phase | Scope | Ends with |
 |---|---|---|
-| **M1 — Catalog and snapshot** | `plans` seed, `subscriptions`, `tenant_entitlements` columns, migration 27, `entitlements.py`, `GET /api/billing/plan` | PAPER/TRADER/DESK/ENTERPRISE resolve from one row; tests for each plan |
+| **M1 — Catalog and snapshot** | **Done.** `plans` + seed, `subscriptions`, the four `tenant_entitlements` columns, migration 27, `app/services/plans.py`, `GET /api/plans`, `GET /api/billing/plan`, `tests/test_saas_plans.py` | PAPER/TRADER/DESK/ENTERPRISE resolve from one row; migration backfills an existing tenant; upgrade and downgrade proven on SQLite |
 | **M2 — Enforcement** | `require_feature` + `require_quota` on the table in §5.3, 402/429/403 mapping, audit rows | A PAPER tenant gets 402 on live execution and portfolio backtests; exits still work |
 | **M3 — UI lock layer** | plan badge, locked panels, `/pricing`, `/ui/billing` read-only, nav locks | Locked screens are visible and explain the plan that unlocks them |
 | **M4 — Billing** | Stripe Checkout, portal, webhook inbox, trial, dunning, invoices mirror | A test-mode upgrade changes the snapshot within one webhook |
