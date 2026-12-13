@@ -144,6 +144,7 @@ class Settings(BaseSettings):
     billing_public_url: str = ""
     billing_trial_days: int = 14
     billing_dunning_grace_days: int = 7
+    billing_maintenance_interval_seconds: int = 3600
     stripe_secret_key: str = ""
     stripe_webhook_secret: str = ""
     stripe_portal_return_url: str = ""

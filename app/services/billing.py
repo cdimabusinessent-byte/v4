@@ -33,6 +33,7 @@ from app.services.plans import (
     public_plan_payload,
     tenant_plan_payload,
 )
+from app.services.tenancy import set_database_tenant
 
 Poster = Callable[..., Any]
 
@@ -458,19 +459,30 @@ def run_maintenance(db: Session, settings: Any, *, now: datetime | None = None) 
     """End finished trials, apply dunning, and close cancelled periods.
 
     Called by a scheduled job. Safe to run twice: every step checks state.
+
+    ``subscriptions`` and ``tenant_entitlements`` are tenant-scoped under
+    PostgreSQL row-level security, so a platform-wide scan under one tenant
+    scope sees no rows. The tenant list comes from ``tenants``, which is not
+    row-level-security scoped, and each tenant runs under its own scope, the
+    same per-tenant pattern as ``platform_aggregates``.
     """
     stamp = now or _now()
     grace = int(getattr(settings, "billing_dunning_grace_days", DEFAULT_DUNNING_GRACE_DAYS) or 0)
     trials = dunning = closed = 0
-    for subscription in db.scalars(select(Subscription)).all():
-        tenant_id = subscription.tenant_id
+    tenant_ids = list(db.scalars(select(Tenant.id)).all())
+    for tenant_id in tenant_ids:
+        set_database_tenant(db, tenant_id)
+        subscription = db.get(Subscription, tenant_id)
+        if subscription is None:
+            continue
         trial_end = _aware(subscription.trial_ends_at)
         period_end = _aware(subscription.current_period_end)
         if subscription.status == "TRIALING" and trial_end and trial_end <= stamp:
             _downgrade(db, tenant_id, status="READ_ONLY", source="TRIAL")
-            subscription = db.get(Subscription, tenant_id) or subscription
-            subscription.status = "TRIAL_ENDED"
-            db.add(subscription)
+            subscription = db.get(Subscription, tenant_id)
+            if subscription is not None:
+                subscription.status = "TRIAL_ENDED"
+                db.add(subscription)
             trials += 1
             continue
         if subscription.status == "PAST_DUE" and grace >= 0:
@@ -482,6 +494,8 @@ def run_maintenance(db: Session, settings: Any, *, now: datetime | None = None) 
         if subscription.cancel_at_period_end and period_end and period_end <= stamp:
             _downgrade(db, tenant_id)
             closed += 1
+    set_database_tenant(db, "")
+    db.info.pop("tenant_id", None)
     db.commit()
     return {"trials_ended": trials, "dunning_read_only": dunning, "periods_closed": closed}
 

@@ -7,6 +7,7 @@ import hmac
 import json
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
+import asyncio
 
 import pytest
 from fastapi.testclient import TestClient
@@ -14,7 +15,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.main import create_app, get_db
+from app.main import create_app, get_db, run_billing_maintenance_once
 from app.models import (
     AppUser,
     Base,
@@ -473,6 +474,32 @@ def test_cancel_at_period_end_downgrades_when_the_period_closes() -> None:
     later = datetime.now(UTC) + timedelta(days=5)
     assert billing.run_maintenance(db, config, now=later)["periods_closed"] == 1
     assert db.get(TenantEntitlement, tenant_id).plan_code == "PAPER"
+    db.close()
+
+
+def test_scheduled_pass_ends_a_finished_trial_without_a_manual_call() -> None:
+    db, factory = make_db()
+    tenant_id = register(db, "scheduled@example.com")
+    db.commit()
+    config = settings()
+    started = billing.start_trial(db, config, tenant_id=tenant_id, plan_code="TRADER")
+    assert started["status"] == "TRIALING"
+    assert db.get(TenantEntitlement, tenant_id).status == "ACTIVE"
+
+    # No admin calls the endpoint. The scheduled pass is the one the web
+    # process runs on its own. This finished trial must end from that alone.
+    subscription = db.get(Subscription, tenant_id)
+    subscription.trial_ends_at = datetime.now(UTC) - timedelta(minutes=1)
+    db.add(subscription)
+    db.commit()
+
+    result = asyncio.run(run_billing_maintenance_once(config, factory))
+    assert result["trials_ended"] == 1, result
+    db.expire_all()
+    entitlement = db.get(TenantEntitlement, tenant_id)
+    assert entitlement.plan_code == "PAPER"
+    assert entitlement.status == "READ_ONLY"
+    assert db.get(Subscription, tenant_id).status == "TRIAL_ENDED"
     db.close()
 
 

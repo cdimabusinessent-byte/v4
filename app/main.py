@@ -61,6 +61,7 @@ from app.database import SessionLocal, ensure_database_schema, get_db
 from app.models import TenantAuditEvent, TenantPrivacyRequest
 from app.schemas import EmergencyStopUpdateRequest, MLPredictRequest, MLTrainRequest, MobileAuthLoginRequest, MobileAuthRegisterRequest, Mt5ProfileActivateRequest, Mt5ProfileCreateRequest, OwnerScopedRequest, ProAnalysisExecuteRequest, ProAnalysisRequest, ResearchIngestRequest, StrategyLifecycleTransitionRequest, StrategyScorecardCreateRequest
 from app.services.auth import MobileAuthService
+from app.services import billing as billing_service
 from app.services.dashboard import DashboardService
 from app.services.observability import ObservabilityStore
 from app.services.operations import OperationsService
@@ -291,6 +292,7 @@ async def lifespan(app: FastAPI):
         app.state.bot_state["selected_execution_symbols"] = app.state.trading_service.get_selected_execution_symbols()
     app.state.bot_task = None
     app.state.reconcile_task = None
+    app.state.billing_task = None
     app.state.telegram_notifier = TelegramNotifier(settings)
     app.state.observability = ObservabilityStore()
     app.state.operations = OperationsService()
@@ -372,6 +374,10 @@ async def lifespan(app: FastAPI):
     if startup_runtime_ready and settings.reconciliation_enabled and settings.live_trading_enabled:
         app.state.reconcile_task = asyncio.create_task(_background_reconciliation_loop(app))
 
+    # The trial and dunning job runs on a schedule. It does not wait for an
+    # operator, and it is cleared on shutdown like the other loops.
+    app.state.billing_task = asyncio.create_task(_background_billing_maintenance_loop(app))
+
     try:
         yield
     finally:
@@ -385,6 +391,11 @@ async def lifespan(app: FastAPI):
             reconcile_task.cancel()
             with suppress(asyncio.CancelledError):
                 await reconcile_task
+        billing_task = app.state.billing_task
+        if billing_task:
+            billing_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await billing_task
 
 
 async def _background_trading_loop(app: FastAPI) -> None:
@@ -451,6 +462,31 @@ async def _background_reconciliation_loop(app: FastAPI) -> None:
         finally:
             db.close()
         await asyncio.sleep(max(15, settings.reconciliation_interval_seconds))
+
+
+async def _background_billing_maintenance_loop(app: FastAPI) -> None:
+    """Run trial and dunning maintenance on a schedule in the web process."""
+    settings: Settings = app.state.settings
+    while True:
+        try:
+            result = await run_billing_maintenance_once(settings, SessionLocal)
+            _log_event("billing_maintenance_ok", **result)
+        except Exception as exc:  # pragma: no cover - safety net for the loop
+            _log_event("billing_maintenance_failed", error=str(exc))
+        await asyncio.sleep(max(60, settings.billing_maintenance_interval_seconds))
+
+
+async def run_billing_maintenance_once(settings: Settings, session_factory: Any) -> dict[str, int]:
+    """Run one maintenance pass and return its counts.
+
+    Separated from the loop so a test can prove that the scheduled pass ends
+    a finished trial. The manual endpoint shares the same counts shape.
+    """
+    db = session_factory()
+    try:
+        return billing_service.run_maintenance(db, settings)
+    finally:
+        db.close()
 
 
 def get_trading_service(request: Request) -> TradingService:
