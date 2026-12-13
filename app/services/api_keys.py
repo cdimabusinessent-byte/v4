@@ -82,9 +82,13 @@ def create_key(db: Session, principal: CurrentPrincipal, label: str | None = Non
 
 
 def list_keys(db: Session, principal: CurrentPrincipal) -> dict[str, Any]:
-    """List this user's keys in this tenant. Never returns plain keys."""
+    """List this user's keys in this tenant. Never returns plain keys.
+
+    Listing and revoking are not plan-gated. A downgraded owner must still
+    see and kill every key they made, including a leaked one. Only creating
+    a key needs ``api.access``.
+    """
     scope: TenantScope = principal.scope
-    require_feature(db, scope, "api.access")
     rows = db.scalars(
         select(PersonalApiKey)
         .where(PersonalApiKey.tenant_id == scope.tenant_id, PersonalApiKey.user_id == principal.user_id)
@@ -94,9 +98,12 @@ def list_keys(db: Session, principal: CurrentPrincipal) -> dict[str, Any]:
 
 
 def revoke_key(db: Session, principal: CurrentPrincipal, key_id: int) -> dict[str, Any]:
-    """Revoke one of this user's keys. Other tenants' keys are not found."""
+    """Revoke one of this user's keys. Other tenants' keys are not found.
+
+    Revoking is never plan-gated. A downgraded owner must still be able to
+    kill a leaked key at once.
+    """
     scope: TenantScope = principal.scope
-    require_feature(db, scope, "api.access")
     row = db.scalar(
         select(PersonalApiKey).where(
             PersonalApiKey.id == key_id,
@@ -142,20 +149,24 @@ def verify_key_for_bearer(db: Session, raw_key: str) -> PersonalApiKey | None:
 
     This is the login check for API requests. The caller brings only the
     key. The row names the tenant and the user, so no tenant is trusted
-    from the request. A revoked key is not found. Last use is updated.
+    from the request. A revoked key is not found. This check does not
+    stamp ``last_used_at``: the caller stamps it with :func:`touch_key`
+    only after every plan and membership check has passed, so a refused
+    downgraded attempt never looks like a successful use.
     """
     raw = (raw_key or "").strip()
     if not raw.startswith("beacon_"):
         return None
-    row = db.scalar(
+    return db.scalar(
         select(PersonalApiKey).where(
             PersonalApiKey.key_hash == _hash_key(raw),
             PersonalApiKey.status == "ACTIVE",
         )
     )
-    if row is None:
-        return None
+
+
+def touch_key(db: Session, row: PersonalApiKey) -> None:
+    """Stamp a successful key login. The caller commits."""
     row.last_used_at = _now()
     db.add(row)
-    db.commit()
-    return row
+    db.flush()

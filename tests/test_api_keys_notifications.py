@@ -308,3 +308,71 @@ def test_privacy_export_result_writes_notice(db):
     db.expire_all()
     rows = db.query(TenantNotification).filter_by(tenant_id=tenant.id, kind="PRIVACY").all()
     assert any("export" in row.title.lower() for row in rows)
+
+
+def test_downgraded_owner_can_list_and_revoke_but_not_create(db):
+    # A downgrade must not lock the owner out of their own keys. They can
+    # list and revoke by sign-in at once (a leaked key stays killable), but
+    # creating a new key stays refused until a plan with api.access returns.
+    from app.services.plans import apply_plan
+
+    app, client, session_headers, tenant_id = _signed_client(db, email="downgrademanage@example.com")
+    created = client.post("/api/me/api-keys", headers=session_headers, json={"label": "Script"})
+    assert created.status_code == 200, created.text
+    raw_key = created.json()["key"]
+    key_id = created.json()["id"]
+    key_headers = {"Authorization": f"Bearer {raw_key}"}
+    assert client.get("/api/me", headers=key_headers).status_code == 200
+
+    apply_plan(db, tenant_id, "PAPER", status="ACTIVE", source="TEST")
+    db.commit()
+
+    # The refused downgraded attempt must not move the last-use stamp.
+    db.expire_all()
+    stamp = db.query(PersonalApiKey).one().last_used_at
+    assert stamp is not None
+    assert client.get("/api/me", headers=key_headers).status_code == 402
+    db.expire_all()
+    assert db.query(PersonalApiKey).one().last_used_at == stamp
+
+    # List by sign-in still works and shows the key.
+    listed = client.get("/api/me/api-keys", headers=session_headers)
+    assert listed.status_code == 200, listed.text
+    assert [item["id"] for item in listed.json()["keys"]] == [key_id]
+
+    # Create stays refused on Paper.
+    blocked = client.post("/api/me/api-keys", headers=session_headers, json={"label": "Nope"})
+    assert blocked.status_code == 402, blocked.text
+    assert blocked.json()["feature"] == "api.access"
+
+    # Revoke by sign-in works at once on Paper.
+    revoked = client.post(f"/api/me/api-keys/{key_id}/revoke", headers=session_headers)
+    assert revoked.status_code == 200, revoked.text
+    db.expire_all()
+    assert db.query(PersonalApiKey).one().status == "REVOKED"
+
+    # Restoring Desk does not revive a revoked key.
+    apply_plan(db, tenant_id, "DESK", status="ACTIVE", source="TEST")
+    db.commit()
+    assert client.get("/api/me", headers=key_headers).status_code == 401
+
+
+def test_key_login_stamps_last_used_only_after_success(db):
+    from app.services.plans import apply_plan
+
+    app, client, session_headers, tenant_id = _signed_client(db, email="lastused@example.com")
+    created = client.post("/api/me/api-keys", headers=session_headers, json={"label": "Script"})
+    assert created.status_code == 200, created.text
+    raw_key = created.json()["key"]
+    key_headers = {"Authorization": f"Bearer {raw_key}"}
+    assert client.get("/api/me", headers=key_headers).status_code == 200
+    db.expire_all()
+    assert db.query(PersonalApiKey).one().last_used_at is not None
+
+    # A refused attempt after a downgrade must not move the stamp.
+    stamp = db.query(PersonalApiKey).one().last_used_at
+    apply_plan(db, tenant_id, "PAPER", status="ACTIVE", source="TEST")
+    db.commit()
+    assert client.get("/api/me", headers=key_headers).status_code == 402
+    db.expire_all()
+    assert db.query(PersonalApiKey).one().last_used_at == stamp

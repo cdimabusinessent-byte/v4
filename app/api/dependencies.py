@@ -12,9 +12,9 @@ from app.config import Settings
 from app.database import get_db
 from app.schemas import Mt5ProfileCreateRequest, OwnerScopedRequest
 from app.models import AppUser
-from app.services.api_keys import verify_key_for_bearer
+from app.services.api_keys import touch_key, verify_key_for_bearer
 from app.services.auth import MobileAuthService
-from app.services.entitlements import PlanRequired, require_feature
+from app.services.entitlements import require_feature
 from app.services.tenancy import CurrentPrincipal, TenantScope, PlatformScope, require_active_membership, set_database_tenant
 
 
@@ -239,6 +239,8 @@ def _principal_from_api_key(request: Request, db: Session, raw_key: str) -> Curr
         auth_via_api_key=True,
     )
     require_feature(db, principal.scope, "api.access")
+    touch_key(db, row)
+    db.commit()
     request.state.principal = principal
     request.state.api_key_id = row.id
     return principal
@@ -327,8 +329,6 @@ def optional_current_principal(
     settings: Settings = request.app.state.settings
     try:
         principal = _resolve_principal(request, db, authorization, x_session_token)
-    except PlanRequired:
-        raise
     except HTTPException:
         return None
     if principal is not None:

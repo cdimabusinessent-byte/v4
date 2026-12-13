@@ -25,3 +25,11 @@ def test_rls_manifest_excludes_auth_and_global_catalog_tables() -> None:
         "strategy_scorecards",
     ):
         assert table_name not in RLS_TENANT_TABLES
+
+
+def test_rls_manifest_includes_api_keys_and_notifications() -> None:
+    # Migration 20261213_000031 enables forced RLS on both tables. The
+    # startup guard and the PostgreSQL policy test read this manifest, so
+    # both tables must be listed or the check silently skips them.
+    assert "personal_api_keys" in RLS_TENANT_TABLES
+    assert "tenant_notifications" in RLS_TENANT_TABLES
