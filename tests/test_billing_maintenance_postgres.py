@@ -3,13 +3,20 @@
 The first process holds the database lock. The second process must find the
 lock taken, skip its pass, and leave the finished trial alone. When the
 first process ends, the next pass runs and ends the trial.
+
+The second pass runs in a separate process. That process has its own
+in-process lock, unlocked. So only the database lock can stop it.
 """
 
 from __future__ import annotations
 
 import asyncio
+import json
+import os
+import subprocess
+import sys
 from datetime import UTC, datetime, timedelta
-from types import SimpleNamespace
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -18,23 +25,49 @@ from sqlalchemy.orm import sessionmaker
 
 from app.main import (
     _BILLING_MAINTENANCE_LOCK_KEY,
-    _billing_maintenance_run_lock,
     run_billing_maintenance_once,
 )
 from app.models import Subscription, Tenant, TenantEntitlement
 from app.services.plans import apply_plan
 from app.services.tenancy import set_database_tenant
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
-def _settings(**overrides) -> SimpleNamespace:
-    values = {
-        "billing_enabled": True,
-        "billing_dunning_grace_days": 7,
-        "billing_trial_days": 14,
-        "billing_maintenance_interval_seconds": 3600,
-    }
-    values.update(overrides)
-    return SimpleNamespace(**values)
+# A separate process. It imports the app fresh, so its in-process lock is
+# free. Only the advisory lock held by the first connection can skip it.
+_SECOND_PROCESS_SCRIPT = """
+import asyncio
+import json
+import os
+from types import SimpleNamespace
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+from app.main import _billing_maintenance_run_lock, run_billing_maintenance_once
+
+assert not _billing_maintenance_run_lock.locked()
+
+engine = create_engine(os.environ["BEACON_BILLING_TEST_DB_URL"])
+factory = sessionmaker(bind=engine, expire_on_commit=False)
+config = SimpleNamespace(
+    billing_enabled=True,
+    billing_dunning_grace_days=7,
+    billing_trial_days=14,
+    billing_maintenance_interval_seconds=3600,
+)
+result = asyncio.run(run_billing_maintenance_once(config, factory))
+print(json.dumps(result))
+"""
+
+
+def _settings():
+    return __import__("types").SimpleNamespace(
+        billing_enabled=True,
+        billing_dunning_grace_days=7,
+        billing_trial_days=14,
+        billing_maintenance_interval_seconds=3600,
+    )
 
 
 @pytest.mark.postgres
@@ -61,7 +94,7 @@ def test_second_web_process_cannot_take_the_lock(postgres_engine) -> None:
         set_database_tenant(first_db, "")
         first_db.commit()
 
-    # The first process holds the lock on its own connection for its whole pass.
+    # The first process holds the database lock on its own connection.
     first_connection = postgres_engine.connect()
     try:
         acquired = first_connection.execute(
@@ -70,14 +103,21 @@ def test_second_web_process_cannot_take_the_lock(postgres_engine) -> None:
         ).scalar()
         assert acquired is True
 
-        # A different connection stands for the second web process. It keeps
-        # its own process lock free, so only the database lock can stop it.
-        assert _billing_maintenance_run_lock.acquire(blocking=False) is True
-        try:
-            second_factory = sessionmaker(bind=postgres_engine, expire_on_commit=False)
-            skipped = asyncio.run(run_billing_maintenance_once(config, second_factory))
-        finally:
-            _billing_maintenance_run_lock.release()
+        # Second web process: a fresh Python process. Its in-process lock
+        # is free, so the database lock is the only thing that can stop it.
+        db_url = postgres_engine.url.render_as_string(hide_password=False)
+        env = dict(os.environ)
+        env["BEACON_BILLING_TEST_DB_URL"] = db_url
+        completed = subprocess.run(
+            [sys.executable, "-c", _SECOND_PROCESS_SCRIPT],
+            cwd=PROJECT_ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=180,
+        )
+        assert completed.returncode == 0, completed.stderr[-3000:]
+        skipped = json.loads(completed.stdout.strip().splitlines()[-1])
 
         assert skipped["skipped"] == 1, skipped
         assert skipped["trials_ended"] == 0, skipped
@@ -88,6 +128,7 @@ def test_second_web_process_cannot_take_the_lock(postgres_engine) -> None:
             assert check_db.get(Subscription, tenant_id).status == "TRIALING"  # type: ignore[union-attr]
             assert check_db.get(TenantEntitlement, tenant_id).status == "ACTIVE"  # type: ignore[union-attr]
             set_database_tenant(check_db, "")
+            check_db.commit()
 
         # The first process ends. Unlock, then the next pass runs.
         first_connection.execute(
