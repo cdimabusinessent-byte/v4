@@ -7,6 +7,14 @@
 - Top bar style fix: the account picker (`#workspace-picker-field`) is now one row with the plan badge, the user name, and the role. Before, the shared form style made it a tall stacked block wider than the top bar.
 - Visual check: I started the app on a local SQLite database with one user in two workspaces. Wrong password: no names shown. Right password: "Demo personal tenant (home)" and "Atlas Trading Desk" shown, home first. Continue with the team workspace: the dashboard opened in the team workspace with role VIEWER, and the top bar picker showed "Atlas Trading Desk" in one row on a wide window. Screenshots were taken and described to me; the picker worked in both states.
 - Evidence: `tests/test_members.py` 17 pass, route matrix pass (the public route is removed), ruff clean.
+## 2026-12-13 — Picker review: probe sign-in, no stored list, CSRF recovery (M5 fix 4)
+
+- Fresh review of fix 3 found three things worth fixing. The sign-in page created a real session in home, then a second one via switch; the home session stayed valid and wasteful. `login.js` and `workspace-picker.js` also wrote the workspace list to `sessionStorage` under `beacon.workspaces` where nothing read it, so names sat in the browser after sign-out. Register and switch answers carried a fake empty `workspaces` list.
+- Sign-in is now probe-first. `POST /api/auth/login` with `workspaces_only: true` checks the password and returns the list only — no session, no cookie. Continue signs in once with the chosen `tenant_id`. A wrong password still returns 401 with no list. Editing email or password after the list shows resets the page to step 0, and the submit button disables while a call is in flight.
+- No script stores `beacon.workspaces` any more. `_web_session_response` includes `workspaces` only for real sign-ins; register and switch omit the field.
+- CSRF edge: a new browser tab has an empty `sessionStorage`, so cookie writes failed with 403 even with a valid session. `GET /api/me/csrf` re-mints the token for the cookie session, and `api-client.js` fetches it when the stored token is missing. A test proves the switch endpoint refuses a cookie session with no CSRF header (403) and accepts the minted token.
+- Evidence: `tests/test_members.py` 18 pass (new probe and CSRF tests), wider set 109 pass, ruff and `node --check` clean. I did not view the pages in a browser this round.
+
 
 ## 2026-12-13 — Workspace picker on sign-in and account pages; moved-home accounts repaired (M5 fix 2)
 

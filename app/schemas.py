@@ -138,3 +138,7 @@ class MobileAuthLoginRequest(BaseModel):
     # Optional workspace choice. Without it the session opens the person's
     # home workspace. A person may also belong to invited workspaces.
     tenant_id: str | None = Field(default=None, max_length=64)
+    # Web sign-in probe: check the password and return the workspace list
+    # only. No session is created, so the picker can show names after the
+    # password passes without opening a throwaway session.
+    workspaces_only: bool = False

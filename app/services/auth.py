@@ -107,6 +107,12 @@ class MobileAuthService:
         except Exception:
             db.rollback()
 
+        # Probe call for the web sign-in picker: the password has passed,
+        # so the workspace list may be shown. No session is created here;
+        # the real sign-in that follows opens the chosen workspace.
+        if getattr(payload, "workspaces_only", False):
+            return {"workspaces": self.list_workspaces(db, user.id)}
+
         session = self._create_session(db, user=user, device_name=payload.device_name, tenant_id=self._resolve_home_or_chosen_tenant(db, user, getattr(payload, "tenant_id", None)))
         return {
             "user": self._serialize_user(user),

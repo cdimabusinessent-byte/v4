@@ -561,6 +561,14 @@ def test_signin_and_account_pages_carry_the_workspace_picker():
     login_js = client.get("/static/js/login.js").text
     assert "/api/auth/workspaces" not in login_js
     assert "renderWorkspaces" in login_js
+    # No script stores the workspace list where it can outlive the page.
+    for script in (login_js, client.get("/static/js/workspace-picker.js").text):
+        assert "beacon.workspaces" not in script
+    # Login probes the password first; it does not open a session to show
+    # names, and it does not call the switch endpoint from the login page.
+    assert "workspaces_only" in login_js
+    assert '/api/me/workspaces/switch' not in login_js
+    assert "/api/me/csrf" in client.get("/static/js/api-client.js").text
 
     account_page = client.get("/ui/members", headers=picker_headers)
     assert account_page.status_code == 200
@@ -569,6 +577,68 @@ def test_signin_and_account_pages_carry_the_workspace_picker():
     base_css = client.get("/static/css/base.css").text
     assert ".topbar-actions .field" in base_css
     assert ".topbar-actions .select" in base_css
+
+
+def test_picker_probe_opens_no_session_and_switch_needs_csrf_when_cookie_bearing():
+    db, _ = make_db()
+    client, headers, tenant_id = owner_client(db, plan="DESK")
+    created = invite(client, headers, "probe@example.com", "VIEWER")
+    register(db, "probe@example.com")
+    assert client.post("/api/invites/accept", headers=login_headers(db, "probe@example.com"), json={"token": created["token"]}).status_code == 200
+
+    from app.models import MobileSession
+
+    def active_sessions() -> int:
+        return db.query(MobileSession).filter(MobileSession.revoked_at.is_(None)).count()
+
+    before = active_sessions()
+    probe = client.post(
+        "/api/auth/login",
+        json={"email": "probe@example.com", "password": PASSWORD, "workspaces_only": True},
+    )
+    assert probe.status_code == 200, probe.text
+    assert {item["tenant_id"] for item in probe.json()["workspaces"]} == {tenant_id, probe.json()["workspaces"][0]["tenant_id"]}
+    # The probe created no session and set no cookie.
+    assert active_sessions() == before
+    assert "beacon_session" not in probe.cookies
+
+    # Wrong password on the probe still leaks nothing.
+    wrong = client.post(
+        "/api/auth/login",
+        json={"email": "probe@example.com", "password": "wrong-password-1", "workspaces_only": True},
+    )
+    assert wrong.status_code == 401
+    assert "workspaces" not in wrong.json()
+    assert active_sessions() == before
+
+    # A real sign-in creates exactly one session, in the chosen workspace.
+    signed = client.post(
+        "/api/auth/login",
+        json={"email": "probe@example.com", "password": PASSWORD, "tenant_id": tenant_id},
+    )
+    assert signed.status_code == 200, signed.text
+    assert active_sessions() == before + 1
+    assert signed.json()["csrf_token"]
+
+    # The switch endpoint refuses a cookie session with no CSRF header.
+    refused = client.post("/api/me/workspaces/switch", json={"tenant_id": tenant_id})
+    assert refused.status_code == 403, refused.text
+    assert "CSRF" in refused.json()["detail"]
+
+    # /api/me/csrf re-mints the token for the cookie session (new tabs).
+    minted = client.get("/api/me/csrf")
+    assert minted.status_code == 200
+    csrf = minted.json()["csrf_token"]
+    assert csrf == signed.json()["csrf_token"]
+
+    switched = client.post(
+        "/api/me/workspaces/switch",
+        headers={"X-CSRF-Token": csrf},
+        json={"tenant_id": tenant_id},
+    )
+    assert switched.status_code == 200, switched.text
+    # Switch answers no longer carry a fake empty workspace list.
+    assert "workspaces" not in switched.json()
 
 
 def test_invite_preview_needs_no_login_and_hides_member_lists():

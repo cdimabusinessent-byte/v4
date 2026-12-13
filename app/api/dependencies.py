@@ -336,6 +336,10 @@ def require_csrf(
     settings: Settings = request.app.state.settings
     cookie_token = request.cookies.get(settings.saas_cookie_name, "").strip()
     if not cookie_token:
+        # No cookie means a bearer/header session. The caller had to read
+        # the token out of band, so a cross-site form cannot replay it.
+        # Cookie sessions must send the token. Tests that sign in by
+        # cookie must send it too (CSRF is not skipped in production).
         return principal
     expected = _csrf_token(settings, cookie_token)
     if not x_csrf_token or not hmac.compare_digest(expected, x_csrf_token.strip()):
@@ -403,15 +407,16 @@ def _mobile_scope(session_context: dict[str, Any]) -> TenantScope:
 def _web_session_response(request: Request, result: dict[str, Any]) -> JSONResponse:
     settings: Settings = request.app.state.settings
     raw_token = str(result["session"]["token"])
-    response = JSONResponse(
-        {
-            "user": result["user"],
-            "csrf_token": _csrf_token(settings, raw_token),
-            "expires_at": result["session"]["expires_at"],
-            # Only ever present after login_user checked the password.
-            "workspaces": result.get("workspaces", []),
-        }
-    )
+    payload: dict[str, Any] = {
+        "user": result["user"],
+        "csrf_token": _csrf_token(settings, raw_token),
+        "expires_at": result["session"]["expires_at"],
+    }
+    # Only real sign-ins carry the picker list. Register and switch
+    # responses omit the field instead of pretending to be empty.
+    if result.get("workspaces") is not None:
+        payload["workspaces"] = result["workspaces"]
+    response = JSONResponse(payload)
     response.set_cookie(
         settings.saas_cookie_name,
         raw_token,
@@ -422,6 +427,13 @@ def _web_session_response(request: Request, result: dict[str, Any]) -> JSONRespo
         max_age=max(1, int(settings.mobile_session_days)) * 86400,
     )
     return response
+
+
+def _web_csrf_response(request: Request, principal: CurrentPrincipal) -> JSONResponse:
+    """Re-mint the CSRF token for the cookie session on this request."""
+    settings: Settings = request.app.state.settings
+    raw_token = request.cookies.get(settings.saas_cookie_name, "").strip()
+    return JSONResponse({"csrf_token": _csrf_token(settings, raw_token) if raw_token else ""})
 
 
 # Alias for readability

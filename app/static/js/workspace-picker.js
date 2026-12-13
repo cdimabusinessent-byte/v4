@@ -15,7 +15,6 @@
   (async () => {
     try {
       const answer = await window.BeaconApi.request("/api/me/workspaces");
-      sessionStorage.setItem("beacon.workspaces", JSON.stringify(answer.items || []));
       const items = answer.items || [];
       if (items.length < 2) return;
       select.textContent = "";

@@ -13,6 +13,7 @@
   // after the password check passes. A failed check leaks nothing.
   let step = 0;
   let saved = null;
+  let busy = false;
 
   const say = (text, isError) => {
     if (!result) return;
@@ -20,6 +21,21 @@
     result.classList.add("is-visible");
     result.classList.toggle("is-error", Boolean(isError));
   };
+
+  const setBusy = (value) => {
+    busy = value;
+    if (submitButton) submitButton.disabled = value;
+  };
+
+  const resetToStart = () => {
+    step = 0;
+    saved = null;
+    if (workspaceField) workspaceField.hidden = true;
+    if (submitButton) submitButton.textContent = "Sign in";
+  };
+
+  emailInput?.addEventListener("input", () => { if (step === 1) resetToStart(); });
+  passwordInput?.addEventListener("input", () => { if (step === 1) resetToStart(); });
 
   const renderWorkspaces = (items, currentTenantId) => {
     if (!workspaceField || !workspaceSelect) return;
@@ -37,65 +53,68 @@
       : "Home opens by default. Choose a team workspace to open it instead.";
   };
 
-  const signIn = async (tenantId) => {
+  // Step 0 probes the password with workspaces_only: it returns the list
+  // but creates no session. Step 1 signs in once, with the chosen
+  // workspace, so exactly one session exists.
+  const signIn = async (tenantId, probeOnly) => {
     const payload = {
       email: emailInput.value,
       password: passwordInput.value,
       device_name: "Beacon Web",
     };
     if (tenantId) payload.tenant_id = tenantId;
+    if (probeOnly) payload.workspaces_only = true;
     const response = await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
     const body = await response.json();
     if (!response.ok) {
-      step = 0;
-      if (workspaceField) workspaceField.hidden = true;
+      resetToStart();
       say(body.detail || "Sign in failed.", true);
       return null;
     }
-    // Include the workspaces this sign-in can open, for the picker later.
-    sessionStorage.setItem("beacon.csrfToken", body.csrf_token);
-    if (body.workspaces) sessionStorage.setItem("beacon.workspaces", JSON.stringify(body.workspaces));
+    // Probe answers carry no csrf_token and set no cookie. Only the real
+    // sign-in stores the token the signed-in pages need. The workspace
+    // list itself is never stored; it dies with this page.
+    if (body.csrf_token) sessionStorage.setItem("beacon.csrfToken", body.csrf_token);
     return body;
   };
 
   form?.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (busy) return;
     if (step === 0) {
-      say("Signing in…");
-      const body = await signIn("");
-      if (!body) return;
-      saved = body;
-      const items = body.workspaces || [];
-      if (items.length < 2) {
-        window.location.assign("/");
-        return;
+      setBusy(true);
+      try {
+        say("Signing in…");
+        const body = await signIn("", true);
+        if (!body) return;
+        const items = body.workspaces || [];
+        if (items.length < 2) {
+          const signedIn = await signIn("", false);
+          if (signedIn) window.location.assign("/");
+          return;
+        }
+        // Password passed. Only now may names be shown. No session
+        // exists yet; Continue below creates the one real session.
+        saved = body;
+        const home = items.find((item) => item.is_home) || items[0];
+        step = 1;
+        renderWorkspaces(items, home.tenant_id);
+        if (submitButton) submitButton.textContent = "Continue";
+        say("Password accepted. Choose your workspace, then continue.");
+      } finally {
+        setBusy(false);
       }
-      // Password passed. Only now may names be shown. The session this
-      // check created is in home; choosing another workspace switches
-      // the session below before we leave this page.
-      const home = items.find((item) => item.is_home) || items[0];
-      step = 1;
-      renderWorkspaces(items, home.tenant_id);
-      if (submitButton) submitButton.textContent = "Continue";
-      say("Password accepted. Choose your workspace, then continue.");
       return;
     }
-    const chosen = workspaceSelect ? workspaceSelect.value : "";
-    const home = (saved.workspaces || []).find((item) => item.is_home);
-    if (chosen && (!home || chosen !== home.tenant_id)) {
+    setBusy(true);
+    try {
+      const chosen = workspaceSelect ? workspaceSelect.value : "";
       say("Opening that workspace…");
-      // Our session is in home already. A switch call on this session
-      // moves it to the chosen workspace and sets a fresh cookie.
-      const csrf = sessionStorage.getItem("beacon.csrfToken") || saved.csrf_token || "";
-      const switched = await fetch("/api/me/workspaces/switch", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
-        body: JSON.stringify({ tenant_id: chosen }),
-      });
-      const switchedBody = await switched.json();
-      if (!switched.ok) { say(switchedBody.detail || "That workspace could not be opened.", true); return; }
-      if (switchedBody.csrf_token) sessionStorage.setItem("beacon.csrfToken", switchedBody.csrf_token);
+      const body = await signIn(chosen, false);
+      if (!body) return;
+      window.location.assign("/");
+    } finally {
+      setBusy(false);
     }
-    window.location.assign("/");
   });
 })();

@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.api.dependencies import (
     _build_auth_rate_limit_key,
     _csrf_token,
+    _web_csrf_response,
     _web_session_response,
     get_mobile_auth_service,
     require_csrf,
@@ -113,6 +114,10 @@ def build_auth_router(
             limiter.record_failure(db, key)
             raise HTTPException(status_code=401, detail="Invalid email or password.") from exc
         limiter.reset(db, key)
+        # Picker probe: password passed, names may show, but no session
+        # is opened yet. The real sign-in below creates exactly one.
+        if getattr(payload, "workspaces_only", False):
+            return JSONResponse({"workspaces": result.get("workspaces", [])})
         return _web_session_response(request, result)
 
     @router.post("/api/auth/logout")
@@ -161,6 +166,13 @@ def build_auth_router(
         auth: Any = Depends(get_mobile_auth_service),
     ) -> dict[str, Any]:
         return {"items": auth.list_workspaces(db, principal.user_id), "current_tenant_id": principal.tenant_id}
+
+    @router.get("/api/me/csrf")
+    async def current_csrf(
+        request: Request,
+        principal: Any = Depends(require_current_principal),
+    ) -> JSONResponse:
+        return _web_csrf_response(request, principal)
 
     @router.post("/api/me/workspaces/switch")
     async def switch_workspace(
