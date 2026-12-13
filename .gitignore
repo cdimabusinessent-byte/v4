@@ -55,3 +55,6 @@ pytest-cache-files-*/
 
 # Live testing credentials (never commit)
 *credentials*.md
+
+# Live test scripts (hold no secrets, but keep out of the repo)
+live_profile_check.py
