@@ -612,7 +612,28 @@ body.menu-open { overflow: hidden; }
   .side-grid { grid-template-columns: minmax(0, 1fr); }
   .dash-toggle { display: flex; }
   .dash { padding: 12px; border-radius: 14px; }
-  .feature-grid { grid-template-columns: minmax(0, 1fr); }
-  .feature-card { padding: 22px; }
+  .feature-grid {
+    display: flex;
+    gap: 12px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding: 2px;
+    padding: 2px 2px 14px;
+    margin: 0 -16px;
+    padding-inline: 16px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(57, 120, 255, .55) transparent;
+    -webkit-overflow-scrolling: touch;
+  }
+  .feature-grid::-webkit-scrollbar { height: 6px; }
+  .feature-grid::-webkit-scrollbar-thumb { background: rgba(57, 120, 255, .45); border-radius: 999px; }
+  .feature-grid::-webkit-scrollbar-track { background: rgba(255, 255, 255, .04); border-radius: 999px; }
+  .feature-card {
+    flex: 0 0 min(82vw, 340px);
+    scroll-snap-align: start;
+    padding: 22px;
+  }
+  .feature-card:hover, .feature-card:focus-within { transform: none; }
   .dash-foot { flex-direction: column; align-items: flex-start; gap: 4px; }
 }
