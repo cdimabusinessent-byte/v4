@@ -30,6 +30,11 @@
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#05080e">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/static/icons/beacon-apple-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Beacon">
   <title>{% block title %}{{ settings.app_name }}{% endblock %}</title>
   <link rel="stylesheet" href="/static/css/tokens.css">
   <link rel="stylesheet" href="/static/css/base.css">
@@ -39,6 +44,7 @@
   <script src="/static/js/dialogs.js" defer></script>
   <script src="/static/js/tables.js" defer></script>
   <script src="/static/js/app-shell.js" defer></script>
+  <script src="/static/js/pwa.js" defer></script>
   {% block head %}{% endblock %}
 </head>
 <body data-workspace="{{ active_page }}" data-compat-refresh="void refreshStatus();">

@@ -50,6 +50,7 @@ from app.api.execution import build_execution_router
 from app.api.market_intelligence import build_market_intelligence_router
 from app.api.operations import build_operations_router
 from app.api.positions import build_positions_router
+from app.api.pwa import build_pwa_router
 from app.api.research import build_research_router
 from app.api.risk import build_risk_router
 from app.api.strategies import build_strategies_router
@@ -262,6 +263,28 @@ def _configure_http_middleware(app: FastAPI, settings: Settings) -> None:
             allow_methods=["GET", "POST", "OPTIONS"],
             allow_headers=["Authorization", "Content-Type", "X-CSRF-Token", "X-Session-Token", "X-Idempotency-Key", "X-Request-Id"],
         )
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; "
+            "frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+        )
+        path = request.url.path
+        if path.startswith("/static/"):
+            response.headers.setdefault("Cache-Control", "public, max-age=31536000, immutable")
+        elif path in {"/manifest.webmanifest", "/sw.js", "/offline"}:
+            pass  # Each route sets its own publishable cache policy.
+        else:
+            # Authenticated pages, APIs and exports must never be stored by a browser or proxy.
+            response.headers.setdefault("Cache-Control", "no-store")
+        return response
 
 
 @asynccontextmanager
@@ -535,6 +558,7 @@ def create_app() -> FastAPI:
             database_dependency=get_db,
         )
     )
+    app.include_router(build_pwa_router())
     _configure_http_middleware(app, settings)
 
     @app.get("/login", response_class=HTMLResponse, include_in_schema=False)

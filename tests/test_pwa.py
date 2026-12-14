@@ -1,0 +1,73 @@
+"""PWA Phase A: manifest, root service worker, offline page, icons and headers."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from app.config import Settings
+from app.main import create_app
+
+STATIC = Path("app/static")
+
+
+def _client() -> TestClient:
+    app = create_app()
+    app.state.settings = Settings(environment="development", database_url="sqlite:///:memory:")
+    return TestClient(app)
+
+
+def test_manifest_is_valid_and_references_existing_icons() -> None:
+    response = _client().get("/manifest.webmanifest")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("application/manifest+json")
+    assert response.headers["cache-control"] == "public, max-age=3600"
+    manifest = response.json()
+    assert manifest["start_url"] == "/"
+    assert manifest["scope"] == "/"
+    assert manifest["display"] == "standalone"
+    sizes = {icon["sizes"] for icon in manifest["icons"]}
+    assert {"192x192", "512x512"} <= sizes
+    for icon in manifest["icons"]:
+        assert (STATIC / icon["src"].removeprefix("/static/")).is_file(), icon["src"]
+
+
+def test_service_worker_is_served_from_the_root_scope() -> None:
+    response = _client().get("/sw.js")
+    assert response.status_code == 200
+    assert "javascript" in response.headers["content-type"]
+    assert response.headers["service-worker-allowed"] == "/"
+    assert response.headers["cache-control"] == "no-cache"
+    assert "beacon-static-v2" in response.text
+    assert "/api/" in response.text
+    # Static assets use network-first so a deployed CSS change is never stale.
+    assert "Network first so deployed CSS" in response.text
+
+
+def test_offline_page_is_public() -> None:
+    response = _client().get("/offline")
+    assert response.status_code == 200
+    assert "text/html" in response.headers["content-type"]
+    assert "No connection" in response.text
+
+
+def test_security_headers_and_cache_policy() -> None:
+    client = _client()
+    page = client.get("/login")
+    assert page.status_code == 200
+    assert "default-src 'self'" in page.headers["content-security-policy"]
+    assert page.headers["cache-control"] == "no-store"
+    assert page.headers["x-content-type-options"] == "nosniff"
+    assert page.headers["referrer-policy"] == "strict-origin-when-cross-origin"
+
+    asset = client.get("/static/css/tokens.css")
+    assert asset.status_code == 200
+    assert asset.headers["cache-control"] == "public, max-age=31536000, immutable"
+
+
+def test_pages_declare_the_manifest_and_app_meta() -> None:
+    page = _client().get("/login")
+    assert 'rel="manifest"' in page.text
+    assert '/manifest.webmanifest' in page.text
+    assert 'name="apple-mobile-web-app-capable"' in page.text
