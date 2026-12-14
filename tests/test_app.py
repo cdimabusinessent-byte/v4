@@ -532,8 +532,8 @@ def test_dashboard_and_run_endpoint() -> None:
             dashboard_response = client.get("/")
             assert dashboard_response.status_code == 200
             assert "Beacon" in dashboard_response.text
-            assert "MT5 Profile Intake" in dashboard_response.text
-            assert "Primary Broker Symbol" in dashboard_response.text
+            assert "MT5 profile intake" in dashboard_response.text
+            assert "Primary broker symbol" in dashboard_response.text
             assert "Run Strategy Now" in dashboard_response.text
             assert "next-check-label" in dashboard_response.text
             assert "void refreshStatus();" in dashboard_response.text
@@ -695,7 +695,7 @@ def test_dashboard_handles_market_data_errors_gracefully() -> None:
         with TestClient(app) as client:
             dashboard_response = client.get("/")
             assert dashboard_response.status_code == 200
-            assert "Market Data Error" in dashboard_response.text
+            assert "Market data error" in dashboard_response.text
             assert (
                 "network timeout" in dashboard_response.text
                 or "frontend can load while the terminal reconnects" in dashboard_response.text

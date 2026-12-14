@@ -7,6 +7,7 @@ from typing import Any, Callable
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
+from app.database import SessionLocal
 from app.services import push as push_service
 
 
@@ -67,12 +68,13 @@ def build_push_router(
             url_path="/",
         )
         settings = request.app.state.settings
+        # The request session closes before this task runs, so open a new one.
         background.add_task(
-            push_service.dispatch,
-            db,
+            push_service.dispatch_for_user,
             settings,
             tenant_id=principal.tenant_id,
             user_id=principal.user_id,
+            session_factory=SessionLocal,
         )
         return {"queued": item.id}
 

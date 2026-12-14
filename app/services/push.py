@@ -17,6 +17,7 @@ import hashlib
 import json
 import logging
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
@@ -87,6 +88,9 @@ def public_key(settings: Settings) -> str:
 
 
 def push_ready(settings: Settings) -> bool:
+    # Half a key pair cannot sign a request, so treat it as not configured.
+    if bool(settings.push_vapid_public_key.strip()) != bool(settings.push_vapid_private_key.strip()):
+        return False
     try:
         return bool(public_key(settings))
     except RuntimeError:
@@ -256,6 +260,23 @@ def dispatch(db: Session, settings: Settings, *, tenant_id: str, user_id: int) -
     return {"sent": sent, "failed": failed}
 
 
+def dispatch_for_user(
+    settings: Settings,
+    *,
+    tenant_id: str,
+    user_id: int,
+    session_factory: Callable[[], Session],
+) -> None:
+    """Background entry point: open a fresh session, send, then close it."""
+    db = session_factory()
+    try:
+        dispatch(db, settings, tenant_id=tenant_id, user_id=user_id)
+    except Exception:  # noqa: BLE001 - a failed alert must not break the response
+        logger.exception("Push dispatch failed")
+    finally:
+        db.close()
+
+
 def pending(db: Session, principal: Any) -> list[dict[str, Any]]:
     """Undelivered notifications for this user, marked delivered once read."""
     rows = db.scalars(
@@ -281,7 +302,9 @@ def pending(db: Session, principal: Any) -> list[dict[str, Any]]:
                 "created_at": row.created_at.isoformat(),
             }
         )
-        row.delivered_at = now
+        # A broadcast (no user) stays pending so every operator receives it once.
+        if row.user_id is not None:
+            row.delivered_at = now
     if items:
         db.commit()
     return items
@@ -289,6 +312,7 @@ def pending(db: Session, principal: Any) -> list[dict[str, Any]]:
 
 __all__ = [
     "dispatch",
+    "dispatch_for_user",
     "pending",
     "public_key",
     "push_ready",
