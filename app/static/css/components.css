@@ -175,6 +175,8 @@ html.dialog-open, html.dialog-open body { overflow: hidden; }
   .panel-header { flex-wrap: wrap; }
   .panel-header .input { max-width: none; }
 }
+.dialog-notice { margin: 0; padding: 8px 10px; border-radius: 8px; color: #ffe2b5; background: rgba(246, 193, 104, .12); border: 1px solid rgba(246, 193, 104, .4); font-size: 12.5px; }
+
 /* Offline and session banners */
 .net-banner, .session-banner { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 16px; font-size: 12.5px; }
 .net-banner[hidden], .session-banner[hidden] { display: none; }

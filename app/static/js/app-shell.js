@@ -13,7 +13,11 @@
     if (!button) return;
     button.disabled = true; button.setAttribute("aria-busy", "true");
     try { await action(); } catch (error) { result(button.dataset.result || "#global-result", `${error.message}\nReference: ${new Date().toISOString()}`, true); }
-    finally { button.disabled = false; button.removeAttribute("aria-busy"); }
+    finally {
+      button.removeAttribute("aria-busy");
+      // Keep the lock if offline or an expired session disabled the button meanwhile.
+      if (button.dataset.lockedByOffline !== "true" && button.dataset.lockedBySession !== "true") button.disabled = false;
+    }
   }
   document.querySelectorAll("[data-action=run-cycle]").forEach((button) => button.addEventListener("click", () => guarded(button, async () => {
     const payload = await BeaconApi.request("/api/tenant/commands", { method: "POST", body: { command_type: "RUN_CYCLE" } }); result(button.dataset.result, payload); toast("Strategy cycle queued for this tenant's isolated worker.");
@@ -50,6 +54,8 @@
     result(button.dataset.result, await BeaconApi.request("/api/settings/pro-analysis-overlap", { method: "POST", body: JSON.stringify({ disabled }) })); location.reload();
   })));
   window.refreshStatus = async () => {
+    // The offline banner covers the state; do not log a fetch error for it.
+    if (navigator.onLine === false) return;
     try {
       const payload = await BeaconApi.request("/api/tenant/runtime");
       document.querySelectorAll("[data-last-run]").forEach((node) => { node.textContent = payload.last_run || "Never"; });
