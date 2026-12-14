@@ -38,6 +38,12 @@
           Automated MT5 Execution
         </li>
       </ul>
+
+      <ul class="hero-chips-m" aria-label="How Beacon protects a trading operation">
+        <li>Paper first</li>
+        <li>Exits stay open</li>
+        <li>Workspaces stay separate</li>
+      </ul>
     </div>
 
     <div class="dash reveal reveal--2" aria-label="Illustrative Beacon dashboard preview">
@@ -69,6 +75,12 @@
         </div>
       </div>
 
+      <button class="dash-toggle" type="button" id="dash-toggle" aria-expanded="true" aria-controls="dash-detail" hidden>
+        <span id="dash-toggle-label">Show strategy detail</span>
+        <svg class="dash-toggle__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+
+      <div class="dash-detail" id="dash-detail">
       <div class="dash-main">
         <div class="chart-card">
           <div class="chart-card__head">
@@ -156,6 +168,8 @@
           <div class="mini__row"><span class="mini__key">Margin used</span><span class="mini__val">18%</span></div>
           <div class="mini__row"><span class="mini__key">New entries</span><span class="mini__val mini__val--up">Enabled</span></div>
         </div>
+      </div>
+
       </div>
 
       <p class="dash-foot">

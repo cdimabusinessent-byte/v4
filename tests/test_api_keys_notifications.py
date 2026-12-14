@@ -142,6 +142,33 @@ def test_public_pages_render_without_login():
     assert "Privacy" in legal.text
 
 
+def test_stale_session_cookie_stays_on_the_public_home():
+    """An expired cookie must show the public home, not a private page."""
+    from app.main import create_app
+    from app.config import get_settings
+    from app.database import get_db as _get_db
+    from app.services.auth import MobileAuthService
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
+
+    app = create_app()
+    settings = get_settings()
+    app.state.settings = settings
+    engine = create_engine("sqlite+pysqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    session = sessionmaker(bind=engine, expire_on_commit=False)()
+    app.dependency_overrides[_get_db] = lambda: session
+    app.state.mobile_auth_service = MobileAuthService()
+    client = TestClient(app)
+
+    client.cookies.set(settings.saas_cookie_name, "stale-token")
+    stale = client.get("/", follow_redirects=False)
+    assert stale.status_code == 200, "a stale cookie must not redirect to the app"
+    assert "Explore the Platform" in stale.text
+    assert settings.saas_cookie_name in stale.headers.get("set-cookie", ""), "the stale cookie is cleared"
+
+
 def _app_client(db):
     from app.main import create_app, get_db as _get_db
     from app.config import get_settings

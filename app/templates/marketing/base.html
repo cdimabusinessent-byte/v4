@@ -37,28 +37,38 @@
       <a class="btn-m btn-m--primary" href="/login">Get Started</a>
     </div>
 
-    <button class="nav-toggle" type="button" id="nav-toggle" aria-expanded="false" aria-controls="mobile-menu">
-      <span class="nav-toggle__bars" aria-hidden="true"><span></span><span></span><span></span></span>
-      Menu
-    </button>
-  </div>
-
-  <div class="mobile-menu" id="mobile-menu" hidden>
-    <div class="m-container">
-      <nav aria-label="Mobile main">
-        <ul>
-          <li><a href="#platform">Platform</a></li>
-          <li><a href="#features">Features</a></li>
-          <li><a href="#research">Strategy Research</a></li>
-          <li><a href="/pricing">Pricing</a></li>
-          <li><a href="/docs">Documentation</a></li>
-          <li><a href="/login">Sign In</a></li>
-        </ul>
-        <a class="btn-m btn-m--primary" href="/login">Get Started</a>
-      </nav>
+    <div class="nav-compact">
+      <a class="btn-m btn-m--primary btn-m--sm" href="/login">Get Started</a>
+      <button class="nav-toggle" type="button" id="nav-toggle" aria-expanded="false" aria-controls="mobile-menu" aria-label="Open menu">
+        <span class="nav-toggle__bars" aria-hidden="true"><span></span><span></span><span></span></span>
+      </button>
     </div>
   </div>
 </header>
+
+<div class="menu-sheet" id="mobile-menu" hidden>
+  <div class="menu-sheet__scrim" data-menu-close></div>
+  <div class="menu-sheet__panel" role="dialog" aria-modal="true" aria-labelledby="menu-sheet-title">
+    <div class="menu-sheet__head">
+      <span class="menu-sheet__title" id="menu-sheet-title">Beacon</span>
+      <button class="menu-sheet__close" type="button" data-menu-close aria-label="Close menu">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12"/><path d="m18 6-12 12"/></svg>
+      </button>
+    </div>
+    <nav class="menu-sheet__nav" aria-label="Mobile main">
+      <a href="#platform"><span>Platform</span><small>Overview and workflow</small></a>
+      <a href="#features"><span>Features</span><small>Research, execution and risk</small></a>
+      <a href="#research"><span>Strategy Research</span><small>Backtests, walk-forward, Monte Carlo</small></a>
+      <a href="/pricing"><span>Pricing</span><small>Paper, Trader, Desk, Enterprise</small></a>
+      <a href="/docs"><span>Documentation</span><small>Setup and API reference</small></a>
+    </nav>
+    <div class="menu-sheet__actions">
+      <a class="btn-m" href="/login">Sign In</a>
+      <a class="btn-m btn-m--primary" href="/login">Get Started</a>
+    </div>
+    <p class="menu-sheet__note">Start free with Paper trading. Live execution stays off until you turn it on.</p>
+  </div>
+</div>
 
 <main id="main-content">
   {% block content %}{% endblock %}

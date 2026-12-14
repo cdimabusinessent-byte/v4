@@ -58,15 +58,44 @@ def build_pages_router(
     router = APIRouter(tags=["pages"])
 
     @router.get("/", response_class=HTMLResponse, include_in_schema=False)
-    async def home_page(request: Request) -> HTMLResponse:
-        """Public home page for a signed-out visitor. A signed-in user goes to the Command Center."""
-        cookie = request.cookies.get(request.app.state.settings.saas_cookie_name, "")
-        header_token = request.headers.get("authorization", "")
-        session_token = request.headers.get("x-session-token", "")
-        signed_in = bool(cookie.strip() or session_token.strip() or header_token.lower().startswith("bearer "))
+    async def home_page(request: Request, db: Session = Depends(database_dependency)) -> HTMLResponse:
+        """Public home page for a signed-out visitor. A signed-in user goes to the Command Center.
+
+        A cookie alone is not proof of a session. An expired or revoked token used
+        to send the visitor to a private page, which answered "Invalid or expired
+        session". The token is checked here, and a bad one is cleared.
+        """
+        settings: Settings = request.app.state.settings
+        token = (request.cookies.get(settings.saas_cookie_name, "") or "").strip()
+        if not token:
+            token = (request.headers.get("x-session-token", "") or "").strip()
+        if not token:
+            authorization = request.headers.get("authorization", "")
+            if authorization.lower().startswith("bearer "):
+                token = authorization[7:].strip()
+
+        signed_in = False
+        if token:
+            auth_service = getattr(request.app.state, "mobile_auth_service", None)
+            if auth_service is not None:
+                try:
+                    context = auth_service.get_session_context(db, token)
+                except Exception:
+                    signed_in = False
+                else:
+                    signed_in = isinstance(context.get("principal"), CurrentPrincipal)
+
         if signed_in:
             return RedirectResponse(url="/ui/command-center", status_code=307)
-        return templates.TemplateResponse(request=request, name="marketing/home.html", context={"request": request, "settings": request.app.state.settings, "plans": public_plan_payload()})
+
+        response = templates.TemplateResponse(
+            request=request,
+            name="marketing/home.html",
+            context={"request": request, "settings": settings, "plans": public_plan_payload()},
+        )
+        if token:
+            response.delete_cookie(settings.saas_cookie_name, path="/")
+        return response
 
     @router.get("/status", include_in_schema=False)
     async def status_page(request: Request, db: Session = Depends(database_dependency)) -> dict[str, Any]:

@@ -1,3 +1,13 @@
+## 2026-12-14 — Home redirect, phone menu and a shorter dashboard preview
+
+- `GET /` no longer redirects on a cookie alone. `home_page` now checks the token with `MobileAuthService.get_session_context`, redirects only for a live session, and clears a dead cookie. Before this, an expired cookie sent the visitor to the Command Center, which answered "Invalid or expired session".
+- New test `test_stale_session_cookie_stays_on_the_public_home` in `tests/test_api_keys_notifications.py`: a bad cookie gets 200 with the public home and a `set-cookie` that clears it.
+- The phone menu is a bottom sheet, not a narrow dropdown: large rows with a one-line description, a close button, a scrim, a body scroll lock, Escape to close, and Sign In and Get Started at the bottom. The phone bar keeps the logo, a small Get Started button and a 44 px menu button.
+- On a phone the dashboard preview now opens with the metric cards and the equity curve, then one button, "Show strategy detail", for the strategy allocation and the four side panels. The page drops from 1840 px to about 930 px. A wide screen still shows every panel and hides the button. Without JavaScript the whole card shows.
+- The marketing page had no `[hidden]` rule, because it does not load `base.css`, so `hidden` did nothing and the menu showed on load on a wide screen. `marketing.css` now sets `[hidden] { display: none !important; }`.
+- Three small facts sit under the hero value points (Paper first, Exits stay open, Workspaces stay separate). They are app rules, not marketing claims.
+- Evidence: full suite `462 passed, 19 skipped`; `node --check` passes on `marketing.js`; the browser shows the sheet open and closed at 390 px, the detail button opening 792 px of panels, and the desktop header, hero and chips at 1440 px.
+
 ## 2026-12-14 — Beacon brand logo, tab icon and home-screen icons
 
 - The brand art (beacon rays, rising arrow, MT5 mark) replaces the old "B" tile in the top bar of the app shell, the sign-in page and the marketing navigation.
