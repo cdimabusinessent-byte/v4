@@ -163,8 +163,14 @@ def test_public_pages_render_without_login():
         assert state in home.text
     assert "Trading foreign exchange involves significant risk." in home.text
     assert 'id="analytics-head" hidden' in home.text
+    detail = home.text.split('id="analytics-detail"', 1)[1].split("</section>", 1)[0]
     assert 'id="analytics-detail" aria-label="Illustrative strategy analytics preview">' in home.text
-    assert 'id="analytics-detail"' not in home.text.split('analytics-head')[0][-400:] or True
+    assert "hidden" not in home.text.split('id="analytics-detail"', 1)[1].split(">", 1)[0], (
+        "without JavaScript the analytics panel must be visible; "
+        "only the toggle head may start hidden"
+    )
+    assert "Historical backtest results" in detail
+    assert "Illustrative analytics." in detail
     assert 'class="hero-actions"' in home.text
     assert home.text.index('hero-side reveal') < home.text.index('Portfolio overview')
     assert "Connected to MetaTrader 5. Engineered for Controlled Execution." in home.text
@@ -174,6 +180,13 @@ def test_public_pages_render_without_login():
     assert home.text.index("USER") < home.text.index("BEACON WEB APPLICATION") < home.text.index("SECURE JOB QUEUE") < home.text.index("MT5 WINDOWS WORKER") < home.text.index("METATRADER 5") < home.text.index("BROKER")
     for highlight in ("Dedicated execution worker", "Queued trading instructions", "Separated web and execution responsibilities", "Automated order processing"):
         assert highlight in home.text
+    assert "One Platform. Multiple Traders. Complete Visibility." in home.text
+    assert "Organize trading operations with dedicated workspaces, team permissions and centralized management." in home.text
+    for label in ("Workspace management", "Members and seats", "Invitations", "Personal API keys", "In-app notices", "Push notifications", "PWA support"):
+        assert label in home.text
+    for role in ("Owner", "Admin", "Trader", "Viewer"):
+        assert role in home.text
+    assert "Illustrative workspace." in home.text
     status = client.get("/status")
     assert status.status_code == 200
     body = status.json()
