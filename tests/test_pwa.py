@@ -63,7 +63,8 @@ def test_security_headers_and_cache_policy() -> None:
 
     asset = client.get("/static/css/tokens.css")
     assert asset.status_code == 200
-    assert asset.headers["cache-control"] == "public, max-age=31536000, immutable"
+    # Stable asset URLs must revalidate so a deploy is not hidden by a stale cache.
+    assert asset.headers["cache-control"] == "no-cache"
 
 
 def test_pages_declare_the_manifest_and_app_meta() -> None:

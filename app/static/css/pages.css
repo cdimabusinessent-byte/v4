@@ -152,7 +152,7 @@
 }
 
 @media print {
-  .nav-rail, .topbar-actions, .btn, .toast-region, dialog { display: none !important; }
+  .nav-rail, .tabbar, .topbar-actions, .btn, .toast-region, dialog { display: none !important; }
   .app-body { margin: 0 !important; }
   body { background: #fff; color: #111; }
   .panel, .metric-card, .risk-limit, .hero { break-inside: avoid; border-color: #999; box-shadow: none; background: #fff; }

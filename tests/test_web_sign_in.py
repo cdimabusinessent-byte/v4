@@ -127,6 +127,46 @@ def test_signed_in_user_can_open_strategy_list_and_detail() -> None:
     db.close()
 
 
+def test_mobile_shell_has_five_tabs_and_a_more_sheet() -> None:
+    """The phone shell keeps four primary tabs plus a More sheet for the rest."""
+    db, _ = _database()
+    auth = MobileAuthService()
+    auth.register_user(
+        db,
+        MobileAuthRegisterRequest(email=EMAIL, password=PASSWORD, display_name="owner", device_name="test"),
+    )
+
+    app = create_app()
+    app.dependency_overrides[get_db] = lambda: db
+    with TestClient(app) as client:
+        app.state.mobile_auth_service = auth
+        signed_in = client.post(
+            "/api/auth/login",
+            json={"email": EMAIL, "password": PASSWORD, "device_name": "Beacon Web"},
+        )
+        assert signed_in.status_code == 200, signed_in.text
+        page = client.get("/ui/strategies")
+        assert page.status_code == 200, page.text[:300]
+
+    tabs = page.text.split('class="tabbar"', 1)[1].split("</nav>", 1)[0]
+    assert tabs.count('class="tab"') == 5
+    assert 'id="more-tab"' in tabs
+    assert 'aria-controls="more-sheet"' in tabs
+    more_button = page.text.split('id="more-tab"', 1)[1].split("</button>", 1)[0]
+    assert 'aria-current="page"' in more_button
+
+    assert page.text.count('class="more-link"') == 4
+    for href in ("/ui/strategies", "/ui/research-lab", "/ui/operations", "/ui/administration"):
+        assert f'href="{href}"' in page.text
+    assert 'aria-modal="true"' in page.text
+    assert "/static/js/mobile-nav.js" in page.text
+
+    # The desktop rail still lists all eight workspaces.
+    rail = page.text.split('class="nav-rail"', 1)[1].split("</aside>", 1)[0]
+    assert rail.count('class="nav-link"') == 8
+    db.close()
+
+
 def _cost_profile(tenant_id: str, symbol: str) -> ExecutionCostProfile:
     now = datetime.now(UTC)
     return ExecutionCostProfile(

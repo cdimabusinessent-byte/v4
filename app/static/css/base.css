@@ -140,6 +140,22 @@ h2, h3 { margin: 0; }
 .warning-text { color: var(--amber); }
 .healthy-text { color: var(--green); }
 .mobile-restriction { display: none; }
+.tabbar { display: none; }
+body.sheet-open { overflow: hidden; }
+.more-sheet { position: fixed; inset: 0; z-index: 80; display: grid; align-items: end; justify-items: center; background: rgba(2, 5, 10, .72); }
+.more-sheet[hidden] { display: none; }
+.more-sheet-panel { width: 100%; max-width: 560px; max-height: 82dvh; overflow-y: auto; padding: 0 0 calc(8px + env(safe-area-inset-bottom)); color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 18px 18px 0 0; }
+.more-sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 6px; }
+.more-sheet-head h2 { font-size: 14px; }
+.more-sheet-close { min-width: 44px; min-height: 44px; margin: -8px -8px 0 0; color: var(--text-dim); background: none; border: 0; border-radius: 10px; font-size: 22px; line-height: 1; cursor: pointer; }
+.more-sheet-close:hover, .more-sheet-close:focus-visible { color: var(--text); }
+.more-list { display: grid; gap: 4px; margin: 0; padding: 6px 14px; list-style: none; }
+.more-link { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 10px 12px; color: var(--text); border-radius: 10px; text-decoration: none; }
+.more-link .nav-icon { color: var(--text-dim); }
+.more-link:hover, .more-link:focus-visible { background: var(--surface-subtle); }
+.more-link[aria-current="page"] { color: var(--blue); background: rgba(108, 178, 255, .1); }
+.more-link[aria-current="page"] .nav-icon { color: var(--blue); }
+.more-sheet-user { margin: 0; padding: 6px 18px 8px; color: var(--text-dim); font-size: 11.5px; }
 
 @media (max-width: 1080px) {
   :root { --rail-width: 82px; }
@@ -149,30 +165,25 @@ h2, h3 { margin: 0; }
 }
 @media (max-width: 767px) {
   .app-shell { display: block; }
-  .nav-rail {
+  .nav-rail { display: none; }
+  .tabbar {
+    position: fixed;
     inset: auto 0 0 0;
-    flex-direction: row;
-    align-items: center;
-    width: 100%;
-    height: auto;
-    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
-    overflow-x: auto;
-    overflow-y: hidden;
+    z-index: 45;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2px;
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
     background: rgba(8, 13, 22, .97);
     border-top: 1px solid var(--border);
-    border-right: 0;
-    scrollbar-width: none;
+    backdrop-filter: blur(14px);
   }
-  .nav-rail::-webkit-scrollbar { display: none; }
-  .brand, .rail-footer, .nav-label { display: none; }
-  .nav-rail nav { width: 100%; }
-  .nav-list { display: flex; gap: 1px; }
-  .nav-link { flex: 1 0 auto; flex-direction: column; gap: 4px; min-width: 58px; min-height: 0; padding: 6px 5px 5px; border-radius: 9px; font-size: 9.5px; letter-spacing: .01em; white-space: nowrap; }
-  .nav-rail .nav-link .nav-text--full { display: none; }
-  .nav-rail .nav-link .nav-text--short { display: inline; }
-  .nav-icon { width: 20px; height: 20px; }
-  .nav-link[aria-current="page"]::before { left: 18px; right: 18px; top: -7px; bottom: auto; width: auto; height: 2px; }
-  .app-body { grid-column: auto; padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+  .tab { display: grid; place-items: center; gap: 4px; min-height: 48px; padding: 5px 2px; color: var(--text-dim); background: none; border: 0; border-radius: 10px; font: inherit; font-size: 10px; font-weight: 650; letter-spacing: .01em; text-align: center; text-decoration: none; cursor: pointer; }
+  .tab .nav-icon { width: 21px; height: 21px; }
+  .tab[aria-current="page"] { color: var(--blue); background: rgba(108, 178, 255, .1); }
+  .tab:hover, .tab:focus-visible { color: var(--text); }
+  .app-shell { min-height: 100dvh; }
+  .app-body { grid-column: auto; padding-bottom: calc(78px + env(safe-area-inset-bottom)); }
   .topbar { padding: 10px 14px; gap: 10px; }
   .topbar-user { display: none; }
   .mobile-brand { display: inline-flex; flex: 0 0 auto; }

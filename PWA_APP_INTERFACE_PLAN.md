@@ -162,7 +162,7 @@ Not verified yet:
 
 Known flaws (2026-12-14):
 
-- Static assets keep stable URLs but are served with `Cache-Control: public, max-age=31536000, immutable`. The worker is network-first, but the browser's HTTP cache can still satisfy that fetch, so a returning user may see old CSS for up to a year. Fix in Phase B with content-hashed URLs or `no-cache` revalidation for CSS/JS.
+- ~~Static assets keep stable URLs but are served with a one-year `immutable` cache.~~ Fixed 2026-12-14 in Phase B: static files now send `Cache-Control: no-cache`, so they revalidate on every load. A real stale `mobile-nav.js` was served from the browser cache before this change. Content-hashed URLs remain a later optimization.
 - The mobile navigation is one scrolling strip of all eight workspaces. It is not thumb-friendly and has no primary/secondary split. Phase B replaces it with five tabs and a More sheet.
 - There is no `PWA_ENABLED` flag; the manifest, worker and headers are live on every deployment. Only the written policy keeps installability in staging.
 
@@ -479,7 +479,7 @@ Metrics: install prompt acceptance, standalone sessions, retention, offline-fall
 | Risk | Mitigation |
 |---|---|
 | Authenticated data cached and shown to another user/tenant | Static-only cache; network-only private HTML/API; no private data in Cache API |
-| Long-lived `immutable` HTTP cache serves old CSS/JS (open) | Content-hash the asset URLs or serve CSS/JS with `no-cache` until hashing lands |
+| Long-lived `immutable` HTTP cache serves old CSS/JS (fixed) | Static files now send `no-cache` and revalidate; content-hash the URLs later |
 | Stale offline positions look live | Explicit offline state; no private cache; freshness labels |
 | Service worker serves an old app version | Versioned cache names; update toast; skipWaiting only on user confirmation |
 | Install prompt harms onboarding | Delay until after login/meaningful action; dismissible; never nag |

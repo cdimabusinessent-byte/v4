@@ -101,6 +101,31 @@
       </main>
     </div>
   </div>
+  {% set more_pages = ['strategies', 'research-lab', 'operations', 'administration'] %}
+  <nav class="tabbar" aria-label="Mobile navigation">
+    <a class="tab" href="/" {% if active_page == 'command-center' %}aria-current="page"{% endif %}>{{ nav_icon('command-center') }}<span>Home</span></a>
+    <a class="tab" href="/ui/market-intelligence" {% if active_page == 'market-intelligence' %}aria-current="page"{% endif %}>{{ nav_icon('market-intelligence') }}<span>Markets</span></a>
+    <a class="tab" href="/ui/positions-execution" {% if active_page == 'positions-execution' %}aria-current="page"{% endif %}>{{ nav_icon('positions-execution') }}<span>Positions</span></a>
+    <a class="tab" href="/ui/portfolio-risk" {% if active_page == 'portfolio-risk' %}aria-current="page"{% endif %}>{{ nav_icon('portfolio-risk') }}<span>Risk</span></a>
+    <button class="tab" type="button" id="more-tab" aria-haspopup="dialog" aria-controls="more-sheet" {% if active_page in more_pages %}aria-current="page"{% endif %}>{{ nav_icon('administration') }}<span>More</span></button>
+  </nav>
+  <div class="more-sheet" id="more-sheet" role="dialog" aria-modal="true" aria-labelledby="more-sheet-title" hidden>
+    <div class="more-sheet-panel" data-sheet-panel>
+      <header class="more-sheet-head">
+        <h2 id="more-sheet-title">More workspaces</h2>
+        <button class="more-sheet-close" type="button" data-more-close aria-label="Close more workspaces">×</button>
+      </header>
+      <nav aria-label="Secondary workspaces">
+        <ul class="more-list">
+          {% for item in navigation if item.id in more_pages %}
+          <li><a class="more-link" href="{{ item.href }}" {% if active_page == item.id %}aria-current="page"{% endif %}>{{ nav_icon(item.id) }}<span>{{ item.label }}</span></a></li>
+          {% endfor %}
+        </ul>
+      </nav>
+      <p class="more-sheet-user">Signed in as {{ current_principal.display_name }} · {{ current_principal.role | replace('_', ' ') }}</p>
+    </div>
+  </div>
+  <script src="/static/js/mobile-nav.js" defer></script>
   {% include "partials/confirmation_dialog.html" %}
   <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
   {% block scripts %}{% endblock %}

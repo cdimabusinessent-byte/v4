@@ -278,7 +278,9 @@ def _configure_http_middleware(app: FastAPI, settings: Settings) -> None:
         )
         path = request.url.path
         if path.startswith("/static/"):
-            response.headers.setdefault("Cache-Control", "public, max-age=31536000, immutable")
+            # Static URLs are stable, so they must revalidate. An immutable cache
+            # can keep an old CSS or JS file for a year after a deploy.
+            response.headers.setdefault("Cache-Control", "no-cache")
         elif path in {"/manifest.webmanifest", "/sw.js", "/offline"}:
             pass  # Each route sets its own publishable cache policy.
         else:

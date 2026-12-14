@@ -26,7 +26,7 @@ Build a professional control surface that lets an operator understand portfolio 
 
 - **OPEN:** real-device install test on Android and iOS, including standalone launch, safe areas and the update banner.
 - **OPEN:** Lighthouse installability audit on a public HTTPS origin.
-- **FLAW:** static assets use stable URLs with a one-year `immutable` HTTP cache, so a returning browser may keep old CSS even with the network-first worker. Fix with hashed asset URLs or `no-cache` revalidation.
+- **FIXED 2026-12-14:** static assets used a one-year `immutable` HTTP cache and could serve an old `mobile-nav.js` despite the network-first worker. Static responses now send `Cache-Control: no-cache` and revalidate. Hashed asset URLs remain a later optimization.
 - **FLAW:** mobile navigation is one scrolling strip of eight workspaces, with no primary/secondary split and no More sheet.
 - **FLAW:** no `PWA_ENABLED` flag exists; public routes and headers ship on every deployment, so only written policy gates installability.
 
