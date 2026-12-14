@@ -13,14 +13,16 @@
     .shell { max-width: 420px; padding: 28px; text-align: center; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-xl); }
     h1 { margin: 0 0 10px; font-size: 22px; }
     p { margin: 0 0 20px; color: var(--text-muted); font-size: 13.5px; line-height: 1.6; }
-    a { display: inline-block; padding: 11px 18px; color: #05080e; background: var(--blue); border-radius: var(--radius-sm); font-weight: 700; text-decoration: none; }
+    form { margin: 0; }
+    button { padding: 11px 18px; color: #05080e; background: var(--blue); border: 0; border-radius: var(--radius-sm); font: inherit; font-weight: 700; cursor: pointer; }
   </style>
 </head>
 <body>
   <main class="shell">
     <h1>No connection</h1>
     <p>Beacon cannot reach the server, so live account data is unavailable. Cached values are never shown as current. Reconnect, then retry.</p>
-    <a href="/">Retry</a>
+    <!-- Reload the page the operator asked for: the offline page keeps that URL. -->
+    <form method="get" action=""><button type="submit">Retry</button></form>
   </main>
 </body>
 </html>

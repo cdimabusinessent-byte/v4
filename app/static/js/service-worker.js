@@ -1,5 +1,5 @@
 /* Beacon service worker: static assets only. Private pages and APIs never enter the cache. */
-const CACHE = "beacon-static-v2";
+const CACHE = "beacon-static-v3";
 const PRECACHE = [
   "/offline",
   "/static/css/tokens.css",
