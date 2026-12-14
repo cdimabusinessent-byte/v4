@@ -390,6 +390,26 @@ def test_public_pages_render_without_login():
         assert banned not in faq.lower(), f"faq must not promise results: {banned!r}"
     faq_js = marketing_js.split("FAQ accordion (brief section 13)")[1] if "FAQ accordion (brief section 13)" in marketing_js else ""
     assert faq_js and "aria-expanded" in faq_js and "panel.hidden" in faq_js, "faq accordion JS must toggle panels"
+    # Final call to action and footer (brief sections 14-15).
+    assert 'id="get-started"' in home.text, "cta section id missing"
+    assert "Your Next Trading Evolution Starts Here." in home.text
+    assert "Research smarter. Validate strategies. Manage risk. Execute with Beacon." in home.text
+    assert "Get Started for Free" in home.text
+    assert 'href="/login">Get Started for Free</a>' in home.text
+    assert 'href="#platform">Explore the Platform</a>' in home.text
+    assert 'class="cta-mark"' in home.text, "cta must carry the glowing beacon symbol"
+    footer = home.text.split("<footer", 1)[1] if "<footer" in home.text else ""
+    assert footer, "footer missing"
+    assert "Intelligent Trading. Engineered for Precision." in footer
+    for title in ("Platform", "Resources", "Legal"):
+        assert title in footer, f"footer column {title!r} missing"
+    for link in ("Overview", "Features", "Strategy Research", "Pricing", "Documentation", "Getting Started", "FAQ", "Support", "Terms of Service", "Privacy Policy", "Risk Disclosure"):
+        assert link in footer, f"footer link {link!r} missing"
+    assert 'href="/terms"' in footer
+    assert 'href="/privacy"' in footer
+    assert 'href="#trust"' in footer
+    assert "Copyright © 2026 Beacon. All rights reserved." in footer
+    assert "Trading foreign exchange involves significant risk. Past performance does not guarantee future results." in footer
     status = client.get("/status")
     assert status.status_code == 200
     body = status.json()
