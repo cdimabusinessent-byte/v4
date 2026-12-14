@@ -1,9 +1,9 @@
 # Web/API tier on Fly.io, built from the repo Dockerfile.
 #
 # Why Fly.io and not Render:
-#   * Cost. A 512 MB Machine costs $3.69/month in Ashburn and about $3.83/month
-#     in Amsterdam, which is the region below. Fly's Free plan includes $5 of
-#     use a month, so one Machine fits with room for about 55 GB of traffic.
+#   * Cost. A 512 MB Machine costs $3.69/month in Ashburn and about $4.26/month
+#     in Frankfurt, which is the region below. Fly's Free plan includes $5 of
+#     use a month, so one Machine fits with about 37 GB of traffic.
 #     Render charges $7/month for a service that never sleeps, and its free
 #     plan sleeps after 15 idle minutes.
 #   * No sleep. A Machine stays up. The web tier runs background loops
@@ -21,9 +21,11 @@
 # The container stops at startup if a required production value is missing.
 
 app = "beacon-go4wealth"
-# Amsterdam. Frankfurt costs about 11% more for the same Machine, and both are
-# a short hop from the Supabase project in Ireland.
-primary_region = "ams"
+# Frankfurt. Amsterdam is deprecated: Fly refuses new Machines there, with the
+# error "Region ams is deprecated and cannot have new resources provisioned".
+# Frankfurt is a short hop from the Supabase project in Ireland and costs about
+# 11% more than Ashburn for the same Machine.
+primary_region = "fra"
 
 [build]
   dockerfile = "Dockerfile"
@@ -76,8 +78,8 @@ primary_region = "ams"
 #   fly machines list          shows the count
 # A second Machine doubles the bill to about $7.66/month, past the Free plan's
 # $5. Every extra cent over $5 makes Fly bill the whole month, so keep it at one.
-# Cost check: 512 MB in Amsterdam is about $3.83/month, plus $0.02 per GB of
-# outbound data. That leaves about $1.17, or about 55 GB of traffic, a month.
+# Cost check: 512 MB in Frankfurt is about $4.26/month, plus $0.02 per GB of
+# outbound data. That leaves about $0.74, or about 37 GB of traffic, a month.
 
 # Secrets. Set them with `fly secrets set NAME=value`, never in this file:
 #   DATABASE_URL                - beacon_app session pooler URL, port 5432
