@@ -135,6 +135,13 @@ def test_public_pages_render_without_login():
     for title in ("Intelligent Trading", "Advanced Research", "Portfolio Intelligence", "Automated Execution", "Risk Management", "Team Collaboration"):
         assert title in home.text
     assert "dedicated Windows execution worker" in home.text
+    assert "Every Strategy Earns Its Place." in home.text
+    assert "structured strategy development and deployment process" in home.text
+    for title in ("Research", "Backtesting", "Validation", "Paper Trading", "Active"):
+        assert title in home.text
+    assert "must demonstrate value to the overall portfolio" in home.text
+    for number in ("Stage 01", "Stage 02", "Stage 03", "Stage 04", "Stage 05"):
+        assert number in home.text
     status = client.get("/status")
     assert status.status_code == 200
     body = status.json()
