@@ -58,10 +58,11 @@
   </article>
 </section>
 
-{% if providers.enabled %}
 <section class="panel">
-  <header class="panel-header"><div><h2 class="panel-title">Change plan</h2><div class="panel-subtitle">You pay on the provider's own page. Beacon changes your plan only when the provider confirms the payment.</div></div></header>
+  <header class="panel-header"><div><h2 class="panel-title">Change plan</h2><div class="panel-subtitle">{% if providers.enabled %}You pay on the provider's own page. Beacon changes your plan only when the provider confirms the payment.{% else %}Billing is not open yet. You can stay on the free Paper plan. Ask support and an operator can grant a plan.{% endif %}</div></div></header>
   <div class="panel-body stack">
+    <p class="muted">Paid plans charge your card today. You get a 30-day money-back guarantee: ask for a refund within 30 days of payment and you get your money back. You can stay on the free Paper plan instead. No card is needed for Paper.</p>
+    {% if providers.enabled %}
     <label class="field">
       <span>Payment provider</span>
       <select id="billing-provider">
@@ -70,33 +71,27 @@
         {% endfor %}
       </select>
     </label>
+    {% endif %}
     <div class="stack">
       {% for item in plans %}{% if item.price_cents %}
       <div class="row-between">
         <div>
           <strong>{{ item.name }}</strong>
-          <div class="muted">${{ '%.2f'|format(item.price_cents / 100) }} per {{ item.interval|lower }}. {{ item.limits.get('research_runs_per_month', '—') }} research runs a month.</div>
+          <div class="muted">${{ '%.2f'|format(item.price_cents / 100) }} per {{ item.interval|lower }}. Charged today. 30-day money-back guarantee. {{ item.limits.get('research_runs_per_month', '—') }} research runs a month.</div>
         </div>
         {% if item.code == plan.plan.code %}
         <span class="badge badge--info">Current plan</span>
         {% elif item.code == 'ENTERPRISE' %}
         <a class="btn" href="/pricing">Contact support</a>
         {% else %}
-        <button class="btn btn--primary" type="button" data-billing-checkout="{{ item.code }}">Choose {{ item.name }}</button>
+        {% if providers.enabled %}<button class="btn btn--primary" type="button" data-billing-checkout="{{ item.code }}" data-plan-choice="{{ item.code }}">Choose {{ item.name }}</button>{% else %}<span class="muted">Billing is not open yet</span>{% endif %}
         {% endif %}
       </div>
       {% endif %}{% endfor %}
     </div>
-    {% if providers.trial_days and plan.plan.code == 'PAPER' %}
-    <div class="row-between">
-      <div><strong>Try Trader free</strong><div class="muted">{{ providers.trial_days }} days, no card. One trial per account.</div></div>
-      <button class="btn" type="button" data-billing-trial="TRADER">Start trial</button>
-    </div>
-    {% endif %}
     <div class="result-panel" id="billing-result" role="status" aria-live="polite"></div>
   </div>
 </section>
-{% endif %}
 
 <section class="panel">
   <header class="panel-header"><div><h2 class="panel-title">Invoices</h2><div class="panel-subtitle">A copy of the provider's invoices. The provider stays the source of truth.</div></div></header>

@@ -44,14 +44,15 @@
     });
   });
 
-  document.querySelectorAll("[data-billing-trial]").forEach((button) => {
-    button.addEventListener("click", async () => {
-      const answer = window.confirm("Start a free trial of the Trader plan? One trial per account.");
-      if (!answer) return;
-      await post("/api/billing/trial", { plan_code: button.dataset.billingTrial });
-      if (result && !result.classList.contains("is-error")) reloadAfterMessage();
-    });
-  });
+  // A plan picked before sign-up arrives as ?plan=TRADER. Say so, so the
+  // user confirms that plan instead of hunting for it.
+  const wanted = new URLSearchParams(window.location.search).get("plan");
+  if (wanted) {
+    const known = ["TRADER", "DESK"].includes(wanted.toUpperCase());
+    if (known) {
+      say("You picked the " + wanted.toUpperCase() + " plan before sign-up. Choose it below to pay, or stay on free Paper.");
+    }
+  }
 
   document.querySelector("#billing-portal")?.addEventListener("click", () => {
     say("Opening your payment provider…");

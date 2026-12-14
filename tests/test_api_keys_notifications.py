@@ -400,7 +400,8 @@ def test_public_pages_render_without_login():
     assert "Your Next Trading Evolution Starts Here." in home.text
     assert "Research smarter. Validate strategies. Manage risk. Execute with Beacon." not in home.text
     assert "Get Started for Free" in home.text
-    assert 'href="/login">Get Started for Free</a>' in home.text
+    assert 'href="/register">Get Started for Free</a>' in home.text, "the final call to action must go to sign-up"
+    assert "/register?plan=TRADER" in home.text and "/register?plan=DESK" in home.text and "/register?plan=PAPER" in home.text, "pricing cards must carry the picked plan to sign-up"
     assert 'href="#research" id="hero-explore"' in home.text, "Explore must point at the research section"
     assert 'href="#features"' not in home.text and 'id="cta-explore"' not in home.text, "the cut platform section and second CTA button must stay gone"
     assert 'class="cta-mark"' in home.text, "cta must carry the glowing beacon symbol"
@@ -500,7 +501,7 @@ def test_public_pages_render_without_login():
     assert pricing_template.strip().startswith('{% extends "marketing/base.html" %}'), "pricing must extend the marketing base"
     assert '<footer' not in pricing_template and 'class="site-header"' not in pricing_template and '{% include "marketing/footer.html" %}' not in pricing_template, "pricing gets the header and footer from the base, not from a copy"
     assert "tokens.css" not in pricing_template and "base.css" not in pricing_template and "components.css" not in pricing_template and "pages.css" not in pricing_template, "/pricing must use marketing styles only"
-    assert 'href="/login"' in pricing_template
+    assert '/register?plan=' in pricing_template and 'href="/login"' in pricing_template, "pricing plan buttons go to sign-up; Enterprise and Sign In stay on sign-in"
     # The base header links must work from any page that extends it.
     assert 'href="#platform"' not in base_template.replace('href="/#platform"', '') and 'href="#features"' not in base_template.replace('href="/#features"', '') and 'href="#research"' not in base_template.replace('href="/#research"', ''), "base section links must point at the home page, so they work from /pricing too"
     pricing_page = client.get("/pricing")

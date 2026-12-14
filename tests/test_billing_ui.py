@@ -85,13 +85,81 @@ def test_pricing_page_is_public_and_lists_every_plan() -> None:
             assert 'class="site-header"' in page.text and 'class="site-footer"' in page.text
             assert "Choose Your Trading Environment." in page.text
             assert 'class="price-grid"' in page.text and 'class="price-table"' in page.text
-            assert 'href="/login"' in page.text, "every plan button must still go to the backend sign-in"
-            assert page.text.count('href="/login"') >= 5
+            assert 'href="/register?plan=PAPER"' in page.text and 'href="/register?plan=TRADER"' in page.text and 'href="/register?plan=DESK"' in page.text, "paid and free plan buttons must go to sign-up with the picked plan"
+            assert 'href="/register"' in page.text, "Get Started in the header must go to sign-up"
+            assert 'href="/login"' in page.text, "Sign In must stay on the sign-in page"
             assert 'href="/#platform"' in page.text and 'href="/#research"' in page.text, "header section links must point at the home page so they work from /pricing"
             assert 'href="/#features"' not in page.text, "the cut platform section must not be linked"
     finally:
         db.close()
 
+
+
+def test_register_page_and_sign_up_flow_lands_on_billing_with_guarantee() -> None:
+    db, _ = make_db()
+    app = create_app()
+    app.dependency_overrides[get_db] = lambda: db
+    try:
+        # Lifespan does not run in TestClient without a context manager when
+        # the app is used bare; give it settings, with registration on only
+        # for this test.
+        from app.config import get_settings
+        app.state.settings = get_settings()
+        app.state.settings.saas_registration_enabled = True
+        # One provider is enough for the pay button to show. The keys here
+        # are test values. No request leaves this test.
+        app.state.settings.billing_enabled = True
+        app.state.settings.stripe_secret_key = "sk_test_signup_flow"
+        app.state.settings.stripe_webhook_secret = "whsec_test_signup_flow"
+        if not hasattr(app.state, "mobile_auth_service"):
+            app.state.mobile_auth_service = MobileAuthService()
+        if not hasattr(app.state, "auth_rate_limiter"):
+            from app.services.rate_limit import AuthRateLimiter
+            app.state.auth_rate_limiter = AuthRateLimiter(max_attempts=10, window_seconds=60)
+        with TestClient(app) as client:
+            page = client.get("/register?plan=TRADER")
+            assert page.status_code == 200, page.text
+            assert "Create your account" in page.text
+            assert 'value="TRADER"' in page.text
+            assert "30-day money-back guarantee" in page.text
+            assert "/static/js/register.js" in page.text
+
+            created = client.post(
+                "/api/auth/register",
+                json={
+                    "email": "new-user-signup@example.com",
+                    "password": PASSWORD,
+                    "display_name": "New User",
+                    "device_name": "test",
+                },
+            )
+            assert created.status_code == 200, created.text
+            assert created.cookies.get("beacon_session"), "sign-up must sign the user in at once"
+
+            # The new account starts free on Paper, with no card charged.
+            plan = client.get("/api/billing/plan", cookies=created.cookies)
+            assert plan.status_code == 200, plan.text
+            assert plan.json()["plan"]["code"] == "PAPER"
+
+            # The billing page is where the user confirms the paid plan.
+            # It shows the guarantee and no trial offer.
+            billing = client.get("/ui/billing?plan=TRADER", cookies=created.cookies)
+            if billing.status_code != 200:
+                bearer = {"Authorization": f"Bearer {created.json()['session']['token']}"} if "session" in created.json() else {}
+                billing = client.get("/ui/billing?plan=TRADER", headers=bearer, cookies=created.cookies)
+            assert billing.status_code == 200, billing.text
+            assert "30-day money-back guarantee" in billing.text
+            assert "data-billing-checkout" in billing.text
+            assert "data-billing-trial" not in billing.text
+            assert "Start trial" not in billing.text
+
+            script = client.get("/static/js/register.js")
+            assert script.status_code == 200
+            assert "/ui/billing?plan=" in script.text
+            login = client.get("/login")
+            assert "Create one free" in login.text
+    finally:
+        db.close()
 
 def test_plan_badge_shows_the_tenant_plan() -> None:
     db, _ = make_db()

@@ -41,16 +41,15 @@ def make_client() -> tuple[TestClient, Session, dict[str, str]]:
     return client, db, {"Authorization": f"Bearer {result['session']['token']}"}
 
 
-def test_billing_trial_keeps_success_visible_before_reload():
+def test_billing_checkout_keeps_messages_visible_and_has_no_trial():
     client, _db, _headers = make_client()
     script = client.get("/static/js/billing.js").text
-    assert script.count("reloadAfterMessage()") == 1
-    assert script.count("window.setTimeout(() => window.location.reload(), 3000)") == 1
-    assert "600" not in script
-    assert "scrollIntoView" in script
-    trial = script.split("[data-billing-trial]", 1)[1]
-    assert "reloadAfterMessage()" in trial
+    # The free-trial button was removed. Paid plans charge today with a
+    # 30-day money-back guarantee, so no trial handler may come back.
+    assert "[data-billing-trial]" not in script
+    assert "/api/billing/checkout" in script
     assert 'say("The request was accepted.")' in script
+    assert "scrollIntoView" in script
 
 
 def test_members_actions_keep_success_visible_before_reload():

@@ -128,6 +128,17 @@ def build_pages_router(
     async def login_page(request: Request) -> HTMLResponse:
         return templates.TemplateResponse(request=request, name="login.html", context={"request": request, "settings": request.app.state.settings})
 
+    @router.get("/register", response_class=HTMLResponse, include_in_schema=False)
+    async def register_page(request: Request) -> HTMLResponse:
+        plan = (request.query_params.get("plan") or "").strip().upper()
+        if plan not in ("PAPER", "TRADER", "DESK"):
+            plan = ""
+        return templates.TemplateResponse(
+            request=request,
+            name="register.html",
+            context={"request": request, "settings": request.app.state.settings, "selected_plan": plan},
+        )
+
     @router.get("/pricing", response_class=HTMLResponse, include_in_schema=False)
     async def pricing_page(request: Request) -> HTMLResponse:
         """Public plan comparison. Catalog values only, never tenant state."""

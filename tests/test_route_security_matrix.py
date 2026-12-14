@@ -40,6 +40,7 @@ AUTH_DEPENDENCIES = {
 PUBLIC_ROUTES = {
     ("/health", "GET"),
     ("/login", "GET"),
+    ("/register", "GET"),
     # PWA assets stay public by design: a manifest fetch carries no credentials,
     # the worker must register before sign-in, and the offline page is static.
     ("/manifest.webmanifest", "GET"),

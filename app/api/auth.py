@@ -50,6 +50,11 @@ def build_auth_router(
     ) -> JSONResponse:
         if not request.app.state.settings.saas_registration_enabled:
             raise HTTPException(status_code=403, detail="Public registration is disabled.")
+        limiter = request.app.state.auth_rate_limiter
+        key = _build_auth_rate_limit_key(request, "register", payload.email)
+        retry_after = limiter.retry_after_seconds(db, key)
+        if retry_after is not None:
+            raise HTTPException(status_code=429, detail=f"Too many sign-up attempts. Retry in {retry_after} seconds.")
         invite_code = request.headers.get("X-Invite-Code") or request.headers.get("X-Registration-Invite")
         try:
             if request.app.state.settings.saas_registration_invite_required:
@@ -62,7 +67,9 @@ def build_auth_router(
             else:
                 result = auth.register_user(db, payload)
         except ValueError as exc:
+            limiter.record_failure(db, key)
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        limiter.reset(db, key)
         record_tenant_audit(db, _principal_scope(result), action="USER_REGISTERED", resource_type="USER", resource_id=result["user"]["user_id"])
         return _web_session_response(request, result)
 

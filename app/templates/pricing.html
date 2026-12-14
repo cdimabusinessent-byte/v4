@@ -26,7 +26,7 @@
             <li><strong>{{ item.limits.get('research_runs_per_month', '—') }}</strong> research runs / month</li>
             <li>{{ 'Live execution included' if 'exec.live' in item.features else 'Paper execution only' }}</li>
           </ul>
-          <a class="btn-m{% if item.code == 'ENTERPRISE' %} price-card__cta{% else %} btn-m--primary price-card__cta{% endif %}" href="/login">{% if item.code == 'ENTERPRISE' %}Contact support{% else %}Start with {{ item.name }}{% endif %}</a>
+          {% if item.code == 'ENTERPRISE' %}<a class="btn-m price-card__cta" href="/login">Contact support</a>{% else %}<a class="btn-m btn-m--primary price-card__cta" href="/register?plan={{ item.code }}">Start with {{ item.name }}</a>{% endif %}
         </article>
         {% endfor %}
       </div>
@@ -53,8 +53,8 @@
         </table>
       </div>
 
-      <p class="pricing-note">Prices are launch prices in USD, before tax. Enterprise is a contract; ask support. A 14-day trial of a paid plan is planned with billing.</p>
-      <p class="pricing-note"><a href="/login">Sign in to Beacon</a></p>
+      <p class="pricing-note">Prices are launch prices in USD, before tax. Enterprise is a contract; ask support. Paid plans charge your card today and come with a 30-day money-back guarantee.</p>
+      <p class="pricing-note">New here? <a href="/register">Create a free account</a>. Already have one? <a href="/login">Sign in to Beacon</a>.</p>
     </div>
   </section>
 {% endblock %}
