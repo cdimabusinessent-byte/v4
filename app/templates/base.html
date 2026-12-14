@@ -73,7 +73,7 @@
     <div class="app-body">
       <header class="topbar" aria-label="System status">
         <a class="mobile-brand" href="/" aria-label="Beacon home"><span class="brand-mark" aria-hidden="true">B</span></a>
-        <div class="topbar-status">
+        <div class="topbar-status" data-recheck="status-badges">
           <span class="badge badge--{{ 'critical' if system_health.live_armed else 'info' }}">{{ system_health.environment }}</span>
           <span class="badge badge--{{ 'critical' if system_health.execution_mode == 'LIVE_ARMED' else 'healthy' }}">{{ system_health.execution_mode|replace('_', ' ') }}</span>
           <span class="badge badge--{{ 'critical' if system_health.emergency_halt else 'healthy' }}">{{ 'Entry halted' if system_health.emergency_halt else 'Risk controls normal' }}</span>
@@ -87,6 +87,7 @@
         </div>
       </header>
       <div class="net-banner" id="net-banner" role="status" hidden><strong>No connection</strong><span>Live data is unavailable. Cached values are never shown as current.</span><button class="btn btn--ghost btn--sm" type="button" data-net-retry>Retry</button></div>
+      <div class="data-freshness" id="data-freshness" data-freshness role="status" hidden></div>
       <div class="session-banner" id="session-banner" role="alert" hidden><strong>Session expired</strong><span>Sign in again to continue. No action was replayed.</span><a class="btn btn--primary btn--sm" href="/login" data-session-signin>Sign in</a></div>
       {% if system_health.live_armed %}
       <div class="safety-banner safety-banner--critical" role="alert"><strong>Live execution armed</strong><span>Capital-impacting actions may reach the broker. Verify account, reconciliation, and limits.</span></div>

@@ -224,7 +224,9 @@ Shipped so far:
 - an expired-session banner when an API call returns 401. It puts the current route in `?next=` so sign-in returns the operator to the same page, and it does not replay the failed call;
 - the login screen only follows `next` values that are local paths on this origin.
 
-Still open: a reconnect re-check that reuses the last safe GET, and push.
+- when the connection returns, the page re-reads itself with a safe GET (`cache: no-store`, same origin, no body). Only nodes marked `data-recheck` change, so form text, focus and scroll stay as the operator left them. A freshness line shows the check time and whether values changed; a 401 on that read opens the session-expired banner. No action is replayed.
+
+Still open: push notifications.
 
 **Goal:** app-grade continuity without weakening trading safety.
 

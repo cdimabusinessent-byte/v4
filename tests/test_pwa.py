@@ -63,6 +63,22 @@ def test_offline_and_session_banners_are_wired() -> None:
     assert 'id="session-banner"' in markup
 
 
+def test_reconnect_recheck_uses_a_safe_get() -> None:
+    script = _client().get("/static/js/connection.js")
+    assert script.status_code == 200
+    # The reconnect re-check re-reads the page and touches only marked nodes.
+    assert "async function recheckPage()" in script.text
+    assert "DOMParser" in script.text
+    assert "is-refreshed" in script.text
+    assert "\"online\", () =>" in script.text
+    markup = Path("app/templates/base.html").read_text(encoding="utf-8")
+    assert 'data-recheck="status-badges"' in markup
+    assert 'id="data-freshness"' in markup
+    home = Path("app/templates/pages/command_center.html").read_text(encoding="utf-8")
+    assert 'data-recheck="last-run"' in home
+    assert 'data-recheck="managed-positions"' in home
+
+
 def test_security_headers_and_cache_policy() -> None:
     client = _client()
     page = client.get("/login")

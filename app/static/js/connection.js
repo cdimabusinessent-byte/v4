@@ -6,6 +6,9 @@
   const sessionBanner = document.querySelector("#session-banner");
   const sessionLink = document.querySelector("[data-session-signin]");
   const actions = () => document.querySelectorAll("button[data-action]");
+  const freshness = document.querySelector("[data-freshness]");
+  const recheckTargets = () => document.querySelectorAll("[data-recheck]");
+  let rechecking = false;
 
   // One lock reason per button: "offline" or "session". An expired session wins,
   // because reconnecting must not re-enable actions that need a new sign-in.
@@ -34,6 +37,7 @@
 
   function showOffline() {
     if (netBanner) netBanner.hidden = false;
+    if (freshness) freshness.hidden = true;
     lockActions("offline");
     actions().forEach((button) => {
       if (button.dataset.lockedBy === "offline") button.title = "Unavailable while offline.";
@@ -70,6 +74,53 @@
     setTimeout(() => node.remove(), 4500);
   }
 
+  function stamp(text) {
+    if (!freshness) return;
+    freshness.textContent = text;
+    freshness.hidden = false;
+  }
+
+  // After reconnect, re-read the current page with a safe GET. Only the nodes
+  // marked data-recheck change, so form text, focus and scroll stay untouched.
+  // Nothing is written here: this is a read, never a replay of an action.
+  async function recheckPage() {
+    if (rechecking || !recheckTargets().length) return;
+    rechecking = true;
+    const checkedAt = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    try {
+      const response = await fetch(`${window.location.pathname}${window.location.search}`, {
+        headers: { Accept: "text/html" },
+        cache: "no-store",
+        credentials: "same-origin",
+      });
+      if (response.status === 401) {
+        stamp("Session expired. Sign in to refresh the data.");
+        showSessionExpired();
+        return;
+      }
+      if (!response.ok) {
+        stamp(`Connection restored. Page data could not be refreshed at ${checkedAt}.`);
+        return;
+      }
+      const fresh = new DOMParser().parseFromString(await response.text(), "text/html");
+      let changed = false;
+      recheckTargets().forEach((node) => {
+        const source = fresh.querySelector(`[data-recheck="${node.dataset.recheck}"]`);
+        if (!source || source.innerHTML === node.innerHTML) return;
+        node.innerHTML = source.innerHTML;
+        node.classList.remove("is-refreshed");
+        void node.offsetWidth;
+        node.classList.add("is-refreshed");
+        changed = true;
+      });
+      stamp(`Page data checked at ${checkedAt}. ${changed ? "Values refreshed." : "No changes."}`);
+    } catch (error) {
+      stamp(`Connection restored. Page data could not be refreshed at ${checkedAt}.`);
+    } finally {
+      rechecking = false;
+    }
+  }
+
   // Block form submits while offline so nothing half-sends or fails silently.
   document.addEventListener("submit", (event) => {
     if (navigator.onLine !== false) return;
@@ -80,7 +131,10 @@
 
   window.addEventListener("beacon:offline-blocked", (event) => notice(event.detail?.message || "No connection."));
   window.addEventListener("offline", showOffline);
-  window.addEventListener("online", hideOffline);
+  window.addEventListener("online", () => {
+    hideOffline();
+    void recheckPage();
+  });
   window.addEventListener("beacon:session-expired", showSessionExpired);
   netBanner?.querySelector("[data-net-retry]")?.addEventListener("click", () => window.location.reload());
 
