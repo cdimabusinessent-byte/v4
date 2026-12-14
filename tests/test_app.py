@@ -11,7 +11,7 @@ from fastapi import Request
 from fastapi.testclient import TestClient
 
 from app.config import get_settings
-from app.database import SessionLocal
+from app.database import SessionLocal, ensure_database_schema
 from app.main import app, create_app, get_mobile_auth_service, get_mt5_profile_service, get_trading_service
 from app.api.dependencies import require_csrf, require_current_principal
 from app.models import AuthRateLimitEntry
@@ -33,12 +33,19 @@ def provisioned_local_plan():
     The suite checks endpoint behaviour, not the plan gate; a separate file,
     tests/test_plan_gating.py, owns the refusal cases.
     """
-    from app.models import TenantEntitlement
+    from app.models import Tenant, TenantEntitlement
     from app.services.plans import PLAN_CATALOG
+
+    # On a fresh checkout (CI) beacon.db is an empty file. These tests run
+    # before the app lifespan, so create the tables here first.
+    ensure_database_schema()
 
     spec = PLAN_CATALOG["DESK"]
     db = SessionLocal()
     try:
+        if db.get(Tenant, TEST_PRINCIPAL.tenant_id) is None:
+            db.add(Tenant(id=TEST_PRINCIPAL.tenant_id, name="Local", kind="PERSONAL", status="ACTIVE"))
+            db.flush()
         row = db.get(TenantEntitlement, TEST_PRINCIPAL.tenant_id)
         if row is None:
             row = TenantEntitlement(tenant_id=TEST_PRINCIPAL.tenant_id)
