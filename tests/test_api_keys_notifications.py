@@ -211,6 +211,113 @@ def test_public_pages_render_without_login():
         "Stripe", "Paystack", "Coinbase", "custom payment gateway",
     ):
         assert plan_text in pricing
+    # Guard: homepage pricing cannot drift from app/services/plans.py.
+    # Prices, limits and feature cells are derived from the catalog, so a
+    # catalog change without a matching homepage change fails here.
+    import re
+    from app.services.plans import public_plan_payload
+
+    payload = public_plan_payload()
+    assert [plan["name"] for plan in payload] == ["Paper", "Trader", "Desk", "Enterprise"]
+
+    def _money(cents):
+        if cents % 100 == 0:
+            return f"${cents // 100:,}"
+        return f"${cents / 100:,.2f}"
+
+    def _expected_price(plan):
+        if plan["code"] == "ENTERPRISE":
+            return "Custom"
+        if plan["price_cents"] == 0:
+            return "Free"
+        return f"{_money(plan['price_cents'])} /month"
+
+    card_chunks = re.findall(r'<article class="price-card[^"]*">(.*?)</article>', pricing, flags=re.S)
+    assert len(card_chunks) == len(payload), "homepage must show one pricing card per catalog plan"
+    for index, (plan, card) in enumerate(zip(payload, card_chunks)):
+        assert plan["name"] in card, f"{plan['code']} card name drifted"
+        if plan["price_cents"] == 0 and plan["code"] != "ENTERPRISE":
+            assert "Free" in card, f"{plan['code']} card must show Free"
+        elif plan["code"] == "ENTERPRISE":
+            assert "Custom" in card, "Enterprise card must show Custom (price is negotiated, not in the catalog)"
+        else:
+            assert _money(plan["price_cents"]) in card, f"{plan['code']} card price drifted: expected {_money(plan['price_cents'])}"
+            assert "/month" in card, f"{plan['code']} card must state the monthly interval"
+        limits = plan["limits"]
+        for key, label in (
+            ("max_members", "member"),
+            ("max_profiles", "MT5 profiles"),
+            ("max_active_workers", "active worker"),
+            ("research_runs_per_month", "research runs / month"),
+        ):
+            expected = f"<strong>{limits[key]:,}</strong>"
+            assert expected in card, f"{plan['code']} card limit {key} drifted: expected {expected} ({label})"
+        # Featured capabilities named on the card must match the catalog.
+        # A card may name a feature directly, or inherit it through an
+        # "All <lower plan> features" line when the lower plan has it.
+        previous = payload[index - 1] if index else None
+        inherited = f"All {previous['name']} features" if previous and f"All {previous['name']} features" in card else None
+
+        def _card_has(label, feature):
+            if label in card:
+                return True
+            return bool(inherited and feature in previous["features"])
+
+        for label, feature in (
+            ("Live broker execution", "exec.live"),
+            ("Personal access keys", "api.access"),
+            ("Remove Beacon branding", "branding"),
+        ):
+            if feature in plan["features"]:
+                assert _card_has(label, feature), f"{plan['code']} card must name {label!r} (or inherit it via {inherited!r})"
+            else:
+                assert label not in card, f"{plan['code']} card must not promise {label!r}"
+                assert not inherited or feature not in previous["features"]
+
+    # Comparison table: every limit row and feature row is checked cell by cell.
+    feature_rows = {
+        "Paper execution": "exec.paper",
+        "Live broker execution": "exec.live",
+        "Scheduled automation": "exec.auto",
+        "Portfolio backtests": "research.portfolio",
+        "Measured risk (VaR)": "risk.var",
+        "Personal access keys": "api.access",
+        "Priority support": "support.priority",
+        "Remove Beacon branding": "branding",
+    }
+    limit_rows = {
+        "Members": "max_members",
+        "MT5 profiles": "max_profiles",
+        "Active workers": "max_active_workers",
+        "Research runs / month": "research_runs_per_month",
+    }
+    table = pricing.split('class="price-table"', 1)[1] if 'class="price-table"' in pricing else pricing
+    rows = re.findall(r"<tr>(.*?)</tr>", table, flags=re.S)
+    assert rows, "homepage pricing table not found"
+    seen = set()
+    for row in rows:
+        header = re.search(r'<th scope="row">(.*?)</th>', row, flags=re.S)
+        if not header:
+            continue
+        label = re.sub(r"<[^>]+>", "", header.group(1)).strip()
+        cells = [re.sub(r"<[^>]+>", "", cell).strip() for cell in re.findall(r"<td[^>]*>(.*?)</td>", row, flags=re.S)]
+        assert len(cells) == len(payload), f"table row {label!r} must have one cell per plan"
+        seen.add(label)
+        if label == "Price":
+            expected_row = [_expected_price(plan) for plan in payload]
+            assert cells == expected_row, f"table Price row drifted: {cells} != {expected_row}"
+        elif label in limit_rows:
+            key = limit_rows[label]
+            expected_row = [f"{plan['limits'][key]:,}" for plan in payload]
+            assert cells == expected_row, f"table {label} row drifted: {cells} != {expected_row}"
+        elif label in feature_rows:
+            code = feature_rows[label]
+            for plan, cell in zip(payload, cells):
+                included = code in plan["features"]
+                expected = "Yes" if included else "—"
+                assert cell == expected, f"table {label} for {plan['code']} drifted: {cell!r} != {expected!r} (feature {code})"
+    for required_label in ("Price", *limit_rows, *feature_rows):
+        assert required_label in seen, f"homepage pricing table is missing the {required_label!r} row"
     status = client.get("/status")
     assert status.status_code == 200
     body = status.json()
