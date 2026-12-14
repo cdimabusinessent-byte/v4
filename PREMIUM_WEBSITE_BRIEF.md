@@ -11,6 +11,16 @@ rule in this file, do not make that change. Say what conflicts and ask.
 on Fly.io (`beacon-go4wealth.fly.dev`, region `fra`), with Netlify in front. Section 17 was
 updated to match. No other rule changed.
 
+**Homepage cuts, 2026-12-14.** At the owner's request the homepage was cut hard. The six-card
+platform summary (section 5) was removed; the sections below it carry the same facts with more
+detail. The four trust cards (section 12) became three short cards. The FAQ (section 13) went
+from twelve questions to eight, and one answer now covers AI and machine learning. The team
+section (section 10) stays but short: roles and workspace separation only. The payment gateway
+list left the pricing note (section 11). The final call to action (section 14) is one line and
+one button. AI and machine-learning language is presented as implemented features; the owner
+confirmed these features will exist before the product ships to end users. Sections 5, 12, 13
+and 19 below were updated to match.
+
 ---
 
 ## 1. ROLE
@@ -156,35 +166,12 @@ The dashboard must look like an actual sophisticated financial application, not 
 
 Add subtle animation to chart lines, metric counters and dashboard elements.
 
-## 5. PLATFORM INTRODUCTION
+## 5. PLATFORM INTRODUCTION — REMOVED 2026-12-14
 
-Headline:
-"Everything Your Trading Workflow Needs."
-
-Description:
-"From strategy research to live execution, Beacon provides an integrated environment for managing your entire algorithmic trading operation."
-
-Create six feature cards:
-
-### Intelligent Trading
-RSI-driven trading signals with multi-timeframe analysis across six timeframes, from M1 to D1.
-
-### Advanced Research
-Backtesting, walk-forward analysis, Monte Carlo simulations and strategy reliability assessment.
-
-### Portfolio Intelligence
-Evaluate strategies based on their contribution to overall portfolio performance, diversification and risk.
-
-### Automated Execution
-Connect MetaTrader 5 through a dedicated Windows execution worker.
-
-### Risk Management
-Pre-trade risk checks, controlled order execution, stop-loss and take-profit planning, and emergency trading controls.
-
-### Team Collaboration
-Manage workspaces, members, invitations, permissions and trading operations from one platform.
-
-Use elegant icons and interactive hover effects.
+Removed. The six feature cards repeated the lifecycle, analytics, risk, MT5 and team sections
+below them. The hero value list now names the AI capabilities: AI Strategy Research,
+Machine-Learning Risk Models, Automated MT5 Execution. Navigation "Features" links point to
+the research section (`#research`).
 
 ## 6. STRATEGY DEVELOPMENT LIFECYCLE
 
@@ -321,6 +308,10 @@ Show a workspace dashboard with:
 
 Use a realistic team management interface preview.
 
+**Shortened 2026-12-14.** The preview keeps the four roles and workspace separation only.
+Invitations, in-app notices, push notifications and PWA install cards were removed as low
+relevance for solo traders. Most plans allow one member.
+
 ## 11. PRICING SECTION
 
 Headline:
@@ -356,7 +347,7 @@ Include a comparison table beneath the cards.
 
 Clearly communicate that plan entitlements determine access to members, profiles, research runs and live trading capabilities.
 
-Payment providers supported:
+Payment providers supported (not listed on the homepage since 2026-12-14):
 - Stripe
 - Paystack
 - Coinbase
@@ -369,19 +360,20 @@ Do not invent unlimited usage, guaranteed returns or unsupported subscription be
 Headline:
 "Built Around Discipline, Not Promises."
 
-Create four trust-focused cards:
+Create three short trust-focused cards (merged from four on 2026-12-14; the old titles repeated
+the lifecycle, MT5, risk and portfolio sections):
 
-01 — STRUCTURED STRATEGY APPROVAL
-Strategies pass defined research and validation stages before activation.
+01 — CHECKED BEFORE IT TRADES
+Every strategy passes research, backtest, validation, and paper trading first. Beacon judges it
+by its value to your whole portfolio.
 
-02 — EXECUTION SEPARATION
-Broker connectivity and order execution are handled by a dedicated Windows worker.
+02 — YOUR BROKER STAYS SEPARATE
+The web app never talks to your broker. A worker on your Windows computer sends orders to
+MetaTrader 5.
 
-03 — RISK-AWARE OPERATIONS
-Pre-trade checks and emergency controls help manage trading exposure.
-
-04 — PORTFOLIO-LEVEL EVALUATION
-Strategies are evaluated based on their contribution to the broader portfolio.
+03 — RISK CONTROLS ON EVERY TRADE
+Each trade gets pre-trade checks, stop-loss and take-profit plans, and an emergency halt that
+stops new entries only.
 
 Include an appropriate financial risk disclaimer.
 
@@ -391,19 +383,17 @@ Never promise profits, guaranteed returns, risk-free trading or investment succe
 
 Create an elegant accordion interface.
 
-Questions:
+Eight questions (cut from twelve on 2026-12-14; "What is Beacon?", MT5 compatibility and the
+Windows requirement merge into one answer, and backtesting versus paper trading merges into the
+validation answer):
 
 - What is Beacon?
-- Is Beacon compatible with MetaTrader 5?
+- Does Beacon use AI and machine learning?
 - Do I need a Windows computer to execute trades?
 - How does automated trading work?
-- What trading strategies does Beacon support?
 - What is strategy validation?
-- What is the difference between backtesting and paper trading?
-- Can I manage multiple trading strategies?
 - How does Beacon protect my trading operations?
 - What subscription plans are available?
-- Can I manage a team?
 - Does Beacon guarantee trading profits?
 
 Answers should be concise, transparent and technically accurate.
@@ -416,15 +406,10 @@ Headline:
 
 "Your Next Trading Evolution Starts Here."
 
-Description:
-
-"Research smarter. Validate strategies. Manage risk. Execute with Beacon."
+One line and one button (shortened 2026-12-14; the old description line repeated the hero):
 
 CTA:
 Get Started for Free
-
-Secondary:
-Explore the Platform
 
 Include a subtle glowing Beacon brand symbol.
 
@@ -545,16 +530,16 @@ stop, do not work around it.
 **Structure**
 - [ ] Sticky navigation with Platform, Features, Strategy Research, Pricing, Documentation.
 - [ ] Sign In and a blue Get Started button.
-- [ ] Hero in two columns, with the eyebrow, headline, two CTAs and three value points.
-- [ ] Platform section with exactly six feature cards, using the given copy.
+- [ ] Hero in two columns, with the eyebrow, headline, two CTAs and three value points (AI Strategy Research, Machine-Learning Risk Models, Automated MT5 Execution).
+- [ ] Platform summary removed 2026-12-14 (it repeated the sections below it). Hero value list names the AI capabilities.
 - [ ] Five-stage strategy lifecycle, wired as one flow.
 - [ ] Research and analytics section with the listed charts.
 - [ ] Risk section with the emergency halt panel: entries halted, positions managed, exits enabled.
 - [ ] MT5 architecture diagram with the six nodes in order, user on top, broker at the bottom.
-- [ ] Team and workspace section with a management preview.
+- [ ] Short team and workspace section: four roles and workspace separation only (preview cards cut 2026-12-14).
 - [ ] Four pricing cards, then a comparison table.
-- [ ] Four trust cards and a risk disclaimer.
-- [ ] FAQ accordion with all twelve questions.
+- [ ] Three short trust cards and a risk disclaimer (merged 2026-12-14).
+- [ ] FAQ accordion with the eight questions in section 13, including the AI and machine-learning answer.
 - [ ] Final call to action with the beacon symbol.
 - [ ] Four-column footer with the copyright and the risk line.
 
@@ -564,7 +549,7 @@ stop, do not work around it.
 - [ ] Sample dashboard data marked as illustrative.
 
 **Honesty**
-- [ ] No profit promises, no guaranteed returns, no fake clients, no invented features.
+- [ ] No profit promises, no guaranteed returns, no fake clients, no invented features. AI and machine-learning claims are owner-confirmed shipped features (2026-12-14).
 - [ ] Pricing matches `app/services/plans.py`. PAPER free, TRADER $49, DESK $149, ENTERPRISE custom.
 - [ ] The web tier never appears to talk to a broker directly.
 - [ ] Emergency halt is shown as stopping new entries only.

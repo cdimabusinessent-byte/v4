@@ -132,20 +132,24 @@ def test_public_pages_render_without_login():
     assert home.status_code == 200
     assert "Sign In" in home.text
     assert "Explore the Platform" in home.text
-    assert "Everything Your Trading Workflow Needs." in home.text
-    for title in ("Intelligent Trading", "Advanced Research", "Portfolio Intelligence", "Automated Execution", "Risk Management", "Team Collaboration"):
-        assert title in home.text
+    # The six-card platform summary was cut as repetitive. The sections
+    # below it carry the same facts with more detail.
+    assert "Everything Your Trading Workflow Needs." not in home.text
+    assert 'class="feature-card"' not in home.text
     assert "dedicated Windows execution worker" in home.text
+    assert "AI Strategy Research" in home.text and "Machine-Learning Risk Models" in home.text
     assert "Every Strategy Earns Its Place." in home.text
-    assert "structured strategy development and deployment process" in home.text
+    assert "Each strategy passes five gates." in home.text
     for title in ("Research", "Backtesting", "Validation", "Paper Trading", "Active"):
         assert title in home.text
-    assert "must demonstrate value to the overall portfolio" in home.text
+    assert "must improve your portfolio before it trades live" in home.text
+    assert "AI models and RSI signals build candidate strategies" in home.text
+    assert "data it has not seen" in home.text
     for number in ("Stage 01", "Stage 02", "Stage 03", "Stage 04", "Stage 05"):
         assert number in home.text
     assert "Don&rsquo;t Just Test Strategies. Understand Them." in home.text
-    assert "Go beyond basic historical performance with research tools designed to evaluate strategy robustness." in home.text
-    for label in ("Historical backtest results", "Walk-forward performance", "Monte Carlo simulation ranges", "Drawdown analysis", "Risk-adjusted returns", "Strategy reliability assessment", "Portfolio contribution"):
+    assert "Machine learning tests each strategy on data it has not seen." in home.text
+    for label in ("Historical backtest results", "Walk-forward performance", "Monte Carlo simulation ranges", "Drawdown analysis", "Portfolio contribution"):
         assert label in home.text
     assert "Illustrative analytics." in home.text
     assert "Sample figures only. They are not a promise of future results." in home.text
@@ -182,10 +186,14 @@ def test_public_pages_render_without_login():
     for highlight in ("Dedicated execution worker", "Queued trading instructions", "Separated web and execution responsibilities", "Automated order processing"):
         assert highlight in home.text
     assert "One Platform. Multiple Traders. Complete Visibility." in home.text
-    assert "Organize trading operations with dedicated workspaces, team permissions and centralized management." in home.text
+    assert "Each workspace keeps its own team and work." in home.text
     team_text = home.text.split('id="team"', 1)[1].split('id="pricing"', 1)[0]
-    for label in ("Workspace management", "One workspace per team", "Invitations", "In-app notices", "Push notifications"):
+    # Short team section: roles stay. The four preview cards (invitations,
+    # notices, push) were cut as low relevance for solo traders.
+    for label in ("Workspace management",):
         assert label in team_text
+    for gone in ("Invitations", "In-app notices", "Push notifications", "Personal access"):
+        assert gone not in team_text, f"cut team detail must stay cut: {gone!r}"
     for role in ("Owner.", "Admin.", "Trader.", "Viewer."):
         assert role in team_text
     assert "Illustrative workspace." in team_text
@@ -209,7 +217,7 @@ def test_public_pages_render_without_login():
         "For traders and teams managing more advanced operations.",
         "For organizations requiring customized access and commercial arrangements.",
         "Compare plans",
-        "Stripe", "Paystack", "Coinbase", "custom payment gateway",
+        # Payment gateway list cut from the homepage pricing note.
     ):
         assert plan_text in pricing
     # Guard: homepage pricing cannot drift from app/services/plans.py.
@@ -340,20 +348,21 @@ def test_public_pages_render_without_login():
     assert "Built Around Discipline, Not Promises." in home.text
     trust = home.text.split('id="trust"', 1)[1] if 'id="trust"' in home.text else ""
     assert trust, "trust section id missing"
-    for number, title, body in (
-        ("01", "Structured Strategy Approval", "Strategies pass defined research and validation stages before activation."),
-        ("02", "Execution Separation", "Broker connectivity and order execution are handled by a dedicated Windows worker."),
-        ("03", "Risk-Aware Operations", "Pre-trade checks and emergency controls help manage trading exposure."),
-        ("04", "Portfolio-Level Evaluation", "Strategies are evaluated based on their contribution to the broader portfolio."),
+    # Trust cards merged from four to three short cards. The old titles
+    # repeated the lifecycle, MT5 and risk sections.
+    for title, body in (
+        ("Checked before it trades", "Every strategy passes research, backtest, validation, and paper trading first."),
+        ("Your broker stays separate", "The web app never talks to your broker."),
+        ("Risk controls on every trade", "Each trade gets pre-trade checks, stop-loss and take-profit plans"),
     ):
-        assert number in trust, f"trust card {number} missing"
         assert title in trust, f"trust card {title!r} missing"
         assert body in trust, f"trust card {title!r} body drifted"
+    assert trust.count('class="trust-card"') == 3, "trust must hold three short cards"
     assert "Trading foreign exchange involves significant risk." in trust
     assert "Past performance does not guarantee future results" in trust
     for banned in ("guaranteed returns", "risk-free trading", "guarantee profits"):
         assert banned not in trust.lower(), f"trust section must not promise results: {banned!r}"
-    # FAQ (brief section 13): all twelve questions, in order, as keyboard-
+    # FAQ (brief section 13): the eight questions, in order, as keyboard-
     # friendly accordion buttons. Answers start visible server-side; JS
     # folds them, so without it nothing is hidden behind a dead button.
     assert 'id="faq"' in home.text, "faq section id missing"
@@ -361,16 +370,12 @@ def test_public_pages_render_without_login():
     assert faq, "faq section missing"
     faq_questions = (
         "What is Beacon?",
-        "Is Beacon compatible with MetaTrader 5?",
+        "Does Beacon use AI and machine learning?",
         "Do I need a Windows computer to execute trades?",
         "How does automated trading work?",
-        "What trading strategies does Beacon support?",
         "What is strategy validation?",
-        "What is the difference between backtesting and paper trading?",
-        "Can I manage multiple trading strategies?",
         "How does Beacon protect my trading operations?",
         "What subscription plans are available?",
-        "Can I manage a team?",
         "Does Beacon guarantee trading profits?",
     )
     positions = []
@@ -378,8 +383,8 @@ def test_public_pages_render_without_login():
         assert question in faq, f"faq question missing: {question!r}"
         positions.append(faq.index(question))
     assert positions == sorted(positions), "faq questions must appear in brief order"
-    assert faq.count('class="faq-button"') == 12, "faq must have twelve accordion buttons"
-    for number in range(1, 13):
+    assert faq.count('class="faq-button"') == 8, "faq must have eight accordion buttons"
+    for number in range(1, 9):
         assert f'aria-controls="faq-a{number}"' in faq, f"faq button {number} must control its panel"
         assert f'id="faq-a{number}"' in faq, f"faq panel {number} missing"
     assert "faq-a1\" hidden" not in faq, "without JavaScript the faq answers must stay visible"
@@ -393,10 +398,11 @@ def test_public_pages_render_without_login():
     # Final call to action and footer (brief sections 14-15).
     assert 'id="get-started"' in home.text, "cta section id missing"
     assert "Your Next Trading Evolution Starts Here." in home.text
-    assert "Research smarter. Validate strategies. Manage risk. Execute with Beacon." in home.text
+    assert "Research smarter. Validate strategies. Manage risk. Execute with Beacon." not in home.text
     assert "Get Started for Free" in home.text
     assert 'href="/login">Get Started for Free</a>' in home.text
-    assert 'href="#platform" id="cta-explore"' in home.text and 'href="#features" id="hero-explore"' in home.text, "both Explore buttons must carry their phone ids"
+    assert 'href="#research" id="hero-explore"' in home.text, "Explore must point at the research section"
+    assert 'href="#features"' not in home.text and 'id="cta-explore"' not in home.text, "the cut platform section and second CTA button must stay gone"
     assert 'class="cta-mark"' in home.text, "cta must carry the glowing beacon symbol"
     footer = home.text.split("<footer", 1)[1] if "<footer" in home.text else ""
     assert footer, "footer missing"
@@ -433,7 +439,7 @@ def test_public_pages_render_without_login():
     # auto-swipe selector includes it, so it moves by itself.
     assert ".trust-grid::-webkit-scrollbar" in marketing_css, "trust strip must have a thin phone scrollbar"
     assert "flex: 0 0 min(82vw, 340px)" in marketing_css, "trust cards must size as strip cards on phones"
-    assert '".feature-grid, .lifecycle-rail, .trust-grid, .price-grid"' in marketing_js, "auto-swipe must include the trust and pricing card strips"
+    assert '".lifecycle-rail, .trust-grid, .price-grid"' in marketing_js, "auto-swipe must include the trust and pricing card strips"
     assert "#hero-explore" not in marketing_js, "Explore must stay a plain anchor; no reveal code"
     # Pricing cards strip + collapsed team and table: cards scroll,
     # the table does not move and its extra rows stay collapsed.
@@ -457,9 +463,10 @@ def test_public_pages_render_without_login():
     assert "closeOtherCollapsibles" in marketing_js, "opening any collapsible must close the open ones"
     assert "registerCollapsible" in marketing_js, "every collapsible must register in the one-open rule"
     assert 'detail.hidden = true' in marketing_js, "folded sections must start hidden with JavaScript"
-    for section_id in ("features", "research", "analytics", "risk", "mt5", "team", "pricing", "trust", "faq"):
+    for section_id in ("research", "analytics", "risk", "mt5", "team", "pricing", "trust", "faq"):
         assert f'id="{section_id}"' in home.text, f"section {section_id} must stay in the page"
-    assert home.text.index('class="hero-m"') < home.text.index('class="platform-m"') < home.text.index('class="cta-m"')
+    assert 'id="features"' not in home.text, "the cut platform section must stay cut"
+    assert home.text.index('class="hero-m"') < home.text.index('class="lifecycle-m"') < home.text.index('class="cta-m"')
     # The footer lives in one shared file. The marketing base, /pricing and
     # /login all include it. Home must not carry its own copy.
     home_template = (Path(__file__).resolve().parent.parent / "app" / "templates" / "marketing" / "home.html").read_text(encoding="utf-8")

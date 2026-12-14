@@ -87,7 +87,8 @@ def test_pricing_page_is_public_and_lists_every_plan() -> None:
             assert 'class="price-grid"' in page.text and 'class="price-table"' in page.text
             assert 'href="/login"' in page.text, "every plan button must still go to the backend sign-in"
             assert page.text.count('href="/login"') >= 5
-            assert 'href="/#platform"' in page.text and 'href="/#features"' in page.text and 'href="/#research"' in page.text, "header section links must point at the home page so they work from /pricing"
+            assert 'href="/#platform"' in page.text and 'href="/#research"' in page.text, "header section links must point at the home page so they work from /pricing"
+            assert 'href="/#features"' not in page.text, "the cut platform section must not be linked"
     finally:
         db.close()
 

@@ -291,7 +291,7 @@
      moves the strip on its own every few seconds.
      It stops when the user touches it, when the tab is hidden, when the
      strip is off screen, and when the user asks for less motion. */
-  var strips = document.querySelectorAll(".feature-grid, .lifecycle-rail, .trust-grid, .price-grid");
+  var strips = document.querySelectorAll(".lifecycle-rail, .trust-grid, .price-grid");
   var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (!reduceMotion && strips.length) {
     var timers = [];
