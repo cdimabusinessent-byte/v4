@@ -215,6 +215,17 @@ Tasks:
 
 ### Phase C — Offline awareness and notifications
 
+**Status (2026-12-14): STARTED.**
+
+Shipped so far:
+
+- an offline banner that appears when the browser loses the connection, with a Retry button; it hides again when the connection returns;
+- write actions (`button[data-action]`) are disabled while offline, and their previous state is restored on reconnect; nothing is queued or replayed;
+- an expired-session banner when an API call returns 401. It puts the current route in `?next=` so sign-in returns the operator to the same page, and it does not replay the failed call;
+- the login screen only follows `next` values that are local paths on this origin.
+
+Still open: a reconnect re-check that reuses the last safe GET, and push.
+
 **Goal:** app-grade continuity without weakening trading safety.
 
 Tasks:

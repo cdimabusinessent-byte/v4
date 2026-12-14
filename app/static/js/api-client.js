@@ -13,6 +13,10 @@
       const detail = typeof responseBody === "object" ? responseBody.detail || JSON.stringify(responseBody) : responseBody;
       const error = new Error(detail || `Request failed (${response.status})`);
       error.status = response.status;
+      if (response.status === 401) {
+        // The page keeps its route; the user signs in again and reloads.
+        window.dispatchEvent(new CustomEvent("beacon:session-expired"));
+      }
       throw error;
     }
     return responseBody;

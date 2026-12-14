@@ -9,6 +9,8 @@
     const body = await response.json();
     if (!response.ok) { result.textContent = body.detail || "Sign in failed."; return; }
     sessionStorage.setItem("beacon.csrfToken", body.csrf_token);
-    window.location.assign("/");
+    const next = new URLSearchParams(window.location.search).get("next") || "";
+    // Stay on this origin and never replay a mutation; only open a safe path.
+    window.location.assign(next.startsWith("/") && !next.startsWith("//") ? next : "/");
   });
 })();

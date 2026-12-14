@@ -52,6 +52,17 @@ def test_offline_page_is_public() -> None:
     assert "No connection" in response.text
 
 
+def test_offline_and_session_banners_are_wired() -> None:
+    client = _client()
+    script = client.get("/static/js/connection.js")
+    assert script.status_code == 200
+    assert "beacon:session-expired" in script.text
+    assert "data-net-retry" in script.text
+    markup = Path("app/templates/base.html").read_text(encoding="utf-8")
+    assert 'id="net-banner"' in markup
+    assert 'id="session-banner"' in markup
+
+
 def test_security_headers_and_cache_policy() -> None:
     client = _client()
     page = client.get("/login")
