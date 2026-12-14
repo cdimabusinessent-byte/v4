@@ -81,6 +81,7 @@ from app.services.tenant_runtime import TenantRuntimeService
 from app.services.trading import TradingService
 from app.services.strategy_governance import StrategyGovernanceService, StrategyLifecycle
 from app.services.bot_runtime import (
+    _BILLING_MAINTENANCE_LOCK_KEY,
     NoStoreMiddleware,
     _background_billing_maintenance_loop,
     _background_reconciliation_loop,

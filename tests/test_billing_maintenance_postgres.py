@@ -23,10 +23,8 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import sessionmaker
 
-from app.main import (
-    _BILLING_MAINTENANCE_LOCK_KEY,
-    run_billing_maintenance_once,
-)
+from app.main import run_billing_maintenance_once
+from app.services.bot_runtime import _BILLING_MAINTENANCE_LOCK_KEY
 from app.models import Subscription, Tenant, TenantEntitlement
 from app.services.plans import apply_plan
 from app.services.tenancy import set_database_tenant
@@ -44,7 +42,7 @@ from types import SimpleNamespace
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from app.main import _billing_maintenance_run_lock, run_billing_maintenance_once
+from app.services.bot_runtime import _billing_maintenance_run_lock, run_billing_maintenance_once
 
 assert not _billing_maintenance_run_lock.locked()
 
