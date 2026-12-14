@@ -1,3 +1,10 @@
+## 2026-12-14 — Platform section with six feature cards
+
+- `marketing/home.html` gains the Platform section (brief section 5): the headline "Everything Your Trading Workflow Needs.", its description, and exactly six cards in the given order — Intelligent Trading, Advanced Research, Portfolio Intelligence, Automated Execution, Risk Management, Team Collaboration. Each card has a line icon and the brief's copy. The copy names the Windows execution worker for MT5 and says nothing about profits.
+- `marketing.css` holds the section: `.platform-m`, `.section-head`, `.feature-grid`, `.feature-card`. Three columns on a wide screen, two below 1080 px, one below 640 px. Hover lifts the card, lights the top edge and recolours the icon tile. The animation stops under `prefers-reduced-motion`.
+- The section carries `id="features"` and `scroll-margin-top`, so the nav "Features" link and the hero "Explore the Platform" button land below the sticky header. The Platform link still lands on the hero (`#platform`).
+- Evidence: `test_public_pages_render_without_login` now checks the headline, all six card titles and the execution-worker line. 9 tests pass (the two public-home tests and `test_route_security_matrix.py`), exit 0. The page was opened in the browser: 6 cards in 3 columns at 1280 px, 1 column at 390 px with no sideways scroll. The mobile dashboard preview keeps its detail behind one button.
+
 ## 2026-12-14 — Home redirect, phone menu and a shorter dashboard preview
 
 - `GET /` no longer redirects on a cookie alone. `home_page` now checks the token with `MobileAuthService.get_session_context`, redirects only for a live session, and clears a dead cookie. Before this, an expired cookie sent the visitor to the Command Center, which answered "Invalid or expired session".

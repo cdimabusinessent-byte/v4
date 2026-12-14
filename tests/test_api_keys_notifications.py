@@ -131,6 +131,10 @@ def test_public_pages_render_without_login():
     assert home.status_code == 200
     assert "Sign In" in home.text
     assert "Explore the Platform" in home.text
+    assert "Everything Your Trading Workflow Needs." in home.text
+    for title in ("Intelligent Trading", "Advanced Research", "Portfolio Intelligence", "Automated Execution", "Risk Management", "Team Collaboration"):
+        assert title in home.text
+    assert "dedicated Windows execution worker" in home.text
     status = client.get("/status")
     assert status.status_code == 200
     body = status.json()
