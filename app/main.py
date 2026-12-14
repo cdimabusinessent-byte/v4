@@ -23,6 +23,7 @@ from starlette.middleware.httpsredirect import HTTPSRedirectMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api.auth import build_auth_router
+from app.api.push import build_push_router
 from app.api.administration import build_administration_router
 from app.api.dependencies import (
     _build_auth_rate_limit_key,
@@ -561,6 +562,13 @@ def create_app() -> FastAPI:
         )
     )
     app.include_router(build_pwa_router())
+    app.include_router(
+        build_push_router(
+            read_dependency=require_current_principal,
+            write_dependency=require_csrf,
+            database_dependency=get_db,
+        )
+    )
     _configure_http_middleware(app, settings)
 
     @app.get("/login", response_class=HTMLResponse, include_in_schema=False)

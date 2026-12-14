@@ -215,7 +215,7 @@ Tasks:
 
 ### Phase C — Offline awareness and notifications
 
-**Status (2026-12-14): STARTED.**
+**Status (2026-12-14): IMPLEMENTED, real-device push check open.**
 
 Shipped so far:
 
@@ -226,7 +226,9 @@ Shipped so far:
 
 - when the connection returns, the page re-reads itself with a safe GET (`cache: no-store`, same origin, no body). Only nodes marked `data-recheck` change, so form text, focus and scroll stay as the operator left them. A freshness line shows the check time and whether values changed; a 401 on that read opens the session-expired banner. No action is replayed. Data tables and the safety banner refresh too: table rows are replaced and their phone card labels and the typed filter text are re-applied. A table whose rows hold their own controls is left alone, because a replaced row would lose its handlers.
 
-Still open: push notifications.
+- web push is built: a device opts in from the More sheet, subscriptions are stored against user, tenant and session, and a wake-up makes the service worker fetch a short generic list over the cookie session. The push message itself is empty, so no balance, ticket or strategy detail ever travels through a push service. Alerts are revoked on logout and when a push service answers 404/410. **OPEN — real delivery:** notification display could not be proven here, because the cloud browser denies notification permission to the service worker. On the test device the server stored the subscription (FCM endpoint, tenant, user and session) and the worker fetched `/api/push/pending` correctly, but no notification was shown. Run this on a real phone install before release gate P5.
+
+Still open: a real-device push delivery test, and the Phase D store-wrapper decision gate.
 
 **Goal:** app-grade continuity without weakening trading safety.
 

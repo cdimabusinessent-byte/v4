@@ -46,6 +46,7 @@
   <script src="/static/js/app-shell.js" defer></script>
   <script src="/static/js/pwa.js" defer></script>
   <script src="/static/js/connection.js" defer></script>
+  <script src="/static/js/push.js" defer></script>
   {% block head %}{% endblock %}
 </head>
 <body data-workspace="{{ active_page }}" data-compat-refresh="void refreshStatus();">
@@ -128,6 +129,10 @@
           {% endfor %}
         </ul>
       </nav>
+      <section class="more-sheet-alerts" aria-label="Alerts">
+        <h3>Device alerts</h3>
+        <div data-push-panel></div>
+      </section>
       <p class="more-sheet-user">Signed in as {{ current_principal.display_name }} · {{ current_principal.role | replace('_', ' ') }}</p>
     </div>
   </div>

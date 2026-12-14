@@ -39,7 +39,11 @@ def test_service_worker_is_served_from_the_root_scope() -> None:
     assert "javascript" in response.headers["content-type"]
     assert response.headers["service-worker-allowed"] == "/"
     assert response.headers["cache-control"] == "no-cache"
-    assert "beacon-static-v3" in response.text
+    assert "beacon-static-v4" in response.text
+    # Push wake-ups fetch a generic list; the worker shows a notification.
+    assert 'addEventListener("push"' in response.text
+    assert "showNotification" in response.text
+    assert "/api/push/pending" in response.text
     assert "/api/" in response.text
     # Static assets use network-first so a deployed CSS change is never stale.
     assert "Network first so deployed CSS" in response.text

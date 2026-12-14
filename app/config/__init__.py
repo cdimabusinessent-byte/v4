@@ -127,6 +127,10 @@ class Settings(BaseSettings):
     saas_cookie_name: str = "beacon_session"
     saas_cookie_secure: bool = False
     saas_csrf_signing_key: str = ""
+    # Web push. The public key is safe to send to the browser; the private key is a secret.
+    push_vapid_public_key: str = ""
+    push_vapid_private_key: str = ""
+    push_vapid_subject: str = "mailto:ops@localhost"
     saas_worker_lease_seconds: int = 60
     legacy_control_api_enabled: bool = True
     saas_platform_admin_enabled: bool = False

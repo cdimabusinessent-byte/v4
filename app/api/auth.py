@@ -18,6 +18,7 @@ from app.api.dependencies import (
 from app.database import get_db
 from app.models import TenantAuditEvent, TenantPrivacyRequest
 from app.schemas import MobileAuthLoginRequest, MobileAuthRegisterRequest
+from app.services import push as push_service
 from app.services.tenancy import record_tenant_audit
 
 
@@ -76,6 +77,7 @@ def build_auth_router(
         raw_token = request.cookies.get(request.app.state.settings.saas_cookie_name, "")
         if raw_token:
             auth.revoke_session(db, raw_token)
+        push_service.revoke_for_session(db, getattr(principal, "session_id", None))
         response = JSONResponse({"status": "logged_out"})
         response.delete_cookie(request.app.state.settings.saas_cookie_name, path="/")
         return response

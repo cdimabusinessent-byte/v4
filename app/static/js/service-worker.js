@@ -1,5 +1,5 @@
 /* Beacon service worker: static assets only. Private pages and APIs never enter the cache. */
-const CACHE = "beacon-static-v3";
+const CACHE = "beacon-static-v4";
 const PRECACHE = [
   "/offline",
   "/static/css/tokens.css",
@@ -23,6 +23,40 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("message", (event) => {
   if (event.data === "SKIP_WAITING") self.skipWaiting();
+});
+
+// The push payload stays empty on purpose. The worker asks the app for a short,
+// generic list over the cookie session, so no private value sits in a push message.
+self.addEventListener("push", (event) => {
+  event.waitUntil((async () => {
+    let items = [];
+    try {
+      const response = await fetch("/api/push/pending", { credentials: "same-origin", cache: "no-store" });
+      if (response.ok) items = (await response.json()).items || [];
+    } catch (error) {
+      items = [];
+    }
+    const first = items[0];
+    await self.registration.showNotification("Beacon", {
+      body: first ? first.message : "Open Beacon to review the current state.",
+      icon: "/static/icons/beacon-192.png",
+      badge: "/static/icons/beacon-192.png",
+      tag: "beacon-alert",
+      data: { url: first?.url || "/" },
+    });
+  })());
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = new URL(event.notification.data?.url || "/", self.location.origin).href;
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const client of windows) {
+      if (client.url === target) return client.focus();
+    }
+    return self.clients.openWindow(target);
+  })());
 });
 
 self.addEventListener("fetch", (event) => {
