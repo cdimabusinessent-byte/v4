@@ -108,12 +108,11 @@ class StrategyGovernanceService:
                 "lifecycle_stage": row.lifecycle_stage,
                 "enabled_for_signals": row.enabled_for_signals,
                 "status_reason": row.status_reason,
-                "latest_scorecard": {
-                    "status": "INSUFFICIENT_EVIDENCE",
-                    "strategy_id": row.strategy_id,
-                    "sample_size": int(samples.get(row.strategy_id, 0)),
-                    "message": "Platform scorecards are not exposed to tenants. Only this tenant's measured outcomes are counted.",
-                },
+                "latest_scorecard": self._insufficient_scorecard(
+                    row.strategy_id,
+                    int(samples.get(row.strategy_id, 0)),
+                    "Platform scorecards are not exposed to tenants. Only this tenant's closed trades are counted.",
+                ),
                 "updated_at": row.updated_at.isoformat() if row.updated_at else None,
             }
             for row in rows
@@ -240,6 +239,15 @@ class StrategyGovernanceService:
             if scorecard.improves_portfolio is not True:
                 raise ValueError(f"{stage} scorecard has not demonstrated positive marginal portfolio contribution.")
 
+    @staticmethod
+    def _insufficient_scorecard(strategy_id: str, sample_size: int, message: str) -> dict[str, Any]:
+        return {
+            "status": "INSUFFICIENT_EVIDENCE",
+            "strategy_id": strategy_id,
+            "sample_size": sample_size,
+            "message": message,
+        }
+
     def _serialize_registry(self, db: Session, row: StrategyRegistry) -> dict[str, Any]:
         latest = db.scalar(
             select(StrategyScorecard)
@@ -247,12 +255,15 @@ class StrategyGovernanceService:
             .order_by(desc(StrategyScorecard.evaluated_at), desc(StrategyScorecard.id))
             .limit(1)
         )
-        scorecard = self._serialize_scorecard(latest) if latest else {
-            "status": "INSUFFICIENT_EVIDENCE",
-            "strategy_id": row.strategy_id,
-            "sample_size": 0,
-            "message": "No measured backtest, validation, paper, or live returns have been submitted.",
-        }
+        scorecard = (
+            self._serialize_scorecard(latest)
+            if latest
+            else self._insufficient_scorecard(
+                row.strategy_id,
+                0,
+                "No measured backtest, validation, paper, or live returns have been submitted.",
+            )
+        )
         return {
             "strategy_id": row.strategy_id,
             "display_name": row.display_name,

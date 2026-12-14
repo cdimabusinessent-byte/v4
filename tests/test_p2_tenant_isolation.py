@@ -363,48 +363,52 @@ def test_tenant_projection_shows_strategy_mandate_without_platform_scorecards() 
                 improves_portfolio=True,
             )
         )
+        def _trade(tenant_id: str, side: str, status: str) -> Trade:
+            return Trade(
+                tenant_id=tenant_id,
+                symbol="EURUSD",
+                side=side,
+                quantity=1.0,
+                price=1.1,
+                quote_amount=1.1,
+                rsi_value=50.0,
+                signal=side,
+                status=status,
+            )
+
+        def _attribution(trade: Trade, tenant_id: str, status: str, realized_pnl: float | None) -> StrategyTradeAttribution:
+            return StrategyTradeAttribution(
+                tenant_id=tenant_id,
+                entry_trade_id=trade.id,
+                strategy_id="trend-following",
+                signal_action=trade.side,
+                raw_confidence=0.6,
+                allocation_weight=0.5,
+                calibrated_probability=0.6,
+                regime="trend",
+                timeframe="1h",
+                status=status,
+                realized_pnl=realized_pnl,
+            )
+
+        closed_a, open_a, closed_threadless, closed_b = (
+            _trade("tenant-a", "BUY", "CLOSED"),
+            _trade("tenant-a", "BUY", "OPEN"),
+            _trade("tenant-a", "SELL", "CLOSED"),
+            _trade("tenant-b", "SELL", "CLOSED"),
+        )
+        db.add_all([closed_a, open_a, closed_threadless, closed_b])
+        db.flush()
         db.add_all(
             [
-                # Tenant A: one closed trade with a result, one still open.
-                StrategyTradeAttribution(
-                    tenant_id="tenant-a",
-                    entry_trade_id=1,
-                    strategy_id="trend-following",
-                    signal_action="BUY",
-                    raw_confidence=0.6,
-                    allocation_weight=0.5,
-                    calibrated_probability=0.6,
-                    regime="trend",
-                    timeframe="1h",
-                    status="CLOSED",
-                    realized_pnl=1.5,
-                ),
-                StrategyTradeAttribution(
-                    tenant_id="tenant-a",
-                    entry_trade_id=2,
-                    strategy_id="trend-following",
-                    signal_action="BUY",
-                    raw_confidence=0.6,
-                    allocation_weight=0.5,
-                    calibrated_probability=0.6,
-                    regime="trend",
-                    timeframe="1h",
-                    status="OPEN",
-                ),
+                # Tenant A: one closed trade with a result.
+                _attribution(closed_a, "tenant-a", "CLOSED", 1.5),
+                # Still open, so it never counts.
+                _attribution(open_a, "tenant-a", "OPEN", None),
+                # Closed without a realized result, so it never counts.
+                _attribution(closed_threadless, "tenant-a", "CLOSED", None),
                 # Another tenant's closed trade never counts.
-                StrategyTradeAttribution(
-                    tenant_id="tenant-b",
-                    entry_trade_id=3,
-                    strategy_id="trend-following",
-                    signal_action="SELL",
-                    raw_confidence=0.6,
-                    allocation_weight=0.5,
-                    calibrated_probability=0.6,
-                    regime="trend",
-                    timeframe="1h",
-                    status="CLOSED",
-                    realized_pnl=-0.5,
-                ),
+                _attribution(closed_b, "tenant-b", "CLOSED", -0.5),
             ]
         )
         db.commit()
