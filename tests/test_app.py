@@ -1649,7 +1649,10 @@ def test_create_app_applies_cors_and_trusted_host_settings() -> None:
             assert preflight.status_code == 200
             assert preflight.headers["access-control-allow-origin"] == "https://app.example.com"
 
-            bad_host = client.get("/health", headers={"host": "evil.example.com"})
+            # /health ignores the host, because the platform probe sends the
+            # Machine's own address. Every other path keeps the strict check.
+            assert client.get("/health", headers={"host": "evil.example.com"}).status_code == 200
+            bad_host = client.get("/pricing", headers={"host": "evil.example.com"})
             assert bad_host.status_code == 400
     finally:
         for key, value in original_env.items():

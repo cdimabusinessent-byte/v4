@@ -15,6 +15,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from starlette.middleware.httpsredirect import HTTPSRedirectMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from app.trusted_host import PlatformProbeTrustedHostMiddleware
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -256,7 +258,7 @@ def _configure_http_middleware(app: FastAPI, settings: Settings) -> None:
         app.add_middleware(HTTPSRedirectMiddleware)
 
     if settings.effective_trusted_hosts:
-        app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.effective_trusted_hosts)
+        app.add_middleware(PlatformProbeTrustedHostMiddleware, allowed_hosts=settings.effective_trusted_hosts)
 
     if settings.gzip_minimum_size > 0:
         app.add_middleware(GZipMiddleware, minimum_size=max(100, int(settings.gzip_minimum_size)))
