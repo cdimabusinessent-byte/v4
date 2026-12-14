@@ -35,6 +35,7 @@ self.addEventListener("push", (event) => {
     try {
       const response = await fetch("/api/push/pending", { credentials: "same-origin", cache: "no-store" });
       if (response.ok) items = (await response.json()).items || [];
+      console.info("Beacon push wake-up: received %d alert(s)", items.length);
     } catch (error) {
       items = [];
     }
