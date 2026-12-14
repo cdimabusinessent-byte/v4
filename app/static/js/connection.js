@@ -5,37 +5,47 @@
   const netBanner = document.querySelector("#net-banner");
   const sessionBanner = document.querySelector("#session-banner");
   const sessionLink = document.querySelector("[data-session-signin]");
-  function lockActions(flag) {
-    document.querySelectorAll("button[data-action]").forEach((button) => {
+  const actions = () => document.querySelectorAll("button[data-action]");
+
+  // One lock reason per button: "offline" or "session". An expired session wins,
+  // because reconnecting must not re-enable actions that need a new sign-in.
+  function lockActions(reason) {
+    actions().forEach((button) => {
+      if (button.dataset.lockedBy) {
+        if (reason !== "session" || button.dataset.lockedBy === "session") return;
+        button.dataset.lockedBy = "session";
+        button.removeAttribute("title");
+        return;
+      }
       // A button that is disabled on purpose stays disabled; a busy one is mid-request.
       if (button.disabled && button.getAttribute("aria-busy") !== "true") return;
-      button.dataset[flag] = "true";
+      button.dataset.lockedBy = reason;
       button.disabled = true;
     });
   }
 
-  function unlockActions(flag) {
-    document.querySelectorAll("button[data-action]").forEach((button) => {
-      if (button.dataset[flag] !== "true") return;
-      delete button.dataset[flag];
-      if (button.dataset.lockedByOffline !== "true" && button.dataset.lockedBySession !== "true") button.disabled = false;
+  function unlockActions(reason) {
+    actions().forEach((button) => {
+      if (button.dataset.lockedBy !== reason) return;
+      delete button.dataset.lockedBy;
+      button.disabled = false;
     });
   }
 
   function showOffline() {
     if (netBanner) netBanner.hidden = false;
-    lockActions("lockedByOffline");
-    document.querySelectorAll("button[data-action]").forEach((button) => {
-      if (button.dataset.lockedByOffline === "true") button.title = "Unavailable while offline.";
+    lockActions("offline");
+    actions().forEach((button) => {
+      if (button.dataset.lockedBy === "offline") button.title = "Unavailable while offline.";
     });
   }
 
   function hideOffline() {
     if (netBanner) netBanner.hidden = true;
-    document.querySelectorAll("button[data-action]").forEach((button) => {
-      if (button.dataset.lockedByOffline === "true") button.removeAttribute("title");
+    actions().forEach((button) => {
+      if (button.dataset.lockedBy === "offline") button.removeAttribute("title");
     });
-    unlockActions("lockedByOffline");
+    unlockActions("offline");
   }
 
   function showSessionExpired() {
@@ -46,7 +56,7 @@
         sessionLink.href = `/login?next=${encodeURIComponent(next)}`;
       }
     }
-    lockActions("lockedBySession");
+    lockActions("session");
   }
 
   function notice(text) {
@@ -69,12 +79,10 @@
   }, true);
 
   window.addEventListener("beacon:offline-blocked", (event) => notice(event.detail?.message || "No connection."));
-
-  netBanner?.querySelector("[data-net-retry]")?.addEventListener("click", () => window.location.reload());
-
   window.addEventListener("offline", showOffline);
   window.addEventListener("online", hideOffline);
   window.addEventListener("beacon:session-expired", showSessionExpired);
+  netBanner?.querySelector("[data-net-retry]")?.addEventListener("click", () => window.location.reload());
 
   if (navigator.onLine === false) showOffline();
 })();

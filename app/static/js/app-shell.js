@@ -16,7 +16,7 @@
     finally {
       button.removeAttribute("aria-busy");
       // Keep the lock if offline or an expired session disabled the button meanwhile.
-      if (button.dataset.lockedByOffline !== "true" && button.dataset.lockedBySession !== "true") button.disabled = false;
+      if (!button.dataset.lockedBy) button.disabled = false;
     }
   }
   document.querySelectorAll("[data-action=run-cycle]").forEach((button) => button.addEventListener("click", () => guarded(button, async () => {
