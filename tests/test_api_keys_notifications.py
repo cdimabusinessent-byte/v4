@@ -437,6 +437,12 @@ def test_public_pages_render_without_login():
         assert own.count('{% include "marketing/footer.html" %}') == 1, f"{template_name} must include the shared footer once"
         assert own.index("</main>") < own.index('{% include "marketing/footer.html" %}'), f"{template_name} footer must sit after the content"
         assert "/static/css/marketing.css" in own, f"{template_name} must load the footer styles"
+    # /pricing uses the marketing shell now. Its own old style sheets must
+    # stay off, and its plan buttons must still reach the backend.
+    pricing_template = (Path(__file__).resolve().parent.parent / "app" / "templates" / "pricing.html").read_text(encoding="utf-8")
+    assert 'class="site"' in pricing_template
+    assert "tokens.css" not in pricing_template and "base.css" not in pricing_template and "components.css" not in pricing_template and "pages.css" not in pricing_template, "/pricing must use marketing styles only"
+    assert 'href="/login"' in pricing_template
     pricing_page = client.get("/pricing")
     assert pricing_page.status_code == 200
     assert pricing_page.text.count('<footer class="site-footer">') == 1, "/pricing must show exactly one footer"

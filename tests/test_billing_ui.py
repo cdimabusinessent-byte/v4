@@ -77,6 +77,17 @@ def test_pricing_page_is_public_and_lists_every_plan() -> None:
                 assert spec.name in page.text
             assert "$49" in page.text
             assert "Live broker execution" in page.text
+            # Marketing look: the page shell now matches the marketing site.
+            # The old app-shell style sheets must stay off this page.
+            assert 'class="site"' in page.text, "pricing must use the marketing page shell"
+            assert "marketing.css" in page.text
+            assert "tokens.css" not in page.text and "base.css" not in page.text and "components.css" not in page.text and "pages.css" not in page.text, "old app-shell styles must not load on /pricing"
+            assert 'class="site-header"' in page.text and 'class="site-footer"' in page.text
+            assert "Choose Your Trading Environment." in page.text
+            assert 'class="price-grid"' in page.text and 'class="price-table"' in page.text
+            assert 'href="/login"' in page.text, "every plan button must still go to the backend sign-in"
+            assert page.text.count('href="/login"') >= 5
+            assert 'aria-current="page"' in page.text
     finally:
         db.close()
 

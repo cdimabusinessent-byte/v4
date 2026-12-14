@@ -7,70 +7,118 @@
   <meta name="description" content="Beacon membership plans. Paper is free. Trader and Desk unlock live execution, portfolio research and exports.">
   <link rel="icon" href="/static/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="/static/favicon.png" sizes="64x64" type="image/png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/static/icons/beacon-apple-180.png">
   <title>Plans · {{ settings.app_name }}</title>
-  <link rel="stylesheet" href="/static/css/tokens.css">
-  <link rel="stylesheet" href="/static/css/base.css">
-  <link rel="stylesheet" href="/static/css/components.css">
-  <link rel="stylesheet" href="/static/css/pages.css">
   <link rel="stylesheet" href="/static/css/marketing.css">
 </head>
-<body>
-<main class="page pricing-page" id="main-content">
-  <header class="page-heading">
-    <div>
-      <div class="eyebrow">{{ settings.app_name }}</div>
-      <h1>Plans</h1>
-      <p>Every plan reads the same data and keeps exits open. Paid plans unlock live execution, more accounts, portfolio research and exports.</p>
+<body class="site">
+<header class="site-header" id="site-header">
+  <div class="m-container nav-inner">
+    <a class="m-brand" href="/" aria-label="Beacon home">
+      <img class="m-brand__mark" src="/static/icons/beacon-mark.png" alt="" width="34" height="34">
+      <span class="m-brand__name">Beacon</span>
+    </a>
+    <nav class="nav-links" aria-label="Main">
+      <a href="/#platform">Platform</a>
+      <a href="/#features">Features</a>
+      <a href="/#research">Strategy Research</a>
+      <a href="/pricing" aria-current="page">Pricing</a>
+      <a href="/docs">Documentation</a>
+    </nav>
+    <div class="nav-actions">
+      <a class="nav-signin" href="/login">Sign In</a>
+      <a class="btn-m btn-m--primary" href="/login">Get Started</a>
     </div>
-    <div class="button-row">
-      <a class="btn" href="/login">Sign in</a>
+    <div class="nav-compact">
+      <a class="btn-m btn-m--primary btn-m--sm" href="/login">Get Started</a>
+      <button class="nav-toggle" type="button" id="nav-toggle" aria-expanded="false" aria-controls="mobile-menu" aria-label="Open menu">
+        <span class="nav-toggle__bars" aria-hidden="true"><span></span><span></span><span></span></span>
+      </button>
     </div>
-  </header>
+  </div>
+</header>
 
-  <section class="price-grid" aria-label="Plans">
-    {% for item in plans %}
-    <article class="price-card{% if item.code == 'TRADER' %} price-card--featured{% endif %}">
-      <h2>{{ item.name }}</h2>
-      <div class="price-card__amount">{% if item.code == 'ENTERPRISE' %}Custom{% elif item.price_cents %}${{ '%.0f'|format(item.price_cents / 100) }}<span class="muted"> / month</span>{% else %}Free{% endif %}</div>
-      <ul class="price-card__list">
-        <li>{{ item.limits.get('max_profiles', '—') }} MT5 profiles</li>
-        <li>{{ item.limits.get('max_active_workers', '—') }} active worker{{ '' if item.limits.get('max_active_workers') == 1 else 's' }}</li>
-        <li>{{ item.limits.get('max_members', '—') }} member{{ '' if item.limits.get('max_members') == 1 else 's' }}</li>
-        <li>{{ item.limits.get('research_runs_per_month', '—') }} research runs / month</li>
-        <li>{{ 'Live execution included' if 'exec.live' in item.features else 'Paper execution only' }}</li>
-      </ul>
-      <a class="btn btn--primary" href="/login">{% if item.code == 'ENTERPRISE' %}Contact support{% else %}Start with {{ item.name }}{% endif %}</a>
-    </article>
-    {% endfor %}
+<div class="menu-sheet" id="mobile-menu" hidden>
+  <div class="menu-sheet__scrim" data-menu-close></div>
+  <div class="menu-sheet__panel" role="dialog" aria-modal="true" aria-labelledby="menu-sheet-title">
+    <div class="menu-sheet__head">
+      <span class="menu-sheet__title" id="menu-sheet-title">Beacon</span>
+      <button class="menu-sheet__close" type="button" data-menu-close aria-label="Close menu">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12"/><path d="m18 6-12 12"/></svg>
+      </button>
+    </div>
+    <nav class="menu-sheet__nav" aria-label="Mobile main">
+      <a href="/#platform"><span>Platform</span><small>Overview and workflow</small></a>
+      <a href="/#features"><span>Features</span><small>Research, execution and risk</small></a>
+      <a href="/#research"><span>Strategy Research</span><small>Backtests, walk-forward, Monte Carlo</small></a>
+      <a href="/pricing"><span>Pricing</span><small>Paper, Trader, Desk, Enterprise</small></a>
+      <a href="/docs"><span>Documentation</span><small>Setup and API reference</small></a>
+    </nav>
+    <div class="menu-sheet__actions">
+      <a class="btn-m" href="/login">Sign In</a>
+      <a class="btn-m btn-m--primary" href="/login">Get Started</a>
+    </div>
+    <p class="menu-sheet__note">Start free with Paper trading. Live execution stays off until you turn it on.</p>
+  </div>
+</div>
+
+<main id="main-content">
+  <section class="pricing-m">
+    <div class="m-container">
+      <div class="section-head section-head--center">
+        <span class="eyebrow-m">{{ settings.app_name }} plans</span>
+        <h1 class="section-title" id="pricing-heading">Choose Your Trading Environment.</h1>
+        <p class="section-lede">Every plan reads the same data and keeps exits open. Paid plans unlock live execution, more accounts, portfolio research and exports.</p>
+      </div>
+
+      <div class="price-grid">
+        {% for item in plans %}
+        <article class="price-card{% if item.code == 'TRADER' %} price-card--featured{% endif %}">
+          {% if item.code == 'TRADER' %}<span class="price-card__badge">Recommended</span>{% elif item.code == 'DESK' %}<span class="price-card__badge price-card__badge--alt">For teams</span>{% endif %}
+          <h2 class="price-card__name">{{ item.name }}</h2>
+          <p class="price-card__desc">{% if item.code == 'PAPER' %}For exploring Beacon and developing strategies.{% elif item.code == 'TRADER' %}For individual traders looking for advanced trading tools.{% elif item.code == 'DESK' %}For traders and teams managing more advanced operations.{% else %}For organizations requiring customized access and commercial arrangements.{% endif %}</p>
+          <div class="price-card__amount">{% if item.code == 'ENTERPRISE' %}Custom{% elif item.price_cents %}${{ '%.0f'|format(item.price_cents / 100) }}<span class="price-card__per"> / month</span>{% else %}Free{% endif %}</div>
+          <ul class="price-card__list">
+            <li><strong>{{ item.limits.get('max_profiles', '—') }}</strong> MT5 profiles</li>
+            <li><strong>{{ item.limits.get('max_active_workers', '—') }}</strong> active worker{{ '' if item.limits.get('max_active_workers') == 1 else 's' }}</li>
+            <li><strong>{{ item.limits.get('max_members', '—') }}</strong> member{{ '' if item.limits.get('max_members') == 1 else 's' }}</li>
+            <li><strong>{{ item.limits.get('research_runs_per_month', '—') }}</strong> research runs / month</li>
+            <li>{{ 'Live execution included' if 'exec.live' in item.features else 'Paper execution only' }}</li>
+          </ul>
+          <a class="btn-m{% if item.code == 'ENTERPRISE' %} price-card__cta{% else %} btn-m--primary price-card__cta{% endif %}" href="/login">{% if item.code == 'ENTERPRISE' %}Contact support{% else %}Start with {{ item.name }}{% endif %}</a>
+        </article>
+        {% endfor %}
+      </div>
+
+      <div class="price-table-shell">
+        <table class="price-table">
+          <caption class="price-table__caption">Feature by plan. A locked feature always names the plan that unlocks it.</caption>
+          <thead>
+            <tr>
+              <th scope="col">Feature</th>
+              {% for item in plans %}<th scope="col">{{ item.name }}</th>{% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for feature, label in feature_labels.items() %}{% if feature != 'strategies.publish' %}
+            <tr>
+              <th scope="row">{{ label }}</th>
+              {% for item in plans %}
+              <td>{% if feature in item.features %}<span class="price-check" aria-label="Included">Included</span>{% else %}<span class="price-dash" aria-label="Not included">—</span>{% endif %}</td>
+              {% endfor %}
+            </tr>
+            {% endif %}{% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <p class="pricing-note">Prices are launch prices in USD, before tax. Enterprise is a contract; ask support. A 14-day trial of a paid plan is planned with billing.</p>
+      <p class="pricing-note"><a href="/login">Sign in to Beacon</a></p>
+    </div>
   </section>
-
-  <section class="panel">
-    <header class="panel-header"><div><h2 class="panel-title">Feature by plan</h2><div class="panel-subtitle">A locked feature always names the plan that unlocks it.</div></div></header>
-    <div class="table-shell">
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>Feature</th>
-            {% for item in plans %}<th>{{ item.name }}</th>{% endfor %}
-          </tr>
-        </thead>
-        <tbody>
-          {% for feature, label in feature_labels.items() %}{% if feature != 'strategies.publish' %}
-          <tr>
-            <td><strong>{{ label }}</strong></td>
-            {% for item in plans %}
-            <td>{% if feature in item.features %}<span class="badge badge--healthy">Included</span>{% else %}<span class="muted">—</span>{% endif %}</td>
-            {% endfor %}
-          </tr>
-          {% endif %}{% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <p class="muted">Prices are launch prices in USD, before tax. Enterprise is a contract; ask support. A 14-day trial of a paid plan is planned with billing.</p>
-  <p><a href="/login">Sign in to Beacon</a></p>
 </main>
 {% include "marketing/footer.html" %}
+<script src="/static/js/marketing.js" defer></script>
 </body>
 </html>
