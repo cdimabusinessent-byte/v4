@@ -58,3 +58,9 @@ pytest-cache-files-*/
 
 # Live test scripts (hold no secrets, but keep out of the repo)
 live_profile_check.py
+
+# Local profile save script (reads the ignored credentials file)
+save_exness_profile.py
+
+# Local profile re-save script (reads .env.local key)
+resave_exness_profile.py
