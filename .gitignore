@@ -62,9 +62,9 @@ live_profile_check.py
 # Local profile save script (reads the ignored credentials file)
 save_exness_profile.py
 
-# Values to paste into the Render dashboard (database URLs, host lists).
+# Values to paste into the host dashboard (database URLs, host lists).
 # The app does not read this file; keep the secrets out of the repo.
-.env.render
+.env.deploy
 
 # Local profile re-save script (reads .env.local key)
 resave_exness_profile.py

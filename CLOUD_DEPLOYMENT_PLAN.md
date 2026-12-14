@@ -10,7 +10,11 @@
 
 > **2026-12-13 scale note:** the long-run choice and the Netlify removal are recorded in [`SCALE_GROWTH_PLAN.md`](SCALE_GROWTH_PLAN.md). In short: keep Supabase, and replace Netlify with Cloudflare in front of the container host, because Netlify meters proxied API traffic as bandwidth and our cookies need one origin. Netlify stays in this plan as the **current** front door until removal step N4; the preferred end state is one hostname on the container.
 
-> **2026-12-13 web host:** [`render.yaml`](render.yaml) is a ready blueprint for the container host on Render. It builds the repo `Dockerfile`, uses `$PORT`, polls `/health`, and sets the production values the app demands at startup (secure cookie, CSRF key of 32+ characters, queued MT5 execution, `LEGACY_CONTROL_API_ENABLED=false` — it defaults to **true**, so a production deploy fails at startup without it — and no migrations from the web role). Every other host works the same way from the same image; the file only saves setup time on Render.
+> **2026-12-14 web host: Fly.io, not Render.** [`fly.toml`](fly.toml) is the container host config. It builds the repo `Dockerfile`, uses `$PORT`, checks `/health`, and sets the production values the app demands at startup (secure cookie, CSRF key of 32+ characters, queued MT5 execution, `LEGACY_CONTROL_API_ENABLED=false` — it defaults to **true**, so a production deploy fails at startup without it — and no migrations from the web role). The four secrets are set with `fly secrets set`.
+>
+> Why the change: cost and sleep. A 512 MB Machine costs **$3.83/month** in Amsterdam, and the Free plan includes **$5 of use a month**, so one Machine costs **$0**. Render charges **$7/month** (`starter`) for a service that never sleeps, and its free plan sleeps after 15 idle minutes, which breaks login latency and the background loops. Fly runs in **Amsterdam (`ams`)**, a short hop from the Supabase project in Ireland. Nothing in the app is Fly-specific: the same image runs on Render, Railway or a VPS.
+>
+> **One Machine only.** `fly deploy` starts **two** Machines by default, which costs about **$7.66/month** and breaks the $5 allowance. Always deploy with `fly deploy --ha=false`, and run `fly machines list` to confirm one. Fly bills **the whole month** as soon as use passes $5, so a few cents over is not a few cents.
 
 > **2026-12-13 change:** Hugging Face Spaces is **removed** from the target stack. [`PORTABILITY_PLAN.md`](PORTABILITY_PLAN.md) now ships a `Dockerfile` and `compose.yaml`, so the web/API tier is a plain Linux container that runs on any host with a container runtime. That removes the reason for HF (a demo-tier, sleeping host) and lets you pick a host with a real SLA. Netlify stays as the public front door, and Supabase stays as the database.
 
@@ -330,7 +334,7 @@ Names only. Values are set in the platform secret store, never committed.
 | `LIVE_TRADING_ARMED` | `false` | `false` | `false` | `false` | Until P5 |
 | `AUTO_TRADING_ENABLED` | `false` | `false` | `false` | `false` | Web tier never self-schedules |
 | `LEGACY_CONTROL_API_ENABLED` | `true` | `false` | `false` | `false` | Fail closed |
-| `TRUSTED_HOSTS` | local hosts | testserver | `beacon.go4wealth.org,beacon-web-prod.onrender.com` | public domain + host hostname | Include both or every request 400s |
+| `TRUSTED_HOSTS` | local hosts | testserver | `beacon.go4wealth.org,beacon-go4wealth.fly.dev` | public domain + host hostname | Include both or every request 400s |
 | `CORS_ALLOWED_ORIGINS` | empty | empty | empty (same-origin proxy) | empty | Only if bypassing the proxy |
 | `CONTROL_API_KEY` | empty | test | staging secret | production secret | Not for tenant auth |
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | optional | none | staging bot | production bot | Rotate the old token |
@@ -428,13 +432,34 @@ Expect `{"status":"ok", ...}` without MetaTrader5 installed. Then repeat with th
 
 CI already builds the image on `production-readiness`. To deploy by tag, add a GHCR push step and give the host a pull token.
 
+### 12.1.1 Fly.io deploy
+
+```bash
+fly apps create beacon-go4wealth
+fly secrets set DATABASE_URL='postgresql+psycopg://beacon_app.<project-ref>:<password>@aws-1-eu-west-1.pooler.supabase.com:5432/postgres?sslmode=require'
+fly secrets set SAAS_CSRF_SIGNING_KEY='<32+ random characters>'
+fly secrets set MT5_PROFILE_ENCRYPTION_KEY='<existing Fernet key>'
+fly secrets set CONTROL_API_KEY='<random>'               # one call, or repeat
+fly deploy --ha=false                                    # one Machine, not two
+fly machines list                                        # expect exactly 1
+fly logs                                                 # watch the first start
+curl -fsS https://beacon-go4wealth.fly.dev/health
+```
+
+If a second Machine appears, run `fly scale count 1`. A second Machine doubles the bill to about $7.66/month and breaks the Free plan's $5.
+
+- Copy `MT5_PROFILE_ENCRYPTION_KEY` from the old host. A new key cannot read saved broker passwords.
+- `fly.toml` sets `auto_stop_machines = "off"`, so the Machine never sleeps. Do not change it: a cold start breaks login and stops the loops.
+- One Machine is enough for this tier. Add a second region only after the database is closer to the users.
+- Roll back with `fly releases` and `fly deploy --image <previous image>`.
+
 ### 12.2 Netlify site
 
 1. Create the site from the GitHub repo. Build command and publish directory come from `netlify.toml`.
-2. `netlify.toml` sets a default `WEB_TIER_ORIGIN` (`https://beacon-web-prod.onrender.com`, the `beacon-web-prod` service in `render.yaml`) for every context, so the build works with no UI setup. Set the variable in **Site configuration → Environment variables** to override the file for one context.
+2. `netlify.toml` sets a default `WEB_TIER_ORIGIN` (`https://beacon-go4wealth.fly.dev`, the app in `fly.toml`) for every context, so the build works with no UI setup. Set the variable in **Site configuration → Environment variables** to override the file for one context.
 3. Deploy previews must use the staging origin once a staging container exists; production uses the production origin. Never the reverse. Until then, previews inherit the default and the container's `TRUSTED_HOSTS` rejects them.
 4. Custom domain + TLS. The Netlify site answers on **`beacon.go4wealth.org`**; add it in Netlify under Domain management and let Netlify issue the certificate. Add HSTS after the domain is stable.
-5. The proxy forwards the browser `Host`, so set `TRUSTED_HOSTS` to `beacon.go4wealth.org,beacon-web-prod.onrender.com` (both names) and `CORS_ALLOWED_ORIGINS` to `https://beacon.go4wealth.org`. One missing name means 400 on every page.
+5. The proxy forwards the browser `Host`, so set `TRUSTED_HOSTS` to `beacon.go4wealth.org,beacon-go4wealth.fly.dev` (both names) and `CORS_ALLOWED_ORIGINS` to `https://beacon.go4wealth.org`. One missing name means 400 on every page.
 
 The build produces:
 

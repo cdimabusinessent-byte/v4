@@ -10,7 +10,7 @@
 #
 # WEB_TIER_ORIGIN is the web/API container. It is a public URL, not a secret.
 # The value below is the default for every deploy context. If you rename the
-# Render service, change this one line. A value set in the Netlify UI for a
+# Fly app, change this one line. A value set in the Netlify UI for a
 # single context overrides this default, so staging previews can point at a
 # staging container without touching this file.
 
@@ -22,10 +22,8 @@
 
 [build.environment]
   PYTHON_VERSION = "3.12"
-  # The Render service in render.yaml is named beacon-web-prod, so this is its
-  # URL. The older beacon-web hostname belongs to another Render account and
-  # serves a different app, so it must not be used here.
-  WEB_TIER_ORIGIN = "https://beacon-web-prod.onrender.com"
+  # The Fly app in fly.toml is named beacon-go4wealth, so this is its URL.
+  WEB_TIER_ORIGIN = "https://beacon-go4wealth.fly.dev"
 
 [context.production.environment]
   # Override here only if production needs a different origin (for example a

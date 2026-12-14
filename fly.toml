@@ -1,0 +1,88 @@
+# Web/API tier on Fly.io, built from the repo Dockerfile.
+#
+# Why Fly.io and not Render:
+#   * Cost. A 512 MB Machine costs $3.69/month in Ashburn and about $3.83/month
+#     in Amsterdam, which is the region below. Fly's Free plan includes $5 of
+#     use a month, so one Machine fits with room for about 55 GB of traffic.
+#     Render charges $7/month for a service that never sleeps, and its free
+#     plan sleeps after 15 idle minutes.
+#   * No sleep. A Machine stays up. The web tier runs background loops
+#     (reconciliation, billing maintenance) and a browser must not wait for a
+#     cold start.
+#   * Nothing in the app is Fly-specific. The same image runs on any container
+#     host; this file only saves setup time on Fly.
+#
+# Before the first deploy:
+#   1. Run deploy/supabase/bootstrap.sql on the Supabase project.
+#   2. Run `alembic upgrade head` as beacon_migrator.
+#   3. `fly apps create beacon-go4wealth`, then set the four secrets below.
+#   4. `fly deploy --ha=false`. The flag matters: plain `fly deploy` starts two
+#      Machines, which costs about $7.66 a month and breaks the $5 allowance.
+# The container stops at startup if a required production value is missing.
+
+app = "beacon-go4wealth"
+# Amsterdam. Frankfurt costs about 11% more for the same Machine, and both are
+# a short hop from the Supabase project in Ireland.
+primary_region = "ams"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "8080"
+  ENVIRONMENT = "production"
+  # Migrations run as beacon_migrator, not as the web role.
+  DATABASE_RUN_MIGRATIONS_ON_STARTUP = "false"
+  SAAS_AUTH_REQUIRED = "true"
+  SAAS_COOKIE_SECURE = "true"
+  SAAS_REGISTRATION_ENABLED = "false"
+  # Production refuses to start while the legacy control API is on.
+  LEGACY_CONTROL_API_ENABLED = "false"
+  # Production needs queued MT5 execution, so the web tier never trades.
+  EXECUTION_PROVIDER = "mt5"
+  MT5_EXECUTION_MODE = "queue"
+  LIVE_TRADING_ARMED = "false"
+  DRY_RUN = "true"
+  # Fly ends TLS at its edge, so the app must not redirect again.
+  HTTPS_REDIRECT_ENABLED = "false"
+  # The Netlify proxy forwards the browser Host, so list the public domain and
+  # the Fly hostname itself. A host that is not listed gets 400 on every page.
+  TRUSTED_HOSTS = "beacon.go4wealth.org,beacon-go4wealth.fly.dev"
+  CORS_ALLOWED_ORIGINS = "https://beacon.go4wealth.org"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Never stop the Machine for lack of traffic. A cold start breaks login
+  # latency, the proxy timeout, and the background loops.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "60s"
+    method = "GET"
+    path = "/health"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
+
+# One Machine, always. This file cannot set the count, so use the flag:
+#   fly deploy --ha=false      creates one Machine
+#   fly scale count 1          forces one Machine if a second exists
+#   fly machines list          shows the count
+# A second Machine doubles the bill to about $7.66/month, past the Free plan's
+# $5. Every extra cent over $5 makes Fly bill the whole month, so keep it at one.
+# Cost check: 512 MB in Amsterdam is about $3.83/month, plus $0.02 per GB of
+# outbound data. That leaves about $1.17, or about 55 GB of traffic, a month.
+
+# Secrets. Set them with `fly secrets set NAME=value`, never in this file:
+#   DATABASE_URL                - beacon_app session pooler URL, port 5432
+#   SAAS_CSRF_SIGNING_KEY       - 32 characters or more, or startup fails
+#   MT5_PROFILE_ENCRYPTION_KEY  - Fernet key. Copy the old one; do not
+#                                 regenerate it, or saved broker passwords
+#                                 cannot be read.
+#   CONTROL_API_KEY

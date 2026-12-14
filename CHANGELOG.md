@@ -1,3 +1,13 @@
+## 2026-12-14 — Web host moved from Render to Fly.io
+
+- `fly.toml` replaces `render.yaml`. It builds the repo `Dockerfile`, listens on port 8080 through `$PORT`, checks `/health` every 30 seconds, and sets `auto_stop_machines = "off"` so the Machine never sleeps. The four secrets stay out of the file: `DATABASE_URL`, `SAAS_CSRF_SIGNING_KEY`, `MT5_PROFILE_ENCRYPTION_KEY`, `CONTROL_API_KEY`.
+- Why: cost and sleep. A 512 MB Machine costs about $3.83 a month in Amsterdam, and the Free plan includes $5 of use a month, so the web tier costs $0. Render charges $7 a month for a service that never sleeps, and its free plan sleeps after 15 idle minutes. Sleep breaks login latency, the proxy timeout, and the reconcile and billing loops. Amsterdam is a short hop from the Supabase project in Ireland, and it costs less than Frankfurt.
+- One Machine only, on purpose. `fly deploy` starts two Machines by default, about $7.66 a month, which breaks the $5 allowance. The runbook now uses `fly deploy --ha=false` and checks `fly machines list`. `fly.toml` keeps `auto_stop_machines = "off"` and `min_machines_running = 1`, so the single Machine never sleeps. If use passes $5, Fly bills the whole month, not only the part above $5.
+- `netlify.toml` now points `WEB_TIER_ORIGIN` at `https://beacon-go4wealth.fly.dev`. `CLOUD_DEPLOYMENT_PLAN.md` has a Fly deploy runbook in §12.1.1, and the `TRUSTED_HOSTS` examples list the new host.
+- Removed: `render.yaml`, and `.github/workflows/keepalive.yml`, because a Fly Machine does not sleep, so the 10 minute wake-up ping has no job left.
+- The local secrets file is now `.env.deploy` (was `.env.render`). It is still in `.gitignore`, and the app does not read it.
+- Evidence: `fly.toml` parses with `tomllib`; `tools/netlify_build.py` writes `_redirects` with the new origin; the full SQLite suite passes, so the move changes config and docs only. Not done: no Fly app exists yet, so `https://beacon-go4wealth.fly.dev` does not answer.
+
 ## 2026-12-14 — Guard against RLS with no policy; Render values in one local file
 
 - New test `test_no_table_has_rls_without_a_policy` in `tests/test_postgres_rls.py`. It lists every table in the schema that has row level security turned on and no policy. It fails when the list is not empty. That state hides every row from `beacon_app` and blocks inserts, which is what broke startup on Supabase. The test runs on any host and on any new table, so a host trigger cannot bring the fault back without a red test. It needs the PostgreSQL job: `RUN_POSTGRES_TESTS=1`.
