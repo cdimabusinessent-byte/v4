@@ -8,7 +8,7 @@ from .risk import RiskControlState, RiskControlEvent, AccountRiskLedger, RiskDec
 from .strategy import StrategyRegistry, StrategyScorecard, StrategyTradeAttribution, ResearchExperiment
 from .execution import ExecutionRequest, BrokerFillJournal, BrokerPositionJournal, ExecutionCostObservation, ExecutionCostProfile
 from .operations import OperationalEvent, DeploymentEvidence, AlertDelivery, RestoreDrillRecord, SecretRotationRecord
-from .push import PushNotification, PushSubscription
+from .push import PushNotification, PushNotificationDelivery, PushSubscription
 
 __all__ = [
     "Base",
@@ -55,5 +55,6 @@ __all__ = [
     "SecretRotationRecord",
     # Push
     "PushNotification",
+    "PushNotificationDelivery",
     "PushSubscription",
 ]

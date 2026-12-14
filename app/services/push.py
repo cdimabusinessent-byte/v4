@@ -30,7 +30,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.models import PushNotification, PushSubscription
+from app.models import PushNotification, PushNotificationDelivery, PushSubscription
 
 logger = logging.getLogger("beacon.push")
 
@@ -280,20 +280,38 @@ def dispatch_for_user(
 
 
 def pending(db: Session, principal: Any) -> list[dict[str, Any]]:
-    """Undelivered notifications for this user, marked delivered once read."""
-    rows = db.scalars(
+    """Undelivered notifications for this user, recorded per user so broadcasts land once each."""
+    candidates = db.scalars(
         select(PushNotification)
         .where(
             PushNotification.tenant_id == principal.tenant_id,
-            PushNotification.delivered_at.is_(None),
             (PushNotification.user_id.is_(None)) | (PushNotification.user_id == principal.user_id),
         )
         .order_by(PushNotification.created_at.desc())
         .limit(5)
     ).all()
+    delivered_ids = {
+        row[0]
+        for row in db.execute(
+            select(PushNotificationDelivery.notification_id).where(
+                PushNotificationDelivery.tenant_id == principal.tenant_id,
+                PushNotificationDelivery.user_id == principal.user_id,
+            )
+        ).all()
+    }
     now = datetime.now(UTC)
     items = []
-    for row in rows:
+    for row in candidates:
+        if row.id in delivered_ids:
+            continue
+        db.add(
+            PushNotificationDelivery(
+                tenant_id=principal.tenant_id,
+                notification_id=row.id,
+                user_id=principal.user_id,
+                delivered_at=now,
+            )
+        )
         items.append(
             {
                 "id": row.id,
@@ -304,9 +322,6 @@ def pending(db: Session, principal: Any) -> list[dict[str, Any]]:
                 "created_at": row.created_at.isoformat(),
             }
         )
-        # A broadcast (no user) stays pending so every operator receives it once.
-        if row.user_id is not None:
-            row.delivered_at = now
     if items:
         db.commit()
     return items

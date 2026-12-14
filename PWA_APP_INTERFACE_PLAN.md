@@ -1,6 +1,6 @@
 # Beacon V4 — Installable App Interface (PWA) Plan
 
-**Status:** Phase A implemented 2026-12-14 (`e616ce4`); real-device verification pending. P0 passed 2026-12-09; P1 passed 2026-12-11; P2 passed on CI/local evidence 2026-12-11. Public installability stays gated until the P5 release gates pass. Phases B–D are not started.
+**Status:** Phase A implemented 2026-12-14 (`e616ce4`); Phase B implemented 2026-12-14; Phase C implemented 2026-12-14; Phase D decided PWA-only 2026-12-14. Real-device verification pending. P0 passed 2026-12-09; P1 passed 2026-12-11; P2 passed on CI/local evidence 2026-12-11. Public installability stays gated until the P5 release gates pass.
 **Created:** 2026-12-08
 **Baseline:** FastAPI + server-rendered Jinja UI, eight workspaces, session/CSRF auth, mobile monitoring mode
 **Related:** `PRODUCTION_READINESS_PLAN.md`, `ARCHITECTURE.md`, `MEMORY.md`, `SAAS_SECURITY.md`

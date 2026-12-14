@@ -48,3 +48,20 @@ class PushNotification(Base):
         DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True
     )
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+
+
+class PushNotificationDelivery(Base):
+    """One delivery record per (notification, user). Prevents broadcasts repeating forever."""
+
+    __tablename__ = "push_notification_deliveries"
+    __table_args__ = (
+        UniqueConstraint("notification_id", "user_id", name="uq_push_notification_delivery"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    notification_id: Mapped[int] = mapped_column(ForeignKey("push_notifications.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_users.id"), index=True)
+    delivered_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True
+    )
