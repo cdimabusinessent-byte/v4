@@ -13,7 +13,10 @@
 
 services:
   - type: web
-    name: beacon-web
+    # Not beacon-web: another Render account already owns that hostname, and
+    # Render hostnames are unique across all accounts. Keep this name and
+    # netlify.toml WEB_TIER_ORIGIN in step.
+    name: beacon-web-prod
     runtime: docker
     dockerfilePath: ./Dockerfile
     dockerContext: .
@@ -64,7 +67,7 @@ services:
         value: "true"
       # The Netlify proxy forwards the browser Host, so list the public domain
       # and the Render hostname itself. Example value:
-      #   beacon.go4wealth.org,beacon-web.onrender.com
+      #   beacon.go4wealth.org,beacon-web-prod.onrender.com
       # A host that is not listed gets 400 on every page.
       - key: TRUSTED_HOSTS
         sync: false

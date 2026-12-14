@@ -330,7 +330,7 @@ Names only. Values are set in the platform secret store, never committed.
 | `LIVE_TRADING_ARMED` | `false` | `false` | `false` | `false` | Until P5 |
 | `AUTO_TRADING_ENABLED` | `false` | `false` | `false` | `false` | Web tier never self-schedules |
 | `LEGACY_CONTROL_API_ENABLED` | `true` | `false` | `false` | `false` | Fail closed |
-| `TRUSTED_HOSTS` | local hosts | testserver | `beacon.go4wealth.org,beacon-web.onrender.com` | public domain + host hostname | Include both or every request 400s |
+| `TRUSTED_HOSTS` | local hosts | testserver | `beacon.go4wealth.org,beacon-web-prod.onrender.com` | public domain + host hostname | Include both or every request 400s |
 | `CORS_ALLOWED_ORIGINS` | empty | empty | empty (same-origin proxy) | empty | Only if bypassing the proxy |
 | `CONTROL_API_KEY` | empty | test | staging secret | production secret | Not for tenant auth |
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | optional | none | staging bot | production bot | Rotate the old token |
@@ -377,6 +377,22 @@ Because the passwords are read from session settings, the file stays safe to com
 - `pool_pre_ping=True` is already set in `app/database.py`. Keep the pool at 5–10 for one small web tier; confirm the plan's connection limit.
 - Long migrations may need a direct connection and a longer statement timeout.
 
+### 11.2.1 Supabase specifics (seen on the first real deploy)
+
+- Use the session pooler on port 5432. For the West EU Ireland project the host is
+  `aws-1-eu-west-1.pooler.supabase.com`; `aws-0` resolves but answers
+  "tenant/user not found".
+- Supabase turns on row-level security for every new table in `public` through its
+  `ensure_rls` event trigger. Tenant tables are fine, because their migrations add
+  the forced policy. Global tables (tenants, app_users, plans, strategy_registry and
+  the rest) get RLS with no policy, so `beacon_app` reads nothing and startup fails.
+  Revision `20261214_000033_global_tables_rls` turns RLS off where no policy exists.
+- `bootstrap.sql` grants `beacon_migrator` to the role that runs the script. The
+  `ALTER DEFAULT PRIVILEGES FOR ROLE` block needs membership, and the Supabase
+  `postgres` role is not a superuser.
+- Run migrations with the migrator URL in `MIGRATION_DATABASE_URL`. `alembic.ini`
+  must not pin a URL, or the run silently migrates the local SQLite file.
+
 ### 11.3 Verification and drift
 
 ```sql
@@ -415,10 +431,10 @@ CI already builds the image on `production-readiness`. To deploy by tag, add a G
 ### 12.2 Netlify site
 
 1. Create the site from the GitHub repo. Build command and publish directory come from `netlify.toml`.
-2. `netlify.toml` sets a default `WEB_TIER_ORIGIN` (`https://beacon-web.onrender.com`, the `beacon-web` service in `render.yaml`) for every context, so the build works with no UI setup. Set the variable in **Site configuration → Environment variables** to override the file for one context.
+2. `netlify.toml` sets a default `WEB_TIER_ORIGIN` (`https://beacon-web-prod.onrender.com`, the `beacon-web-prod` service in `render.yaml`) for every context, so the build works with no UI setup. Set the variable in **Site configuration → Environment variables** to override the file for one context.
 3. Deploy previews must use the staging origin once a staging container exists; production uses the production origin. Never the reverse. Until then, previews inherit the default and the container's `TRUSTED_HOSTS` rejects them.
 4. Custom domain + TLS. The Netlify site answers on **`beacon.go4wealth.org`**; add it in Netlify under Domain management and let Netlify issue the certificate. Add HSTS after the domain is stable.
-5. The proxy forwards the browser `Host`, so set `TRUSTED_HOSTS` to `beacon.go4wealth.org,beacon-web.onrender.com` (both names) and `CORS_ALLOWED_ORIGINS` to `https://beacon.go4wealth.org`. One missing name means 400 on every page.
+5. The proxy forwards the browser `Host`, so set `TRUSTED_HOSTS` to `beacon.go4wealth.org,beacon-web-prod.onrender.com` (both names) and `CORS_ALLOWED_ORIGINS` to `https://beacon.go4wealth.org`. One missing name means 400 on every page.
 
 The build produces:
 

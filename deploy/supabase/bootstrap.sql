@@ -72,6 +72,17 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO beacon_ap
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO beacon_app;
 
 -- Future objects created by the migrator must be usable by both roles.
+-- ALTER DEFAULT PRIVILEGES FOR ROLE needs membership in that role, and the
+-- Supabase postgres role is not a superuser, so it fails with 42501 without
+-- this grant. The executor created beacon_migrator, so it can join it.
+DO $$
+BEGIN
+    EXECUTE format('GRANT beacon_migrator TO %I', current_user);
+EXCEPTION WHEN others THEN
+    RAISE NOTICE 'Could not grant beacon_migrator to %: %', current_user, SQLERRM;
+END
+$$;
+
 ALTER DEFAULT PRIVILEGES FOR ROLE beacon_migrator IN SCHEMA public
     GRANT ALL PRIVILEGES ON TABLES TO beacon_migrator;
 ALTER DEFAULT PRIVILEGES FOR ROLE beacon_migrator IN SCHEMA public

@@ -22,8 +22,10 @@
 
 [build.environment]
   PYTHON_VERSION = "3.12"
-  # The Render service in render.yaml is named beacon-web, so this is its URL.
-  WEB_TIER_ORIGIN = "https://beacon-web.onrender.com"
+  # The Render service in render.yaml is named beacon-web-prod, so this is its
+  # URL. The older beacon-web hostname belongs to another Render account and
+  # serves a different app, so it must not be used here.
+  WEB_TIER_ORIGIN = "https://beacon-web-prod.onrender.com"
 
 [context.production.environment]
   # Override here only if production needs a different origin (for example a

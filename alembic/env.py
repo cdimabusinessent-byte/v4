@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from logging.config import fileConfig
 
 from alembic import context
@@ -18,7 +19,13 @@ target_metadata = Base.metadata
 
 
 def _database_url() -> str:
-    explicit_url = config.get_main_option("sqlalchemy.url")
+    # Migrations run as beacon_migrator, so they need their own URL. Without
+    # this, a hardcoded sqlalchemy.url in alembic.ini silently migrates the
+    # local SQLite file instead of the managed PostgreSQL database.
+    migration_url = os.environ.get("MIGRATION_DATABASE_URL", "").strip()
+    if migration_url:
+        return migration_url
+    explicit_url = (config.get_main_option("sqlalchemy.url") or "").strip()
     if explicit_url:
         return explicit_url
     return get_settings().database_url

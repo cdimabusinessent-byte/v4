@@ -144,6 +144,38 @@ def test_policy_manifest_matches_database(postgres_db):
 
 
 @pytest.mark.postgres
+def test_no_table_has_rls_without_a_policy(postgres_db):
+    """A table with RLS and no policy silently hides every row.
+
+    Supabase has an ``ensure_rls`` event trigger that turns RLS on for every
+    new table in the public schema. A global table (no ``tenant_id``) then gets
+    RLS with no policy, so ``beacon_app`` reads zero rows and cannot insert.
+    Migration ``20261214_000033_global_tables_rls`` turns that off. This test
+    fails if the state comes back, on any host, in any new table.
+    """
+    rows = postgres_db.execute(
+        text(
+            "SELECT c.relname "
+            "FROM pg_class c "
+            "JOIN pg_namespace n ON n.oid = c.relnamespace "
+            "WHERE n.nspname = current_schema() "
+            "AND c.relkind = 'r' "
+            "AND c.relrowsecurity "
+            "AND NOT EXISTS ("
+            "    SELECT 1 FROM pg_policies p "
+            "    WHERE p.schemaname = n.nspname AND p.tablename = c.relname"
+            ") "
+            "ORDER BY c.relname"
+        )
+    ).scalars().all()
+
+    assert rows == [], (
+        "These tables have row level security with no policy, so the app role "
+        f"cannot read or write them: {rows}"
+    )
+
+
+@pytest.mark.postgres
 def test_startup_rls_guard_accepts_non_bypass_app_role(postgres_db):
     """The production startup guard passes for the migrated beacon_app role."""
     settings = Settings(

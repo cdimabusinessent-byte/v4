@@ -1,3 +1,25 @@
+## 2026-12-14 — Guard against RLS with no policy; Render values in one local file
+
+- New test `test_no_table_has_rls_without_a_policy` in `tests/test_postgres_rls.py`. It lists every table in the schema that has row level security turned on and no policy. It fails when the list is not empty. That state hides every row from `beacon_app` and blocks inserts, which is what broke startup on Supabase. The test runs on any host and on any new table, so a host trigger cannot bring the fault back without a red test. It needs the PostgreSQL job: `RUN_POSTGRES_TESTS=1`.
+- The two database URLs moved out of the temporary folder into `v4/.env.render`, next to `TRUSTED_HOSTS` and `CORS_ALLOWED_ORIGINS` for the Render dashboard. The file is in `.gitignore`, and the app does not read it. The temporary file is deleted.
+- Evidence: `RUN_POSTGRES_TESTS=1 pytest tests/test_postgres_rls.py -q` → 7 passed on a fresh PostgreSQL 16 container with every migration. The same query on Supabase project `flojkhkojhqjhgtamihz` returned no rows, and 36 tables there have RLS, all with a policy.
+
+## 2026-12-14 — First Supabase deploy: three startup blockers fixed
+
+- Ran the real bootstrap on Supabase project `flojkhkojhqjhgtamihz` (West EU Ireland, pooler `aws-1-eu-west-1.pooler.supabase.com`, port 5432) and found three faults that only appear on a managed host.
+- `deploy/supabase/bootstrap.sql`: the `ALTER DEFAULT PRIVILEGES FOR ROLE beacon_migrator` block failed with 42501 because the executor (`postgres`) is not a superuser and not a member of that role. The script now grants `beacon_migrator` to the executing role first.
+- `alembic.ini` pinned `sqlalchemy.url = sqlite:///./beacon.db`, which wins over the environment, so `alembic upgrade head` silently migrated the local SQLite file. The line is now empty and `alembic/env.py` reads `MIGRATION_DATABASE_URL` first, then the ini value, then `DATABASE_URL`.
+- Supabase runs an `ensure_rls` event trigger that turns on row-level security for every new table in `public`. The global tables (tenants, app_users, plans, strategy_registry, ...) have no `tenant_id`, so they got RLS with no policy: `beacon_app` read zero rows and startup failed with `new row violates row-level security policy for table "strategy_registry"`. New revision `20261214_000033_global_tables_rls` turns RLS off only on tables that have no policy, so a tenant table can never be weakened.
+- Evidence: `alembic upgrade head` reached `20261214_000033` on the pooler. The database has 47 tables, 36 with forced tenant RLS, and 39 policies. The app then booted against that database with `ENVIRONMENT=production` and `beacon_app`: `/health` returned `{"status":"ok"}`, and `/`, `/login`, `/pricing` and `/static/css/tokens.css` returned 200 (`/api/status` 401 as expected without a session).
+- Not done: the Render service does not exist yet, so the live domain still points at the wrong origin.
+
+## 2026-12-14 — Render origin: move off the taken beacon-web hostname
+
+- Cause found: `netlify.toml` sent every request to `https://beacon-web.onrender.com`. That hostname belongs to a different Render account and serves a Next.js accessibility demo. Netlify was working as designed; the origin was wrong. Our app answers 404 on that host for `/health`, `/login` and `/static/css/tokens.css`.
+- `render.yaml` now names the service `beacon-web-prod`, and `netlify.toml` sets `WEB_TIER_ORIGIN = "https://beacon-web-prod.onrender.com"`. Render hostnames are unique across accounts, so a new name is the only fix. The `CLOUD_DEPLOYMENT_PLAN.md` examples match.
+- Evidence: `render.yaml` and `netlify.toml` parse. `tools/netlify_build.py` writes `_redirects` with the new origin (build inside `dist`). `https://beacon-web-prod.onrender.com` answered 404 on 2026-12-14, so the name is free.
+- Not done: the service does not exist yet. The steps are in the deployment plan: Supabase bootstrap, `alembic upgrade head`, then create the Blueprint service and paste its secrets in the Render dashboard. The live domain cannot serve this app until that service is healthy and Netlify is redeployed.
+
 ## 2026-12-14 — Beacon landing page at the signed-out home
 
 - The signed-out home page (`/`) is now a full landing page. It has a top bar with Plans, Privacy, Terms, Status and Sign in. It has a hero with the safety facts. It has the three main areas, the plans table from server data, and a safety section. A signed-in user still goes to the Command Center. No live numbers are shown. The page shows only catalog values and safety facts.
