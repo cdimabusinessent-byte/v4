@@ -407,9 +407,25 @@ def test_public_pages_render_without_login():
         assert link in footer, f"footer link {link!r} missing"
     assert 'href="/terms"' in footer
     assert 'href="/privacy"' in footer
-    assert 'href="#trust"' in footer
+    assert 'href="/#trust"' in footer
     assert "Copyright © 2026 Beacon. All rights reserved." in footer
     assert "Trading foreign exchange involves significant risk. Past performance does not guarantee future results." in footer
+    # The footer lives in the marketing base template. Home must not carry
+    # its own copy, so every page that extends the base gets one footer.
+    home_template = (Path(__file__).resolve().parent.parent / "app" / "templates" / "marketing" / "home.html").read_text(encoding="utf-8")
+    base_template = (Path(__file__).resolve().parent.parent / "app" / "templates" / "marketing" / "base.html").read_text(encoding="utf-8")
+    assert "<footer" not in home_template, "home must not carry a second footer"
+    assert base_template.count('<footer class="site-footer">') == 1, "base template must carry exactly one footer"
+    assert base_template.index("</main>") < base_template.index('<footer class="site-footer">') < base_template.index("<script")
+    assert 'href="/#faq"' in base_template and 'href="/#trust"' in base_template
+    assert 'href="#platform"' not in base_template.split('<footer', 1)[1].split('</footer>', 1)[0].replace('href="/#platform"', ''), "footer anchors must work from any marketing page"
+    # A bare page that extends the marketing base inherits the one footer.
+    from jinja2 import Environment, FileSystemLoader, TemplateNotFound
+    templates_dir = str(Path(__file__).resolve().parent.parent / "app" / "templates")
+    env = Environment(loader=FileSystemLoader(templates_dir))
+    bare_page = env.from_string('{% extends "marketing/base.html" %}{% block content %}<p>Bare page.</p>{% endblock %}').render()
+    assert bare_page.count('<footer class="site-footer">') == 1, "a page extending the base must get exactly one footer"
+    assert "Copyright © 2026 Beacon. All rights reserved." in bare_page
     status = client.get("/status")
     assert status.status_code == 200
     body = status.json()

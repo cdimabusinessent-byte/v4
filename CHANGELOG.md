@@ -1,3 +1,10 @@
+## 2026-12-14 — Footer in the marketing base; full suite green
+
+- The footer moved from `marketing/home.html` into `marketing/base.html`, after the main content and before the script tag. Every marketing page that extends the base now gets the one footer by itself. Home no longer carries its own copy, so the page cannot show two footers.
+- The footer links that jump to sections on the home page now point to `/#platform`, `/#features`, `/#research`, `/#faq` and `/#trust`. They work from the home page and from any other marketing page.
+- Honest limit: `/pricing` and `/login` do not extend the marketing base. They use their own templates, so they do not get this footer yet. The test proves the base gives one footer to a bare page that extends it, instead of claiming those two pages have it.
+- Evidence: the full suite passes, 462 passed and 19 skipped, exit 0. `node --check` passes on `marketing.js`, exit 0. A real request for `/` returned 200 with exactly one footer and the copyright line once. Browser at 390 px: one footer on the page, the CTA buttons stack at 327 px wide and 50 px high in a column, the footer grid is one 327 px column with the four groups stacked, the bottom row stacks, and there is no sideways scroll (page width equals client width, 375 px).
+
 ## 2026-12-14 — Final call to action and footer (brief sections 14–15)
 
 - Brief section 19 check: sections 3–13 are built, so only sections 14 and 15 remain unbuilt. Both are built now, which completes the section structure in the checklist.
