@@ -1,3 +1,9 @@
+## 2026-12-14 — Beacon landing page at the signed-out home
+
+- The signed-out home page (`/`) is now a full landing page. It has a top bar with Plans, Privacy, Terms, Status and Sign in. It has a hero with the safety facts. It has the three main areas, the plans table from server data, and a safety section. A signed-in user still goes to the Command Center. No live numbers are shown. The page shows only catalog values and safety facts.
+- Evidence: public-page, pricing and route-matrix tests pass (9 tests). Browser check on a local server at desktop and phone widths: the page renders in one column on a phone with no sideways scroll. The local `/` and `/pricing` and `/login` answers were 200. `/status` was operational.
+- Note: `https://beacon.go4wealth.org` and `https://beacon-web.onrender.com` currently show a different accessibility-demo page. That page is not served by this repo. This change does not fix the live address. The live address needs the Netlify and Render setup in the deployment plan.
+
 ## 2026-12-13 — P4.3 step 1: golden tests for trading.py
 
 - New `tests/test_trading_golden.py` (14 tests) pins current behavior for all six P4.3 areas before any code moves: snapshot fields (Binance and MT5), execution (dry-run buy and sell trade dictionaries with exact quantity, fee, and realized profit; MT5 lot-volume resolution), risk (the spread block message and full response), reconciliation (dry-run skip and the live Binance response), symbols (selection, volumes, rounding, and the four error messages), and backtesting (exact result keys, seeded MT5 metrics, Monte Carlo and trust values, and the portfolio correlation matrix).
