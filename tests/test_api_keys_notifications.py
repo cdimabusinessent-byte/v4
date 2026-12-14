@@ -410,36 +410,44 @@ def test_public_pages_render_without_login():
     assert 'href="/#trust"' in footer
     assert "Copyright © 2026 Beacon. All rights reserved." in footer
     assert "Trading foreign exchange involves significant risk. Past performance does not guarantee future results." in footer
-    # Phone home: only the hero, the final call to action and the footer
-    # show at first. The nine middle sections stay in the server HTML.
-    # The hiding rule needs the .js-mobile-home class on the body, which
-    # marketing.js adds at the top. Without JavaScript that class never
-    # appears, so every section shows and the Explore link still works
-    # as a normal anchor. Explore adds .mobile-full to reveal them.
-    # The page does not move by itself. On a wide screen the buttons
-    # keep their plain link action.
-    phone_prefix = "body.js-mobile-home:not(.mobile-full)"
-    phone_rule = f"{phone_prefix} .platform-m"
-    assert phone_rule in marketing_css, "phone rule must hide the middle sections when JavaScript runs"
-    for hidden_class in ("lifecycle-m", "analytics-m", "risk-m", "mt5-m", "team-m", "pricing-m", "trust-m", "faq-m"):
-        assert f"{phone_prefix} .{hidden_class}" in marketing_css, f"phone rule must hide .{hidden_class} when JavaScript runs"
-    assert f"{phone_prefix} .hero-m" not in marketing_css, "the hero must stay visible on phones"
-    assert f"{phone_prefix} .cta-m" not in marketing_css, "the final call to action must stay visible on phones"
-    # No unguarded hide: bare body selectors must not hide these classes.
-    # marketing.css holds exactly one rule for .platform-m in a media block
-    # apart from its base style; the phone rule must carry the guard.
-    assert "body:not(.mobile-full)" not in marketing_css, "phone hide must require the JavaScript class"
-    # The guard comes from the deferred marketing.js at the top of the file.
-    assert 'classList.add("js-mobile-home")' in marketing_js, "marketing.js must add the JavaScript mark"
-    assert marketing_js.index('classList.add("js-mobile-home")') < marketing_js.index('#hero-explore, #cta-explore'), "the JavaScript mark must appear before the phone-home logic"
-    assert marketing_css.index(phone_rule) > marketing_css.index(".site-footer"), "phone rule must sit after base styles so it wins"
-    phone_js = marketing_js.split("Phone home:")[-1] if "Phone home:" in marketing_js else ""
-    assert '"#hero-explore, #cta-explore"' in phone_js, "phone JS must bind both Explore buttons"
-    assert 'classList.add("mobile-full")' in phone_js, "clicking Explore must add the reveal class"
-    assert "scrollTo" not in phone_js and "scrollIntoView" not in phone_js, "Explore must not move the page by itself; the user scrolls by hand"
-    assert "getElementById(window.location.hash.slice(1))" in phone_js or "location.hash" in phone_js, "a deep link must reveal the middle sections"
+    # Mobile home: every middle section shows at once. There is no phone
+    # hiding rule, no early head script and no Explore reveal class.
+    # The Explore buttons keep their plain anchor links.
+    # The trust cards form a sideways phone strip, and the auto-swipe
+    # code moves that strip by itself, like the other phone strips.
+    assert "phone-home" not in marketing_css, "the phone hiding rule must be gone"
+    assert "js-mobile-home" not in marketing_css, "the phone hiding mark must be gone"
+    assert ":not(.mobile-full)" not in marketing_css, "no section may hide on phones"
+    assert "mobile-full" not in marketing_js, "the Explore reveal class must be gone"
+    assert "js-mobile-home" not in marketing_js, "marketing.js must not set a phone mark"
+    assert "marketing-early" not in home.text, "home must not load the early phone-home script"
+    assert not (Path(__file__).resolve().parent.parent / "app" / "static" / "js" / "marketing-early.js").exists(), "the early phone-home script file must be removed"
+    assert 'class="site phone-home"' not in home.text, "the home body must be plain site"
+    assert '<body class="site">' in home.text, "the home body must stay plain site"
+    # /pricing reuses .pricing-m and must show it on phones too.
+    pricing_body = client.get("/pricing").text
+    assert '<body class="site">' in pricing_body, "/pricing body must stay plain site"
+    assert 'class="pricing-m"' in pricing_body, "/pricing must keep its pricing section"
+    assert pricing_body.count('<footer class="site-footer">') == 1, "/pricing must show exactly one footer"
+    # Trust strip: phone CSS makes a sideways snap strip, and the
+    # auto-swipe selector includes it, so it moves by itself.
+    assert ".trust-grid::-webkit-scrollbar" in marketing_css, "trust strip must have a thin phone scrollbar"
+    assert "flex: 0 0 min(82vw, 340px)" in marketing_css, "trust cards must size as strip cards on phones"
+    assert '".feature-grid, .lifecycle-rail, .trust-grid, .price-grid"' in marketing_js, "auto-swipe must include the trust and pricing card strips"
+    assert "#hero-explore" not in marketing_js, "Explore must stay a plain anchor; no reveal code"
+    # Pricing cards strip + collapsed team and table: cards scroll,
+    # the table does not move and its extra rows stay collapsed.
+    # the team preview starts folded behind its button.
+    assert ".price-card:hover { transform: none; }" in marketing_css, "pricing strip must drop the hover lift on phones"
+    assert ".price-table-shell" not in marketing_js, "auto-swipe must not move the pricing table"
+    assert ".price-table { min-width: 0; font-size: 12.5px; }" in marketing_css, "pricing table must fit the phone width without moving"
+    assert 'id="team-head" hidden' in home.text, "team button row must start hidden (no-JS fallback)"
+    assert 'id="team-toggle" aria-expanded="false" aria-controls="team-detail"' in home.text, "team toggle must start collapsed"
+    assert 'id="team-detail"' in home.text, "team preview must carry the detail id"
+    assert 'getElementById("team-toggle")' in marketing_js, "JS must fold the team preview by default"
+    assert 'teamDetail.hidden = true' in marketing_js, "team preview must start hidden with JavaScript"
     for section_id in ("features", "research", "analytics", "risk", "mt5", "team", "pricing", "trust", "faq"):
-        assert f'id="{section_id}"' in home.text, f"hidden section {section_id} must stay in the page"
+        assert f'id="{section_id}"' in home.text, f"section {section_id} must stay in the page"
     assert home.text.index('class="hero-m"') < home.text.index('class="platform-m"') < home.text.index('class="cta-m"')
     # The footer lives in one shared file. The marketing base, /pricing and
     # /login all include it. Home must not carry its own copy.
@@ -450,7 +458,9 @@ def test_public_pages_render_without_login():
     assert footer_template.count('<footer class="site-footer">') == 1, "the shared footer file must carry exactly one footer"
     assert '<footer' not in base_template, "base must include the shared footer, not copy it"
     assert base_template.count('{% include "marketing/footer.html" %}') == 1
-    assert base_template.index("</main>") < base_template.index('{% include "marketing/footer.html" %}') < base_template.index("<script")
+    # The early head script is the first script in the file; the footer
+    # include must still sit before marketing.js (the deferred body script).
+    assert base_template.index("</main>") < base_template.index('{% include "marketing/footer.html" %}') < base_template.index('<script src="/static/js/marketing.js"')
     assert 'href="/#faq"' in footer_template and 'href="/#trust"' in footer_template
     assert 'href="#platform"' not in footer_template.replace('href="/#platform"', ''), "footer anchors must work from any marketing page"
     # A bare page that extends the marketing base inherits the one footer.

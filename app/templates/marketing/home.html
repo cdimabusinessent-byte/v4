@@ -611,7 +611,14 @@
       <p class="section-lede">Organize trading operations with dedicated workspaces, team permissions and centralized management.</p>
     </div>
 
-    <div class="team-panel reveal" aria-label="Illustrative workspace management preview">
+    <div class="team-head reveal" id="team-head" hidden>
+      <button class="analytics-toggle" type="button" id="team-toggle" aria-expanded="false" aria-controls="team-detail">
+        <span id="team-toggle-label">Show team and workspace detail</span>
+        <svg class="analytics-toggle__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+    </div>
+
+    <div class="team-panel reveal" id="team-detail" aria-label="Illustrative workspace management preview">
       <div class="dash-head">
         <span class="dash-head__title"><span class="dash-orb" aria-hidden="true"></span>Workspace management</span>
         <span class="dash-head__tag">Illustrative</span>

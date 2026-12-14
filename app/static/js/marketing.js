@@ -5,11 +5,6 @@
 (function () {
   "use strict";
 
-  /* Mark that JavaScript runs, before anything else. The phone-home CSS
-     rule hides the middle sections only under this class. Without
-     JavaScript the class never appears, so all sections stay visible. */
-  document.body.classList.add("js-mobile-home");
-
   var header = document.getElementById("site-header");
   if (header) {
     var setScrolled = function () {
@@ -171,11 +166,37 @@
     });
   }
 
-  /* Auto-swipe: on a phone the Platform cards and the lifecycle stages sit
-     in a swipe strip. This moves the strip on its own every few seconds.
+  /* Team section: the management preview starts folded. With JavaScript
+     this shows the button and hides the preview. Without JavaScript
+     the button stays hidden and the preview stays visible. */
+  var teamToggle = document.getElementById("team-toggle");
+  var teamDetail = document.getElementById("team-detail");
+  var teamHead = document.getElementById("team-head");
+  var teamLabel = document.getElementById("team-toggle-label");
+  if (teamToggle && teamDetail && teamHead) {
+    teamHead.hidden = false;
+    teamToggle.setAttribute("aria-expanded", "false");
+    teamDetail.hidden = true;
+    if (teamLabel) {
+      teamLabel.textContent = "Show team and workspace detail";
+    }
+    teamToggle.addEventListener("click", function () {
+      var expanded = teamToggle.getAttribute("aria-expanded") !== "true";
+      teamToggle.setAttribute("aria-expanded", expanded ? "true" : "false");
+      teamDetail.hidden = !expanded;
+      if (teamLabel) {
+        teamLabel.textContent = expanded ? "Hide team and workspace detail" : "Show team and workspace detail";
+      }
+    });
+  }
+
+  /* Auto-swipe: on a phone the Platform cards, the lifecycle stages, the
+     trust cards and the pricing cards sit in a swipe strip.
+     The pricing table does not move; it stays collapsed. This
+     moves the strip on its own every few seconds.
      It stops when the user touches it, when the tab is hidden, when the
      strip is off screen, and when the user asks for less motion. */
-  var strips = document.querySelectorAll(".feature-grid, .lifecycle-rail");
+  var strips = document.querySelectorAll(".feature-grid, .lifecycle-rail, .trust-grid, .price-grid");
   var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (!reduceMotion && strips.length) {
     var timers = [];
@@ -221,55 +242,6 @@
     });
   }
 
-  /* Phone home: on a narrow screen only the hero, the final call to
-     action and the footer show at first. The middle sections stay in
-     the page but hidden by the phone CSS rule. An Explore button shows
-     them all. The page does not scroll by itself; the user scrolls
-     down by hand. On a wide screen this code does nothing; the
-     buttons keep their normal link action. */
-  var exploreButtons = document.querySelectorAll("#hero-explore, #cta-explore");
-  var heroSection = document.querySelector(".hero-m");
-  if (exploreButtons.length && heroSection) {
-    var phoneHome = window.matchMedia && window.matchMedia("(max-width: 640px)");
-    var showFullPage = function () {
-      if (document.body.classList.contains("mobile-full")) {
-        return;
-      }
-      document.body.classList.add("mobile-full");
-      exploreButtons.forEach(function (button) {
-        button.setAttribute("aria-expanded", "true");
-      });
-    };
-    exploreButtons.forEach(function (button) {
-      button.setAttribute("aria-expanded", "false");
-      button.setAttribute("aria-controls", "features");
-      button.addEventListener("click", function (event) {
-        if (!phoneHome || !phoneHome.matches) {
-          return;
-        }
-        event.preventDefault();
-        showFullPage();
-      });
-    });
-    if (phoneHome) {
-      if (typeof phoneHome.addEventListener === "function") {
-        phoneHome.addEventListener("change", function () {
-          if (!phoneHome.matches && document.body.classList.contains("mobile-full")) {
-            document.body.classList.remove("mobile-full");
-            exploreButtons.forEach(function (button) {
-              button.setAttribute("aria-expanded", "false");
-            });
-          }
-        });
-      }
-    }
-    if (window.location.hash && window.location.hash.length > 1) {
-      var hashTarget = document.getElementById(window.location.hash.slice(1));
-      if (hashTarget && hashTarget !== heroSection) {
-        showFullPage();
-      }
-    }
-  }
 
   var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var counters = document.querySelectorAll("[data-count]");
