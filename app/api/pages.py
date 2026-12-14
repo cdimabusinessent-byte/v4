@@ -66,7 +66,7 @@ def build_pages_router(
         signed_in = bool(cookie.strip() or session_token.strip() or header_token.lower().startswith("bearer "))
         if signed_in:
             return RedirectResponse(url="/ui/command-center", status_code=307)
-        return templates.TemplateResponse(request=request, name="home.html", context={"request": request, "settings": request.app.state.settings, "plans": public_plan_payload()})
+        return templates.TemplateResponse(request=request, name="marketing/home.html", context={"request": request, "settings": request.app.state.settings, "plans": public_plan_payload()})
 
     @router.get("/status", include_in_schema=False)
     async def status_page(request: Request, db: Session = Depends(database_dependency)) -> dict[str, Any]:

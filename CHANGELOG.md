@@ -1,3 +1,12 @@
+## 2026-12-14 — Marketing site: sticky navigation and hero
+
+- The signed-out home (`GET /`) now renders `app/templates/marketing/home.html`, which extends `marketing/base.html`: sticky navigation (Platform, Features, Strategy Research, Pricing, Documentation, Sign In, Get Started) and the hero with the dashboard preview.
+- The marketing pages load their own `app/static/css/marketing.css` and `app/static/js/marketing.js`. They do not load the app shell CSS or JS, so a marketing change cannot move the signed-in product UI. The brief's colours live as local variables under `.site`.
+- The dashboard preview uses sample numbers, is labelled "Illustrative dashboard. Sample data, not live performance", and shows no profit promise. The nav and the mobile menu close on Escape, and every animation stops under `prefers-reduced-motion`.
+- `PREMIUM_WEBSITE_BRIEF.md` is in the repo as the reference. Section 17 now names Fly.io instead of Render.
+- `test_public_pages_render_without_login` now checks "Sign In" and "Explore the Platform", because the old "Command Center" line is no longer on that page.
+- Evidence: `node --check` passes on `marketing.js`; 11 tests pass (`test_api_keys_notifications.py::test_public_pages_render_without_login`, `test_route_security_matrix.py`, `test_health_probe.py`); local server on `127.0.0.1:8010` answered 200 on `/`, `/pricing` and `/login`. The page was opened in the browser. Not built yet: sections 5 to 15 of the brief.
+
 ## 2026-12-14 — Web host moved from Render to Fly.io
 
 - `fly.toml` replaces `render.yaml`. It builds the repo `Dockerfile`, listens on port 8080 through `$PORT`, checks `/health` every 30 seconds, and sets `auto_stop_machines = "off"` so the Machine never sleeps. The four secrets stay out of the file: `DATABASE_URL`, `SAAS_CSRF_SIGNING_KEY`, `MT5_PROFILE_ENCRYPTION_KEY`, `CONTROL_API_KEY`.

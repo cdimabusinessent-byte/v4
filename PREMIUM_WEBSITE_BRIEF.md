@@ -7,9 +7,9 @@ rule in this file, do not make that change. Say what conflicts and ask.
 
 **Where it lives.** `v4/PREMIUM_WEBSITE_BRIEF.md`. Keep it in the repo.
 
-**One fact is out of date.** Section 17 names Render as the host. The web tier now runs on
-Fly.io (`beacon-go4wealth.fly.dev`, region `fra`), with Netlify in front. The rest of
-section 17 still holds. Read "Render" as "the current container host".
+**Host, corrected 2026-12-14.** The original section 17 named Render. The web tier now runs
+on Fly.io (`beacon-go4wealth.fly.dev`, region `fra`), with Netlify in front. Section 17 was
+updated to match. No other rule changed.
 
 ---
 
@@ -518,7 +518,7 @@ Maintain compatibility with the existing application.
 
 The deployment environment includes:
 - Docker.
-- Render. *(Out of date: the web tier now runs on Fly.io, `beacon-go4wealth.fly.dev`, region `fra`. Netlify stays in front.)*
+- Fly.io for the web tier (`beacon-go4wealth.fly.dev`, region `fra`, one 512 MB Machine).
 - Netlify as the frontend-facing layer.
 - Supabase PostgreSQL.
 - beacon.go4wealth.org.

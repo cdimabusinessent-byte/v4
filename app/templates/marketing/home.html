@@ -1,0 +1,169 @@
+{% extends "marketing/base.html" %}
+
+{% block content %}
+<section class="hero-m" id="platform">
+  <div class="m-container hero-grid">
+
+    <div class="hero-copy reveal">
+      <span class="eyebrow-m">Algorithmic trading infrastructure</span>
+
+      <h1 class="hero-title">
+        <span>Trade Smarter.</span>
+        <span>Build Strategies.</span>
+        <span><em>Stay in Control.</em></span>
+      </h1>
+
+      <p class="hero-lede">
+        Beacon brings intelligent trading strategies, advanced research, portfolio management
+        and automated MetaTrader 5 execution together in one powerful platform.
+      </p>
+
+      <div class="hero-actions">
+        <a class="btn-m btn-m--primary btn-m--lg" href="/login">Get Started</a>
+        <a class="btn-m btn-m--lg" href="#features">Explore the Platform</a>
+      </div>
+      <p class="hero-note">Start free with Paper trading. Upgrade when you're ready.</p>
+
+      <ul class="value-list">
+        <li>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5"/><path d="M4 19h16"/><path d="m8 15 4-5 3 3 4-6"/></svg>
+          Advanced Strategy Research
+        </li>
+        <li>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.4 19 6.2v6c0 4-3 7.2-7 8.7-4-1.5-7-4.7-7-8.7v-6L12 3.4Z"/><path d="m9 12 2.2 2.2L15.4 10"/></svg>
+          Intelligent Risk Management
+        </li>
+        <li>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9"/><path d="M17 7h3"/><circle cx="15" cy="7" r="2"/><path d="M4 17h4"/><path d="M12 17h8"/><circle cx="10" cy="17" r="2"/></svg>
+          Automated MT5 Execution
+        </li>
+      </ul>
+    </div>
+
+    <div class="dash reveal reveal--2" aria-label="Illustrative Beacon dashboard preview">
+      <div class="dash-head">
+        <span class="dash-head__title"><span class="dash-orb" aria-hidden="true"></span>Portfolio overview</span>
+        <span class="dash-head__tag">Paper</span>
+      </div>
+
+      <div class="metrics">
+        <div class="metric">
+          <span class="metric__label">Account equity</span>
+          <span class="metric__value" data-count="128430.55" data-prefix="$" data-decimals="2">$0.00</span>
+          <span class="metric__delta">+2.18% this month</span>
+        </div>
+        <div class="metric">
+          <span class="metric__label">Today's P&amp;L</span>
+          <span class="metric__value" data-count="1284.20" data-prefix="+$" data-decimals="2">+$0.00</span>
+          <span class="metric__delta">+1.01% on equity</span>
+        </div>
+        <div class="metric">
+          <span class="metric__label">Active strategies</span>
+          <span class="metric__value" data-count="4" data-decimals="0">0</span>
+          <span class="metric__delta">1 in paper trading</span>
+        </div>
+        <div class="metric">
+          <span class="metric__label">Open positions</span>
+          <span class="metric__value" data-count="3" data-decimals="0">0</span>
+          <span class="metric__delta">2.4% equity at risk</span>
+        </div>
+      </div>
+
+      <div class="dash-main">
+        <div class="chart-card">
+          <div class="chart-card__head">
+            <span class="chart-card__title">Equity curve · 90 days</span>
+            <span class="chart-card__value">+12.4%</span>
+          </div>
+          <svg class="chart-svg" viewBox="0 0 560 168" role="img" aria-label="Equity curve rising over 90 days, drawn from illustrative data">
+            <defs>
+              <linearGradient id="equityStroke" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#3978ff"/>
+                <stop offset="100%" stop-color="#36d9e8"/>
+              </linearGradient>
+              <linearGradient id="equityFill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#3978ff" stop-opacity=".28"/>
+                <stop offset="100%" stop-color="#3978ff" stop-opacity="0"/>
+              </linearGradient>
+            </defs>
+            <g stroke="rgba(255,255,255,.06)" stroke-width="1">
+              <line x1="0" y1="34" x2="560" y2="34"/>
+              <line x1="0" y1="76" x2="560" y2="76"/>
+              <line x1="0" y1="118" x2="560" y2="118"/>
+              <line x1="0" y1="158" x2="560" y2="158"/>
+            </g>
+            <path fill="url(#equityFill)" d="M0 132 L42 124 L84 128 L126 112 L168 104 L210 116 L252 96 L294 84 L336 90 L378 70 L420 60 L462 66 L504 44 L546 30 L560 26 L560 158 L0 158 Z"/>
+            <path class="chart-line" d="M0 132 L42 124 L84 128 L126 112 L168 104 L210 116 L252 96 L294 84 L336 90 L378 70 L420 60 L462 66 L504 44 L546 30 L560 26"/>
+            <path class="chart-line--alt" d="M0 146 L42 142 L84 138 L126 140 L168 132 L210 128 L252 130 L294 120 L336 122 L378 112 L420 116 L462 104 L504 100 L546 92 L560 88"/>
+          </svg>
+        </div>
+
+        <div class="chart-card">
+          <div class="chart-card__head">
+            <span class="chart-card__title">Strategy allocation</span>
+            <span class="chart-card__value">4 active</span>
+          </div>
+          <div class="alloc" style="margin-top:8px">
+            <div class="alloc__row">
+              <span class="alloc__name">EUR/USD</span>
+              <span class="alloc__bar"><span class="alloc__fill" style="width:38%"></span></span>
+              <span class="alloc__pct">38%</span>
+            </div>
+            <div class="alloc__row">
+              <span class="alloc__name">GBP/JPY</span>
+              <span class="alloc__bar"><span class="alloc__fill alloc__fill--2" style="width:27%"></span></span>
+              <span class="alloc__pct">27%</span>
+            </div>
+            <div class="alloc__row">
+              <span class="alloc__name">XAU/USD</span>
+              <span class="alloc__bar"><span class="alloc__fill alloc__fill--3" style="width:21%"></span></span>
+              <span class="alloc__pct">21%</span>
+            </div>
+            <div class="alloc__row">
+              <span class="alloc__name">USD/CHF</span>
+              <span class="alloc__bar"><span class="alloc__fill alloc__fill--2" style="width:14%"></span></span>
+              <span class="alloc__pct">14%</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="side-grid" style="margin-top:8px">
+        <div class="mini">
+          <span class="mini__title">Active strategies</span>
+          <div class="mini__row"><span class="mini__key">Trend · M15</span><span class="state state--active">Active</span></div>
+          <div class="mini__row"><span class="mini__key">Mean rev · H1</span><span class="state state--paper">Paper</span></div>
+          <div class="mini__row"><span class="mini__key">Momentum · H4</span><span class="state state--validating">Validating</span></div>
+        </div>
+
+        <div class="mini">
+          <span class="mini__title">Market signals</span>
+          <div class="mini__row"><span class="mini__key">EURUSD</span><span class="mini__val">RSI 58.4 <span class="mini__val--up">↑</span></span></div>
+          <div class="mini__row"><span class="mini__key">GBPJPY</span><span class="mini__val">RSI 71.2 <span class="mini__val--down">↓</span></span></div>
+          <div class="mini__row"><span class="mini__key">XAUUSD</span><span class="mini__val">RSI 46.9 <span class="mini__val--up">↑</span></span></div>
+        </div>
+
+        <div class="mini">
+          <span class="mini__title">Recent execution</span>
+          <div class="mini__row"><span class="mini__key">BUY 0.20 EURUSD</span><span class="mini__val">Filled</span></div>
+          <div class="mini__row"><span class="mini__key">SL 1.0791 · TP 1.0908</span><span class="mini__val">Queued</span></div>
+          <div class="mini__row"><span class="mini__key">Worker</span><span class="mini__val">MT5 · ok</span></div>
+        </div>
+
+        <div class="mini">
+          <span class="mini__title">Risk exposure</span>
+          <div class="mini__row"><span class="mini__key">At risk</span><span class="mini__val">2.4% equity</span></div>
+          <div class="mini__row"><span class="mini__key">Margin used</span><span class="mini__val">18%</span></div>
+          <div class="mini__row"><span class="mini__key">New entries</span><span class="mini__val mini__val--up">Enabled</span></div>
+        </div>
+      </div>
+
+      <p class="dash-foot">
+        <span><strong>Illustrative dashboard.</strong> Sample data, not live performance.</span>
+        <span>Paper execution</span>
+      </p>
+    </div>
+
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#080d18">
+  <meta name="description" content="{% block description %}Beacon brings strategy research, backtesting, portfolio management, risk controls and automated MetaTrader 5 execution together in one platform.{% endblock %}">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/static/icons/beacon-apple-180.png">
+  <title>{% block title %}Beacon — Intelligent Trading. Engineered for Precision.{% endblock %}</title>
+  <link rel="stylesheet" href="/static/css/marketing.css">
+  {% block head %}{% endblock %}
+</head>
+<body class="site">
+<a class="skip-link" href="#main-content">Skip to main content</a>
+
+<header class="site-header" id="site-header">
+  <div class="m-container nav-inner">
+    <a class="m-brand" href="/" aria-label="Beacon home">
+      <span class="m-brand__mark" aria-hidden="true">B</span>
+      <span class="m-brand__name">Beacon</span>
+    </a>
+
+    <nav class="nav-links" aria-label="Main">
+      <a href="#platform">Platform</a>
+      <a href="#features">Features</a>
+      <a href="#research">Strategy Research</a>
+      <a href="/pricing">Pricing</a>
+      <a href="/docs">Documentation</a>
+    </nav>
+
+    <div class="nav-actions">
+      <a class="nav-signin" href="/login">Sign In</a>
+      <a class="btn-m btn-m--primary" href="/login">Get Started</a>
+    </div>
+
+    <button class="nav-toggle" type="button" id="nav-toggle" aria-expanded="false" aria-controls="mobile-menu">
+      <span class="nav-toggle__bars" aria-hidden="true"><span></span><span></span><span></span></span>
+      Menu
+    </button>
+  </div>
+
+  <div class="mobile-menu" id="mobile-menu" hidden>
+    <div class="m-container">
+      <nav aria-label="Mobile main">
+        <ul>
+          <li><a href="#platform">Platform</a></li>
+          <li><a href="#features">Features</a></li>
+          <li><a href="#research">Strategy Research</a></li>
+          <li><a href="/pricing">Pricing</a></li>
+          <li><a href="/docs">Documentation</a></li>
+          <li><a href="/login">Sign In</a></li>
+        </ul>
+        <a class="btn-m btn-m--primary" href="/login">Get Started</a>
+      </nav>
+    </div>
+  </div>
+</header>
+
+<main id="main-content">
+  {% block content %}{% endblock %}
+</main>
+
+<script src="/static/js/marketing.js" defer></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

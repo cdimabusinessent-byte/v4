@@ -129,8 +129,8 @@ def test_public_pages_render_without_login():
     client = TestClient(app)
     home = client.get("/", follow_redirects=False)
     assert home.status_code == 200
-    assert "Sign in" in home.text
-    assert "Command Center" in home.text
+    assert "Sign In" in home.text
+    assert "Explore the Platform" in home.text
     status = client.get("/status")
     assert status.status_code == 200
     body = status.json()
