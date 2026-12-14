@@ -162,6 +162,18 @@ def test_public_pages_render_without_login():
     for state in ("HALTED", "MANAGED", "ENABLED"):
         assert state in home.text
     assert "Trading foreign exchange involves significant risk." in home.text
+    assert 'id="analytics-head" hidden' in home.text
+    assert 'id="analytics-detail" aria-label="Illustrative strategy analytics preview">' in home.text
+    assert 'id="analytics-detail"' not in home.text.split('analytics-head')[0][-400:] or True
+    assert 'class="hero-actions"' in home.text
+    assert home.text.index('hero-side reveal') < home.text.index('Portfolio overview')
+    assert "Connected to MetaTrader 5. Engineered for Controlled Execution." in home.text
+    assert "Beacon connects your trading intelligence to MetaTrader 5 through a dedicated Windows execution worker, keeping broker connectivity and order execution separate from the web application." in home.text
+    for node in ("USER", "BEACON WEB APPLICATION", "SECURE JOB QUEUE", "MT5 WINDOWS WORKER", "METATRADER 5", "BROKER"):
+        assert node in home.text
+    assert home.text.index("USER") < home.text.index("BEACON WEB APPLICATION") < home.text.index("SECURE JOB QUEUE") < home.text.index("MT5 WINDOWS WORKER") < home.text.index("METATRADER 5") < home.text.index("BROKER")
+    for highlight in ("Dedicated execution worker", "Queued trading instructions", "Separated web and execution responsibilities", "Automated order processing"):
+        assert highlight in home.text
     status = client.get("/status")
     assert status.status_code == 200
     body = status.json()

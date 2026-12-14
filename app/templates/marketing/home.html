@@ -17,7 +17,9 @@
         Beacon brings intelligent trading strategies, advanced research, portfolio management
         and automated MetaTrader 5 execution together in one powerful platform.
       </p>
+    </div>
 
+    <div class="hero-side reveal reveal--2">
       <div class="hero-actions">
         <a class="btn-m btn-m--primary btn-m--lg" href="/login">Get Started</a>
         <a class="btn-m btn-m--lg" href="#features">Explore the Platform</a>
@@ -312,14 +314,14 @@
       <p class="section-lede">Go beyond basic historical performance with research tools designed to evaluate strategy robustness.</p>
     </div>
 
-    <div class="analytics-head reveal">
+    <div class="analytics-head reveal" id="analytics-head" hidden>
       <button class="analytics-toggle" type="button" id="analytics-toggle" aria-expanded="false" aria-controls="analytics-detail">
         <span id="analytics-toggle-label">Show research detail</span>
         <svg class="analytics-toggle__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
       </button>
     </div>
 
-    <div class="analytics-panel reveal" id="analytics-detail" aria-label="Illustrative strategy analytics preview" hidden>
+    <div class="analytics-panel reveal" id="analytics-detail" aria-label="Illustrative strategy analytics preview">
       <div class="dash-head">
         <span class="dash-head__title"><span class="dash-orb" aria-hidden="true"></span>Strategy analytics</span>
         <span class="dash-head__tag">Illustrative</span>
@@ -531,6 +533,73 @@
     </div>
 
     <p class="risk-disclaimer reveal">Trading foreign exchange involves significant risk. Past performance does not guarantee future results. Risk controls help manage exposure. They do not remove risk.</p>
+  </div>
+</section>
+
+<section class="mt5-m" id="mt5" aria-labelledby="mt5-heading">
+  <div class="m-container">
+    <div class="section-head reveal">
+      <span class="eyebrow-m">MetaTrader 5 integration</span>
+      <h2 class="section-title" id="mt5-heading">Connected to MetaTrader 5. Engineered for Controlled Execution.</h2>
+      <p class="section-lede">Beacon connects your trading intelligence to MetaTrader 5 through a dedicated Windows execution worker, keeping broker connectivity and order execution separate from the web application.</p>
+    </div>
+
+    <div class="mt5-grid">
+      <div class="mt5-panel reveal" aria-label="How a trading instruction moves from the user to the broker">
+        <ol class="mt5-flow">
+          <li class="mt5-node">
+            <span class="mt5-node__label">USER</span>
+            <span class="mt5-node__note">You sign in, build strategies, and set risk controls in Beacon.</span>
+          </li>
+          <li class="mt5-arrow" aria-hidden="true"></li>
+          <li class="mt5-node">
+            <span class="mt5-node__label">BEACON WEB APPLICATION</span>
+            <span class="mt5-node__note">Research and risk checks run here. It prepares trading instructions as queued jobs. It does not talk to the broker.</span>
+          </li>
+          <li class="mt5-arrow" aria-hidden="true"></li>
+          <li class="mt5-node">
+            <span class="mt5-node__label">SECURE JOB QUEUE</span>
+            <span class="mt5-node__note">Trading instructions wait here in order until the worker collects them.</span>
+          </li>
+          <li class="mt5-arrow" aria-hidden="true"></li>
+          <li class="mt5-node mt5-node--worker">
+            <span class="mt5-node__label">MT5 WINDOWS WORKER</span>
+            <span class="mt5-node__note">A dedicated program on your Windows computer. It collects queued jobs and runs them in MetaTrader 5.</span>
+          </li>
+          <li class="mt5-arrow" aria-hidden="true"></li>
+          <li class="mt5-node">
+            <span class="mt5-node__label">METATRADER 5</span>
+            <span class="mt5-node__note">The trading terminal connected to your broker account.</span>
+          </li>
+          <li class="mt5-arrow" aria-hidden="true"></li>
+          <li class="mt5-node">
+            <span class="mt5-node__label">BROKER</span>
+            <span class="mt5-node__note">Your broker receives orders through MetaTrader 5.</span>
+          </li>
+        </ol>
+      </div>
+
+      <div class="mt5-highlights reveal reveal--2">
+        <ul class="risk-list">
+          <li>
+            <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 7V4M14 7V4M10 20v-3M14 20v-3M7 10H4M7 14H4M20 10h-3M20 14h-3"/></svg></span>
+            <span><strong>Dedicated execution worker.</strong>The MT5 Windows worker is a separate program. It handles the connection to MetaTrader 5.</span>
+          </li>
+          <li>
+            <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span>
+            <span><strong>Queued trading instructions.</strong>Instructions from the web application wait in the secure job queue. The worker collects them in order.</span>
+          </li>
+          <li>
+            <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="7" height="16" rx="1.5"/><rect x="13.5" y="4" width="7" height="16" rx="1.5"/></svg></span>
+            <span><strong>Separated web and execution responsibilities.</strong>The web application does research and risk checks. The worker does execution. The browser never places orders with a broker.</span>
+          </li>
+          <li>
+            <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m5 4 14 8-14 8V4Z"/></svg></span>
+            <span><strong>Automated order processing.</strong>Approved instructions move through the queue and the worker without manual steps.</span>
+          </li>
+        </ul>
+      </div>
+    </div>
   </div>
 </section>
 {% endblock %}

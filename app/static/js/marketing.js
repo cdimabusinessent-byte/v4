@@ -96,12 +96,20 @@
     window.addEventListener("resize", matchWidth);
   }
 
-  /* Section 7 starts folded. One keyboard-friendly button opens the
-     analytics detail. It is the same pattern as the dashboard toggle. */
+  /* Section 7 starts folded on a screen with JavaScript. This code shows
+     the toggle button and folds the charts. Without JavaScript the button
+     stays hidden and the charts stay visible. */
   var analyticsToggle = document.getElementById("analytics-toggle");
   var analyticsDetail = document.getElementById("analytics-detail");
+  var analyticsHead = document.getElementById("analytics-head");
   var analyticsLabel = document.getElementById("analytics-toggle-label");
-  if (analyticsToggle && analyticsDetail) {
+  if (analyticsToggle && analyticsDetail && analyticsHead) {
+    analyticsHead.hidden = false;
+    analyticsToggle.setAttribute("aria-expanded", "false");
+    analyticsDetail.hidden = true;
+    if (analyticsLabel) {
+      analyticsLabel.textContent = "Show research detail";
+    }
     analyticsToggle.addEventListener("click", function () {
       var expanded = analyticsToggle.getAttribute("aria-expanded") !== "true";
       analyticsToggle.setAttribute("aria-expanded", expanded ? "true" : "false");

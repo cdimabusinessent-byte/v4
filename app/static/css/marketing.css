@@ -242,11 +242,16 @@ body.menu-open { overflow: hidden; }
 .hero-grid {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: clamp(36px, 4vw, 56px);
+  grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr);
+  gap: clamp(32px, 4vw, 64px);
   align-items: start;
 }
-.hero-copy { max-width: 780px; padding-top: clamp(8px, 2vw, 28px); }
+.hero-copy { max-width: 560px; padding-top: clamp(8px, 2vw, 28px); }
+.hero-side { padding-top: clamp(42px, 5vw, 72px); }
+.hero-side .hero-actions { margin-top: 0; }
+.hero-side .value-list { margin-top: 26px; }
+.hero-side .hero-chips-m { margin-top: 18px; }
+.dash { grid-column: 1 / -1; }
 
 .eyebrow-m {
   display: inline-flex;
@@ -816,6 +821,69 @@ body.menu-open { overflow: hidden; }
   text-align: center;
 }
 
+/* ---------- MetaTrader 5 integration (brief section 9) ---------- */
+.mt5-m {
+  padding: clamp(64px, 8vw, 110px) 0;
+  background: linear-gradient(180deg, rgba(13, 20, 35, .55), rgba(8, 13, 24, 0) 78%);
+  border-top: 1px solid var(--m-line);
+  scroll-margin-top: calc(var(--m-header) + 8px);
+}
+.mt5-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(24px, 3.4vw, 48px);
+  align-items: start;
+}
+.mt5-panel {
+  position: relative;
+  padding: clamp(20px, 3vw, 30px);
+  background: linear-gradient(180deg, rgba(31, 44, 68, .72), rgba(13, 20, 35, .94));
+  border: 1px solid var(--m-line-strong);
+  border-radius: 18px;
+  box-shadow: 0 60px 120px -60px rgba(0, 0, 0, 1), inset 0 1px 0 rgba(255, 255, 255, .07);
+}
+.mt5-flow { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.mt5-node {
+  padding: 16px 18px;
+  background: rgba(17, 27, 45, .82);
+  border: 1px solid var(--m-line);
+  border-radius: 12px;
+}
+.mt5-node--worker {
+  background: linear-gradient(180deg, rgba(57, 120, 255, .18), rgba(17, 27, 45, .9));
+  border-color: rgba(57, 120, 255, .45);
+}
+.mt5-node__label {
+  display: block;
+  color: var(--m-text);
+  font-family: var(--m-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .1em;
+}
+.mt5-node__note { display: block; margin-top: 8px; color: var(--m-muted); font-size: 13.5px; line-height: 1.58; }
+.mt5-arrow {
+  position: relative;
+  width: 1px;
+  height: 30px;
+  margin: 4px auto;
+  background: linear-gradient(180deg, rgba(57, 120, 255, .2), rgba(54, 217, 232, .8));
+  overflow: visible;
+}
+.mt5-arrow::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 7px solid var(--m-accent-2);
+  transform: translateX(-50%);
+}
+.mt5-highlights { padding-top: clamp(8px, 2vw, 20px); }
+
 /* Entrance */
 .reveal { opacity: 0; transform: translateY(14px); animation: reveal-in .8s var(--m-ease) forwards; }
 .reveal--2 { animation-delay: .1s; }
@@ -835,6 +903,8 @@ body.menu-open { overflow: hidden; }
   .nav-links { gap: 20px; }
   .hero-grid { grid-template-columns: minmax(0, 1fr); }
   .hero-copy { max-width: 640px; }
+  .hero-side { padding-top: 0; }
+  .mt5-grid { grid-template-columns: minmax(0, 1fr); }
   .dash { max-width: 680px; }
   .feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .lifecycle-rail { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 36px; }
