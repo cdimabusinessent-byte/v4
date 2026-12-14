@@ -149,6 +149,19 @@ def test_public_pages_render_without_login():
     assert "Illustrative analytics." in home.text
     assert "Sample figures only. They are not a promise of future results." in home.text
     assert "Past performance does not guarantee future results" in home.text
+    assert "Show research detail" in home.text
+    assert "aria-controls=\"analytics-detail\"" in home.text
+    assert "Control Is Built Into Every Trade." in home.text
+    assert "Beacon integrates risk checks and execution safeguards into the trading workflow." in home.text
+    for label in ("Pre-trade risk validation", "Entry, stop-loss and take-profit planning", "Position and exposure monitoring", "Emergency trading halt", "Controlled order execution"):
+        assert label in home.text
+    assert "Emergency halt" in home.text
+    assert "Stop new entries when conditions require intervention while preserving the ability to manage and close existing positions." in home.text
+    for label in ("New entries", "Existing positions", "Exit operations"):
+        assert label in home.text
+    for state in ("HALTED", "MANAGED", "ENABLED"):
+        assert state in home.text
+    assert "Trading foreign exchange involves significant risk." in home.text
     status = client.get("/status")
     assert status.status_code == 200
     body = status.json()

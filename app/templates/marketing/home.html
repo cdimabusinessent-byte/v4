@@ -312,7 +312,14 @@
       <p class="section-lede">Go beyond basic historical performance with research tools designed to evaluate strategy robustness.</p>
     </div>
 
-    <div class="analytics-panel reveal" aria-label="Illustrative strategy analytics preview">
+    <div class="analytics-head reveal">
+      <button class="analytics-toggle" type="button" id="analytics-toggle" aria-expanded="false" aria-controls="analytics-detail">
+        <span id="analytics-toggle-label">Show research detail</span>
+        <svg class="analytics-toggle__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+    </div>
+
+    <div class="analytics-panel reveal" id="analytics-detail" aria-label="Illustrative strategy analytics preview" hidden>
       <div class="dash-head">
         <span class="dash-head__title"><span class="dash-orb" aria-hidden="true"></span>Strategy analytics</span>
         <span class="dash-head__tag">Illustrative</span>
@@ -458,6 +465,72 @@
         <span>Past performance does not guarantee future results</span>
       </p>
     </div>
+  </div>
+</section>
+
+<section class="risk-m" id="risk" aria-labelledby="risk-heading">
+  <div class="m-container">
+    <div class="section-head reveal">
+      <span class="eyebrow-m">Risk management</span>
+      <h2 class="section-title" id="risk-heading">Control Is Built Into Every Trade.</h2>
+      <p class="section-lede">Beacon integrates risk checks and execution safeguards into the trading workflow.</p>
+    </div>
+
+    <div class="risk-grid">
+      <div class="risk-copy reveal">
+        <ul class="risk-list">
+          <li>
+            <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg></span>
+            <span><strong>Pre-trade risk validation</strong>Every order is checked before it is sent. Checks that fail stop the order before it reaches execution.</span>
+          </li>
+          <li>
+            <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3.2 2.1"/></svg></span>
+            <span><strong>Entry, stop-loss and take-profit planning</strong>Entry price, stop-loss and take-profit are set as a plan before the trade opens.</span>
+          </li>
+          <li>
+            <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h4l2.2-5 3.4 10L15.8 12H20"/></svg></span>
+            <span><strong>Position and exposure monitoring</strong>Open positions and total exposure stay visible while the trade is live.</span>
+          </li>
+          <li>
+            <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 19 6.3v6c0 4-3 7.2-7 8.7-4-1.5-7-4.7-7-8.7v-6L12 3.5Z"/><path d="M9 9.5h6M9 13.5h6"/></svg></span>
+            <span><strong>Emergency trading halt</strong>Stop new entries when conditions require intervention. Existing positions stay managed, and exits stay enabled.</span>
+          </li>
+          <li>
+            <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 7V4M14 7V4M10 20v-3M14 20v-3M7 10H4M7 14H4M20 10h-3M20 14h-3"/></svg></span>
+            <span><strong>Controlled order execution</strong>Orders go through the queue and the Windows execution worker. Nothing is sent straight from the browser.</span>
+          </li>
+        </ul>
+      </div>
+
+      <div class="halt-panel reveal reveal--2" aria-labelledby="halt-heading">
+        <span class="halt-panel__eyebrow" id="halt-heading">Emergency halt</span>
+        <p class="halt-panel__quote">Stop new entries when conditions require intervention while preserving the ability to manage and close existing positions.</p>
+
+        <ul class="halt-states">
+          <li class="halt-state halt-state--halted">
+            <span class="halt-state__key">New entries</span>
+            <span class="state state--halted">HALTED</span>
+          </li>
+          <li class="halt-state">
+            <span class="halt-state__key">Existing positions</span>
+            <span class="state state--managed">MANAGED</span>
+          </li>
+          <li class="halt-state">
+            <span class="halt-state__key">Exit operations</span>
+            <span class="state state--enabled">ENABLED</span>
+          </li>
+        </ul>
+
+        <p class="halt-panel__note">The halt blocks new entries only. You can still manage open positions. You can still close them and run exits.</p>
+
+        <div class="halt-controls" aria-hidden="true">
+          <span class="halt-button">Emergency halt</span>
+          <span class="halt-button halt-button--release">Release halt</span>
+        </div>
+      </div>
+    </div>
+
+    <p class="risk-disclaimer reveal">Trading foreign exchange involves significant risk. Past performance does not guarantee future results. Risk controls help manage exposure. They do not remove risk.</p>
   </div>
 </section>
 {% endblock %}

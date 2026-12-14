@@ -1,5 +1,6 @@
 /* Beacon marketing site: header scroll state, phone menu sheet, dashboard
-   detail toggle, metric counters, and auto-swipe for the phone strips.
+   detail toggle, metric counters, analytics fold, and auto-swipe for the
+   phone strips.
    Kept small and dependency free, and it never touches the product shell. */
 (function () {
   "use strict";
@@ -93,6 +94,22 @@
     });
     matchWidth();
     window.addEventListener("resize", matchWidth);
+  }
+
+  /* Section 7 starts folded. One keyboard-friendly button opens the
+     analytics detail. It is the same pattern as the dashboard toggle. */
+  var analyticsToggle = document.getElementById("analytics-toggle");
+  var analyticsDetail = document.getElementById("analytics-detail");
+  var analyticsLabel = document.getElementById("analytics-toggle-label");
+  if (analyticsToggle && analyticsDetail) {
+    analyticsToggle.addEventListener("click", function () {
+      var expanded = analyticsToggle.getAttribute("aria-expanded") !== "true";
+      analyticsToggle.setAttribute("aria-expanded", expanded ? "true" : "false");
+      analyticsDetail.hidden = !expanded;
+      if (analyticsLabel) {
+        analyticsLabel.textContent = expanded ? "Hide research detail" : "Show research detail";
+      }
+    });
   }
 
   /* Auto-swipe: on a phone the Platform cards and the lifecycle stages sit
