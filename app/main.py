@@ -86,6 +86,7 @@ from app.services.bot_runtime import (
     _background_reconciliation_loop,
     _background_trading_loop,
     _billing_maintenance_run_lock,
+    _BILLING_MAINTENANCE_LOCK_KEY,
     _configure_http_middleware,
     _log_event,
     _skipped_billing_result,
