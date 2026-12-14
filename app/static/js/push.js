@@ -19,6 +19,9 @@
       panel.append(button("Turn off alerts", unsubscribe, "btn btn--ghost btn--sm"));
     } else if (state === "off") {
       panel.append(button("Enable alerts", subscribe, "btn btn--primary btn--sm"));
+    } else if (state === "blocked") {
+      // Browsers do not let a page reopen the permission prompt once denied.
+      panel.append(button("Check again", start, "btn btn--ghost btn--sm"));
     }
   }
 
@@ -54,7 +57,10 @@
     try {
       const permission = await Notification.requestPermission();
       if (permission !== "granted") {
-        render("blocked", "Alerts stay off. Allow notifications in the browser settings to turn them on.");
+        render(
+          "blocked",
+          "Alerts are blocked for this site. Open the browser site settings, allow notifications for Beacon, then return here and tap Check again.",
+        );
         return;
       }
       const reg = await registration();
@@ -101,7 +107,10 @@
       return;
     }
     if (Notification.permission === "denied") {
-      render("blocked", "Alerts are blocked in the browser settings for this site.");
+      render(
+        "blocked",
+        "Alerts are blocked for this site. Open the browser site settings, allow notifications for Beacon, then tap Check again.",
+      );
       return;
     }
     try {

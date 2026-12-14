@@ -247,6 +247,7 @@ def dispatch(db: Session, settings: Settings, *, tenant_id: str, user_id: int) -
             failed += 1
             continue
         if response.status_code in {404, 410}:
+            logger.info("push subscription revoked by service: endpoint=%s status=%s", row.endpoint_hash, response.status_code)
             row.revoked_at = datetime.now(UTC)
             failed += 1
             continue
@@ -257,6 +258,7 @@ def dispatch(db: Session, settings: Settings, *, tenant_id: str, user_id: int) -
         row.last_seen_at = datetime.now(UTC)
         sent += 1
     db.commit()
+    logger.info("push dispatch: tenant=%s user=%s sent=%d failed=%d", tenant_id, user_id, sent, failed)
     return {"sent": sent, "failed": failed}
 
 
