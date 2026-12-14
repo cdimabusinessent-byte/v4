@@ -995,6 +995,7 @@ body.menu-open { overflow: hidden; }
 .price-table th, .price-table td { padding: 12px 16px; border-bottom: 1px solid var(--m-line); text-align: center; }
 .price-table thead th { color: #8492a8; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
 .price-table tbody th { color: #c3cce0; font-weight: 600; text-align: left; }
+.price-table-more { display: flex; justify-content: center; margin-top: 18px; }
 .price-table tbody tr:last-child th, .price-table tbody tr:last-child td { border-bottom: 0; }
 .price-check { color: #5fe0b4; font-weight: 600; }
 .price-dash { color: #5c6b83; }
@@ -1004,6 +1005,62 @@ body.menu-open { overflow: hidden; }
 @media (max-width: 640px) {
   .price-grid { grid-template-columns: minmax(0, 1fr); }
   .price-card { padding: 24px 20px; }
+  /* On a phone the comparison table starts with price, limits and live
+     execution only. JavaScript hides the extra rows and adds the button;
+     without it every row shows, as in Section 7. */
+  .price-table[data-compact] .price-row--extra { display: none; }
+  .price-table[data-compact][data-expanded="true"] .price-row--extra { display: table-row; }
+  .price-table { min-width: 0; font-size: 12.5px; }
+  .price-table th, .price-table td { padding: 10px 8px; }
+  .price-table__caption { padding: 14px 12px 0; }
+}
+
+/* ---------- Trust and transparency (brief section 12) ---------- */
+.trust-m {
+  padding: clamp(64px, 8vw, 110px) 0;
+  background: linear-gradient(180deg, rgba(13, 20, 35, .55), rgba(8, 13, 24, 0) 78%);
+  border-top: 1px solid var(--m-line);
+  scroll-margin-top: calc(var(--m-header) + 8px);
+}
+.trust-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.trust-card {
+  display: flex;
+  flex-direction: column;
+  padding: 26px 22px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .025), rgba(255, 255, 255, 0) 55%), var(--m-card);
+  border: 1px solid var(--m-line);
+  border-radius: var(--m-radius);
+  transition: transform .2s var(--m-ease), border-color .2s var(--m-ease), box-shadow .2s var(--m-ease);
+}
+.trust-card:hover { transform: translateY(-3px); border-color: rgba(57, 120, 255, .45); box-shadow: 0 24px 50px -30px rgba(0, 0, 0, 1); }
+.trust-card .feature-icon { margin-bottom: 16px; }
+.trust-card__index {
+  color: #8492a8;
+  font-family: var(--m-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .12em;
+}
+.trust-card h3 { margin-top: 8px; font-size: 16.5px; font-weight: 700; letter-spacing: -.015em; }
+.trust-card p { margin-top: 10px; color: var(--m-muted); font-size: 14px; line-height: 1.62; }
+.trust-disclaimer {
+  max-width: 860px;
+  margin: clamp(30px, 3.4vw, 44px) auto 0;
+  color: #7d8aa1;
+  font-size: 13px;
+  line-height: 1.62;
+  text-align: center;
+}
+@media (max-width: 1080px) {
+  .trust-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .trust-grid { grid-template-columns: minmax(0, 1fr); }
+  .trust-card { padding: 24px 20px; }
 }
 
 /* Entrance */

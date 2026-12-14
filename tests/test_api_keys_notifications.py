@@ -292,7 +292,7 @@ def test_public_pages_render_without_login():
         "Research runs / month": "research_runs_per_month",
     }
     table = pricing.split('class="price-table"', 1)[1] if 'class="price-table"' in pricing else pricing
-    rows = re.findall(r"<tr>(.*?)</tr>", table, flags=re.S)
+    rows = re.findall(r"<tr[^>]*>(.*?)</tr>", table, flags=re.S)
     assert rows, "homepage pricing table not found"
     seen = set()
     for row in rows:
@@ -318,6 +318,33 @@ def test_public_pages_render_without_login():
                 assert cell == expected, f"table {label} for {plan['code']} drifted: {cell!r} != {expected!r} (feature {code})"
     for required_label in ("Price", *limit_rows, *feature_rows):
         assert required_label in seen, f"homepage pricing table is missing the {required_label!r} row"
+    # Mobile collapse: on a phone only the key rows show first. The server
+    # still sends every row (seven carry the extra class), the body has an
+    # id, and the button starts hidden and points at the body. Without
+    # JavaScript no row is hidden, the same rule as Section 7.
+    assert 'id="price-table-body"' in pricing
+    assert pricing.count('class="price-row--extra"') == 7, "seven table rows must be marked as phone-only extras"
+    assert 'id="price-table-more" hidden' in pricing
+    assert 'id="price-table-toggle"' in pricing
+    assert 'aria-expanded="false" aria-controls="price-table-body"' in pricing
+    assert "Show all plan features" in pricing
+    assert "data-compact" not in pricing, "without JavaScript the table must not start compact"
+    assert "Built Around Discipline, Not Promises." in home.text
+    trust = home.text.split('id="trust"', 1)[1] if 'id="trust"' in home.text else ""
+    assert trust, "trust section id missing"
+    for number, title, body in (
+        ("01", "Structured Strategy Approval", "Strategies pass defined research and validation stages before activation."),
+        ("02", "Execution Separation", "Broker connectivity and order execution are handled by a dedicated Windows worker."),
+        ("03", "Risk-Aware Operations", "Pre-trade checks and emergency controls help manage trading exposure."),
+        ("04", "Portfolio-Level Evaluation", "Strategies are evaluated based on their contribution to the broader portfolio."),
+    ):
+        assert number in trust, f"trust card {number} missing"
+        assert title in trust, f"trust card {title!r} missing"
+        assert body in trust, f"trust card {title!r} body drifted"
+    assert "Trading foreign exchange involves significant risk." in trust
+    assert "Past performance does not guarantee future results" in trust
+    for banned in ("guaranteed returns", "risk-free trading", "guarantee profits"):
+        assert banned not in trust.lower(), f"trust section must not promise results: {banned!r}"
     status = client.get("/status")
     assert status.status_code == 200
     body = status.json()

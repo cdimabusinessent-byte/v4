@@ -768,7 +768,7 @@
             <th scope="col">Enterprise</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody id="price-table-body">
           <tr>
             <th scope="row">Price</th>
             <td>Free</td><td>$49 /month</td><td>$149 /month</td><td>Custom</td>
@@ -789,7 +789,7 @@
             <th scope="row">Research runs / month</th>
             <td>50</td><td>500</td><td>5,000</td><td>100,000</td>
           </tr>
-          <tr>
+          <tr class="price-row--extra">
             <th scope="row">Paper execution</th>
             <td><span class="price-check" aria-label="Included">Yes</span></td>
             <td><span class="price-check" aria-label="Included">Yes</span></td>
@@ -803,42 +803,42 @@
             <td><span class="price-check" aria-label="Included">Yes</span></td>
             <td><span class="price-check" aria-label="Included">Yes</span></td>
           </tr>
-          <tr>
+          <tr class="price-row--extra">
             <th scope="row">Scheduled automation</th>
             <td><span class="price-dash" aria-label="Not included">—</span></td>
             <td><span class="price-check" aria-label="Included">Yes</span></td>
             <td><span class="price-check" aria-label="Included">Yes</span></td>
             <td><span class="price-check" aria-label="Included">Yes</span></td>
           </tr>
-          <tr>
+          <tr class="price-row--extra">
             <th scope="row">Portfolio backtests</th>
             <td><span class="price-dash" aria-label="Not included">—</span></td>
             <td><span class="price-check" aria-label="Included">Yes</span></td>
             <td><span class="price-check" aria-label="Included">Yes</span></td>
             <td><span class="price-check" aria-label="Included">Yes</span></td>
           </tr>
-          <tr>
+          <tr class="price-row--extra">
             <th scope="row">Measured risk (VaR)</th>
             <td><span class="price-dash" aria-label="Not included">—</span></td>
             <td><span class="price-check" aria-label="Included">Yes</span></td>
             <td><span class="price-check" aria-label="Included">Yes</span></td>
             <td><span class="price-check" aria-label="Included">Yes</span></td>
           </tr>
-          <tr>
+          <tr class="price-row--extra">
             <th scope="row">Personal access keys</th>
             <td><span class="price-dash" aria-label="Not included">—</span></td>
             <td><span class="price-dash" aria-label="Not included">—</span></td>
             <td><span class="price-check" aria-label="Included">Yes</span></td>
             <td><span class="price-check" aria-label="Included">Yes</span></td>
           </tr>
-          <tr>
+          <tr class="price-row--extra">
             <th scope="row">Priority support</th>
             <td><span class="price-dash" aria-label="Not included">—</span></td>
             <td><span class="price-dash" aria-label="Not included">—</span></td>
             <td><span class="price-check" aria-label="Included">Yes</span></td>
             <td><span class="price-check" aria-label="Included">Yes</span></td>
           </tr>
-          <tr>
+          <tr class="price-row--extra">
             <th scope="row">Remove Beacon branding</th>
             <td><span class="price-dash" aria-label="Not included">—</span></td>
             <td><span class="price-dash" aria-label="Not included">—</span></td>
@@ -848,6 +848,54 @@
         </tbody>
       </table>
     </div>
+
+    <div class="price-table-more reveal" id="price-table-more" hidden>
+      <button class="analytics-toggle" type="button" id="price-table-toggle" aria-expanded="false" aria-controls="price-table-body">
+        <span id="price-table-toggle-label">Show all plan features</span>
+        <svg class="analytics-toggle__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+    </div>
+  </div>
+</section>
+
+<section class="trust-m" id="trust" aria-labelledby="trust-heading">
+  <div class="m-container">
+    <div class="section-head section-head--center reveal">
+      <span class="eyebrow-m">Trust and transparency</span>
+      <h2 class="section-title" id="trust-heading">Built Around Discipline, Not Promises.</h2>
+    </div>
+
+    <div class="trust-grid reveal">
+      <article class="trust-card">
+        <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M4 12h10M4 18h10"/><path d="m17 6 1.6 1.6L21.5 5M17 12l1.6 1.6L21.5 11M17 18l1.6 1.6L21.5 17" transform="translate(-1.5 0)"/></svg></span>
+        <span class="trust-card__index">01</span>
+        <h3>Structured Strategy Approval</h3>
+        <p>Strategies pass defined research and validation stages before activation.</p>
+      </article>
+
+      <article class="trust-card">
+        <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="7" height="16" rx="1.5"/><rect x="13.5" y="4" width="7" height="16" rx="1.5"/><path d="M7 9h.01M17 9h.01M7 13h.01M17 13h.01"/></svg></span>
+        <span class="trust-card__index">02</span>
+        <h3>Execution Separation</h3>
+        <p>Broker connectivity and order execution are handled by a dedicated Windows worker.</p>
+      </article>
+
+      <article class="trust-card">
+        <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.4 19 6.2v6c0 4-3 7.2-7 8.7-4-1.5-7-4.7-7-8.7v-6L12 3.4Z"/><path d="m9 12 2.2 2.2L15.4 10"/></svg></span>
+        <span class="trust-card__index">03</span>
+        <h3>Risk-Aware Operations</h3>
+        <p>Pre-trade checks and emergency controls help manage trading exposure.</p>
+      </article>
+
+      <article class="trust-card">
+        <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10"/><path d="M4 12h14"/><path d="M4 17h7"/><circle cx="18" cy="17" r="2.6"/></svg></span>
+        <span class="trust-card__index">04</span>
+        <h3>Portfolio-Level Evaluation</h3>
+        <p>Strategies are evaluated based on their contribution to the broader portfolio.</p>
+      </article>
+    </div>
+
+    <p class="trust-disclaimer reveal">Trading foreign exchange involves significant risk. Past performance does not guarantee future results. Risk controls help manage exposure. They do not remove risk.</p>
   </div>
 </section>
 {% endblock %}
