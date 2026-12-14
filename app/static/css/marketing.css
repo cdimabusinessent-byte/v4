@@ -906,6 +906,7 @@ body.menu-open { overflow: hidden; }
   line-height: 1.62;
 }
 .team-head { display: flex; justify-content: center; margin: clamp(18px, 2.4vw, 28px) 0; }
+.section-toggle-head { display: flex; justify-content: center; margin: clamp(18px, 2.4vw, 28px) 0; }
 .team-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

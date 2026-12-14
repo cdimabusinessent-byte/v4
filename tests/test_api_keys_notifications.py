@@ -444,8 +444,19 @@ def test_public_pages_render_without_login():
     assert 'id="team-head" hidden' in home.text, "team button row must start hidden (no-JS fallback)"
     assert 'id="team-toggle" aria-expanded="false" aria-controls="team-detail"' in home.text, "team toggle must start collapsed"
     assert 'id="team-detail"' in home.text, "team preview must carry the detail id"
-    assert 'getElementById("team-toggle")' in marketing_js, "JS must fold the team preview by default"
-    assert 'teamDetail.hidden = true' in marketing_js, "team preview must start hidden with JavaScript"
+    assert 'foldSection("team-head"' in marketing_js, "JS must fold the team preview by default"
+    # Risk and MT5 sections start folded; FAQ opens only one answer.
+    assert 'id="risk-head" hidden' in home.text, "risk button row must start hidden (no-JS fallback)"
+    assert 'id="risk-toggle" aria-expanded="false" aria-controls="risk-detail"' in home.text, "risk toggle must start collapsed"
+    assert 'id="risk-detail"' in home.text, "risk detail must carry its id"
+    assert 'id="mt5-head" hidden' in home.text, "mt5 button row must start hidden (no-JS fallback)"
+    assert 'id="mt5-toggle" aria-expanded="false" aria-controls="mt5-detail"' in home.text, "mt5 toggle must start collapsed"
+    assert 'id="mt5-detail"' in home.text, "mt5 detail must carry its id"
+    assert 'foldSection("risk-head"' in marketing_js, "JS must fold the risk section by default"
+    assert 'foldSection("mt5-head"' in marketing_js, "JS must fold the MT5 section by default"
+    assert "closeOtherCollapsibles" in marketing_js, "opening any collapsible must close the open ones"
+    assert "registerCollapsible" in marketing_js, "every collapsible must register in the one-open rule"
+    assert 'detail.hidden = true' in marketing_js, "folded sections must start hidden with JavaScript"
     for section_id in ("features", "research", "analytics", "risk", "mt5", "team", "pricing", "trust", "faq"):
         assert f'id="{section_id}"' in home.text, f"section {section_id} must stay in the page"
     assert home.text.index('class="hero-m"') < home.text.index('class="platform-m"') < home.text.index('class="cta-m"')
