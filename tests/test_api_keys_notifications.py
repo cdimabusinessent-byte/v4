@@ -396,7 +396,7 @@ def test_public_pages_render_without_login():
     assert "Research smarter. Validate strategies. Manage risk. Execute with Beacon." in home.text
     assert "Get Started for Free" in home.text
     assert 'href="/login">Get Started for Free</a>' in home.text
-    assert 'href="#platform">Explore the Platform</a>' in home.text
+    assert 'href="#platform" id="cta-explore"' in home.text and 'href="#features" id="hero-explore"' in home.text, "both Explore buttons must carry their phone ids"
     assert 'class="cta-mark"' in home.text, "cta must carry the glowing beacon symbol"
     footer = home.text.split("<footer", 1)[1] if "<footer" in home.text else ""
     assert footer, "footer missing"
@@ -410,6 +410,37 @@ def test_public_pages_render_without_login():
     assert 'href="/#trust"' in footer
     assert "Copyright © 2026 Beacon. All rights reserved." in footer
     assert "Trading foreign exchange involves significant risk. Past performance does not guarantee future results." in footer
+    # Phone home: only the hero, the final call to action and the footer
+    # show at first. The nine middle sections stay in the server HTML.
+    # The hiding rule needs the .js-mobile-home class on the body, which
+    # marketing.js adds at the top. Without JavaScript that class never
+    # appears, so every section shows and the Explore link still works
+    # as a normal anchor. Explore adds .mobile-full to reveal them.
+    # The page does not move by itself. On a wide screen the buttons
+    # keep their plain link action.
+    phone_prefix = "body.js-mobile-home:not(.mobile-full)"
+    phone_rule = f"{phone_prefix} .platform-m"
+    assert phone_rule in marketing_css, "phone rule must hide the middle sections when JavaScript runs"
+    for hidden_class in ("lifecycle-m", "analytics-m", "risk-m", "mt5-m", "team-m", "pricing-m", "trust-m", "faq-m"):
+        assert f"{phone_prefix} .{hidden_class}" in marketing_css, f"phone rule must hide .{hidden_class} when JavaScript runs"
+    assert f"{phone_prefix} .hero-m" not in marketing_css, "the hero must stay visible on phones"
+    assert f"{phone_prefix} .cta-m" not in marketing_css, "the final call to action must stay visible on phones"
+    # No unguarded hide: bare body selectors must not hide these classes.
+    # marketing.css holds exactly one rule for .platform-m in a media block
+    # apart from its base style; the phone rule must carry the guard.
+    assert "body:not(.mobile-full)" not in marketing_css, "phone hide must require the JavaScript class"
+    # The guard comes from the deferred marketing.js at the top of the file.
+    assert 'classList.add("js-mobile-home")' in marketing_js, "marketing.js must add the JavaScript mark"
+    assert marketing_js.index('classList.add("js-mobile-home")') < marketing_js.index('#hero-explore, #cta-explore'), "the JavaScript mark must appear before the phone-home logic"
+    assert marketing_css.index(phone_rule) > marketing_css.index(".site-footer"), "phone rule must sit after base styles so it wins"
+    phone_js = marketing_js.split("Phone home:")[-1] if "Phone home:" in marketing_js else ""
+    assert '"#hero-explore, #cta-explore"' in phone_js, "phone JS must bind both Explore buttons"
+    assert 'classList.add("mobile-full")' in phone_js, "clicking Explore must add the reveal class"
+    assert "scrollTo" not in phone_js and "scrollIntoView" not in phone_js, "Explore must not move the page by itself; the user scrolls by hand"
+    assert "getElementById(window.location.hash.slice(1))" in phone_js or "location.hash" in phone_js, "a deep link must reveal the middle sections"
+    for section_id in ("features", "research", "analytics", "risk", "mt5", "team", "pricing", "trust", "faq"):
+        assert f'id="{section_id}"' in home.text, f"hidden section {section_id} must stay in the page"
+    assert home.text.index('class="hero-m"') < home.text.index('class="platform-m"') < home.text.index('class="cta-m"')
     # The footer lives in one shared file. The marketing base, /pricing and
     # /login all include it. Home must not carry its own copy.
     home_template = (Path(__file__).resolve().parent.parent / "app" / "templates" / "marketing" / "home.html").read_text(encoding="utf-8")

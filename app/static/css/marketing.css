@@ -1312,6 +1312,35 @@ body.menu-open { overflow: hidden; }
   .cta-actions { flex-direction: column; }
   .cta-actions .btn-m { width: 100%; justify-content: center; }
   .footer-container { width: min(1200px, 100% - 32px); }
-  .footer-grid { grid-template-columns: minmax(0, 1fr); }
-  .footer-bottom { flex-direction: column; }
+  .footer-grid { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; }
+  .footer-brand { display: grid; justify-items: center; text-align: center; }
+  .footer-brand p { margin-inline: auto; }
+  .footer-col {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 8px 20px;
+    text-align: center;
+  }
+  .footer-col__title { flex: 1 1 100%; margin-bottom: 2px; text-align: center; }
+  .footer-bottom { flex-direction: column; text-align: center; }
+}
+
+/* Phone home: at first the hero, then the final call to action, then the
+   footer. The middle sections stay in the page but hidden. The Explore
+   button shows them. The hiding rule only applies when the body carries
+   .js-mobile-home, which marketing.js adds at the top. Without
+   JavaScript that class never appears, so every section shows and the
+   Explore link still scrolls to the next section. */
+@media (max-width: 640px) {
+  body.js-mobile-home:not(.mobile-full) .platform-m,
+  body.js-mobile-home:not(.mobile-full) .lifecycle-m,
+  body.js-mobile-home:not(.mobile-full) .analytics-m,
+  body.js-mobile-home:not(.mobile-full) .risk-m,
+  body.js-mobile-home:not(.mobile-full) .mt5-m,
+  body.js-mobile-home:not(.mobile-full) .team-m,
+  body.js-mobile-home:not(.mobile-full) .pricing-m,
+  body.js-mobile-home:not(.mobile-full) .trust-m,
+  body.js-mobile-home:not(.mobile-full) .faq-m { display: none; }
 }

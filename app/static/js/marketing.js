@@ -5,6 +5,11 @@
 (function () {
   "use strict";
 
+  /* Mark that JavaScript runs, before anything else. The phone-home CSS
+     rule hides the middle sections only under this class. Without
+     JavaScript the class never appears, so all sections stay visible. */
+  document.body.classList.add("js-mobile-home");
+
   var header = document.getElementById("site-header");
   if (header) {
     var setScrolled = function () {
@@ -214,6 +219,56 @@
         strips.forEach(function (strip) { strip.scrollLeft = 0; });
       }
     });
+  }
+
+  /* Phone home: on a narrow screen only the hero, the final call to
+     action and the footer show at first. The middle sections stay in
+     the page but hidden by the phone CSS rule. An Explore button shows
+     them all. The page does not scroll by itself; the user scrolls
+     down by hand. On a wide screen this code does nothing; the
+     buttons keep their normal link action. */
+  var exploreButtons = document.querySelectorAll("#hero-explore, #cta-explore");
+  var heroSection = document.querySelector(".hero-m");
+  if (exploreButtons.length && heroSection) {
+    var phoneHome = window.matchMedia && window.matchMedia("(max-width: 640px)");
+    var showFullPage = function () {
+      if (document.body.classList.contains("mobile-full")) {
+        return;
+      }
+      document.body.classList.add("mobile-full");
+      exploreButtons.forEach(function (button) {
+        button.setAttribute("aria-expanded", "true");
+      });
+    };
+    exploreButtons.forEach(function (button) {
+      button.setAttribute("aria-expanded", "false");
+      button.setAttribute("aria-controls", "features");
+      button.addEventListener("click", function (event) {
+        if (!phoneHome || !phoneHome.matches) {
+          return;
+        }
+        event.preventDefault();
+        showFullPage();
+      });
+    });
+    if (phoneHome) {
+      if (typeof phoneHome.addEventListener === "function") {
+        phoneHome.addEventListener("change", function () {
+          if (!phoneHome.matches && document.body.classList.contains("mobile-full")) {
+            document.body.classList.remove("mobile-full");
+            exploreButtons.forEach(function (button) {
+              button.setAttribute("aria-expanded", "false");
+            });
+          }
+        });
+      }
+    }
+    if (window.location.hash && window.location.hash.length > 1) {
+      var hashTarget = document.getElementById(window.location.hash.slice(1));
+      if (hashTarget && hashTarget !== heroSection) {
+        showFullPage();
+      }
+    }
   }
 
   var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
