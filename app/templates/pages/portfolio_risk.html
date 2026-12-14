@@ -12,13 +12,13 @@
       <span class="status-orb" aria-hidden="true"></span>
       <div>
         <div class="hero-status-label">Risk posture</div>
-        <div class="hero-status-value">{{ portfolio_risk.status }}</div>
+        <div class="hero-status-value" data-recheck="risk-status">{{ portfolio_risk.status }}</div>
       </div>
     </div>
     <dl class="hero-facts">
-      <div><dt>Open positions</dt><dd>{{ portfolio_risk.open_managed_positions }}</dd></div>
-      <div><dt>Recent rejections</dt><dd>{{ portfolio_risk.recent_rejections }}</dd></div>
-      <div><dt>Gross notional</dt><dd>{{ "%.2f"|format(portfolio_risk.gross_open_notional) }}</dd></div>
+      <div><dt>Open positions</dt><dd data-recheck="risk-open-positions">{{ portfolio_risk.open_managed_positions }}</dd></div>
+      <div><dt>Recent rejections</dt><dd data-recheck="risk-recent-rejections">{{ portfolio_risk.recent_rejections }}</dd></div>
+      <div><dt>Gross notional</dt><dd data-recheck="risk-gross-notional">{{ "%.2f"|format(portfolio_risk.gross_open_notional) }}</dd></div>
     </dl>
   </aside>
 </section>

@@ -77,6 +77,10 @@ def test_reconnect_recheck_uses_a_safe_get() -> None:
     home = Path("app/templates/pages/command_center.html").read_text(encoding="utf-8")
     assert 'data-recheck="last-run"' in home
     assert 'data-recheck="managed-positions"' in home
+    # Positions and Risk expose their live values to the same re-check.
+    for page in ("positions_execution", "portfolio_risk"):
+        text = Path(f"app/templates/pages/{page}.html").read_text(encoding="utf-8")
+        assert 'data-recheck="' in text, page
 
 
 def test_security_headers_and_cache_policy() -> None:
