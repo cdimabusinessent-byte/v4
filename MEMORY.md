@@ -5,6 +5,8 @@ Last updated: 2026-12-11
 > **Production status (2026-12-11): P0 PASSED; P1 PASSED; P2 PASSED on CI/local evidence; NOT PRODUCTION-READY.**
 > P0 remains green. P1 is verified (`06ad5fc` through `274457c`): the 26-table RLS manifest and startup guard match the schema; `beacon_migrator` owns DDL and `beacon_app` runs `NOBYPASSRLS`; and worker claim/heartbeat/complete paths are tenant-scoped and fenced. P2 is verified at `ff607a4` (CI run `48770689333`): migrations 19–23 upgrade/downgrade on SQLite and PostgreSQL, legacy halt rows are not mis-tagged as platform, tenant projections no longer include the global strategy registry, and execution costs are tenant-scoped with cohort-gated anonymized platform aggregates. The full SQLite suite is `186 passed, 13 skipped`; CI runs the PostgreSQL/RLS/worker gates. P3 SaaS lifecycle, P4 cleanup (including the advisory 587-finding Ruff baseline), and P5 release gates remain open. P2 has not yet been re-run against managed Supabase. The active plan is **`PRODUCTION_READINESS_PLAN.md`**; see `AUDIT_MEMORY.md` → “2026-12-11 P2 Tenant Isolation Verification”. Live trading and public signup remain disabled.
 
+Phase D store wrappers: decision (2026-12-14) is PWA-only. No store submission. Reopen only if metrics or business needs change.
+
 ## Current product state
 
 - The institutional UI shell, eight workspaces, typed projections, session/CSRF auth, tenant schema, profile encryption, and worker scaffolding exist.

@@ -249,6 +249,8 @@ Tasks:
 
 ### Phase D — Store wrappers (decision gate)
 
+**Decision (2026-12-14): stay PWA-only.** No Android TWA or iOS Capacitor wrapper is built. The installable PWA remains the only app surface. Reopen this gate only if install rate, standalone retention, push opt-in, support requests, or a business need for store discovery change the picture.
+
 Only after the PWA is stable and metrics justify store distribution.
 
 - **Android:** Trusted Web Activity via Bubblewrap, with `/.well-known/assetlinks.json` and Digital Asset Links verification. This gives a Play Store listing while keeping the web UI.
