@@ -214,6 +214,8 @@ html.dialog-open, html.dialog-open body { overflow: hidden; }
   .data-table[data-stacked] thead { display: none; }
   .data-table[data-stacked], .data-table[data-stacked] tbody { display: block; }
   .data-table[data-stacked] tr { display: grid; gap: 3px; margin: 0 0 10px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); }
+  /* The card display rule would override the UA [hidden] rule, so restore it. */
+  .data-table[data-stacked] tr[hidden] { display: none; }
   .data-table[data-stacked] td { display: grid; grid-template-columns: 40% minmax(0, 1fr); gap: 10px; align-items: baseline; padding: 3px 0; border: 0; font-size: 12.5px; white-space: normal; }
   .data-table[data-stacked] td::before { content: attr(data-label); color: var(--text-dim); font-size: 10px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
   .data-table[data-stacked] td:first-child { display: block; padding-bottom: 6px; }
