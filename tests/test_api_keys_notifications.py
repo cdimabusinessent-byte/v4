@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -318,17 +319,24 @@ def test_public_pages_render_without_login():
                 assert cell == expected, f"table {label} for {plan['code']} drifted: {cell!r} != {expected!r} (feature {code})"
     for required_label in ("Price", *limit_rows, *feature_rows):
         assert required_label in seen, f"homepage pricing table is missing the {required_label!r} row"
-    # Mobile collapse: on a phone only the key rows show first. The server
-    # still sends every row (seven carry the extra class), the body has an
-    # id, and the button starts hidden and points at the body. Without
-    # JavaScript no row is hidden, the same rule as Section 7.
+    # Desktop and phone collapse: only the key rows show first, on every
+    # screen. The server still sends every row (seven carry the extra
+    # class), the body has an id, and the button starts hidden. Without
+    # JavaScript no row is hidden, the same rule as Section 7. The collapse
+    # rule lives outside the phone media query so desktop folds too.
     assert 'id="price-table-body"' in pricing
-    assert pricing.count('class="price-row--extra"') == 7, "seven table rows must be marked as phone-only extras"
+    assert pricing.count('class="price-row--extra"') == 7, "seven table rows must be marked as collapse extras"
     assert 'id="price-table-more" hidden' in pricing
     assert 'id="price-table-toggle"' in pricing
     assert 'aria-expanded="false" aria-controls="price-table-body"' in pricing
     assert "Show all plan features" in pricing
     assert "data-compact" not in pricing, "without JavaScript the table must not start compact"
+    marketing_css = (Path(__file__).resolve().parent.parent / "app" / "static" / "css" / "marketing.css").read_text(encoding="utf-8")
+    collapse_rule = ".price-table[data-compact] .price-row--extra { display: none; }"
+    assert collapse_rule in marketing_css, "the collapse rule must exist"
+    assert marketing_css.index(collapse_rule) < marketing_css.index("@media (max-width: 640px)", marketing_css.index(".price-grid")), "the collapse must apply on desktop, not only in the phone media query"
+    marketing_js = (Path(__file__).resolve().parent.parent / "app" / "static" / "js" / "marketing.js").read_text(encoding="utf-8")
+    assert "window.innerWidth <= 640" not in marketing_js.split("price-table-toggle")[0][-2000:], "price collapse must not be width-gated"
     assert "Built Around Discipline, Not Promises." in home.text
     trust = home.text.split('id="trust"', 1)[1] if 'id="trust"' in home.text else ""
     assert trust, "trust section id missing"
@@ -345,6 +353,43 @@ def test_public_pages_render_without_login():
     assert "Past performance does not guarantee future results" in trust
     for banned in ("guaranteed returns", "risk-free trading", "guarantee profits"):
         assert banned not in trust.lower(), f"trust section must not promise results: {banned!r}"
+    # FAQ (brief section 13): all twelve questions, in order, as keyboard-
+    # friendly accordion buttons. Answers start visible server-side; JS
+    # folds them, so without it nothing is hidden behind a dead button.
+    assert 'id="faq"' in home.text, "faq section id missing"
+    faq = home.text.split('id="faq"', 1)[1] if 'id="faq"' in home.text else ""
+    assert faq, "faq section missing"
+    faq_questions = (
+        "What is Beacon?",
+        "Is Beacon compatible with MetaTrader 5?",
+        "Do I need a Windows computer to execute trades?",
+        "How does automated trading work?",
+        "What trading strategies does Beacon support?",
+        "What is strategy validation?",
+        "What is the difference between backtesting and paper trading?",
+        "Can I manage multiple trading strategies?",
+        "How does Beacon protect my trading operations?",
+        "What subscription plans are available?",
+        "Can I manage a team?",
+        "Does Beacon guarantee trading profits?",
+    )
+    positions = []
+    for question in faq_questions:
+        assert question in faq, f"faq question missing: {question!r}"
+        positions.append(faq.index(question))
+    assert positions == sorted(positions), "faq questions must appear in brief order"
+    assert faq.count('class="faq-button"') == 12, "faq must have twelve accordion buttons"
+    for number in range(1, 13):
+        assert f'aria-controls="faq-a{number}"' in faq, f"faq button {number} must control its panel"
+        assert f'id="faq-a{number}"' in faq, f"faq panel {number} missing"
+    assert "faq-a1\" hidden" not in faq, "without JavaScript the faq answers must stay visible"
+    assert "does not talk to a broker directly" in faq.lower() or "does not talk to a broker" in faq.lower(), "faq must keep the web tier separate from the broker"
+    assert "stops new entries" in faq.lower(), "faq must describe the halt as stopping new entries only"
+    assert "does not promise profits" in faq.lower(), "faq must not promise profits"
+    for banned in ("guaranteed returns", "risk-free trading"):
+        assert banned not in faq.lower(), f"faq must not promise results: {banned!r}"
+    faq_js = marketing_js.split("FAQ accordion (brief section 13)")[1] if "FAQ accordion (brief section 13)" in marketing_js else ""
+    assert faq_js and "aria-expanded" in faq_js and "panel.hidden" in faq_js, "faq accordion JS must toggle panels"
     status = client.get("/status")
     assert status.status_code == 200
     body = status.json()

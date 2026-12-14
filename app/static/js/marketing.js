@@ -120,34 +120,22 @@
     });
   }
 
-  /* Pricing table on a phone: only the key rows show at first (price,
-     limits and live execution). The rest waits behind one button. The
-     server sends every row, so without JavaScript nothing is hidden. */
+  /* Pricing table: only the key rows show at first (price, limits and
+     live execution) on desktop and phone. The rest waits behind one
+     button. The server sends every row, so without JavaScript nothing
+     is hidden. */
   var priceTable = document.querySelector(".price-table");
   var priceMore = document.getElementById("price-table-more");
   var priceToggle = document.getElementById("price-table-toggle");
   var priceLabel = document.getElementById("price-table-toggle-label");
   if (priceTable && priceMore && priceToggle) {
-    var syncPriceTable = function () {
-      if (window.innerWidth <= 640) {
-        priceTable.setAttribute("data-compact", "");
-        priceMore.hidden = false;
-        if (priceToggle.getAttribute("aria-expanded") !== "true") {
-          priceTable.setAttribute("data-expanded", "false");
-        }
-        if (priceLabel) {
-          priceLabel.textContent = priceToggle.getAttribute("aria-expanded") === "true" ? "Show key rows only" : "Show all plan features";
-        }
-      } else {
-        priceTable.removeAttribute("data-compact");
-        priceTable.removeAttribute("data-expanded");
-        priceMore.hidden = true;
-        priceToggle.setAttribute("aria-expanded", "false");
-        if (priceLabel) {
-          priceLabel.textContent = "Show all plan features";
-        }
-      }
-    };
+    priceTable.setAttribute("data-compact", "");
+    priceTable.setAttribute("data-expanded", "false");
+    priceMore.hidden = false;
+    priceToggle.setAttribute("aria-expanded", "false");
+    if (priceLabel) {
+      priceLabel.textContent = "Show all plan features";
+    }
     priceToggle.addEventListener("click", function () {
       var expanded = priceToggle.getAttribute("aria-expanded") !== "true";
       priceToggle.setAttribute("aria-expanded", expanded ? "true" : "false");
@@ -156,8 +144,26 @@
         priceLabel.textContent = expanded ? "Show key rows only" : "Show all plan features";
       }
     });
-    syncPriceTable();
-    window.addEventListener("resize", syncPriceTable);
+  }
+
+  /* FAQ accordion (brief section 13): buttons with aria-expanded. With
+     JavaScript the answers start closed; without it every answer stays
+     visible, so no content hides behind a dead button. */
+  var faqButtons = document.querySelectorAll(".faq-button");
+  if (faqButtons.length) {
+    faqButtons.forEach(function (button) {
+      var panel = document.getElementById(button.getAttribute("aria-controls"));
+      if (!panel) {
+        return;
+      }
+      button.setAttribute("aria-expanded", "false");
+      panel.hidden = true;
+      button.addEventListener("click", function () {
+        var expanded = button.getAttribute("aria-expanded") !== "true";
+        button.setAttribute("aria-expanded", expanded ? "true" : "false");
+        panel.hidden = !expanded;
+      });
+    });
   }
 
   /* Auto-swipe: on a phone the Platform cards and the lifecycle stages sit

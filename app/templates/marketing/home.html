@@ -898,4 +898,75 @@
     <p class="trust-disclaimer reveal">Trading foreign exchange involves significant risk. Past performance does not guarantee future results. Risk controls help manage exposure. They do not remove risk.</p>
   </div>
 </section>
+
+<section class="faq-m" id="faq" aria-labelledby="faq-heading">
+  <div class="m-container">
+    <div class="section-head section-head--center reveal">
+      <span class="eyebrow-m">Questions</span>
+      <h2 class="section-title" id="faq-heading">Frequently Asked Questions.</h2>
+    </div>
+
+    <div class="faq-list reveal">
+      <div class="faq-item">
+        <h3><button class="faq-button" type="button" id="faq-q1" aria-expanded="false" aria-controls="faq-a1"><span>What is Beacon?</span><svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></h3>
+        <div class="faq-panel" id="faq-a1" role="region" aria-labelledby="faq-q1"><p>Beacon is a multi-user algorithmic trading platform built for MetaTrader 5. It brings strategy research, backtesting, portfolio management, risk controls and automated execution together in one place, so a strategy is tested and checked before it can trade live.</p></div>
+      </div>
+
+      <div class="faq-item">
+        <h3><button class="faq-button" type="button" id="faq-q2" aria-expanded="false" aria-controls="faq-a2"><span>Is Beacon compatible with MetaTrader 5?</span><svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></h3>
+        <div class="faq-panel" id="faq-a2" role="region" aria-labelledby="faq-q2"><p>Yes. Beacon connects to MetaTrader 5 through a dedicated Windows execution worker. The web application prepares queued jobs. It does not talk to a broker directly. The worker receives the jobs and sends the orders to MetaTrader 5.</p></div>
+      </div>
+
+      <div class="faq-item">
+        <h3><button class="faq-button" type="button" id="faq-q3" aria-expanded="false" aria-controls="faq-a3"><span>Do I need a Windows computer to execute trades?</span><svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></h3>
+        <div class="faq-panel" id="faq-a3" role="region" aria-labelledby="faq-q3"><p>Yes, for execution. A Windows computer runs MetaTrader 5 and the Beacon worker that receives queued trading jobs. You can use the web platform in a browser for research and management. The number of active workers your plan allows is shown in the pricing table.</p></div>
+      </div>
+
+      <div class="faq-item">
+        <h3><button class="faq-button" type="button" id="faq-q4" aria-expanded="false" aria-controls="faq-a4"><span>How does automated trading work?</span><svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></h3>
+        <div class="faq-panel" id="faq-a4" role="region" aria-labelledby="faq-q4"><p>A strategy moves through research, backtesting, validation and paper trading first. After approval for live use, Beacon checks each trade, plans the entry, stop-loss and take-profit, and queues the job for the Windows worker. The worker sends the order to MetaTrader 5. The emergency halt can stop new entries while existing positions stay managed.</p></div>
+      </div>
+
+      <div class="faq-item">
+        <h3><button class="faq-button" type="button" id="faq-q5" aria-expanded="false" aria-controls="faq-a5"><span>What trading strategies does Beacon support?</span><svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></h3>
+        <div class="faq-panel" id="faq-a5" role="region" aria-labelledby="faq-q5"><p>Beacon uses RSI-driven trading signals with multi-timeframe analysis across six timeframes, from M1 to D1. Each strategy is then evaluated on its contribution to the overall portfolio, not only on its own results.</p></div>
+      </div>
+
+      <div class="faq-item">
+        <h3><button class="faq-button" type="button" id="faq-q6" aria-expanded="false" aria-controls="faq-a6"><span>What is strategy validation?</span><svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></h3>
+        <div class="faq-panel" id="faq-a6" role="region" aria-labelledby="faq-q6"><p>Validation tests whether a strategy is robust, not only lucky on one historical period. Beacon uses walk-forward analysis, Monte Carlo simulations and reliability checks. A strategy must satisfy the required conditions before it moves to paper trading and approval for live use.</p></div>
+      </div>
+
+      <div class="faq-item">
+        <h3><button class="faq-button" type="button" id="faq-q7" aria-expanded="false" aria-controls="faq-a7"><span>What is the difference between backtesting and paper trading?</span><svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></h3>
+        <div class="faq-panel" id="faq-a7" role="region" aria-labelledby="faq-q7"><p>Backtesting evaluates a strategy on historical data. Paper trading runs the strategy forward in a simulated environment, with no real money, so you can observe how it behaves before any live deployment. Neither one predicts future results.</p></div>
+      </div>
+
+      <div class="faq-item">
+        <h3><button class="faq-button" type="button" id="faq-q8" aria-expanded="false" aria-controls="faq-a8"><span>Can I manage multiple trading strategies?</span><svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></h3>
+        <div class="faq-panel" id="faq-a8" role="region" aria-labelledby="faq-q8"><p>Yes. Beacon manages a portfolio of strategies in one view, with allocation and each strategy's contribution to overall performance, diversification and risk. Your plan sets how many MT5 profiles and active workers you can use.</p></div>
+      </div>
+
+      <div class="faq-item">
+        <h3><button class="faq-button" type="button" id="faq-q9" aria-expanded="false" aria-controls="faq-a9"><span>How does Beacon protect my trading operations?</span><svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></h3>
+        <div class="faq-panel" id="faq-a9" role="region" aria-labelledby="faq-q9"><p>Beacon runs pre-trade risk validation, plans stop-loss and take-profit levels, monitors positions and exposure, and uses controlled order execution. The emergency halt stops new entries when conditions require intervention. Existing positions remain managed and exit operations remain enabled. These controls help manage exposure. They do not remove risk.</p></div>
+      </div>
+
+      <div class="faq-item">
+        <h3><button class="faq-button" type="button" id="faq-q10" aria-expanded="false" aria-controls="faq-a10"><span>What subscription plans are available?</span><svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></h3>
+        <div class="faq-panel" id="faq-a10" role="region" aria-labelledby="faq-q10"><p>Paper is free. Trader is $49/month. Desk is $149/month. Enterprise is custom. Plan entitlements determine access to members, MT5 profiles, active workers, research runs and live trading capabilities. See the comparison table above for the exact limits on each plan.</p></div>
+      </div>
+
+      <div class="faq-item">
+        <h3><button class="faq-button" type="button" id="faq-q11" aria-expanded="false" aria-controls="faq-a11"><span>Can I manage a team?</span><svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></h3>
+        <div class="faq-panel" id="faq-a11" role="region" aria-labelledby="faq-q11"><p>Yes. Workspaces support member invitations and four access roles: Owner, Admin, Trader and Viewer. Each person works in the workspace under the permissions of their role, so trading operations stay visible and organised in one place.</p></div>
+      </div>
+
+      <div class="faq-item">
+        <h3><button class="faq-button" type="button" id="faq-q12" aria-expanded="false" aria-controls="faq-a12"><span>Does Beacon guarantee trading profits?</span><svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></h3>
+        <div class="faq-panel" id="faq-a12" role="region" aria-labelledby="faq-q12"><p>No. Trading foreign exchange involves significant risk, and you can lose money. Past performance does not guarantee future results. Beacon provides research, validation and risk tools to support disciplined decisions. It does not promise profits or investment success.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
 {% endblock %}
