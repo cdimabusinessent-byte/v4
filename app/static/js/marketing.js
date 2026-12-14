@@ -1,6 +1,6 @@
 /* Beacon marketing site: header scroll state, phone menu sheet, dashboard
-   detail toggle, metric counters. Kept small and dependency free, and it never
-   touches the product shell. */
+   detail toggle, metric counters, and auto-swipe for the phone strips.
+   Kept small and dependency free, and it never touches the product shell. */
 (function () {
   "use strict";
 
@@ -93,6 +93,56 @@
     });
     matchWidth();
     window.addEventListener("resize", matchWidth);
+  }
+
+  /* Auto-swipe: on a phone the Platform cards and the lifecycle stages sit
+     in a swipe strip. This moves the strip on its own every few seconds.
+     It stops when the user touches it, when the tab is hidden, when the
+     strip is off screen, and when the user asks for less motion. */
+  var strips = document.querySelectorAll(".feature-grid, .lifecycle-rail");
+  var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!reduceMotion && strips.length) {
+    var timers = [];
+    var startStrip = function (strip) {
+      if (strip.dataset.autoStopped === "true") {
+        return;
+      }
+      var timer = window.setInterval(function () {
+        if (document.hidden || strip.dataset.autoStopped === "true") {
+          return;
+        }
+        var rect = strip.getBoundingClientRect();
+        if (rect.bottom < 0 || rect.top > window.innerHeight) {
+          return;
+        }
+        var max = strip.scrollWidth - strip.clientWidth;
+        if (max <= 4) {
+          return;
+        }
+        var next = strip.scrollLeft + Math.max(240, strip.clientWidth * 0.82);
+        if (next >= max - 4) {
+          next = 0;
+        }
+        strip.scrollTo({ left: next, behavior: "smooth" });
+      }, 3400);
+      timers.push(timer);
+    };
+    strips.forEach(function (strip) {
+      strip.addEventListener("pointerdown", function () {
+        strip.dataset.autoStopped = "true";
+      }, { passive: true });
+      strip.addEventListener("touchstart", function () {
+        strip.dataset.autoStopped = "true";
+      }, { passive: true });
+      startStrip(strip);
+    });
+    window.addEventListener("resize", function () {
+      if (window.innerWidth > 640) {
+        timers.forEach(function (timer) { window.clearInterval(timer); });
+        timers = [];
+        strips.forEach(function (strip) { strip.scrollLeft = 0; });
+      }
+    });
   }
 
   var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;

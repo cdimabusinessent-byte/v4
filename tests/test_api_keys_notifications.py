@@ -142,6 +142,13 @@ def test_public_pages_render_without_login():
     assert "must demonstrate value to the overall portfolio" in home.text
     for number in ("Stage 01", "Stage 02", "Stage 03", "Stage 04", "Stage 05"):
         assert number in home.text
+    assert "Don&rsquo;t Just Test Strategies. Understand Them." in home.text
+    assert "Go beyond basic historical performance with research tools designed to evaluate strategy robustness." in home.text
+    for label in ("Historical backtest results", "Walk-forward performance", "Monte Carlo simulation ranges", "Drawdown analysis", "Risk-adjusted returns", "Strategy reliability assessment", "Portfolio contribution"):
+        assert label in home.text
+    assert "Illustrative analytics." in home.text
+    assert "Sample figures only. They are not a promise of future results." in home.text
+    assert "Past performance does not guarantee future results" in home.text
     status = client.get("/status")
     assert status.status_code == 200
     body = status.json()

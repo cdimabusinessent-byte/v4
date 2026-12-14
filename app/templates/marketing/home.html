@@ -303,4 +303,161 @@
     <p class="lifecycle-note reveal">A strategy must demonstrate value to the overall portfolio before it is approved for live deployment. Stage 05 switches a strategy on only when the required conditions are met.</p>
   </div>
 </section>
+
+<section class="analytics-m" id="analytics" aria-labelledby="analytics-heading">
+  <div class="m-container">
+    <div class="section-head section-head--center reveal">
+      <span class="eyebrow-m">Advanced research and analytics</span>
+      <h2 class="section-title" id="analytics-heading">Don&rsquo;t Just Test Strategies. Understand Them.</h2>
+      <p class="section-lede">Go beyond basic historical performance with research tools designed to evaluate strategy robustness.</p>
+    </div>
+
+    <div class="analytics-panel reveal" aria-label="Illustrative strategy analytics preview">
+      <div class="dash-head">
+        <span class="dash-head__title"><span class="dash-orb" aria-hidden="true"></span>Strategy analytics</span>
+        <span class="dash-head__tag">Illustrative</span>
+      </div>
+
+      <div class="analytics-metrics">
+        <div class="metric">
+          <span class="metric__label">Risk-adjusted return</span>
+          <span class="metric__value">1.42</span>
+          <span class="metric__delta">Sharpe ratio</span>
+        </div>
+        <div class="metric">
+          <span class="metric__label">Max drawdown</span>
+          <span class="metric__value">&minus;6.8%</span>
+          <span class="metric__delta metric__delta--down">Illustrative period</span>
+        </div>
+        <div class="metric">
+          <span class="metric__label">Walk-forward windows</span>
+          <span class="metric__value">6</span>
+          <span class="metric__delta">Out-of-sample checks</span>
+        </div>
+        <div class="metric">
+          <span class="metric__label">Reliability score</span>
+          <span class="metric__value">82<span class="metric__unit">/100</span></span>
+          <span class="metric__delta">Illustrative assessment</span>
+        </div>
+      </div>
+
+      <div class="analytics-grid">
+        <div class="chart-card">
+          <div class="chart-card__head">
+            <span class="chart-card__title">Historical backtest results</span>
+            <span class="chart-card__value">In-sample vs out-of-sample</span>
+          </div>
+          <svg class="chart-svg" viewBox="0 0 560 180" role="img" aria-label="Backtest equity curve with a slower out-of-sample line, drawn from illustrative data">
+            <defs>
+              <linearGradient id="backtestStroke" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#3978ff"/>
+                <stop offset="100%" stop-color="#36d9e8"/>
+              </linearGradient>
+            </defs>
+            <g stroke="rgba(255,255,255,.06)" stroke-width="1">
+              <line x1="0" y1="40" x2="560" y2="40"/>
+              <line x1="0" y1="90" x2="560" y2="90"/>
+              <line x1="0" y1="140" x2="560" y2="140"/>
+            </g>
+            <line x1="330" y1="12" x2="330" y2="168" stroke="rgba(242,198,125,.4)" stroke-width="1" stroke-dasharray="4 4"/>
+            <path class="chart-line" d="M0 146 L55 132 L110 138 L165 116 L220 100 L275 108 L330 84 L385 88 L440 62 L495 48 L560 34"/>
+            <path d="M0 154 L55 148 L110 150 L165 142 L220 136 L275 138 L330 126 L385 118 L440 108 L495 100 L560 88" fill="none" stroke="rgba(140,197,255,.65)" stroke-width="1.6" stroke-dasharray="6 5" stroke-linecap="round"/>
+            <text x="338" y="24" fill="#f2c67d" font-size="10" font-family="monospace">out-of-sample</text>
+          </svg>
+        </div>
+
+        <div class="chart-card">
+          <div class="chart-card__head">
+            <span class="chart-card__title">Monte Carlo simulation ranges</span>
+            <span class="chart-card__value">Median path</span>
+          </div>
+          <svg class="chart-svg" viewBox="0 0 560 180" role="img" aria-label="Monte Carlo fan chart showing a range of simulated equity paths around a median line, drawn from illustrative data">
+            <path d="M0 122 L140 104 L280 88 L420 64 L560 34 L560 96 L420 130 L280 150 L140 160 L0 158 Z" fill="rgba(57,120,255,.16)"/>
+            <path d="M0 132 L140 120 L280 106 L420 90 L560 66 L560 82 L420 108 L280 124 L140 136 L0 142 Z" fill="rgba(54,217,232,.18)"/>
+            <path d="M0 140 L140 128 L280 112 L420 90 L560 70" fill="none" stroke="#36d9e8" stroke-width="2" stroke-linecap="round"/>
+            <path d="M0 150 L140 142 L280 132 L420 116 L560 96" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="1.2" stroke-dasharray="5 5"/>
+            <path d="M0 128 L140 110 L280 94 L420 74 L560 48" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="1.2" stroke-dasharray="5 5"/>
+          </svg>
+          <div class="analytics-hist" aria-hidden="true">
+            <span class="analytics-hist__label">Outcome distribution</span>
+            <div class="analytics-hist__bars">
+              <span style="height:22%"></span><span style="height:38%"></span><span style="height:58%"></span><span style="height:80%"></span><span style="height:100%"></span><span style="height:76%"></span><span style="height:52%"></span><span style="height:30%"></span><span style="height:14%"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="chart-card">
+          <div class="chart-card__head">
+            <span class="chart-card__title">Walk-forward performance</span>
+            <span class="chart-card__value">6 windows</span>
+          </div>
+          <div class="wf-bars" role="img" aria-label="Walk-forward results by window, each window shown as a bar, drawn from illustrative data">
+            <div class="wf-bar"><span class="wf-bar__fill" style="height:56%"></span><span class="wf-bar__label">W1</span></div>
+            <div class="wf-bar"><span class="wf-bar__fill" style="height:72%"></span><span class="wf-bar__label">W2</span></div>
+            <div class="wf-bar"><span class="wf-bar__fill wf-bar__fill--down" style="height:28%"></span><span class="wf-bar__label">W3</span></div>
+            <div class="wf-bar"><span class="wf-bar__fill" style="height:84%"></span><span class="wf-bar__label">W4</span></div>
+            <div class="wf-bar"><span class="wf-bar__fill" style="height:66%"></span><span class="wf-bar__label">W5</span></div>
+            <div class="wf-bar"><span class="wf-bar__fill" style="height:92%"></span><span class="wf-bar__label">W6</span></div>
+          </div>
+          <p class="chart-footnote">Each window is tested on data the strategy has not seen, then the window moves forward.</p>
+        </div>
+
+        <div class="chart-card">
+          <div class="chart-card__head">
+            <span class="chart-card__title">Drawdown analysis</span>
+            <span class="chart-card__value">&minus;6.8% max</span>
+          </div>
+          <svg class="chart-svg" viewBox="0 0 560 180" role="img" aria-label="Drawdown chart staying near zero and dipping to minus 6.8 percent, drawn from illustrative data">
+            <defs>
+              <linearGradient id="drawdownFill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#ff8f8f" stop-opacity=".4"/>
+                <stop offset="100%" stop-color="#ff8f8f" stop-opacity="0"/>
+              </linearGradient>
+            </defs>
+            <line x1="0" y1="26" x2="560" y2="26" stroke="rgba(255,255,255,.12)" stroke-width="1"/>
+            <text x="6" y="20" fill="#929eb3" font-size="10" font-family="monospace">0%</text>
+            <path fill="url(#drawdownFill)" d="M0 28 L70 34 L140 30 L210 58 L280 96 L350 72 L420 44 L490 36 L560 32 L560 26 L0 26 Z"/>
+            <path d="M0 28 L70 34 L140 30 L210 58 L280 96 L350 72 L420 44 L490 36 L560 32" fill="none" stroke="#ff9d9d" stroke-width="2" stroke-linecap="round"/>
+            <text x="252" y="124" fill="#ff9d9d" font-size="11" font-family="monospace">&minus;6.8%</text>
+          </svg>
+          <p class="chart-footnote">Drawdown shows how far a value can fall from its highest point before it recovers.</p>
+        </div>
+      </div>
+
+      <div class="analytics-cards">
+        <div class="mini">
+          <span class="mini__title">Risk-adjusted returns</span>
+          <div class="mini__row"><span class="mini__key">Sharpe ratio</span><span class="mini__val">1.42</span></div>
+          <div class="mini__row"><span class="mini__key">Sortino ratio</span><span class="mini__val">2.08</span></div>
+          <div class="mini__row"><span class="mini__key">Return per unit of drawdown</span><span class="mini__val">1.84</span></div>
+        </div>
+
+        <div class="mini">
+          <span class="mini__title">Strategy reliability assessment</span>
+          <div class="reliability" role="img" aria-label="Illustrative reliability score of 82 out of 100">
+            <span class="reliability__score">82<span>/100</span></span>
+            <span class="reliability__bar"><span class="reliability__fill" style="width:82%"></span></span>
+          </div>
+          <div class="mini__row"><span class="mini__key">Walk-forward checks</span><span class="mini__val mini__val--up">Passed</span></div>
+          <div class="mini__row"><span class="mini__key">Monte Carlo range</span><span class="mini__val mini__val--up">Reviewed</span></div>
+        </div>
+
+        <div class="mini">
+          <span class="mini__title">Portfolio contribution</span>
+          <div class="alloc" style="margin-top:8px">
+            <div class="alloc__row"><span class="alloc__name">Trend</span><span class="alloc__bar"><span class="alloc__fill" style="width:44%"></span></span><span class="alloc__pct">+44%</span></div>
+            <div class="alloc__row"><span class="alloc__name">Mean rev.</span><span class="alloc__bar"><span class="alloc__fill alloc__fill--2" style="width:31%"></span></span><span class="alloc__pct">+31%</span></div>
+            <div class="alloc__row"><span class="alloc__name">Momentum</span><span class="alloc__bar"><span class="alloc__fill alloc__fill--3" style="width:25%"></span></span><span class="alloc__pct">+25%</span></div>
+          </div>
+          <p class="chart-footnote">Share of total portfolio contribution in this illustration.</p>
+        </div>
+      </div>
+
+      <p class="dash-foot">
+        <span><strong>Illustrative analytics.</strong> Sample figures only. They are not a promise of future results.</span>
+        <span>Past performance does not guarantee future results</span>
+      </p>
+    </div>
+  </div>
+</section>
 {% endblock %}
