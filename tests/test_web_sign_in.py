@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.main import create_app, get_db
-from app.models import Base, ExecutionCostProfile, TenantMembership
+from app.models import Base, ExecutionCostProfile, StrategyRegistry, TenantMembership
 from app.schemas import MobileAuthRegisterRequest
 from app.services.auth import MobileAuthService
 
@@ -80,6 +80,50 @@ def test_web_sign_in_loads_every_workspace() -> None:
             page = client.get(path)
             assert page.status_code == 200, f"{path} returned {page.status_code}: {page.text[:300]}"
             assert "<html" in page.text.lower(), f"{path} did not return a page"
+    db.close()
+
+
+def test_signed_in_user_can_open_strategy_list_and_detail() -> None:
+    """The strategy pages must stay reachable for a normal tenant member."""
+    db, _ = _database()
+    auth = MobileAuthService()
+    auth.register_user(
+        db,
+        MobileAuthRegisterRequest(email=EMAIL, password=PASSWORD, display_name="owner", device_name="test"),
+    )
+    db.add(
+        StrategyRegistry(
+            strategy_id="trend-following",
+            display_name="Trend Following",
+            hypothesis="Trends persist across sessions.",
+            supported_timeframes='["1h"]',
+            suitable_regimes='["trend"]',
+            lifecycle_stage="RESEARCH",
+            enabled_for_signals=False,
+            status_reason="Registered for the route test.",
+        )
+    )
+    db.commit()
+
+    app = create_app()
+    app.dependency_overrides[get_db] = lambda: db
+    with TestClient(app) as client:
+        app.state.mobile_auth_service = auth
+        signed_in = client.post(
+            "/api/auth/login",
+            json={"email": EMAIL, "password": PASSWORD, "device_name": "Beacon Web"},
+        )
+        assert signed_in.status_code == 200, signed_in.text
+
+        listed = client.get("/ui/strategies")
+        assert listed.status_code == 200, listed.text[:300]
+        assert "Trend Following" in listed.text
+        assert "/ui/strategies/trend-following" in listed.text
+
+        detail = client.get("/ui/strategies/trend-following")
+        assert detail.status_code == 200, detail.text[:300]
+        assert "Trend Following" in detail.text
+        assert "INSUFFICIENT EVIDENCE" in detail.text
     db.close()
 
 

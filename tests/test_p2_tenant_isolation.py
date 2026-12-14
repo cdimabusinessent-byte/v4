@@ -300,10 +300,12 @@ def test_trade_accounting_isolation_two_tenants() -> None:
         assert pnl_a_wrong == 0.015
 
 
-def test_tenant_projection_omits_platform_strategy_registry() -> None:
-    """The global strategy registry is platform-owned and never tenant-visible."""
+def test_tenant_projection_shows_strategy_mandate_without_platform_scorecards() -> None:
+    """Tenants reach the strategy pages but never see platform scorecards."""
     from types import SimpleNamespace
 
+    from app.models import StrategyRegistry, StrategyScorecard, StrategyTradeAttribution
+    from app.services.strategy_governance import StrategyGovernanceService
     from app.services.tenancy import PlatformScope
     from app.services.ui_projections import UiProjectionService
 
@@ -321,20 +323,91 @@ def test_tenant_projection_omits_platform_strategy_registry() -> None:
         def list_alerts(self, db, scope, limit=100):
             return []
 
-    class _Governance:
-        def list_strategies(self, db):
-            return [{"id": "trend-following", "lifecycle_stage": "ACTIVE"}]
-
+    settings = Settings()
     app_state = SimpleNamespace(
-        settings=Settings(),
+        settings=settings,
         bot_state={},
         emergency_stop=_Emergency(),
         operations=_Operations(),
-        strategy_governance=_Governance(),
+        strategy_governance=StrategyGovernanceService(settings),
     )
     projection = UiProjectionService()
     engine = _make_db()
     with Session(engine) as db:
+        db.add(
+            StrategyRegistry(
+                strategy_id="trend-following",
+                display_name="Trend Following",
+                hypothesis="Trends persist across sessions.",
+                supported_timeframes='["1h"]',
+                suitable_regimes='["trend"]',
+                lifecycle_stage="ACTIVE",
+                enabled_for_signals=True,
+            )
+        )
+        db.add(
+            StrategyScorecard(
+                strategy_id="trend-following",
+                evaluation_stage="PAPER_TRADING",
+                sample_size=50,
+                total_return_pct=12.5,
+                expectancy=0.8,
+                sharpe_ratio=1.9,
+                sortino_ratio=2.1,
+                profit_factor=1.7,
+                win_rate_pct=58.0,
+                average_win=2.0,
+                average_loss=-1.0,
+                max_drawdown_pct=5.0,
+                maximum_consecutive_losses=3,
+                improves_portfolio=True,
+            )
+        )
+        db.add_all(
+            [
+                # Tenant A: one closed trade with a result, one still open.
+                StrategyTradeAttribution(
+                    tenant_id="tenant-a",
+                    entry_trade_id=1,
+                    strategy_id="trend-following",
+                    signal_action="BUY",
+                    raw_confidence=0.6,
+                    allocation_weight=0.5,
+                    calibrated_probability=0.6,
+                    regime="trend",
+                    timeframe="1h",
+                    status="CLOSED",
+                    realized_pnl=1.5,
+                ),
+                StrategyTradeAttribution(
+                    tenant_id="tenant-a",
+                    entry_trade_id=2,
+                    strategy_id="trend-following",
+                    signal_action="BUY",
+                    raw_confidence=0.6,
+                    allocation_weight=0.5,
+                    calibrated_probability=0.6,
+                    regime="trend",
+                    timeframe="1h",
+                    status="OPEN",
+                ),
+                # Another tenant's closed trade never counts.
+                StrategyTradeAttribution(
+                    tenant_id="tenant-b",
+                    entry_trade_id=3,
+                    strategy_id="trend-following",
+                    signal_action="SELL",
+                    raw_confidence=0.6,
+                    allocation_weight=0.5,
+                    calibrated_probability=0.6,
+                    regime="trend",
+                    timeframe="1h",
+                    status="CLOSED",
+                    realized_pnl=-0.5,
+                ),
+            ]
+        )
+        db.commit()
         tenant_view = projection.build(db, app_state, _scope("tenant-a"))
         platform_view = projection.build_platform(
             db,
@@ -342,5 +415,14 @@ def test_tenant_projection_omits_platform_strategy_registry() -> None:
             PlatformScope(actor_user_id=1, actor_public_id="platform-user", session_id=1),
         )
 
-    assert tenant_view["strategies"] == []
-    assert platform_view["strategies"] == [{"id": "trend-following", "lifecycle_stage": "ACTIVE"}]
+    tenant_rows = tenant_view["strategies"]
+    assert [item["strategy_id"] for item in tenant_rows] == ["trend-following"]
+    assert tenant_rows[0]["display_name"] == "Trend Following"
+    assert tenant_rows[0]["supported_timeframes"] == ["1h"]
+    tenant_score = tenant_rows[0]["latest_scorecard"]
+    assert tenant_score["status"] == "INSUFFICIENT_EVIDENCE"
+    # Only this tenant's closed trades with a realized result are counted.
+    assert tenant_score["sample_size"] == 1
+    assert "expectancy" not in tenant_score
+    assert "sharpe_ratio" not in tenant_score
+    assert platform_view["strategies"][0]["latest_scorecard"]["sharpe_ratio"] == 1.9
