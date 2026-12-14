@@ -108,7 +108,9 @@
       say("Opening that workspace…");
       const body = await signIn(chosen, false);
       if (!body) return;
-      window.location.assign("/");
+      const next = new URLSearchParams(window.location.search).get("next") || "";
+      // Stay on this origin and never replay a mutation; only open a safe path.
+      window.location.assign(next.startsWith("/") && !next.startsWith("//") ? next : "/");
     } finally {
       setBusy(false);
     }
