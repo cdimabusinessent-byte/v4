@@ -10,6 +10,7 @@ Last updated: 2026-12-11
 - The institutional UI shell, eight workspaces, typed projections, session/CSRF auth, tenant schema, profile encryption, and worker scaffolding exist.
 - P0 closure (2026-12-09): all P0 tasks complete, negative suites green, tag `production-p0-auth-2026-12-09`. P1 closure (2026-12-11): PostgreSQL RLS/worker fencing verified as `beacon_app`, tag `production-p1-rls-worker-fencing-2026-12-11`. P2 closure on CI/local evidence (2026-12-11): commit `ff607a4`, CI run `48770689333`; managed Supabase re-run still pending.
 - The project is **trusted-local / development only** until the P5 release gates of `PRODUCTION_READINESS_PLAN.md` are complete.
+- **PWA Phase A implemented 2026-12-14 (`e616ce4`):** public manifest, root-scope service worker with network-first static caching, offline page, app icons, install/update banners, and security headers with `no-store` for authenticated responses. `tests/test_pwa.py` covers the assets and headers. A real-phone install test is still pending; the preview proxy returns 403 for Chrome's credential-less manifest fetch. Public installability remains gated until P5. Phases B–D are not started.
 - Existing strategies remain in `RESEARCH`; there is no live-trading evidence.
 - The next development program is production hardening, not new feature work.
 
@@ -18,6 +19,16 @@ Last updated: 2026-12-11
 Build a professional control surface that lets an operator understand portfolio state, market context, strategy health, execution quality, and operational risk in seconds. The interface must prioritize capital preservation, auditability, and unambiguous system state over visual spectacle or trading frequency.
 
 **Client delivery direction (2026-12-08):** ship the existing FastAPI/Jinja UI as an installable PWA before considering native/store wrappers. The plan covers manifest/service worker, standalone launch, bottom-tab mobile shell, install flow, safe-area/touch UX, offline states, and optional push. It is sequenced after the P0 authorization boundary and tenant-safe projections. See `PWA_APP_INTERFACE_PLAN.md`.
+
+**PWA progress (2026-12-14):** Phase A (installable foundation) is implemented in `e616ce4`. The manifest, root service worker, offline fallback, icons, install banners and security headers exist. Installability is staging-only and stays gated until P5. Phase B (app-like mobile shell) is the next PWA step.
+
+**PWA open items (2026-12-14):**
+
+- **OPEN:** real-device install test on Android and iOS, including standalone launch, safe areas and the update banner.
+- **OPEN:** Lighthouse installability audit on a public HTTPS origin.
+- **FLAW:** static assets use stable URLs with a one-year `immutable` HTTP cache, so a returning browser may keep old CSS even with the network-first worker. Fix with hashed asset URLs or `no-cache` revalidation.
+- **FLAW:** mobile navigation is one scrolling strip of eight workspaces, with no primary/secondary split and no More sheet.
+- **FLAW:** no `PWA_ENABLED` flag exists; public routes and headers ship on every deployment, so only written policy gates installability.
 
 ## Non-negotiable product principles
 

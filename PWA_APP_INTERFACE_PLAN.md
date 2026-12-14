@@ -1,6 +1,6 @@
 # Beacon V4 — Installable App Interface (PWA) Plan
 
-**Status:** Proposed — P0 passed 2026-12-09; P1 passed 2026-12-11; P2 passed on CI/local evidence 2026-12-11; still blocked on the P5 release gates; not implemented
+**Status:** Phase A implemented 2026-12-14 (`e616ce4`); real-device verification pending. P0 passed 2026-12-09; P1 passed 2026-12-11; P2 passed on CI/local evidence 2026-12-11. Public installability stays gated until the P5 release gates pass. Phases B–D are not started.
 **Created:** 2026-12-08
 **Baseline:** FastAPI + server-rendered Jinja UI, eight workspaces, session/CSRF auth, mobile monitoring mode
 **Related:** `PRODUCTION_READINESS_PLAN.md`, `ARCHITECTURE.md`, `MEMORY.md`, `SAAS_SECURITY.md`
@@ -74,7 +74,7 @@ It is primarily a UX change, not a technology rewrite:
 | No web push/VAPID infrastructure | Notifications are a later phase, not required for installability. |
 | Session login page is separate and lightweight | Reuse it inside the standalone shell; add an in-app session-expiry state. |
 
-**Launch dependency:** the PWA becomes publicly installable only after the release gates pass. **Current status (2026-12-11): P0, P1, and P2 passed on CI/local evidence** — CI run `48770689333` is green for SQLite, PostgreSQL RLS, worker fencing, and the PostgreSQL integration suite; tenant projections are separated and migrations 19–23 pass up/down/backfill. P2 has not yet been re-run against managed Supabase. PWA work can be designed and staged, but no public installability and no authenticated/tenant data caching until the managed staging evidence and the P5 release gates are green. See `AUDIT_MEMORY.md` → “2026-12-11 P2 Tenant Isolation Verification”.
+**Launch dependency:** the PWA becomes publicly installable only after the release gates pass. Phase A routes exist in the app now, but that is staging evidence, not a launch approval. **Current status (2026-12-14): Phase A is implemented; public installability still waits for P5. P0, P1, and P2 passed on CI/local evidence** — CI run `48770689333` is green for SQLite, PostgreSQL RLS, worker fencing, and the PostgreSQL integration suite; tenant projections are separated and migrations 19–23 pass up/down/backfill. P2 has not yet been re-run against managed Supabase. PWA work can be designed and staged, but no public installability and no authenticated/tenant data caching until the managed staging evidence and the P5 release gates are green. See `AUDIT_MEMORY.md` → “2026-12-11 P2 Tenant Isolation Verification”.
 
 ---
 
@@ -140,6 +140,33 @@ It is primarily a UX change, not a technology rewrite:
 ## 5. Phased delivery plan
 
 ### Phase A — Installable foundation
+
+**Status (2026-12-14): IMPLEMENTED in `e616ce4`, real-device test PENDING.**
+
+Shipped:
+
+- public `/manifest.webmanifest` (name, scope, standalone display, icons, shortcuts);
+- root `/sw.js` with `Service-Worker-Allowed: /`; static assets are network-first with a versioned offline cache (`beacon-static-v2`);
+- `/offline` fallback page that never shows cached account data as live;
+- 192, 512, maskable 512 and Apple 180 PNG icons;
+- manifest link, Apple app meta tags and a `pwa.js` registration/install/update module in the shared layout;
+- security headers: CSP, `nosniff`, Referrer-Policy, Permissions-Policy, `no-store` for authenticated HTML/API/exports, immutable cache for static files;
+- `tests/test_pwa.py` covering the manifest, icon files, worker scope, offline page and header policy.
+
+Not verified yet:
+
+- **OPEN — real-device test:** install on a real Android phone and a real iPhone/iPad;
+- **OPEN — standalone launch:** safe-area layout and one-handed use on a physical device;
+- **OPEN — update banner:** behaviour on a real device;
+- **OPEN — Lighthouse audit:** installability on a public HTTPS origin.
+
+Known flaws (2026-12-14):
+
+- Static assets keep stable URLs but are served with `Cache-Control: public, max-age=31536000, immutable`. The worker is network-first, but the browser's HTTP cache can still satisfy that fetch, so a returning user may see old CSS for up to a year. Fix in Phase B with content-hashed URLs or `no-cache` revalidation for CSS/JS.
+- The mobile navigation is one scrolling strip of all eight workspaces. It is not thumb-friendly and has no primary/secondary split. Phase B replaces it with five tabs and a More sheet.
+- There is no `PWA_ENABLED` flag; the manifest, worker and headers are live on every deployment. Only the written policy keeps installability in staging.
+
+The preview proxy rejects Chrome's credential-less manifest fetch with 403, so installability cannot be proven through the preview host. Use a real deployment or a local HTTPS tunnel for device tests.
 
 **Goal:** installable standalone shell with no behavioral change to desktop.
 
@@ -434,6 +461,8 @@ Suggested flags (added only when the phase is implemented):
 - `PWA_PUSH_ENABLED` — enable push subscription endpoints.
 - `PWA_STORE_WRAPPER_ENABLED` — only if a store build is approved.
 
+Status (2026-12-14): no enable flag exists yet. The manifest, worker and offline routes are public and the security headers apply site-wide. Treat installability as internal/staging only until the P5 gates pass. Do not promote an install link or app-store listing before then.
+
 Rollout:
 
 1. Internal/staging with `PWA_ENABLED=true`; verify headers, install, offline, tenant isolation.
@@ -450,6 +479,7 @@ Metrics: install prompt acceptance, standalone sessions, retention, offline-fall
 | Risk | Mitigation |
 |---|---|
 | Authenticated data cached and shown to another user/tenant | Static-only cache; network-only private HTML/API; no private data in Cache API |
+| Long-lived `immutable` HTTP cache serves old CSS/JS (open) | Content-hash the asset URLs or serve CSS/JS with `no-cache` until hashing lands |
 | Stale offline positions look live | Explicit offline state; no private cache; freshness labels |
 | Service worker serves an old app version | Versioned cache names; update toast; skipWaiting only on user confirmation |
 | Install prompt harms onboarding | Delay until after login/meaningful action; dismissible; never nag |
