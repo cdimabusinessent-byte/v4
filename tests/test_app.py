@@ -565,7 +565,7 @@ def test_dashboard_and_run_endpoint() -> None:
             assert dashboard_response.status_code == 200
             assert "Beacon" in dashboard_response.text
             assert "MT5 Profile Intake" in dashboard_response.text
-            assert "Primary Broker Symbol" in dashboard_response.text
+            assert "Primary broker symbol" in dashboard_response.text
             assert "Run Strategy Now" in dashboard_response.text
             assert "next-check-label" in dashboard_response.text
             assert "void refreshStatus();" in dashboard_response.text

@@ -30,6 +30,8 @@ from app.api.billing import build_billing_router
 from app.api.members import build_members_router
 from app.api.keys import build_keys_router
 from app.api.pages import build_pages_router
+from app.api.push import build_push_router
+from app.api.pwa import build_pwa_router
 from app.services.entitlements import PlanRequired, QuotaExceeded, SubscriptionInactive
 from app.services.plans import FEATURE_LABELS, PLAN_NAMES, public_plan_payload
 from app.api.dependencies import (
@@ -400,6 +402,14 @@ def create_app() -> FastAPI:
     app.include_router(
         build_auth_router(
             write_dependency=enforce_write_access,
+            database_dependency=get_db,
+        )
+    )
+    app.include_router(build_pwa_router())
+    app.include_router(
+        build_push_router(
+            read_dependency=require_current_principal,
+            write_dependency=require_csrf,
             database_dependency=get_db,
         )
     )

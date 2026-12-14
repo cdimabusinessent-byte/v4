@@ -195,10 +195,16 @@ def parse_symbol_list(raw_symbols: str | None) -> list[str]:
 
 
 
-# --- No-store for dynamic responses (UI-1) ---
-# A tenant page is never served from a browser cache. Static assets are
-# versioned files and keep their own caching. /health stays cacheable for
-# load balancers and platform probes.
+# --- Cache policy for responses (UI-1 + PWA) ---
+# A tenant page is never served from a browser cache. Static assets carry
+# stable URLs, so they must revalidate (no-cache): an immutable cache can
+# keep an old CSS or JS file after a deploy. The public PWA assets
+# (manifest, service worker, offline page) set their own publishable cache
+# policy in their routes and keep it. /health stays cacheable for load
+# balancers and platform probes.
+_PWA_PUBLIC_PATHS = {"/manifest.webmanifest", "/sw.js", "/offline"}
+
+
 class NoStoreMiddleware:
     def __init__(self, app: Any) -> None:
         self.app = app
@@ -208,15 +214,19 @@ class NoStoreMiddleware:
             await self.app(scope, receive, send)
             return
         path = scope.get("path", "")
-        dynamic = not path.startswith("/static/") and path != "/health"
-        if not dynamic:
+        if path in _PWA_PUBLIC_PATHS or path == "/health":
+            # Keep the route's own Cache-Control header untouched.
             await self.app(scope, receive, send)
             return
+        if path.startswith("/static/"):
+            cache_value = b"no-cache"
+        else:
+            cache_value = b"no-store"
 
         async def sender(message: Any) -> None:
             if message.get("type") == "http.response.start":
                 headers = [(k, v) for k, v in message.get("headers", []) if k.lower() != b"cache-control"]
-                headers.append((b"cache-control", b"no-store"))
+                headers.append((b"cache-control", cache_value))
                 message = {**message, "headers": headers}
             await send(message)
 
@@ -224,10 +234,24 @@ class NoStoreMiddleware:
 
 
 def _configure_http_middleware(app: FastAPI, settings: Settings) -> None:
-    # Added first so it wraps everything else. Static files set their own
-    # caching in the handler below via the mounted StaticFiles app; the
-    # middleware still forces no-store on HTML/API responses only.
+    # Added first so it wraps everything else. Static files and the public
+    # PWA assets keep their own cache policy; the middleware still forces
+    # no-store on HTML/API responses only.
     app.add_middleware(NoStoreMiddleware)
+    
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next: Any) -> Any:
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; "
+            "frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+        )
+        return response
     if settings.https_redirect_enabled:
         app.add_middleware(HTTPSRedirectMiddleware)
 

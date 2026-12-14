@@ -58,6 +58,10 @@
       // Plan refusals carry labels in the body, so the page can explain the
       // refusal instead of printing it as text.
       error.payload = payload;
+      if (response.status === 401) {
+        // The page keeps its route; the user signs in again and reloads.
+        window.dispatchEvent(new CustomEvent("beacon:session-expired"));
+      }
       throw error;
     }
     // Success clears the intent. A new click on the same control gets a

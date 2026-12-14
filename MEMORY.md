@@ -5,11 +5,14 @@ Last updated: 2026-12-13
 > **Production status (2026-12-13): P0 PASSED; P1 PASSED; P2 PASSED on CI/local evidence; P3 built locally; P4.1/P4.2/P4.4/P4.5 done; NOT PRODUCTION-READY.**
 > P0 remains green. P1 is verified (`06ad5fc` through `274457c`): the 33-table RLS manifest and startup guard match the schema (migration head `20261213_000031_api_keys_notifications`); `beacon_migrator` owns DDL and `beacon_app` runs `NOBYPASSRLS`; and worker claim/heartbeat/complete paths are tenant-scoped and fenced. P2 is verified at `ff607a4` (CI run `48770689333`): migrations 19–23 upgrade/downgrade on SQLite and PostgreSQL, legacy halt rows are not mis-tagged as platform, tenant projections no longer include the global strategy registry, and execution costs are tenant-scoped with cohort-gated anonymized platform aggregates. Test counts are recorded in the 2026-12-13 status section below; CI runs the PostgreSQL/RLS/worker gates. P3 SaaS lifecycle is built locally; P4 cleanup is partly done (P4.1/P4.2/P4.4/P4.5; `trading.py` P4.3 deferred), and P5 release gates remain open. Advisory Ruff baseline remains. P2 has not yet been re-run against managed Supabase. The active plan is **`PRODUCTION_READINESS_PLAN.md`**; see `AUDIT_MEMORY.md` → “2026-12-11 P2 Tenant Isolation Verification”. Live trading and public signup remain disabled.
 
+Phase D store wrappers: decision (2026-12-14) is PWA-only. No store submission. Reopen only if metrics or business needs change.
+
 ## Current product state
 
 - The institutional UI shell, eight workspaces, typed projections, session/CSRF auth, tenant schema, profile encryption, and worker scaffolding exist.
 - P0 closure (2026-12-09): all P0 tasks complete, negative suites green, tag `production-p0-auth-2026-12-09`. P1 closure (2026-12-11): PostgreSQL RLS/worker fencing verified as `beacon_app`, tag `production-p1-rls-worker-fencing-2026-12-11`. P2 closure on CI/local evidence (2026-12-11): commit `ff607a4`, CI run `48770689333`; managed Supabase re-run still pending.
 - The project is **trusted-local / development only** until the P5 release gates of `PRODUCTION_READINESS_PLAN.md` are complete.
+- **PWA Phase A implemented 2026-12-14 (`e616ce4`):** public manifest, root-scope service worker with network-first static caching, offline page, app icons, install/update banners, and security headers with `no-store` for authenticated responses. `tests/test_pwa.py` covers the assets and headers. A real-phone install test is still pending; the preview proxy returns 403 for Chrome's credential-less manifest fetch. Public installability remains gated until P5. Phases B–D are not started.
 - Existing strategies remain in `RESEARCH`; there is no live-trading evidence.
 - The next development program is production hardening, not new feature work.
 
@@ -18,6 +21,16 @@ Last updated: 2026-12-13
 Build a professional control surface that lets an operator understand portfolio state, market context, strategy health, execution quality, and operational risk in seconds. The interface must prioritize capital preservation, auditability, and unambiguous system state over visual spectacle or trading frequency.
 
 **Client delivery direction (2026-12-08):** ship the existing FastAPI/Jinja UI as an installable PWA before considering native/store wrappers. The plan covers manifest/service worker, standalone launch, bottom-tab mobile shell, install flow, safe-area/touch UX, offline states, and optional push. It is sequenced after the P0 authorization boundary and tenant-safe projections. See `PWA_APP_INTERFACE_PLAN.md`.
+
+**PWA progress (2026-12-14):** Phase A (installable foundation) is implemented in `e616ce4`. Phase B (app-like mobile shell) is implemented: five bottom tabs with a More sheet, sticky compact top bar, safe areas, bottom-sheet confirmation dialog, labelled table cards on phones, View Transitions, and manifest shortcuts. Installability is staging-only and stays gated until P5. Pull-to-refresh and skeleton loaders are intentionally not added. Phase C (offline awareness and push) has started: an offline banner, disabled write actions while offline, and an expired-session banner that returns the operator to the same route after sign-in. On reconnect the page re-reads itself with a safe GET (no-store, same origin) and swaps only `data-recheck` nodes in place, so no full reload is needed; a freshness line shows the check time. Marked values exist on Command Center, Positions & Execution and Portfolio & Risk; add the attribute to any new live value. Data tables refresh by id (or order when they have no id) and re-apply the typed filter and phone card labels; a table with row controls is skipped. Push is built: a device opts in from the More sheet, and the push message is empty while the worker fetches a short generic alert list over the cookie session. VAPID keys come from `PUSH_VAPID_PUBLIC_KEY` / `PUSH_VAPID_PRIVATE_KEY`; development falls back to one in-process key. The server stores the endpoint against tenant, user and session, and revokes it on logout or on a 404/410 answer. A real-device delivery test is still open: the cloud browser stores the subscription and the worker fetches the pending list, but it denies notification permission, so no notification could be shown. Real-device testing remains open.
+
+**PWA open items (2026-12-14):**
+
+- **OPEN:** real-device install test on Android and iOS, including standalone launch, safe areas and the update banner.
+- **OPEN:** Lighthouse installability audit on a public HTTPS origin.
+- **FIXED 2026-12-14:** static assets used a one-year `immutable` HTTP cache and could serve an old `mobile-nav.js` despite the network-first worker. Static responses now send `Cache-Control: no-cache` and revalidate. Hashed asset URLs remain a later optimization.
+- **FLAW:** mobile navigation is one scrolling strip of eight workspaces, with no primary/secondary split and no More sheet.
+- **FLAW:** no `PWA_ENABLED` flag exists; public routes and headers ship on every deployment, so only written policy gates installability.
 
 ## Non-negotiable product principles
 

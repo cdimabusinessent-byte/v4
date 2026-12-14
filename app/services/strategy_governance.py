@@ -5,10 +5,10 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import desc, select
+from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
-from app.models import StrategyRegistry, StrategyScorecard
+from app.models import StrategyRegistry, StrategyScorecard, StrategyTradeAttribution
 from app.services.performance import calculate_performance
 from app.services.portfolio_evaluation import PortfolioContributionEvaluator
 
@@ -78,6 +78,45 @@ class StrategyGovernanceService:
     def list_strategies(self, db: Session) -> list[dict[str, Any]]:
         rows = db.scalars(select(StrategyRegistry).order_by(StrategyRegistry.strategy_id)).all()
         return [self._serialize_registry(db, row) for row in rows]
+
+    def list_tenant_strategies(self, db: Session, tenant_id: str) -> list[dict[str, Any]]:
+        """Return the strategy catalog for one tenant without platform scorecards.
+
+        Registry mandate fields are shared platform metadata. Measured performance
+        stays platform-only, so tenants get an insufficient-evidence scorecard that
+        counts only their own closed attributed trades with a realized result.
+        """
+        rows = db.scalars(select(StrategyRegistry).order_by(StrategyRegistry.strategy_id)).all()
+        samples = dict(
+            db.execute(
+                select(StrategyTradeAttribution.strategy_id, func.count())
+                .where(
+                    StrategyTradeAttribution.tenant_id == tenant_id,
+                    StrategyTradeAttribution.status == "CLOSED",
+                    StrategyTradeAttribution.realized_pnl.is_not(None),
+                )
+                .group_by(StrategyTradeAttribution.strategy_id)
+            ).all()
+        )
+        return [
+            {
+                "strategy_id": row.strategy_id,
+                "display_name": row.display_name,
+                "hypothesis": row.hypothesis,
+                "supported_timeframes": json.loads(row.supported_timeframes or "[]"),
+                "suitable_regimes": json.loads(row.suitable_regimes or "[]"),
+                "lifecycle_stage": row.lifecycle_stage,
+                "enabled_for_signals": row.enabled_for_signals,
+                "status_reason": row.status_reason,
+                "latest_scorecard": self._insufficient_scorecard(
+                    row.strategy_id,
+                    int(samples.get(row.strategy_id, 0)),
+                    "Platform scorecards are not exposed to tenants. Only this tenant's closed trades are counted.",
+                ),
+                "updated_at": row.updated_at.isoformat() if row.updated_at else None,
+            }
+            for row in rows
+        ]
 
     def active_strategy_ids(self, db: Session) -> list[str]:
         return list(
@@ -200,6 +239,15 @@ class StrategyGovernanceService:
             if scorecard.improves_portfolio is not True:
                 raise ValueError(f"{stage} scorecard has not demonstrated positive marginal portfolio contribution.")
 
+    @staticmethod
+    def _insufficient_scorecard(strategy_id: str, sample_size: int, message: str) -> dict[str, Any]:
+        return {
+            "status": "INSUFFICIENT_EVIDENCE",
+            "strategy_id": strategy_id,
+            "sample_size": sample_size,
+            "message": message,
+        }
+
     def _serialize_registry(self, db: Session, row: StrategyRegistry) -> dict[str, Any]:
         latest = db.scalar(
             select(StrategyScorecard)
@@ -207,12 +255,15 @@ class StrategyGovernanceService:
             .order_by(desc(StrategyScorecard.evaluated_at), desc(StrategyScorecard.id))
             .limit(1)
         )
-        scorecard = self._serialize_scorecard(latest) if latest else {
-            "status": "INSUFFICIENT_EVIDENCE",
-            "strategy_id": row.strategy_id,
-            "sample_size": 0,
-            "message": "No measured backtest, validation, paper, or live returns have been submitted.",
-        }
+        scorecard = (
+            self._serialize_scorecard(latest)
+            if latest
+            else self._insufficient_scorecard(
+                row.strategy_id,
+                0,
+                "No measured backtest, validation, paper, or live returns have been submitted.",
+            )
+        )
         return {
             "strategy_id": row.strategy_id,
             "display_name": row.display_name,

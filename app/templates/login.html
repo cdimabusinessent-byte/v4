@@ -1,5 +1,76 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in · {{ settings.app_name }}</title><link rel="stylesheet" href="/static/css/tokens.css"><link rel="stylesheet" href="/static/css/base.css"><link rel="stylesheet" href="/static/css/components.css"></head>
-<body><main class="page" id="main-content"><section class="panel login-panel"><header class="panel-header"><div><div class="eyebrow">Private workspace</div><h1>Sign in to Beacon</h1><p>MT5 profiles and account activity are isolated to your personal tenant.</p></div></header><div class="panel-body"><form class="form-grid login-form" id="login-form"><div class="field"><label for="email">Email</label><input class="input" id="email" type="email" autocomplete="username" required></div><div class="field"><label for="password">Password</label><input class="input" id="password" type="password" autocomplete="current-password" required></div><div class="field" id="workspace-field" hidden><label for="workspace">Workspace</label><select class="select" id="workspace"></select></div><button class="btn btn--primary" type="submit">Sign in</button><div id="login-result" class="result-panel" role="status"></div></form></div></section></main><script src="/static/js/login.js" defer></script></body>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#05080e">
+  <meta name="robots" content="noindex">
+  <title>Sign in Â· {{ settings.app_name }}</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/static/icons/beacon-apple-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="stylesheet" href="/static/css/tokens.css">
+  <link rel="stylesheet" href="/static/css/base.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/pages.css">
+</head>
+<body class="auth-body">
+  <main class="auth-shell" id="main-content">
+    <section class="auth-brand" aria-label="About Beacon">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true">B</span>
+        <span class="brand-text"><span class="brand-name">Beacon</span><span class="brand-sub">Institutional</span></span>
+      </a>
+      <div>
+        <div class="eyebrow">Institutional trading operations</div>
+        <h1>Evidence before <em>exposure.</em></h1>
+        <p class="auth-lede">One control surface for portfolio risk, multi-timeframe intent, strategy governance, and broker-linked execution.</p>
+        <ul class="auth-points">
+          <li>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.2 19 6v6c0 4-3 7.2-7 8.8-4-1.6-7-4.8-7-8.8V6l7-2.8Z"/><path d="m9 12 2.2 2.2L15.5 10"/></svg>
+            <span><strong>Tenant-isolated by design</strong>Profiles, positions, and audit evidence stay inside your workspace.</span>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17.5 8 11l4 3.5 4.5-6.5L21 12"/><path d="M3 21h18"/></svg>
+            <span><strong>Risk gates before price</strong>Daily loss, drawdown, correlation, and spread rules run before every order.</span>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 8.5 4.5L12 12 3.5 7.5 12 3Z"/><path d="m3.5 12 8.5 4.5 8.5-4.5"/></svg>
+            <span><strong>Strategy lifecycle with evidence</strong>Research, validation, paper trading, then active. No stage is skipped.</span>
+          </li>
+        </ul>
+      </div>
+      <div class="auth-foot">
+        <span class="badge badge--healthy">Tenant isolated</span>
+        <span class="badge badge--info">Dry run by default</span>
+        <span class="badge badge--warning">Live trading disarmed</span>
+      </div>
+    </section>
+    <section class="auth-panel">
+      <div class="auth-card">
+        <div class="eyebrow">Private workspace</div>
+        <h2>Sign in to Beacon</h2>
+        <p>MT5 profiles and account activity are isolated to your personal tenant.</p>
+        <form class="form-grid login-form" id="login-form">
+          <div class="field">
+            <label for="email">Email</label>
+            <input class="input" id="email" type="email" autocomplete="username" required>
+          </div>
+          <div class="field">
+            <label for="password">Password</label>
+            <input class="input" id="password" type="password" autocomplete="current-password" required>
+          </div>
+          <div class="field" id="workspace-field" hidden><label for="workspace">Workspace</label><select class="select" id="workspace"></select></div>
+          <button class="btn btn--primary" type="submit">Sign in</button>
+          <div id="login-result" class="auth-result result-panel" role="status" aria-live="polite"></div>
+        </form>
+        <p class="auth-note">Sessions are cookie-based and expire. This console never arms live trading by itself. Capital-impacting actions need a desktop operator session and a typed confirmation.</p>
+      </div>
+    </section>
+  </main>
+  <script src="/static/js/login.js" defer></script>
+</body>
 </html>

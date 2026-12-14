@@ -86,7 +86,15 @@
     } catch (error) {
       showError(button.dataset.result || "#global-result", error);
     } finally {
-      controls.forEach((c) => { c.disabled = Boolean(wasDisabled.get(c)); });
+      // Restore the panel controls, but keep any lock the connection layer
+      // set meanwhile (offline or an expired session).
+      controls.forEach((c) => {
+        if (c === button) {
+          c.disabled = Boolean(wasDisabled.get(c)) || Boolean(c.dataset.lockedBy);
+        } else {
+          c.disabled = Boolean(wasDisabled.get(c));
+        }
+      });
       panel.removeAttribute("aria-busy");
       button.removeAttribute("aria-busy");
     }
@@ -216,6 +224,8 @@
   // tenant's own commands. An empty value stays "Never" / "None" only when
   // the server truly has none. A failed read leaves the server line alone.
   window.refreshStatus = async () => {
+    // The offline banner covers the state; do not log a fetch error for it.
+    if (navigator.onLine === false) return;
     try {
       const payload = await BeaconApi.request("/api/tenant/runtime");
       document.querySelectorAll("[data-last-run]").forEach((node) => {

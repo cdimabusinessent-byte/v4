@@ -200,10 +200,9 @@ class UiProjectionService:
         )
         incidents = app_state.operations.list_events(db, scope, limit=100)
         alerts = app_state.operations.list_alerts(db, scope, limit=100)
-        # The strategy registry is platform-owned until tenant-owned strategies
-        # exist. Tenant projections must not expose the global catalog; platform
-        # projection (build_platform) returns it explicitly.
-        strategies: list[dict[str, Any]] = []
+        # Tenants see the shared strategy mandate without platform scorecards.
+        # Platform projection (build_platform) returns the measured evidence.
+        strategies = app_state.strategy_governance.list_tenant_strategies(db, tenant_id)
         positions = self._positions(db, tenant_id)
         risk_decisions = self._risk_decisions(db, tenant_id)
         executions = self._executions(db, tenant_id)

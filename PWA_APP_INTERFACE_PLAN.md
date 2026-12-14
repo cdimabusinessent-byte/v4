@@ -1,6 +1,6 @@
 # Beacon V4 — Installable App Interface (PWA) Plan
 
-**Status:** Proposed — P0 passed 2026-12-09; P1 passed 2026-12-11; P2 passed on CI/local evidence 2026-12-11; still blocked on the P5 release gates; not implemented
+**Status:** Phase A implemented 2026-12-14 (`e616ce4`); Phase B implemented 2026-12-14; Phase C implemented 2026-12-14; Phase D decided PWA-only 2026-12-14. Real-device verification pending. P0 passed 2026-12-09; P1 passed 2026-12-11; P2 passed on CI/local evidence 2026-12-11. Public installability stays gated until the P5 release gates pass.
 **Created:** 2026-12-08
 **Baseline:** FastAPI + server-rendered Jinja UI, eight workspaces, session/CSRF auth, mobile monitoring mode
 **Related:** `PRODUCTION_READINESS_PLAN.md`, `ARCHITECTURE.md`, `MEMORY.md`, `SAAS_SECURITY.md`
@@ -74,7 +74,9 @@ It is primarily a UX change, not a technology rewrite:
 | No web push/VAPID infrastructure | Notifications are a later phase, not required for installability. |
 | Session login page is separate and lightweight | Reuse it inside the standalone shell; add an in-app session-expiry state. |
 
-**Launch dependency:** the PWA becomes publicly installable only after the release gates pass. **Current status (2026-12-11): P0, P1, and P2 passed on CI/local evidence** — CI run `48770689333` is green for SQLite, PostgreSQL RLS, worker fencing, and the PostgreSQL integration suite; tenant projections are separated and migrations 19–23 pass up/down/backfill. P2 has not yet been re-run against managed Supabase. PWA work can be designed and staged, but no public installability and no authenticated/tenant data caching until the managed staging evidence and the P5 release gates are green. See `AUDIT_MEMORY.md` → “2026-12-11 P2 Tenant Isolation Verification”.
+**Phase B status (2026-12-14):** app-like mobile shell implemented. Bottom tabs, More sheet, sticky header, bottom-sheet dialog, stacked table cards, View Transitions and safe areas are in place. Real-device checks remain open with the Phase A items.
+
+**Launch dependency:** the PWA becomes publicly installable only after the release gates pass. Phase A routes exist in the app now, but that is staging evidence, not a launch approval. **Current status (2026-12-14): Phase A is implemented; public installability still waits for P5. P0, P1, and P2 passed on CI/local evidence** — CI run `48770689333` is green for SQLite, PostgreSQL RLS, worker fencing, and the PostgreSQL integration suite; tenant projections are separated and migrations 19–23 pass up/down/backfill. P2 has not yet been re-run against managed Supabase. PWA work can be designed and staged, but no public installability and no authenticated/tenant data caching until the managed staging evidence and the P5 release gates are green. See `AUDIT_MEMORY.md` → “2026-12-11 P2 Tenant Isolation Verification”.
 
 ---
 
@@ -141,6 +143,33 @@ It is primarily a UX change, not a technology rewrite:
 
 ### Phase A — Installable foundation
 
+**Status (2026-12-14): IMPLEMENTED in `e616ce4`, real-device test PENDING.**
+
+Shipped:
+
+- public `/manifest.webmanifest` (name, scope, standalone display, icons, shortcuts);
+- root `/sw.js` with `Service-Worker-Allowed: /`; static assets are network-first with a versioned offline cache (`beacon-static-v2`);
+- `/offline` fallback page that never shows cached account data as live;
+- 192, 512, maskable 512 and Apple 180 PNG icons;
+- manifest link, Apple app meta tags and a `pwa.js` registration/install/update module in the shared layout;
+- security headers: CSP, `nosniff`, Referrer-Policy, Permissions-Policy, `no-store` for authenticated HTML/API/exports, immutable cache for static files;
+- `tests/test_pwa.py` covering the manifest, icon files, worker scope, offline page and header policy.
+
+Not verified yet:
+
+- **OPEN — real-device test:** install on a real Android phone and a real iPhone/iPad;
+- **OPEN — standalone launch:** safe-area layout and one-handed use on a physical device;
+- **OPEN — update banner:** behaviour on a real device;
+- **OPEN — Lighthouse audit:** installability on a public HTTPS origin.
+
+Known flaws (2026-12-14):
+
+- ~~Static assets keep stable URLs but are served with a one-year `immutable` cache.~~ Fixed 2026-12-14 in Phase B: static files now send `Cache-Control: no-cache`, so they revalidate on every load. A real stale `mobile-nav.js` was served from the browser cache before this change. Content-hashed URLs remain a later optimization.
+- The mobile navigation is one scrolling strip of all eight workspaces. It is not thumb-friendly and has no primary/secondary split. Phase B replaces it with five tabs and a More sheet.
+- There is no `PWA_ENABLED` flag; the manifest, worker and headers are live on every deployment. Only the written policy keeps installability in staging.
+
+The preview proxy rejects Chrome's credential-less manifest fetch with 403, so installability cannot be proven through the preview host. Use a real deployment or a local HTTPS tunnel for device tests.
+
 **Goal:** installable standalone shell with no behavioral change to desktop.
 
 Tasks:
@@ -158,7 +187,18 @@ Tasks:
 
 ### Phase B — App-like mobile shell
 
-**Goal:** the installed app feels intentional on a phone, not like a compressed desktop page.
+**Status (2026-12-14): IMPLEMENTED in `00bfc66` and `8420e03`, with this delivery.**
+
+Shipped:
+
+- five bottom tabs (Home, Markets, Positions, Risk, More) with a More sheet; the eight-item scrolling strip is gone;
+- safe-area padding, `100dvh` shell, sticky compact top bar and 48 px tab targets;
+- the confirmation dialog becomes a bottom sheet below 768 px with pinned actions, scroll lock and settled Escape;
+- data tables stack into labelled cards on phones; desktop and tablet keep normal tables with sticky headers;
+- View Transitions for page navigation, disabled under `prefers-reduced-motion`;
+- manifest shortcuts to Positions and Risk.
+
+Not added: pull-to-refresh (it conflicts with scrolling and adds no server value) and skeleton loaders (pages render on the server, so there is no client fetch to cover). Push belongs to Phase C.
 
 Tasks:
 
@@ -174,6 +214,21 @@ Tasks:
 **Acceptance:** primary mobile tasks are usable one-handed; no horizontal table scrolling in the default path; back button and deep links behave correctly; accessibility checks pass.
 
 ### Phase C — Offline awareness and notifications
+
+**Status (2026-12-14): IMPLEMENTED, real-device push check open.**
+
+Shipped so far:
+
+- an offline banner that appears when the browser loses the connection, with a Retry button; it hides again when the connection returns;
+- write actions (`button[data-action]`) are disabled while offline, and their previous state is restored on reconnect; nothing is queued or replayed;
+- an expired-session banner when an API call returns 401. It puts the current route in `?next=` so sign-in returns the operator to the same page, and it does not replay the failed call;
+- the login screen only follows `next` values that are local paths on this origin.
+
+- when the connection returns, the page re-reads itself with a safe GET (`cache: no-store`, same origin, no body). Only nodes marked `data-recheck` change, so form text, focus and scroll stay as the operator left them. A freshness line shows the check time and whether values changed; a 401 on that read opens the session-expired banner. No action is replayed. Data tables and the safety banner refresh too: table rows are replaced and their phone card labels and the typed filter text are re-applied. A table whose rows hold their own controls is left alone, because a replaced row would lose its handlers.
+
+- web push is built: a device opts in from the More sheet, subscriptions are stored against user, tenant and session, and a wake-up makes the service worker fetch a short generic list over the cookie session. The push message itself is empty, so no balance, ticket or strategy detail ever travels through a push service. Alerts are revoked on logout and when a push service answers 404/410. **OPEN — real delivery:** notification display could not be proven here, because the cloud browser denies notification permission to the service worker. On the test device the server stored the subscription (FCM endpoint, tenant, user and session) and the worker fetched `/api/push/pending` correctly, but no notification was shown. Run this on a real phone install before release gate P5.
+
+Still open: a real-device push delivery test, and the Phase D store-wrapper decision gate.
 
 **Goal:** app-grade continuity without weakening trading safety.
 
@@ -193,6 +248,8 @@ Tasks:
 **Acceptance:** push permission is optional and revocable; offline mode never presents stale trades as live; notification deep links require authentication; no tenant data appears in push payloads or shared caches.
 
 ### Phase D — Store wrappers (decision gate)
+
+**Decision (2026-12-14): stay PWA-only.** No Android TWA or iOS Capacitor wrapper is built. The installable PWA remains the only app surface. Reopen this gate only if install rate, standalone retention, push opt-in, support requests, or a business need for store discovery change the picture.
 
 Only after the PWA is stable and metrics justify store distribution.
 
@@ -434,6 +491,8 @@ Suggested flags (added only when the phase is implemented):
 - `PWA_PUSH_ENABLED` — enable push subscription endpoints.
 - `PWA_STORE_WRAPPER_ENABLED` — only if a store build is approved.
 
+Status (2026-12-14): no enable flag exists yet. The manifest, worker and offline routes are public and the security headers apply site-wide. Treat installability as internal/staging only until the P5 gates pass. Do not promote an install link or app-store listing before then.
+
 Rollout:
 
 1. Internal/staging with `PWA_ENABLED=true`; verify headers, install, offline, tenant isolation.
@@ -450,6 +509,7 @@ Metrics: install prompt acceptance, standalone sessions, retention, offline-fall
 | Risk | Mitigation |
 |---|---|
 | Authenticated data cached and shown to another user/tenant | Static-only cache; network-only private HTML/API; no private data in Cache API |
+| Long-lived `immutable` HTTP cache serves old CSS/JS (fixed) | Static files now send `no-cache` and revalidate; content-hash the URLs later |
 | Stale offline positions look live | Explicit offline state; no private cache; freshness labels |
 | Service worker serves an old app version | Versioned cache names; update toast; skipWaiting only on user confirmation |
 | Install prompt harms onboarding | Delay until after login/meaningful action; dismissible; never nag |

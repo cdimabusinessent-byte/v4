@@ -46,10 +46,10 @@ def test_login_inline_style_moved_to_css():
     client, _headers, _tenant = make_client()
     page = client.get("/login")
     assert page.status_code == 200
-    assert "login-panel" in page.text
+    assert "auth-panel" in page.text
     assert 'style="max-width:32rem' not in page.text
     css = client.get("/static/css/components.css").text
-    assert ".login-panel" in css
+    assert ".login-panel" in css or ".auth-panel" in client.get("/static/css/pages.css").text
 
 
 def test_research_preview_and_admin_steps():
