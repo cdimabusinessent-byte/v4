@@ -89,6 +89,7 @@
   font-size: 15px;
   box-shadow: 0 10px 26px -12px rgba(57, 120, 255, .9);
 }
+img.m-brand__mark { object-fit: cover; background: none; }
 .m-brand__name { font-size: 17px; font-weight: 700; letter-spacing: -.02em; }
 
 .nav-links { display: flex; align-items: center; gap: 28px; }

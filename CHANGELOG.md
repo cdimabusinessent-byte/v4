@@ -1,3 +1,11 @@
+## 2026-12-14 — Beacon brand logo, tab icon and home-screen icons
+
+- The brand art (beacon rays, rising arrow, MT5 mark) replaces the old "B" tile in the top bar of the app shell, the sign-in page and the marketing navigation.
+- New `tools/make_brand_icons.py` cuts the emblem out of the art and writes every icon: `app/static/favicon.png` (64), `app/static/favicon-32.png`, `app/static/icons/beacon-mark.png` (128), `beacon-192.png`, `beacon-512.png`, `beacon-apple-180.png` and `beacon-maskable-512.png`.
+- The crop stops above the word BEACON, because the words do not read at icon size. The small sizes use a tight crop with a small brightness lift. The maskable icon keeps 12% free on each edge, so a round or square launcher mask does not cut the art.
+- Templates now declare the PNG icons and the Apple touch icon. `/static/favicon.svg` is no longer linked. The manifest keeps the same three files, so an installed app gets the new art on the next update.
+- Evidence: all seven files written at the stated sizes, `tools/make_brand_icons.py` exits 0, 15 tests pass (`test_pwa.py`, `test_route_security_matrix.py`, the public-pages test), and the browser shows the mark at 34 px in the header with no console error.
+
 ## 2026-12-14 — Marketing site: sticky navigation and hero
 
 - The signed-out home (`GET /`) now renders `app/templates/marketing/home.html`, which extends `marketing/base.html`: sticky navigation (Platform, Features, Strategy Research, Pricing, Documentation, Sign In, Get Started) and the hero with the dashboard preview.

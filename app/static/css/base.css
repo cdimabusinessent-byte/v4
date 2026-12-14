@@ -58,6 +58,7 @@ button, a, input, select, textarea { outline: none; }
   font-weight: 800;
   box-shadow: 0 8px 22px -8px rgba(108, 178, 255, .6);
 }
+img.brand-mark { background: none; object-fit: cover; }
 .brand-text { display: grid; gap: 1px; min-width: 0; }
 .brand-name { font-size: 15px; font-weight: 700; line-height: 1.15; letter-spacing: -.01em; }
 .brand-sub { color: var(--text-dim); font-size: 9.5px; font-weight: 750; letter-spacing: .18em; text-transform: uppercase; }

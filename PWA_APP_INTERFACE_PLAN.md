@@ -454,7 +454,7 @@ Notes:
 | Mobile nav | new `app/templates/partials/mobile_nav.html` | Bottom tabs + More sheet |
 | Styles | `app/static/css/base.css`, `components.css`, `pages.css`, new `mobile.css` | Safe areas, bottom nav, cards/sheets, touch sizing |
 | Client JS | new `app/static/js/pwa.js`, `app-shell.js`, `api-client.js` | Registration, install/update UI, 401 handling, auth-aware fetches |
-| Icons | `app/static/icons/*`, `app/static/favicon.svg` | PNG/maskable/Apple icons |
+| Icons | `app/static/icons/*`, `app/static/favicon.png`, `app/static/favicon-32.png` | PNG/maskable/Apple icons, built by `tools/make_brand_icons.py` from the brand art |
 | Headers | middleware in `app/main.py` | CSP, no-store, Permissions-Policy |
 | Tests | new `tests/test_pwa.py`, `tests/test_security_headers.py`, Playwright specs | Manifest/SW/headers/install/offline/two-tenant |
 | Docs | `ARCHITECTURE.md`, `MEMORY.md`, this file | Delivery direction and current status |
