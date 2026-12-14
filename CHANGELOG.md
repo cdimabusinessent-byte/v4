@@ -1,3 +1,9 @@
+## 2026-12-14 — Pricing extends the marketing base; push and Fly deploy
+
+- `pricing.html` now starts with `{% extends "marketing/base.html" %}`. The page no longer carries its own header, phone menu, footer, or script tag. The base gives all four. The plan cards, the number table, the note text, and the route did not change. The plan words and prices still come from the server data.
+- Two base links changed so they work from `/pricing` too. The header and phone menu section links now point to `/#platform`, `/#features`, and `/#research`. They worked on the home page before. From `/pricing` they now go back to the home page section. The `aria-current` mark on the old copied Pricing link is gone. The base has no such mark.
+- Evidence: 27 tests pass (`test_billing_ui.py`, `test_api_keys_notifications.py`, `test_route_security_matrix.py`), exit 0; the tests prove the template extends the base, that it carries no header or footer copy, and that the base links point at the home sections. `node --check` passes on `marketing.js`, exit 0. Real requests for `/`, `/pricing`, and `/login` returned 200 with one footer each. `/pricing` carries 3 links to `/#platform` (desktop nav, phone menu, footer), 12 links to `/login`, and no `aria-current` mark.
+
 ## 2026-12-14 — Pricing page in the marketing design; footer checked on phones
 
 - `/pricing` no longer uses the app shell styles. The page now loads only `marketing.css`, uses the marketing header and phone menu, and shows the plans as marketing cards: the same card look as the home page pricing section, with Trader marked Recommended and Desk marked For teams. The plan names, prices, limits and words still come from the server data (`public_plan_payload()` and `FEATURE_LABELS` in `app/api/pages.py`), so the numbers cannot drift from the plan catalog.

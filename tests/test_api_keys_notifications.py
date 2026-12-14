@@ -429,20 +429,21 @@ def test_public_pages_render_without_login():
     bare_page = env.from_string('{% extends "marketing/base.html" %}{% block content %}<p>Bare page.</p>{% endblock %}').render()
     assert bare_page.count('<footer class="site-footer">') == 1, "a page extending the base must get exactly one footer"
     assert "Copyright © 2026 Beacon. All rights reserved." in bare_page
-    # /pricing and /login keep their own templates and content. Both now
-    # include the same shared footer file, exactly once each.
-    for template_name in ("pricing.html", "login.html"):
-        own = (Path(__file__).resolve().parent.parent / "app" / "templates" / template_name).read_text(encoding="utf-8")
-        assert '<footer' not in own, f"{template_name} must include the shared footer, not copy it"
-        assert own.count('{% include "marketing/footer.html" %}') == 1, f"{template_name} must include the shared footer once"
-        assert own.index("</main>") < own.index('{% include "marketing/footer.html" %}'), f"{template_name} footer must sit after the content"
-        assert "/static/css/marketing.css" in own, f"{template_name} must load the footer styles"
-    # /pricing uses the marketing shell now. Its own old style sheets must
-    # stay off, and its plan buttons must still reach the backend.
+    # /login keeps its own template and includes the shared footer once.
+    # /pricing now extends the marketing base, so it gets the header,
+    # the phone menu, the footer and marketing.js from the base.
+    login_template = (Path(__file__).resolve().parent.parent / "app" / "templates" / "login.html").read_text(encoding="utf-8")
+    assert '<footer' not in login_template, "login.html must include the shared footer, not copy it"
+    assert login_template.count('{% include "marketing/footer.html" %}') == 1, "login.html must include the shared footer once"
+    assert login_template.index("</main>") < login_template.index('{% include "marketing/footer.html" %}'), "login footer must sit after the content"
+    assert "/static/css/marketing.css" in login_template, "login.html must load the footer styles"
     pricing_template = (Path(__file__).resolve().parent.parent / "app" / "templates" / "pricing.html").read_text(encoding="utf-8")
-    assert 'class="site"' in pricing_template
+    assert pricing_template.strip().startswith('{% extends "marketing/base.html" %}'), "pricing must extend the marketing base"
+    assert '<footer' not in pricing_template and 'class="site-header"' not in pricing_template and '{% include "marketing/footer.html" %}' not in pricing_template, "pricing gets the header and footer from the base, not from a copy"
     assert "tokens.css" not in pricing_template and "base.css" not in pricing_template and "components.css" not in pricing_template and "pages.css" not in pricing_template, "/pricing must use marketing styles only"
     assert 'href="/login"' in pricing_template
+    # The base header links must work from any page that extends it.
+    assert 'href="#platform"' not in base_template.replace('href="/#platform"', '') and 'href="#features"' not in base_template.replace('href="/#features"', '') and 'href="#research"' not in base_template.replace('href="/#research"', ''), "base section links must point at the home page, so they work from /pricing too"
     pricing_page = client.get("/pricing")
     assert pricing_page.status_code == 200
     assert pricing_page.text.count('<footer class="site-footer">') == 1, "/pricing must show exactly one footer"
