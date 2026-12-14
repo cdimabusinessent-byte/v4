@@ -1266,26 +1266,33 @@ body.menu-open { overflow: hidden; }
 /* ---------- Footer (brief section 15) ---------- */
 .site-footer {
   padding: clamp(56px, 7vw, 84px) 0 0;
-  background: var(--m-bg-2);
-  border-top: 1px solid var(--m-line);
+  background: var(--m-bg-2, #0d1423);
+  border-top: 1px solid var(--m-line, rgba(255, 255, 255, .08));
 }
+.footer-container { width: min(1200px, 100% - 48px); margin-inline: auto; }
+/* The footer also sits on /pricing and /login, outside .site. These base
+   rules make its brand and colours read the same there. */
+.site-footer .m-brand { display: inline-flex; align-items: center; gap: 11px; color: var(--m-text, #f5f7fc); }
+.site-footer .m-brand__mark { display: block; width: 34px; height: 34px; border-radius: 10px; object-fit: cover; background: none; }
+.site-footer .m-brand__name { font-size: 17px; font-weight: 700; letter-spacing: -.02em; }
+.site-footer a { text-decoration: none; }
 .footer-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.8fr) repeat(3, minmax(0, 1fr));
   gap: clamp(24px, 4vw, 56px);
 }
-.footer-brand p { margin-top: 16px; max-width: 320px; color: var(--m-muted); font-size: 14px; line-height: 1.62; }
+.footer-brand p { margin-top: 16px; max-width: 320px; color: var(--m-muted, #929eb3); font-size: 14px; line-height: 1.62; }
 .footer-col { display: grid; align-content: start; gap: 11px; }
 .footer-col__title {
   margin-bottom: 5px;
-  color: var(--m-text);
+  color: var(--m-text, #f5f7fc);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: .12em;
   text-transform: uppercase;
 }
-.footer-col a { color: var(--m-muted); font-size: 14px; transition: color .16s var(--m-ease); }
-.footer-col a:hover, .footer-col a:focus-visible { color: var(--m-text); }
+.footer-col a { color: var(--m-muted, #929eb3); font-size: 14px; transition: color .16s var(--m-ease, cubic-bezier(.22, .61, .36, 1)); }
+.footer-col a:hover, .footer-col a:focus-visible { color: var(--m-text, #f5f7fc); }
 .footer-bottom {
   display: flex;
   flex-wrap: wrap;
@@ -1293,7 +1300,7 @@ body.menu-open { overflow: hidden; }
   gap: 8px 28px;
   margin-top: clamp(36px, 5vw, 56px);
   padding: 22px 0 26px;
-  border-top: 1px solid var(--m-line);
+  border-top: 1px solid var(--m-line, rgba(255, 255, 255, .08));
   color: #7d8aa1;
   font-size: 13px;
   line-height: 1.55;
@@ -1304,6 +1311,7 @@ body.menu-open { overflow: hidden; }
 @media (max-width: 640px) {
   .cta-actions { flex-direction: column; }
   .cta-actions .btn-m { width: 100%; justify-content: center; }
+  .footer-container { width: min(1200px, 100% - 32px); }
   .footer-grid { grid-template-columns: minmax(0, 1fr); }
   .footer-bottom { flex-direction: column; }
 }

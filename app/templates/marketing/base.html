@@ -74,43 +74,7 @@
   {% block content %}{% endblock %}
 </main>
 
-<footer class="site-footer">
-  <div class="m-container">
-    <div class="footer-grid">
-      <div class="footer-brand">
-        <a class="m-brand" href="/" aria-label="Beacon home">
-          <img class="m-brand__mark" src="/static/icons/beacon-mark.png" alt="" width="34" height="34">
-          <span class="m-brand__name">Beacon</span>
-        </a>
-        <p>Intelligent Trading. Engineered for Precision.</p>
-      </div>
-      <nav class="footer-col" aria-label="Platform">
-        <span class="footer-col__title">Platform</span>
-        <a href="/#platform">Overview</a>
-        <a href="/#features">Features</a>
-        <a href="/#research">Strategy Research</a>
-        <a href="/pricing">Pricing</a>
-      </nav>
-      <nav class="footer-col" aria-label="Resources">
-        <span class="footer-col__title">Resources</span>
-        <a href="/docs">Documentation</a>
-        <a href="/login">Getting Started</a>
-        <a href="/#faq">FAQ</a>
-        <a href="/login">Support</a>
-      </nav>
-      <nav class="footer-col" aria-label="Legal">
-        <span class="footer-col__title">Legal</span>
-        <a href="/terms">Terms of Service</a>
-        <a href="/privacy">Privacy Policy</a>
-        <a href="/#trust">Risk Disclosure</a>
-      </nav>
-    </div>
-    <div class="footer-bottom">
-      <p>Copyright © 2026 Beacon. All rights reserved.</p>
-      <p>Trading foreign exchange involves significant risk. Past performance does not guarantee future results.</p>
-    </div>
-  </div>
-</footer>
+{% include "marketing/footer.html" %}
 
 <script src="/static/js/marketing.js" defer></script>
 {% block scripts %}{% endblock %}

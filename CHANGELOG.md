@@ -1,3 +1,10 @@
+## 2026-12-14 — Same footer on /pricing and /login
+
+- The footer now lives in one file, `app/templates/marketing/footer.html`. The marketing base, `pricing.html` and `login.html` all include that file. No page carries its own copy, so a change to the footer reaches every page at once.
+- `/pricing` and `/login` keep their own templates, routes, content and styles. Each page now also loads `marketing.css` and includes the shared footer once, after its main content. The sign-in form and the plan cards and table are unchanged. The routes are unchanged.
+- The footer styles now also work outside the marketing page shell. The brand name, emblem size, link colours and the footer width rule carry plain fallback values, so `/pricing` and `/login` show the same footer as the home page.
+- Evidence: 28 tests pass (`test_api_keys_notifications.py`, `test_pwa.py`, `test_route_security_matrix.py`), exit 0; the test proves each template includes the shared footer once after its content, that no template copies the footer, and that `/pricing` and `/login` each return 200 with exactly one footer, the copyright line, the risk line on `/pricing`, and the sign-in form on `/login`. `node --check` passes on `marketing.js` and `login.js`, exit 0. Real requests for `/`, `/pricing` and `/login` each returned 200 with one footer. Browser at 1440 px on `/pricing` and `/login`: one footer each, four columns (387 px + 215 px × 3), brand name in near-white at 17 px, links in muted grey, emblem 34 px, no sideways scroll. The sign-in screenshot shows the form above the four-column footer with the copyright and risk lines.
+
 ## 2026-12-14 — Footer in the marketing base; full suite green
 
 - The footer moved from `marketing/home.html` into `marketing/base.html`, after the main content and before the script tag. Every marketing page that extends the base now gets the one footer by itself. Home no longer carries its own copy, so the page cannot show two footers.

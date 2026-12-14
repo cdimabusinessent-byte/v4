@@ -410,15 +410,18 @@ def test_public_pages_render_without_login():
     assert 'href="/#trust"' in footer
     assert "Copyright © 2026 Beacon. All rights reserved." in footer
     assert "Trading foreign exchange involves significant risk. Past performance does not guarantee future results." in footer
-    # The footer lives in the marketing base template. Home must not carry
-    # its own copy, so every page that extends the base gets one footer.
+    # The footer lives in one shared file. The marketing base, /pricing and
+    # /login all include it. Home must not carry its own copy.
     home_template = (Path(__file__).resolve().parent.parent / "app" / "templates" / "marketing" / "home.html").read_text(encoding="utf-8")
     base_template = (Path(__file__).resolve().parent.parent / "app" / "templates" / "marketing" / "base.html").read_text(encoding="utf-8")
     assert "<footer" not in home_template, "home must not carry a second footer"
-    assert base_template.count('<footer class="site-footer">') == 1, "base template must carry exactly one footer"
-    assert base_template.index("</main>") < base_template.index('<footer class="site-footer">') < base_template.index("<script")
-    assert 'href="/#faq"' in base_template and 'href="/#trust"' in base_template
-    assert 'href="#platform"' not in base_template.split('<footer', 1)[1].split('</footer>', 1)[0].replace('href="/#platform"', ''), "footer anchors must work from any marketing page"
+    footer_template = (Path(__file__).resolve().parent.parent / "app" / "templates" / "marketing" / "footer.html").read_text(encoding="utf-8")
+    assert footer_template.count('<footer class="site-footer">') == 1, "the shared footer file must carry exactly one footer"
+    assert '<footer' not in base_template, "base must include the shared footer, not copy it"
+    assert base_template.count('{% include "marketing/footer.html" %}') == 1
+    assert base_template.index("</main>") < base_template.index('{% include "marketing/footer.html" %}') < base_template.index("<script")
+    assert 'href="/#faq"' in footer_template and 'href="/#trust"' in footer_template
+    assert 'href="#platform"' not in footer_template.replace('href="/#platform"', ''), "footer anchors must work from any marketing page"
     # A bare page that extends the marketing base inherits the one footer.
     from jinja2 import Environment, FileSystemLoader, TemplateNotFound
     templates_dir = str(Path(__file__).resolve().parent.parent / "app" / "templates")
@@ -426,6 +429,24 @@ def test_public_pages_render_without_login():
     bare_page = env.from_string('{% extends "marketing/base.html" %}{% block content %}<p>Bare page.</p>{% endblock %}').render()
     assert bare_page.count('<footer class="site-footer">') == 1, "a page extending the base must get exactly one footer"
     assert "Copyright © 2026 Beacon. All rights reserved." in bare_page
+    # /pricing and /login keep their own templates and content. Both now
+    # include the same shared footer file, exactly once each.
+    for template_name in ("pricing.html", "login.html"):
+        own = (Path(__file__).resolve().parent.parent / "app" / "templates" / template_name).read_text(encoding="utf-8")
+        assert '<footer' not in own, f"{template_name} must include the shared footer, not copy it"
+        assert own.count('{% include "marketing/footer.html" %}') == 1, f"{template_name} must include the shared footer once"
+        assert own.index("</main>") < own.index('{% include "marketing/footer.html" %}'), f"{template_name} footer must sit after the content"
+        assert "/static/css/marketing.css" in own, f"{template_name} must load the footer styles"
+    pricing_page = client.get("/pricing")
+    assert pricing_page.status_code == 200
+    assert pricing_page.text.count('<footer class="site-footer">') == 1, "/pricing must show exactly one footer"
+    assert "Plans" in pricing_page.text and "Copyright © 2026 Beacon. All rights reserved." in pricing_page.text
+    assert "Trading foreign exchange involves significant risk. Past performance does not guarantee future results." in pricing_page.text
+    login_page = client.get("/login")
+    assert login_page.status_code == 200
+    assert login_page.text.count('<footer class="site-footer">') == 1, "/login must show exactly one footer"
+    assert 'id="login-form"' in login_page.text, "/login must keep its sign-in form"
+    assert "Copyright © 2026 Beacon. All rights reserved." in login_page.text
     status = client.get("/status")
     assert status.status_code == 200
     body = status.json()
