@@ -74,6 +74,25 @@
     setTimeout(() => node.remove(), 4500);
   }
 
+  // Tables are refreshed by their id, or by their order when they have none.
+  // A table with row controls keeps its own event handlers, so it is left alone.
+  function refreshTables(fresh) {
+    const freshTables = [...fresh.querySelectorAll("table.data-table")];
+    let changed = false;
+    document.querySelectorAll("table.data-table").forEach((table, index) => {
+      if (table.querySelector("tbody button, tbody input, tbody select, tbody textarea")) return;
+      const byId = table.id ? fresh.querySelector(`table.data-table[id="${table.id.replace(/"/g, '')}"]`) : null;
+      const source = byId || freshTables[index];
+      const body = table.querySelector("tbody");
+      const sourceBody = source?.querySelector("tbody");
+      if (!body || !sourceBody || body.innerHTML === sourceBody.innerHTML) return;
+      body.innerHTML = sourceBody.innerHTML;
+      changed = true;
+    });
+    if (changed && window.BeaconTables?.refresh) window.BeaconTables.refresh();
+    return changed;
+  }
+
   function stamp(text) {
     if (!freshness) return;
     freshness.textContent = text;
@@ -113,7 +132,8 @@
         node.classList.add("is-refreshed");
         changed = true;
       });
-      stamp(`Page data checked at ${checkedAt}. ${changed ? "Values refreshed." : "No changes."}`);
+      const tablesChanged = refreshTables(fresh);
+      stamp(`Page data checked at ${checkedAt}. ${changed || tablesChanged ? "Values refreshed." : "No changes."}`);
     } catch (error) {
       stamp(`Connection restored. Page data could not be refreshed at ${checkedAt}.`);
     } finally {

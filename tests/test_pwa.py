@@ -71,9 +71,16 @@ def test_reconnect_recheck_uses_a_safe_get() -> None:
     assert "DOMParser" in script.text
     assert "is-refreshed" in script.text
     assert "\"online\", () =>" in script.text
+    assert "function refreshTables(fresh)" in script.text
+    assert "BeaconTables" in script.text
     markup = Path("app/templates/base.html").read_text(encoding="utf-8")
     assert 'data-recheck="status-badges"' in markup
+    assert 'data-recheck="safety-banner"' in markup
     assert 'id="data-freshness"' in markup
+    # Fresh rows need card labels and the filter text the operator typed.
+    tables = Path("app/static/js/tables.js").read_text(encoding="utf-8")
+    assert "window.BeaconTables = { refresh }" in tables
+    assert "applyFilter" in tables
     home = Path("app/templates/pages/command_center.html").read_text(encoding="utf-8")
     assert 'data-recheck="last-run"' in home
     assert 'data-recheck="managed-positions"' in home

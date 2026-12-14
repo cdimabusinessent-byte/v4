@@ -224,7 +224,7 @@ Shipped so far:
 - an expired-session banner when an API call returns 401. It puts the current route in `?next=` so sign-in returns the operator to the same page, and it does not replay the failed call;
 - the login screen only follows `next` values that are local paths on this origin.
 
-- when the connection returns, the page re-reads itself with a safe GET (`cache: no-store`, same origin, no body). Only nodes marked `data-recheck` change, so form text, focus and scroll stay as the operator left them. A freshness line shows the check time and whether values changed; a 401 on that read opens the session-expired banner. No action is replayed.
+- when the connection returns, the page re-reads itself with a safe GET (`cache: no-store`, same origin, no body). Only nodes marked `data-recheck` change, so form text, focus and scroll stay as the operator left them. A freshness line shows the check time and whether values changed; a 401 on that read opens the session-expired banner. No action is replayed. Data tables and the safety banner refresh too: table rows are replaced and their phone card labels and the typed filter text are re-applied. A table whose rows hold their own controls is left alone, because a replaced row would lose its handlers.
 
 Still open: push notifications.
 
