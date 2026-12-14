@@ -20,7 +20,7 @@ Build a professional control surface that lets an operator understand portfolio 
 
 **Client delivery direction (2026-12-08):** ship the existing FastAPI/Jinja UI as an installable PWA before considering native/store wrappers. The plan covers manifest/service worker, standalone launch, bottom-tab mobile shell, install flow, safe-area/touch UX, offline states, and optional push. It is sequenced after the P0 authorization boundary and tenant-safe projections. See `PWA_APP_INTERFACE_PLAN.md`.
 
-**PWA progress (2026-12-14):** Phase A (installable foundation) is implemented in `e616ce4`. The manifest, root service worker, offline fallback, icons, install banners and security headers exist. Installability is staging-only and stays gated until P5. Phase B (app-like mobile shell) is the next PWA step.
+**PWA progress (2026-12-14):** Phase A (installable foundation) is implemented in `e616ce4`. Phase B (app-like mobile shell) is implemented: five bottom tabs with a More sheet, sticky compact top bar, safe areas, bottom-sheet confirmation dialog, labelled table cards on phones, View Transitions, and manifest shortcuts. Installability is staging-only and stays gated until P5. Pull-to-refresh and skeleton loaders are intentionally not added; Phase C (offline awareness and push) is next. Real-device testing remains open.
 
 **PWA open items (2026-12-14):**
 

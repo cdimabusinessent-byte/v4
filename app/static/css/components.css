@@ -209,5 +209,19 @@ html.dialog-open, html.dialog-open body { overflow: hidden; }
     background: var(--surface);
   }
   .dialog-actions .btn { flex: 1 1 auto; min-height: 44px; }
+
+  /* Data tables become stacked cards. Labels are added by tables.js. */
+  .data-table[data-stacked] thead { display: none; }
+  .data-table[data-stacked], .data-table[data-stacked] tbody { display: block; }
+  .data-table[data-stacked] tr { display: grid; gap: 3px; margin: 0 0 10px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); }
+  .data-table[data-stacked] td { display: grid; grid-template-columns: 40% minmax(0, 1fr); gap: 10px; align-items: baseline; padding: 3px 0; border: 0; font-size: 12.5px; white-space: normal; }
+  .data-table[data-stacked] td::before { content: attr(data-label); color: var(--text-dim); font-size: 10px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
+  .data-table[data-stacked] td:first-child { display: block; padding-bottom: 6px; }
+  .data-table[data-stacked] td:first-child::before { display: none; }
+  .data-table[data-stacked] td.empty-state { display: block; }
+  .data-table[data-stacked] td.empty-state::before { display: none; }
+  .data-table[data-stacked] .sticky-cell { position: static; background: none; }
+  .data-table[data-stacked] .badge { justify-self: start; }
+  .table-shell { overflow: visible; }
 }
 @media (max-width: 520px) { .grid--metrics { grid-template-columns: 1fr; } }

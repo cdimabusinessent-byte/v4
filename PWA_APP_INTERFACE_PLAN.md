@@ -74,6 +74,8 @@ It is primarily a UX change, not a technology rewrite:
 | No web push/VAPID infrastructure | Notifications are a later phase, not required for installability. |
 | Session login page is separate and lightweight | Reuse it inside the standalone shell; add an in-app session-expiry state. |
 
+**Phase B status (2026-12-14):** app-like mobile shell implemented. Bottom tabs, More sheet, sticky header, bottom-sheet dialog, stacked table cards, View Transitions and safe areas are in place. Real-device checks remain open with the Phase A items.
+
 **Launch dependency:** the PWA becomes publicly installable only after the release gates pass. Phase A routes exist in the app now, but that is staging evidence, not a launch approval. **Current status (2026-12-14): Phase A is implemented; public installability still waits for P5. P0, P1, and P2 passed on CI/local evidence** — CI run `48770689333` is green for SQLite, PostgreSQL RLS, worker fencing, and the PostgreSQL integration suite; tenant projections are separated and migrations 19–23 pass up/down/backfill. P2 has not yet been re-run against managed Supabase. PWA work can be designed and staged, but no public installability and no authenticated/tenant data caching until the managed staging evidence and the P5 release gates are green. See `AUDIT_MEMORY.md` → “2026-12-11 P2 Tenant Isolation Verification”.
 
 ---
@@ -185,7 +187,18 @@ Tasks:
 
 ### Phase B — App-like mobile shell
 
-**Goal:** the installed app feels intentional on a phone, not like a compressed desktop page.
+**Status (2026-12-14): IMPLEMENTED in `00bfc66` and `8420e03`, with this delivery.**
+
+Shipped:
+
+- five bottom tabs (Home, Markets, Positions, Risk, More) with a More sheet; the eight-item scrolling strip is gone;
+- safe-area padding, `100dvh` shell, sticky compact top bar and 48 px tab targets;
+- the confirmation dialog becomes a bottom sheet below 768 px with pinned actions, scroll lock and settled Escape;
+- data tables stack into labelled cards on phones; desktop and tablet keep normal tables with sticky headers;
+- View Transitions for page navigation, disabled under `prefers-reduced-motion`;
+- manifest shortcuts to Positions and Risk.
+
+Not added: pull-to-refresh (it conflicts with scrolling and adds no server value) and skeleton loaders (pages render on the server, so there is no client fetch to cover). Push belongs to Phase C.
 
 Tasks:
 
