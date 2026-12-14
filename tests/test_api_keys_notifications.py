@@ -182,11 +182,35 @@ def test_public_pages_render_without_login():
         assert highlight in home.text
     assert "One Platform. Multiple Traders. Complete Visibility." in home.text
     assert "Organize trading operations with dedicated workspaces, team permissions and centralized management." in home.text
-    for label in ("Workspace management", "Members and seats", "Invitations", "Personal API keys", "In-app notices", "Push notifications", "PWA support"):
-        assert label in home.text
-    for role in ("Owner", "Admin", "Trader", "Viewer"):
-        assert role in home.text
-    assert "Illustrative workspace." in home.text
+    team_text = home.text.split('id="team"', 1)[1].split('id="pricing"', 1)[0]
+    for label in ("Workspace management", "One workspace per team", "Invitations", "In-app notices", "Push notifications"):
+        assert label in team_text
+    for role in ("Owner.", "Admin.", "Trader.", "Viewer."):
+        assert role in team_text
+    assert "Illustrative workspace." in team_text
+    for private_detail in (
+        "Then hashed",
+        "Keys manage keys?",
+        "cannot create or revoke other keys",
+        "does not move their home workspace",
+        "An open invite holds one seat",
+        "push payload",
+    ):
+        assert private_detail not in team_text
+    assert "Choose Your Trading Environment." in home.text
+    assert "Start with paper trading and unlock more advanced capabilities as your operation grows." in home.text
+    pricing = home.text.split('id="pricing"', 1)[1]
+    for card in ("Paper", "Trader", "$49", "Desk", "$149", "Enterprise", "Custom"):
+        assert card in pricing
+    for plan_text in (
+        "For exploring Beacon and developing strategies.",
+        "For individual traders looking for advanced trading tools.",
+        "For traders and teams managing more advanced operations.",
+        "For organizations requiring customized access and commercial arrangements.",
+        "Compare plans",
+        "Stripe", "Paystack", "Coinbase", "custom payment gateway",
+    ):
+        assert plan_text in pricing
     status = client.get("/status")
     assert status.status_code == 200
     body = status.json()

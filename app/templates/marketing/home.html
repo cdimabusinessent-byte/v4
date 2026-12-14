@@ -554,17 +554,17 @@
           <li class="mt5-arrow" aria-hidden="true"></li>
           <li class="mt5-node">
             <span class="mt5-node__label">BEACON WEB APPLICATION</span>
-            <span class="mt5-node__note">Research and risk checks run here. It prepares trading instructions as queued jobs. It does not talk to the broker.</span>
+            <span class="mt5-node__note">Research and risk checks run here.</span>
           </li>
           <li class="mt5-arrow" aria-hidden="true"></li>
           <li class="mt5-node">
             <span class="mt5-node__label">SECURE JOB QUEUE</span>
-            <span class="mt5-node__note">Trading instructions wait here in order until the worker collects them.</span>
+            <span class="mt5-node__note">Approved instructions wait here in order.</span>
           </li>
           <li class="mt5-arrow" aria-hidden="true"></li>
           <li class="mt5-node mt5-node--worker">
             <span class="mt5-node__label">MT5 WINDOWS WORKER</span>
-            <span class="mt5-node__note">A dedicated program on your Windows computer. It collects queued jobs and runs them in MetaTrader 5.</span>
+            <span class="mt5-node__note">A separate program on your Windows computer. It runs orders in MetaTrader 5.</span>
           </li>
           <li class="mt5-arrow" aria-hidden="true"></li>
           <li class="mt5-node">
@@ -587,7 +587,7 @@
           </li>
           <li>
             <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span>
-            <span><strong>Queued trading instructions.</strong>Instructions from the web application wait in the secure job queue. The worker collects them in order.</span>
+            <span><strong>Queued trading instructions.</strong>Approved instructions wait in the secure queue until the worker collects them.</span>
           </li>
           <li>
             <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="7" height="16" rx="1.5"/><rect x="13.5" y="4" width="7" height="16" rx="1.5"/></svg></span>
@@ -617,66 +617,236 @@
         <span class="dash-head__tag">Illustrative</span>
       </div>
 
-      <p class="team-panel__intro">Each workspace keeps its own members, keys and notices. The people in one workspace cannot see the work of another.</p>
+      <p class="team-panel__intro">Each workspace keeps its own team and work. People in one workspace cannot see the work of another.</p>
 
       <div class="team-grid">
         <div class="mini">
-          <span class="mini__title">Members and seats</span>
-          <div class="mini__row"><span class="mini__key">Owner</span><span class="state state--active">Owner</span></div>
-          <div class="mini__row"><span class="mini__key">Admin</span><span class="state state--paper">Admin</span></div>
-          <div class="mini__row"><span class="mini__key">Trader</span><span class="state state--validating">Trader</span></div>
-          <div class="mini__row"><span class="mini__key">Viewer</span><span class="state">Viewer</span></div>
-          <p class="chart-footnote">Seats follow your plan. An open invite holds one seat until it is accepted or revoked.</p>
+          <span class="mini__title">One workspace per team</span>
+          <div class="mini__row"><span class="mini__key">Your own team</span><span class="mini__val">Whole workspace</span></div>
+          <div class="mini__row"><span class="mini__key">Another team</span><span class="mini__val">No access</span></div>
+          <p class="chart-footnote">Start with one person. Add teammates when your work grows.</p>
         </div>
 
         <div class="mini">
           <span class="mini__title">Invitations</span>
-          <div class="mini__row"><span class="mini__key">Invite by email</span><span class="mini__val">7-day link</span></div>
-          <div class="mini__row"><span class="mini__key">Revoke an invite</span><span class="mini__val">Any time</span></div>
-          <div class="mini__row"><span class="mini__key">Expired invite</span><span class="mini__val">Ask for a new one</span></div>
-          <p class="chart-footnote">An invite joins a person to this workspace only. It does not move their home workspace.</p>
+          <div class="mini__row"><span class="mini__key">Invite by email</span><span class="mini__val">Simple link</span></div>
+          <div class="mini__row"><span class="mini__key">Join the team</span><span class="mini__val">With the right role</span></div>
+          <p class="chart-footnote">Each new member joins with a clear role from day one.</p>
         </div>
 
         <div class="mini">
-          <span class="mini__title">Personal API keys</span>
-          <div class="mini__row"><span class="mini__key">Shown once</span><span class="mini__val">Then hashed</span></div>
-          <div class="mini__row"><span class="mini__key">Revoke a key</span><span class="mini__val mini__val--up">Stops at once</span></div>
-          <div class="mini__row"><span class="mini__key">Keys manage keys?</span><span class="mini__val">Never</span></div>
-          <p class="chart-footnote">A key can log in and read. It cannot create or revoke other keys.</p>
+          <span class="mini__title">Personal access</span>
+          <div class="mini__row"><span class="mini__key">Sign in your way</span><span class="mini__val">Private to you</span></div>
+          <div class="mini__row"><span class="mini__key">Stop access</span><span class="mini__val mini__val--up">Any time</span></div>
+          <p class="chart-footnote">Your sign-in stays private. You can stop it any time.</p>
         </div>
 
         <div class="mini">
           <span class="mini__title">Notices and alerts</span>
           <div class="mini__row"><span class="mini__key">In-app notices</span><span class="mini__val">Per workspace</span></div>
-          <div class="mini__row"><span class="mini__key">Push notifications</span><span class="mini__val">Opt-in</span></div>
-          <div class="mini__row"><span class="mini__key">Install the app</span><span class="mini__val">PWA support</span></div>
-          <p class="chart-footnote">Push alerts carry no account or order detail. The app opens to fetch the short list.</p>
+          <div class="mini__row"><span class="mini__key">Push notifications</span><span class="mini__val">Only if you opt in</span></div>
+          <div class="mini__row"><span class="mini__key">Install the app</span><span class="mini__val">On your phone</span></div>
+          <p class="chart-footnote">Alerts reach the device you choose. Nothing is forced on you.</p>
         </div>
       </div>
 
       <ul class="risk-list team-roles">
         <li>
           <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c1-3.6 3.6-5.4 7-5.4s6 1.8 7 5.4"/></svg></span>
-          <span><strong>Owner.</strong>Invites, removes members, changes roles, and manages the plan and billing.</span>
+          <span><strong>Owner.</strong>Runs the workspace, invites the team, and manages the plan.</span>
         </li>
         <li>
           <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.4 19 6.2v6c0 4-3 7.2-7 8.7-4-1.5-7-4.7-7-8.7v-6L12 3.4Z"/><path d="m9 12 2.2 2.2L15.4 10"/></svg></span>
-          <span><strong>Admin.</strong>Invites and removes members. An admin cannot invite as owner and cannot change roles.</span>
+          <span><strong>Admin.</strong>Helps run the workspace and brings in new members.</span>
         </li>
         <li>
           <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m4 7 8 5 8-5"/><path d="M4 7v10l8 5 8-5V7"/></svg></span>
-          <span><strong>Trader.</strong>Works in the workspace. A trader cannot invite or remove anyone.</span>
+          <span><strong>Trader.</strong>Trades in the workspace under the workspace rules.</span>
         </li>
         <li>
           <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12s3.4-6 9-6 9 6 9 6-3.4 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.6"/></svg></span>
-          <span><strong>Viewer.</strong>Only reads. Risk cuts and emergency stops stay open for every role.</span>
+          <span><strong>Viewer.</strong>Only watches. A viewer cannot trade or change anything.</span>
         </li>
       </ul>
 
       <p class="dash-foot">
-        <span><strong>Illustrative workspace.</strong> Sample layout only. Names and roles match how Beacon workspaces work.</span>
+        <span><strong>Illustrative workspace.</strong> Sample layout only.</span>
         <span>Dedicated workspaces</span>
       </p>
+    </div>
+  </div>
+</section>
+
+<section class="pricing-m" id="pricing" aria-labelledby="pricing-heading">
+  <div class="m-container">
+    <div class="section-head section-head--center reveal">
+      <span class="eyebrow-m">Pricing</span>
+      <h2 class="section-title" id="pricing-heading">Choose Your Trading Environment.</h2>
+      <p class="section-lede">Start with paper trading and unlock more advanced capabilities as your operation grows.</p>
+    </div>
+
+    <div class="price-grid reveal">
+      <article class="price-card">
+        <h3 class="price-card__name">Paper</h3>
+        <p class="price-card__desc">For exploring Beacon and developing strategies.</p>
+        <p class="price-card__amount">Free</p>
+        <ul class="price-card__list">
+          <li><strong>1</strong> member</li>
+          <li><strong>3</strong> MT5 profiles</li>
+          <li><strong>1</strong> active worker</li>
+          <li><strong>50</strong> research runs / month</li>
+          <li>Paper execution only</li>
+          <li>Single-symbol backtests</li>
+          <li>Run published strategies</li>
+        </ul>
+        <a class="btn-m price-card__cta" href="/login">Start free</a>
+      </article>
+
+      <article class="price-card price-card--featured">
+        <span class="price-card__badge">Recommended</span>
+        <h3 class="price-card__name">Trader</h3>
+        <p class="price-card__desc">For individual traders looking for advanced trading tools.</p>
+        <p class="price-card__amount">$49<span class="price-card__per"> /month</span></p>
+        <ul class="price-card__list">
+          <li><strong>1</strong> member</li>
+          <li><strong>5</strong> MT5 profiles</li>
+          <li><strong>1</strong> active worker</li>
+          <li><strong>500</strong> research runs / month</li>
+          <li>Live broker execution</li>
+          <li>Scheduled automation</li>
+          <li>Portfolio and batch backtests</li>
+          <li>Measured risk and journal exports</li>
+        </ul>
+        <a class="btn-m btn-m--primary price-card__cta" href="/login">Start with Trader</a>
+      </article>
+
+      <article class="price-card price-card--featured price-card--alt">
+        <span class="price-card__badge price-card__badge--alt">For teams</span>
+        <h3 class="price-card__name">Desk</h3>
+        <p class="price-card__desc">For traders and teams managing more advanced operations.</p>
+        <p class="price-card__amount">$149<span class="price-card__per"> /month</span></p>
+        <ul class="price-card__list">
+          <li><strong>5</strong> members</li>
+          <li><strong>15</strong> MT5 profiles</li>
+          <li><strong>3</strong> active workers</li>
+          <li><strong>5,000</strong> research runs / month</li>
+          <li>Everything in Trader</li>
+          <li>Personal access keys</li>
+          <li>Priority support</li>
+        </ul>
+        <a class="btn-m price-card__cta" href="/login">Start with Desk</a>
+      </article>
+
+      <article class="price-card">
+        <h3 class="price-card__name">Enterprise</h3>
+        <p class="price-card__desc">For organizations requiring customized access and commercial arrangements.</p>
+        <p class="price-card__amount">Custom</p>
+        <ul class="price-card__list">
+          <li><strong>50</strong> members</li>
+          <li><strong>50</strong> MT5 profiles</li>
+          <li><strong>10</strong> active workers</li>
+          <li><strong>100,000</strong> research runs / month</li>
+          <li>Everything in Desk</li>
+          <li>Remove Beacon branding</li>
+          <li>Talk to us about your setup</li>
+        </ul>
+        <a class="btn-m price-card__cta" href="/login">Contact us</a>
+      </article>
+    </div>
+
+    <p class="pricing-note reveal">Your plan decides what you can use: members, profiles, research runs and live trading. Prices are in USD, before tax. Payment is available through Stripe, Paystack, Coinbase, or a custom payment gateway.</p>
+
+    <div class="price-table-shell reveal">
+      <table class="price-table">
+        <caption class="price-table__caption">Compare plans</caption>
+        <thead>
+          <tr>
+            <th scope="col">Feature</th>
+            <th scope="col">Paper</th>
+            <th scope="col">Trader</th>
+            <th scope="col">Desk</th>
+            <th scope="col">Enterprise</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Price</th>
+            <td>Free</td><td>$49 /month</td><td>$149 /month</td><td>Custom</td>
+          </tr>
+          <tr>
+            <th scope="row">Members</th>
+            <td>1</td><td>1</td><td>5</td><td>50</td>
+          </tr>
+          <tr>
+            <th scope="row">MT5 profiles</th>
+            <td>3</td><td>5</td><td>15</td><td>50</td>
+          </tr>
+          <tr>
+            <th scope="row">Active workers</th>
+            <td>1</td><td>1</td><td>3</td><td>10</td>
+          </tr>
+          <tr>
+            <th scope="row">Research runs / month</th>
+            <td>50</td><td>500</td><td>5,000</td><td>100,000</td>
+          </tr>
+          <tr>
+            <th scope="row">Paper execution</th>
+            <td><span class="price-check" aria-label="Included">Yes</span></td>
+            <td><span class="price-check" aria-label="Included">Yes</span></td>
+            <td><span class="price-check" aria-label="Included">Yes</span></td>
+            <td><span class="price-check" aria-label="Included">Yes</span></td>
+          </tr>
+          <tr>
+            <th scope="row">Live broker execution</th>
+            <td><span class="price-dash" aria-label="Not included">—</span></td>
+            <td><span class="price-check" aria-label="Included">Yes</span></td>
+            <td><span class="price-check" aria-label="Included">Yes</span></td>
+            <td><span class="price-check" aria-label="Included">Yes</span></td>
+          </tr>
+          <tr>
+            <th scope="row">Scheduled automation</th>
+            <td><span class="price-dash" aria-label="Not included">—</span></td>
+            <td><span class="price-check" aria-label="Included">Yes</span></td>
+            <td><span class="price-check" aria-label="Included">Yes</span></td>
+            <td><span class="price-check" aria-label="Included">Yes</span></td>
+          </tr>
+          <tr>
+            <th scope="row">Portfolio backtests</th>
+            <td><span class="price-dash" aria-label="Not included">—</span></td>
+            <td><span class="price-check" aria-label="Included">Yes</span></td>
+            <td><span class="price-check" aria-label="Included">Yes</span></td>
+            <td><span class="price-check" aria-label="Included">Yes</span></td>
+          </tr>
+          <tr>
+            <th scope="row">Measured risk (VaR)</th>
+            <td><span class="price-dash" aria-label="Not included">—</span></td>
+            <td><span class="price-check" aria-label="Included">Yes</span></td>
+            <td><span class="price-check" aria-label="Included">Yes</span></td>
+            <td><span class="price-check" aria-label="Included">Yes</span></td>
+          </tr>
+          <tr>
+            <th scope="row">Personal access keys</th>
+            <td><span class="price-dash" aria-label="Not included">—</span></td>
+            <td><span class="price-dash" aria-label="Not included">—</span></td>
+            <td><span class="price-check" aria-label="Included">Yes</span></td>
+            <td><span class="price-check" aria-label="Included">Yes</span></td>
+          </tr>
+          <tr>
+            <th scope="row">Priority support</th>
+            <td><span class="price-dash" aria-label="Not included">—</span></td>
+            <td><span class="price-dash" aria-label="Not included">—</span></td>
+            <td><span class="price-check" aria-label="Included">Yes</span></td>
+            <td><span class="price-check" aria-label="Included">Yes</span></td>
+          </tr>
+          <tr>
+            <th scope="row">Remove Beacon branding</th>
+            <td><span class="price-dash" aria-label="Not included">—</span></td>
+            <td><span class="price-dash" aria-label="Not included">—</span></td>
+            <td><span class="price-dash" aria-label="Not included">—</span></td>
+            <td><span class="price-check" aria-label="Included">Yes</span></td>
+          </tr>
+        </tbody>
+      </table>
     </div>
   </div>
 </section>
