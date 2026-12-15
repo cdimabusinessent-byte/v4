@@ -17,13 +17,16 @@ from starlette.middleware.httpsredirect import HTTPSRedirectMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.trusted_host import PlatformProbeTrustedHostMiddleware
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.database import SessionLocal, get_db
 from app.services import billing as billing_service
+from app.models import StrategyConfig, Tenant
 from app.services.observability import ObservabilityStore
+from app.services.strategy_runtime import set_database_tenant
+from app.services.tenancy import TenantScope
 from app.services.telegram import TelegramNotifier
 from app.services.trading import TradingService
 
@@ -53,6 +56,9 @@ def build_bot_state(settings: Settings) -> dict[str, Any]:
         "startup_self_check": None,
         "reconciliation_last_run": None,
         "reconciliation_last_error": None,
+        "last_paper_results": [],
+        "last_paper_run": None,
+        "last_paper_error": None,
     }
 
 
@@ -274,6 +280,56 @@ def _configure_http_middleware(app: FastAPI, settings: Settings) -> None:
         )
 
 
+def active_paper_tenant_ids(db: Session) -> list[str]:
+    """Tenant ids that own the one active user paper config.
+
+    A tenant id is a user account id in this app. A tenant with an active
+    paper config gets a paper cycle each loop pass. The paper cycle itself
+    makes no trade when the tenant has no paper account yet.
+    """
+    rows = db.execute(
+        select(StrategyConfig.tenant_id)
+        .join(Tenant, Tenant.id == StrategyConfig.tenant_id)
+        .where(
+            StrategyConfig.track == StrategyConfig.TRACK_USER_PAPER,
+            StrategyConfig.status == StrategyConfig.STATUS_ACTIVE,
+            Tenant.status == "ACTIVE",
+        )
+        .distinct()
+    ).scalars().all()
+    return [str(row) for row in rows if row]
+
+
+async def run_paper_cycles_for_tenants(db: Session, trading_service: Any) -> list[dict[str, Any]]:
+    """Run one paper cycle per tenant that has an active paper config.
+
+    Paper cycles never place a broker order. A failure for one tenant is
+    caught and reported, so it never stops the other tenants or the live
+    cycle in the same pass.
+    """
+    results: list[dict[str, Any]] = []
+    for tenant_id in active_paper_tenant_ids(db):
+        set_database_tenant(db, tenant_id)
+        try:
+            result = await trading_service.run_paper_cycle(
+                db,
+                scope=TenantScope(tenant_id=tenant_id),
+            )
+            results.append({"tenant_id": tenant_id, **result})
+        except Exception as exc:
+            results.append(
+                {
+                    "tenant_id": tenant_id,
+                    "paper": True,
+                    "active": False,
+                    "error": str(exc),
+                    "trade": None,
+                    "paper_account": None,
+                }
+            )
+    return results
+
+
 async def _background_trading_loop(app: FastAPI) -> None:
     settings: Settings = app.state.settings
     observability: ObservabilityStore = app.state.observability
@@ -288,6 +344,10 @@ async def _background_trading_loop(app: FastAPI) -> None:
         db = SessionLocal()
         try:
             result = await app.state.trading_service.run_auto_cycle(db)
+            paper_results = await run_paper_cycles_for_tenants(db, app.state.trading_service)
+            app.state.bot_state["last_paper_results"] = paper_results
+            app.state.bot_state["last_paper_run"] = datetime.now(UTC).isoformat()
+            app.state.bot_state["last_paper_error"] = None
             app.state.bot_state["last_run"] = datetime.now(UTC).isoformat()
             app.state.bot_state["last_result"] = result
             app.state.bot_state["last_error"] = None

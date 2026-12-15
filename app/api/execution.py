@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_trading_service, require_platform_write
 from app.database import SessionLocal, get_db
+from app.services.bot_runtime import run_paper_cycles_for_tenants
 from app.services.observability import ObservabilityStore
 from app.services.telegram import TelegramNotifier
 from app.services.trading import TradingService
@@ -28,6 +29,10 @@ async def _background_trading_loop(app) -> None:
         db = SessionLocal()
         try:
             result = await app.state.trading_service.run_auto_cycle(db)
+            paper_results = await run_paper_cycles_for_tenants(db, app.state.trading_service)
+            app.state.bot_state["last_paper_results"] = paper_results
+            app.state.bot_state["last_paper_run"] = datetime.now(UTC).isoformat()
+            app.state.bot_state["last_paper_error"] = None
             app.state.bot_state["last_run"] = datetime.now(UTC).isoformat()
             app.state.bot_state["last_result"] = result
             app.state.bot_state["last_error"] = None
