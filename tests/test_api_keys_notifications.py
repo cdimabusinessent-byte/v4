@@ -479,13 +479,20 @@ def test_public_pages_render_without_login():
     assert base_template.count('{% include "marketing/footer.html" %}') == 1
     # The early head script is the first script in the file; the footer
     # include must still sit before marketing.js (the deferred body script).
-    assert base_template.index("</main>") < base_template.index('{% include "marketing/footer.html" %}') < base_template.index('<script src="/static/js/marketing.js"')
+    # marketing.js loads through static_url(), so the template carries the
+    # helper call, not the literal /static/ path.
+    assert base_template.index("</main>") < base_template.index('{% include "marketing/footer.html" %}') < base_template.index("<script src=\"{{ static_url('js/marketing.js') }}\"")
     assert 'href="/#faq"' in footer_template and 'href="/#trust"' in footer_template
     assert 'href="#platform"' not in footer_template.replace('href="/#platform"', ''), "footer anchors must work from any marketing page"
     # A bare page that extends the marketing base inherits the one footer.
+    # The app registers static_url as a template global (app/api/pages.py
+    # and app/api/dashboard.py); this bare render must do the same, or the
+    # base fails on the helper call.
     from jinja2 import Environment, FileSystemLoader, TemplateNotFound
+    from app.services.static_assets import static_url
     templates_dir = str(Path(__file__).resolve().parent.parent / "app" / "templates")
     env = Environment(loader=FileSystemLoader(templates_dir))
+    env.globals["static_url"] = static_url
     bare_page = env.from_string('{% extends "marketing/base.html" %}{% block content %}<p>Bare page.</p>{% endblock %}').render()
     assert bare_page.count('<footer class="site-footer">') == 1, "a page extending the base must get exactly one footer"
     assert "Copyright © 2026 Beacon. All rights reserved." in bare_page
@@ -496,7 +503,8 @@ def test_public_pages_render_without_login():
     assert '<footer' not in login_template, "login.html must include the shared footer, not copy it"
     assert login_template.count('{% include "marketing/footer.html" %}') == 1, "login.html must include the shared footer once"
     assert login_template.index("</main>") < login_template.index('{% include "marketing/footer.html" %}'), "login footer must sit after the content"
-    assert "/static/css/marketing.css" in login_template, "login.html must load the footer styles"
+    # login.html loads the footer styles through static_url(), like the base.
+    assert "static_url('css/marketing.css')" in login_template, "login.html must load the footer styles"
     pricing_template = (Path(__file__).resolve().parent.parent / "app" / "templates" / "pricing.html").read_text(encoding="utf-8")
     assert pricing_template.strip().startswith('{% extends "marketing/base.html" %}'), "pricing must extend the marketing base"
     assert '<footer' not in pricing_template and 'class="site-header"' not in pricing_template and '{% include "marketing/footer.html" %}' not in pricing_template, "pricing gets the header and footer from the base, not from a copy"

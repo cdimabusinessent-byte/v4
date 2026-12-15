@@ -571,11 +571,18 @@ def test_dashboard_and_run_endpoint() -> None:
             dashboard_response = client.get("/ui/command-center")
             assert dashboard_response.status_code == 200
             assert "Beacon" in dashboard_response.text
-            assert "MT5 Profile Intake" in dashboard_response.text
-            assert "Primary broker symbol" in dashboard_response.text
             assert "Run Strategy Now" in dashboard_response.text
             assert "next-check-label" in dashboard_response.text
             assert "void refreshStatus();" in dashboard_response.text
+
+            # The MT5 profile intake form lives on Administration now.
+            # The command center only links to it and shows the symbol.
+            assert "Primary broker symbol" in dashboard_response.text
+            assert "Open profile administration" in dashboard_response.text
+            admin_response = client.get("/ui/administration")
+            assert admin_response.status_code == 200
+            assert "MT5 profile intake" in admin_response.text
+            assert "Primary broker symbol" in admin_response.text
 
             run_response = client.post("/api/bot/run")
             assert run_response.status_code == 200
