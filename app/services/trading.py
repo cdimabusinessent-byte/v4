@@ -41,11 +41,14 @@ from app.services.tenancy import CurrentPrincipal, PlatformScope, TenantScope, s
 from app.services.position_sizing import Mt5PositionSizer
 from app.services.position_management import PositionManagementService
 from app.domain.analysis import ProfessionalAnalysisService
+from app.services.paper_ledger import PAPER_DISCLAIMER, PaperLedgerError, PaperLedgerService
 from app.services.risk_controls import EmergencyStopService
 from app.services.risk_ledger import RiskLedgerService
 from app.services.strategy_attribution import StrategyAttributionService, StrategyProbabilityCalibrator
+from app.services.strategy_runtime import paper_runtime_update
 from app.services.trade_accounting import TradeAccountingService
 from app.domain.trading import MarketSnapshot, ExecutionBlockedError
+from app.domain.trading.snapshots import trade_to_dict
 from app.domain.trading.execution import ExecutionService
 from app.domain.trading.risk import RiskService
 from app.domain.trading.reconciliation import ReconciliationService
@@ -1864,6 +1867,212 @@ class TradingService:
                 )
             )
         return results
+
+    # --- Paper cycle: the one active user paper config (item 14 + 19) ---
+    #
+    # This path never places a broker order. It runs only when the service
+    # cannot place live orders (dry run), so a paper cycle can never send an
+    # order to a broker. New entries use only the one active user paper
+    # config. A closed paper sell books its result to the paper account of
+    # the config that opened the trade, even after that config was switched
+    # off, so an open trade from a switched-off config still closes under
+    # its own config and its own account.
+
+    @staticmethod
+    def _paper_parameters(update: dict[str, Any]) -> dict[str, Any]:
+        try:
+            parsed = json.loads(str(update.get("strategy_parameters_json") or "{}"))
+            return parsed if isinstance(parsed, dict) else {}
+        except ValueError:
+            return {}
+
+    def _paper_runtime_settings(self, update: dict[str, Any]) -> Settings:
+        """A paper-copy of these settings with the active paper config applied."""
+        params = self._paper_parameters(update)
+        return self.settings.model_copy(
+            update={
+                **update,
+                "dry_run": True,
+                "strategy_parameters_json": json.dumps(params),
+            }
+        )
+
+    def _paper_open_config_id(self, db: Session, signal_symbol: str, tenant_id: str) -> int | None:
+        """The paper config that owns the open paper trade for this symbol."""
+        statement = (
+            select(Trade.strategy_config_id)
+            .where(
+                func.coalesce(Trade.signal_symbol, Trade.symbol) == signal_symbol,
+                Trade.side == "BUY",
+                Trade.status.in_(["FILLED", "SIMULATED"]),
+                Trade.is_dry_run.is_(True),
+                Trade.tenant_id == tenant_id,
+                Trade.strategy_config_id.is_not(None),
+            )
+            .order_by(Trade.created_at.asc(), Trade.id.asc())
+        )
+        return db.scalar(statement)
+
+    def _book_paper_close(
+        self,
+        db: Session,
+        scope: TenantScope,
+        *,
+        sell_trade: Trade,
+    ) -> dict[str, Any] | None:
+        """Book one closed paper sell to its config's paper account."""
+        if not sell_trade.is_dry_run or sell_trade.side != "SELL":
+            return None
+        config_id = sell_trade.strategy_config_id
+        if config_id is None:
+            return None
+        ledger = PaperLedgerService()
+        account = ledger.get_account_for_config(db, scope, int(config_id))
+        if account is None:
+            return None
+        return ledger.record_trade_result(
+            db,
+            scope,
+            int(account.id),
+            realized_pnl=float(sell_trade.realized_pnl or 0.0),
+            commission=float(sell_trade.fee_amount or 0.0),
+            trade_id=int(sell_trade.id),
+        )
+
+    async def run_paper_cycle_for_symbol(
+        self,
+        db: Session,
+        symbol: str,
+        request_id: str | None = None,
+        scope: TenantScope | None = None,
+    ) -> dict[str, Any]:
+        """Run one paper cycle for one symbol under the one active paper config.
+
+        Returns ``active: False`` and makes no trade when there is no active
+        user paper config, when this service can place live orders, or when
+        the active paper config has no paper account yet.
+        """
+        tenant_id = scope.tenant_id if scope is not None else "local"
+        effective_scope = scope if scope is not None else TenantScope(tenant_id=tenant_id)
+        if self.settings.can_place_live_orders:
+            return {
+                "paper": True,
+                "active": False,
+                "message": "Paper cycle skipped: this service can place live orders.",
+                "strategy_config_id": None,
+                "strategy_config_track": "",
+                "trade": None,
+                "paper_account": None,
+                "disclaimer": PAPER_DISCLAIMER,
+            }
+        update = paper_runtime_update(db, tenant_id)
+        if update is None:
+            return {
+                "paper": True,
+                "active": False,
+                "message": "No active user paper strategy.",
+                "strategy_config_id": None,
+                "strategy_config_track": "",
+                "trade": None,
+                "paper_account": None,
+                "disclaimer": PAPER_DISCLAIMER,
+            }
+        active_id = int(update["strategy_config_id"])
+        ledger = PaperLedgerService()
+        account = ledger.get_account_for_config(db, effective_scope, active_id)
+        if account is None:
+            return {
+                "paper": True,
+                "active": False,
+                "message": "The active paper strategy has no paper account yet.",
+                "strategy_config_id": active_id,
+                "strategy_config_track": "user_paper",
+                "trade": None,
+                "paper_account": None,
+                "disclaimer": PAPER_DISCLAIMER,
+            }
+
+        paper_settings = self._paper_runtime_settings(update)
+        paper_service = TradingService(
+            paper_settings,
+            binance_client=self.binance,
+            market_data_client=self._market_data_client,
+            mt5_client=self.mt5,
+        )
+        paper_service.strategy_engine = StrategyEngine(
+            paper_settings,
+            strategy_parameters=self._paper_parameters(update),
+        )
+        snapshot = await paper_service.build_snapshot_for_symbol(db, symbol)
+        result = self._build_cycle_result(snapshot)
+        result.update(
+            {
+                "paper": True,
+                "active": True,
+                "strategy_config_id": active_id,
+                "strategy_config_track": "user_paper",
+                "paper_account": PaperLedgerService.serialize_account(account),
+                "disclaimer": PAPER_DISCLAIMER,
+            }
+        )
+
+        if snapshot.suggested_action not in {"BUY", "SELL"}:
+            return result
+
+        # A sell closes the open paper trade of the config that opened it.
+        # That config may already be switched off; it still closes under its
+        # own config and books to its own paper account. The sell trade is
+        # tagged with the active config by the paper settings, so retag it
+        # to the owning config before it is saved.
+        if snapshot.suggested_action == "SELL":
+            open_config_id = self._paper_open_config_id(db, snapshot.signal_symbol, tenant_id)
+            if open_config_id is None:
+                result["execution_block"] = "No open paper trade to close."
+                return result
+            if int(open_config_id) != active_id:
+                snapshot = replace(snapshot, strategy_config_id=int(open_config_id))
+
+        async with paper_service._get_symbol_lock(snapshot.execution_symbol):
+            try:
+                if snapshot.suggested_action == "BUY":
+                    trade = await paper_service._execute_buy(
+                        db, snapshot, request_id=request_id, scope=effective_scope
+                    )
+                else:
+                    trade = await paper_service._execute_sell(
+                        db, snapshot, request_id=request_id, scope=effective_scope
+                    )
+            except ExecutionBlockedError as exc:
+                result["execution_block"] = str(exc)
+                return result
+            except PaperLedgerError as exc:
+                result["execution_block"] = str(exc)
+                return result
+
+        result["trade"] = trade_to_dict(trade)
+
+        if trade.side == "BUY":
+            if trade.strategy_config_id != active_id:
+                result["execution_block"] = "Paper buy belongs to another strategy config."
+            return result
+
+        booked = self._book_paper_close(db, effective_scope, sell_trade=trade)
+        if booked is not None:
+            result["paper_account"] = booked["account"]
+            result["paper_entries"] = booked["entries"]
+        return result
+
+    async def run_paper_cycle(
+        self,
+        db: Session,
+        request_id: str | None = None,
+        scope: TenantScope | None = None,
+    ) -> dict[str, Any]:
+        """Run one paper cycle for the configured symbol under the active paper config."""
+        symbol = self.settings.effective_market_data_symbol
+        return await self.run_paper_cycle_for_symbol(
+            db, symbol, request_id=request_id, scope=scope
+        )
 
     async def _maybe_retrain_ml_model(self, db: Session) -> None:
         if not (self.settings.ml_enabled and self.settings.ml_auto_retrain_enabled):
