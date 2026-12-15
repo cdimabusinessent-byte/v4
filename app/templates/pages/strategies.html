@@ -22,4 +22,68 @@
 </section>
 <section class="panel"><header class="panel-header"><div><h2 class="panel-title">How a strategy goes live</h2><div class="panel-subtitle">A strategy must pass validation and paper trading before it goes live.</div></div></header><div class="panel-body table-shell"><div class="lifecycle" aria-label="Strategy lifecycle"><span class="lifecycle-step">Research</span><span aria-hidden="true" class="dim">→</span><span class="lifecycle-step">Backtesting</span><span aria-hidden="true" class="dim">→</span><span class="lifecycle-step">Validation</span><span aria-hidden="true" class="dim">→</span><span class="lifecycle-step">Paper Trading</span><span aria-hidden="true" class="dim">→</span><span class="lifecycle-step">Active</span></div></div></section>
 <section class="panel"><header class="panel-header"><div><h2 class="panel-title">Results</h2></div><input class="input" data-table-filter="#strategy-table" aria-label="Filter strategies" placeholder="Filter strategies"></header><div class="table-shell"><table class="data-table" id="strategy-table"><thead><tr><th>Strategy</th><th>Lifecycle</th><th>Signal status</th><th>Evidence</th><th>Sample</th><th>Expectancy</th><th>Drawdown</th><th>Portfolio impact</th></tr></thead><tbody>{% for item in strategies %}{% set score = item.latest_scorecard %}<tr><td class="sticky-cell"><a href="/ui/strategies/{{ item.strategy_id }}"><strong>{{ item.display_name }}</strong></a><div class="dim mono">{{ item.strategy_id }}</div></td><td><span class="badge badge--{{ item.lifecycle_stage|lower|replace('_','-') }}">{{ item.lifecycle_stage|replace('_',' ') }}</span></td><td>{{ 'Enabled' if item.enabled_for_signals else 'Disabled' }}</td><td>{{ score.evaluation_stage if score.evaluation_stage is defined else score.status|replace('_',' ') }}</td><td class="number">{{ score.sample_size }}</td><td class="number">{{ score.expectancy if score.expectancy is defined else 'Not enough tests yet' }}</td><td class="number">{% if score.max_drawdown_pct is defined %}{{ score.max_drawdown_pct }}%{% else %}—{% endif %}</td><td>{% if score.improves_portfolio is defined and score.improves_portfolio is not none %}{{ 'Improves' if score.improves_portfolio else 'Harms' }}{% else %}Not evaluated{% endif %}</td></tr>{% else %}<tr><td colspan="8" class="empty-state">No strategies yet.</td></tr>{% endfor %}</tbody></table></div></section>
+{% if live_config %}
+<section class="panel" aria-labelledby="live-track-title">
+  <header class="panel-header"><div>
+    <h2 class="panel-title" id="live-track-title">Live — Beacon default</h2>
+    <div class="panel-subtitle">Beacon's own strategy set. It trades on your MT5 account (demo or real). You cannot change it here.</div>
+  </div></header>
+  <div class="panel-body">
+    <p><strong>{{ live_config.name }}</strong> <span class="badge">Locked</span> <span class="badge">{{ live_config.status }}</span></p>
+    <p class="dim">{{ live_config.strategy_names|join(", ") }}</p>
+  </div>
+</section>
+{% endif %}
+<section class="panel" id="paper-track" aria-labelledby="paper-track-title">
+  <header class="panel-header"><div>
+    <h2 class="panel-title" id="paper-track-title">Paper — your strategies</h2>
+    <div class="panel-subtitle">Paper only. Simulated results. Not real trading results. Each paper config holds exactly one strategy. Only one paper config is active at a time.</div>
+  </div></header>
+  <div class="panel-body">
+    <p id="strategy-configs-result" role="status" aria-live="polite"></p>
+    {% if active_paper_config %}
+    <p><strong>{{ active_paper_config.name }}</strong> paper is now active.</p>
+    {% else %}
+    <p class="dim">No paper strategy is active. Saved paper strategies make no new paper trades until you activate one.</p>
+    {% endif %}
+    <div id="paper-config-list">
+      {% for config in paper_configs %}
+      <article class="screen-row" data-paper-card data-paper-active="{{ 'true' if config.status == 'active' else 'false' }}" data-paper-strategy="{{ config.strategy_names[0] if config.strategy_names else '' }}">
+        <div>
+          <strong data-paper-name>{{ config.name }}</strong>
+          <span class="badge">{{ 'Active' if config.status == 'active' else 'Saved, not active' }}</span>
+          <div class="dim">{{ config.strategy_names|join(", ") }} · Paper — Simulated results. Not real trading results.</div>
+        </div>
+        <div class="row-actions">
+          {% if config.status != 'active' %}
+          <button type="button" class="button button--primary" data-paper-activate="{{ config.id }}">Activate</button>
+          {% else %}
+          <button type="button" class="button" data-paper-deactivate="{{ config.id }}">Deactivate</button>
+          {% endif %}
+          <button type="button" class="button" data-paper-edit="{{ config.id }}">Edit</button>
+          <button type="button" class="button button--danger" data-paper-delete="{{ config.id }}">Delete</button>
+        </div>
+      </article>
+      {% else %}
+      <p class="empty-state">No paper strategies yet. Add one below.</p>
+      {% endfor %}
+    </div>
+    <form id="paper-config-form" novalidate>
+      <h3 data-form-heading>Add a paper strategy</h3>
+      <label for="paper-config-name">Name</label>
+      <input class="input" id="paper-config-name" name="paper-config-name" type="text" maxlength="120" required>
+      <fieldset>
+        <legend>Pick one strategy</legend>
+        {% for name in strategy_catalog_names %}
+        <label class="screen-row"><input type="radio" name="paper-strategy" value="{{ name }}"> {{ name }}</label>
+        {% endfor %}
+      </fieldset>
+      <div class="row-actions">
+        <button type="submit" class="button button--primary">Save paper strategy</button>
+        <button type="button" class="button" data-paper-cancel>Cancel edit</button>
+      </div>
+    </form>
+  </div>
+</section>
 {% endblock %}
+{% block scripts %}<script src="{{ static_url('js/strategies.js') }}" defer></script>{% endblock %}

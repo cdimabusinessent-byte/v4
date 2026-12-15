@@ -62,6 +62,7 @@ from app.api.positions import build_positions_router
 from app.api.research import build_research_router
 from app.api.risk import build_risk_router
 from app.api.strategies import build_strategies_router
+from app.api.strategy_configs import build_strategy_configs_router
 from app.config import Settings, get_settings
 from app.database import SessionLocal, ensure_database_schema, get_db
 from app.models import TenantAuditEvent, TenantPrivacyRequest
@@ -72,6 +73,7 @@ from app.services.dashboard import DashboardService
 from app.services.observability import ObservabilityStore
 from app.services.operations import OperationsService
 from app.services.mt5_profiles import Mt5ProfileService
+from app.services.strategy_configs import StrategyConfigService
 from app.services.rate_limit import AuthRateLimiter
 from app.services.research_validation import ResearchValidationService
 from app.services.risk_controls import EmergencyStopService
@@ -142,6 +144,7 @@ async def lifespan(app: FastAPI):
     app.state.operations = OperationsService()
     app.state.tenant_runtime = TenantRuntimeService()
     app.state.mt5_profile_service = Mt5ProfileService(settings)
+    app.state.strategy_config_service = StrategyConfigService(settings)
     app.state.mobile_auth_service = MobileAuthService(
         session_days=settings.mobile_session_days,
         max_active_sessions_per_user=settings.mobile_max_active_sessions_per_user,
@@ -253,6 +256,10 @@ def get_mt5_profile_service(request: Request) -> Mt5ProfileService:
     return request.app.state.mt5_profile_service
 
 
+def get_strategy_config_service(request: Request) -> StrategyConfigService:
+    return request.app.state.strategy_config_service
+
+
 def get_mobile_auth_service(request: Request) -> MobileAuthService:
     return request.app.state.mobile_auth_service
 
@@ -359,6 +366,14 @@ def create_app() -> FastAPI:
             write_dependency=enforce_write_access,
             database_dependency=get_db,
             trading_dependency=get_trading_service,
+        )
+    )
+    app.include_router(
+        build_strategy_configs_router(
+            operator_dependency=require_current_principal,
+            write_dependency=require_csrf,
+            database_dependency=get_db,
+            service_dependency=get_strategy_config_service,
         )
     )
     app.include_router(

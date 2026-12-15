@@ -11,6 +11,7 @@ from fastapi.responses import HTMLResponse, Response
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
+from app.domain.strategy.engine import strategy_catalog_names
 from app.services.billing import billing_context, provider_options
 from app.services.api_keys import list_keys
 from app.services.notifications import list_notifications
@@ -236,6 +237,24 @@ def build_dashboard_router(
                 keys = []
                 has_api_access = 'api.access' in context['plan'].get('features', [])
             context.update({"api_keys": keys, "has_api_access": has_api_access, "notices": list_notifications(db, scope)})
+        if page_id == "strategies":
+            scope = context["current_principal"].scope
+            config_service = getattr(request.app.state, "strategy_config_service", None)
+            if config_service is not None:
+                config_service.ensure_beacon_default(db, scope)
+                rows = config_service.list_configs(db, scope)
+                active_paper = next(
+                    (row for row in rows if row["track"] == "user_paper" and row["status"] == "active"),
+                    None,
+                )
+                context.update(
+                    {
+                        "live_config": next((row for row in rows if row["track"] == "beacon_default"), None),
+                        "paper_configs": [row for row in rows if row["track"] == "user_paper"],
+                        "active_paper_config": active_paper,
+                        "strategy_catalog_names": strategy_catalog_names(),
+                    }
+                )
         if page_id == "members":
             scope = context["current_principal"].scope
             context.update(

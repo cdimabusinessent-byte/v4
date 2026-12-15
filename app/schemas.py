@@ -114,6 +114,10 @@ class Mt5ProfileCreateRequest(BaseModel):
     symbols: list[str] = Field(default_factory=list)
     volume_lots: float = Field(default=0.01, gt=0)
     set_active: bool = False
+    # Optional link to a strategy config row. The live profile path only
+    # honors it when it points at the active Beacon default; a user paper
+    # config id is refused (see Mt5ProfileService.create_profile).
+    strategy_config_id: int | None = Field(default=None, gt=0)
 
 
 class Mt5ProfileActivateRequest(BaseModel):

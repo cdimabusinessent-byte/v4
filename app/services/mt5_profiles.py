@@ -14,6 +14,7 @@ from app.models import Mt5Profile, TenantEntitlement
 from app.schemas import Mt5ProfileCreateRequest
 from app.services.mt5 import Mt5TradingClient
 from app.services.strategy_runtime import live_runtime_update
+from app.services.strategy_configs import StrategyConfigService
 from app.services.tenancy import TenantScope, record_tenant_audit, require_profile_slot, set_database_tenant
 
 logger = logging.getLogger("beacon.mt5_profiles")
@@ -71,6 +72,8 @@ class Mt5ProfileService:
         fernet = self._get_fernet()
         primary_symbol, normalized_symbols = self._resolve_primary_symbol(payload.primary_symbol, payload.symbols)
 
+        strategy_config_id = self._resolve_profile_strategy_config_id(db, scope, payload.strategy_config_id)
+
         try:
             require_profile_slot(db, scope)
         except PermissionError as exc:
@@ -90,6 +93,7 @@ class Mt5ProfileService:
             symbols_csv=",".join(normalized_symbols),
             volume_lots=float(payload.volume_lots),
             is_active=bool(payload.set_active),
+            strategy_config_id=strategy_config_id,
         )
         db.add(profile)
         db.commit()
@@ -292,6 +296,35 @@ class Mt5ProfileService:
         update.update(live_runtime_update(db, profile.tenant_id))
         return self.settings.model_copy(update=update)
 
+    def _resolve_profile_strategy_config_id(
+        self, db: Session, scope: TenantScope, strategy_config_id: int | None
+    ) -> int | None:
+        """Return the config id a live MT5 profile may carry, or None.
+
+        Step 8/10 guard: an MT5 profile is the live order path, so it may
+        only point at the tenant's active Beacon default config. A user
+        paper config (or an unknown id) is refused here, so a paper config
+        can never be selected for live orders through a profile.
+        """
+        if strategy_config_id is None:
+            return None
+        config_service = StrategyConfigService(self.settings)
+        # Creates the locked Beacon default when it is missing, so the
+        # comparison below always has the live row to check against.
+        default = config_service.ensure_beacon_default(db, scope)
+        if int(strategy_config_id) != int(default["id"]):
+            try:
+                config = config_service.get_config(db, scope, int(strategy_config_id))
+            except Exception:
+                raise ValueError("Strategy config not found.")
+            if config.track != "beacon_default":
+                raise ValueError(
+                    "A user paper strategy config cannot be used for live MT5 profiles. "
+                    "Paper configs run in the paper ledger only."
+                )
+            raise ValueError("Only the active Beacon default strategy config can be linked to an MT5 profile.")
+        return int(strategy_config_id)
+
     def _deactivate_tenant_profiles(self, db: Session, tenant_id: str) -> None:
         statement = select(Mt5Profile).where(Mt5Profile.tenant_id == tenant_id, Mt5Profile.is_active.is_(True))
         for profile in db.scalars(statement).all():
@@ -481,6 +514,7 @@ class Mt5ProfileService:
             "symbols": normalized_symbols,
             "volume_lots": float(profile.volume_lots),
             "is_active": bool(profile.is_active),
+            "strategy_config_id": profile.strategy_config_id,
             "password_configured": bool(profile.password_encrypted),
             "password_mask": "********" if profile.password_encrypted else "",
             "last_connection_ok": profile.last_connection_ok,
