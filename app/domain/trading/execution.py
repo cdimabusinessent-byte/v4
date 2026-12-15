@@ -16,7 +16,6 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.models import Trade
-from app.services.mt5_execution import Mt5ExecutionService
 
 from .snapshots import MarketSnapshot
 
@@ -25,29 +24,9 @@ class ExecutionService:
     def __init__(
         self,
         settings: Settings,
-        mt5_execution: Mt5ExecutionService,
-        binance_client: Any,
-        mt5_client: Any,
-        strategy_engine: Any,
-        ml_service: Any,
-        strategy_attribution: Any,
-        strategy_calibrator: Any,
-        position_management: Any,
-        central_risk: Any,
-        emergency_stop: Any,
-        trading_service: Any = None,  # For callback methods
+        trading_service: Any = None,  # The service that holds the real logic.
     ):
         self.settings = settings
-        self.mt5_execution = mt5_execution
-        self.binance = binance_client
-        self.mt5 = mt5_client
-        self.strategy_engine = strategy_engine
-        self.ml_service = ml_service
-        self.strategy_attribution = strategy_attribution
-        self.strategy_calibrator = strategy_calibrator
-        self.position_management = position_management
-        self.central_risk = central_risk
-        self.emergency_stop = emergency_stop
         self._trading_service = trading_service
 
     def _get_trading_service(self) -> Any:

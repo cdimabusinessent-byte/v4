@@ -60,7 +60,7 @@ class TradingService:
 
     def initialize_domain_services(self, binance_client: Any, mt5_client: Any, mt5_execution: Any, central_risk: Any) -> None:
         """Initialize domain services with required clients."""
-        self._execution = ExecutionService(self.settings, mt5_execution, binance_client, mt5_client)
+        self._execution = ExecutionService(self.settings)
         self._risk = RiskService(self.settings, mt5_client, binance_client, central_risk)
         self._reconciliation = ReconciliationService(self.settings, mt5_client, binance_client)
         self._symbols = SymbolService(self.settings)

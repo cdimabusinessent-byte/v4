@@ -101,17 +101,7 @@ class TradingService:
         if self._execution is None:
             self._execution = ExecutionService(
                 self.settings,
-                self.mt5_execution,
-                self.binance,
-                self.mt5,
-                self.strategy_engine,
-                self.ml_service,
-                self.strategy_attribution,
-                self.strategy_calibrator,
-                self.position_management,
-                self.central_risk,
-                self.emergency_stop,
-                self,  # trading_service for callbacks
+                self,  # trading_service holds the real buy/sell logic
             )
         return self._execution
 
