@@ -24,6 +24,22 @@
   form?.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (busy) return;
+    // The form has novalidate: the browser does not block the submit
+    // event or show its own bubbles. Check each field here so every
+    // failure lands in the result box above the button.
+    const checks = [
+      [nameInput, "Enter your name."],
+      [emailInput, "Enter a valid email address."],
+      [passwordInput, "Password needs at least 8 characters."],
+      [confirmInput, "Repeat your password."],
+    ];
+    for (const [input, message] of checks) {
+      if (input && !input.checkValidity()) {
+        say(message, true);
+        input.focus();
+        return;
+      }
+    }
     if (passwordInput.value !== confirmInput.value) {
       say("The two passwords do not match.", true);
       return;
