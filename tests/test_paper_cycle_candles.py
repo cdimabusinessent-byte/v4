@@ -19,7 +19,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.config import Settings
-from app.domain.strategy.engine import StrategyEngine
+from app.domain.strategy.engine import PaperStrategyEngine, StrategyEngine
 from app.models import Base, PaperLedgerEntry, Tenant, Trade
 from app.services.binance import SymbolRules
 from app.services.bot_runtime import run_paper_cycles_for_tenants
@@ -137,7 +137,7 @@ async def test_one_strategy_paper_engine_buys_and_sells_on_real_candles_and_book
         assert live_decision.action == "HOLD"
 
         # Paper rule: the same one strategy acts on its own vote on paper.
-        paper_engine = StrategyEngine(_settings("trend-following"), allow_single_contributor=True)
+        paper_engine = PaperStrategyEngine(_settings("trend-following"))
         paper_decision = paper_engine.evaluate(_window(up_series, BUY_END), "1h")
         assert paper_decision.action == "BUY"
 

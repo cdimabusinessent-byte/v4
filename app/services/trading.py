@@ -54,7 +54,7 @@ from app.domain.trading.risk import RiskService
 from app.domain.trading.reconciliation import ReconciliationService
 from app.domain.trading.symbols import SymbolService
 from app.domain.trading.backtesting import BacktestingService
-from app.domain.strategy.engine import StrategyEngine
+from app.domain.strategy.engine import PaperStrategyEngine, StrategyEngine
 from app.domain.strategy.types import StrategyDecision
 
 
@@ -2000,14 +2000,13 @@ class TradingService:
             mt5_client=self.mt5,
         )
         # A user paper config holds exactly one strategy. The live
-        # engine needs two agreeing contributors, so a one-strategy
-        # paper engine would never trade. Paper testing is the one
-        # place that allows the single strategy to act on its own
-        # vote. It is dry-run only and can never place a real order.
-        paper_service.strategy_engine = StrategyEngine(
+        # engine needs two agreeing strategies, so it would never
+        # trade for a one-strategy paper config. PaperStrategyEngine
+        # lowers the count to one for paper only. It is dry-run only
+        # and can never place a real order.
+        paper_service.strategy_engine = PaperStrategyEngine(
             paper_settings,
             strategy_parameters=self._paper_parameters(update),
-            allow_single_contributor=True,
         )
         snapshot = await paper_service.build_snapshot_for_symbol(db, symbol)
         result = self._build_cycle_result(snapshot)
