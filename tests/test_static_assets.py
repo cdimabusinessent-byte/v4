@@ -1,14 +1,24 @@
 """Cache version helper: refresh on change, missing-file recovery, ../ refusal.
 
 These tests use a temp static folder. They never touch the real scripts.
+The last test scans the signed-in templates: a plain script or style
+address must fail the suite.
 """
 
 from __future__ import annotations
 
+import re
 import time
 from pathlib import Path
 
 import app.services.static_assets as assets
+
+_TEMPLATE_ROOT = Path(__file__).resolve().parents[1] / "app" / "templates"
+_SIGNED_IN_TEMPLATES = [
+    _TEMPLATE_ROOT / "base.html",
+    *_TEMPLATE_ROOT.glob("pages/*.html"),
+]
+_PLAIN_ASSET = re.compile(r'(?:src|href)="/static/[^"]+?\.(?:js|css)(?:["?])')
 
 
 def _use_tmp_root(tmp_path: Path, monkeypatch) -> Path:
@@ -82,3 +92,20 @@ def test_all_three_template_setups_have_static_url():
     for templates in (dashboard_templates, pages_templates, main_templates):
         assert "static_url" in templates.env.globals
         assert callable(templates.env.globals["static_url"])
+
+
+def test_signed_in_templates_use_static_url_for_scripts_and_styles():
+    # A plain /static/ script or style address can serve a stale cached
+    # copy. Every such address in a signed-in template must go through
+    # static_url(...), which adds the content code. Icons and images
+    # are not scripts or styles, so plain addresses for them are fine.
+    offenders: list[str] = []
+    for path in _SIGNED_IN_TEMPLATES:
+        text = path.read_text(encoding="utf-8")
+        for match in _PLAIN_ASSET.finditer(text):
+            line = text.count("\n", 0, match.start()) + 1
+            offenders.append(f"{path.relative_to(_TEMPLATE_ROOT)}:{line}: {match.group(0)}")
+    assert not offenders, (
+        "Signed-in templates must load scripts and styles via static_url(...). "
+        "Plain /static/ addresses found:\n" + "\n".join(offenders)
+    )
