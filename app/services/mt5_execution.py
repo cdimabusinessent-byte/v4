@@ -35,7 +35,7 @@ class Mt5ExecutionService:
         self.mt5 = mt5_client or mt5_client_factory(settings)
         self.mt5_client_factory = mt5_client_factory
         self.emergency_stop = EmergencyStopService()
-        self.position_management = PositionManagementService()
+        self.position_management = PositionManagementService(settings)
         self.strategy_attribution = StrategyAttributionService()
         self.worker_lease_service = worker_lease_service or Mt5WorkerLeaseService(settings.saas_worker_lease_seconds)
 

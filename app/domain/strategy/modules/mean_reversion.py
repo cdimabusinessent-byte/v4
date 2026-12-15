@@ -20,7 +20,10 @@ MAX_ADX = 18.0
 MAX_HOLD_BARS = 20
 
 
-def create_module() -> CallableStrategyModule:
+def create_module(parameters: dict[str, float] | None = None) -> CallableStrategyModule:
+    z_threshold = float((parameters or {}).get("z_threshold", Z_THRESHOLD))
+    max_adx = float((parameters or {}).get("max_adx", MAX_ADX))
+
     def evaluate(context: StrategyContext) -> StrategySignal:
         closes = context.closes
         atr_pct = context.atr_pct
@@ -52,30 +55,30 @@ def create_module() -> CallableStrategyModule:
         z_score = (price - basis) / deviation
         adx, _plus_di, _minus_di = _adx(context.highs, context.lows, closes)
 
-        if adx >= MAX_ADX:
+        if adx >= max_adx:
             return _build_signal(
                 "mean-reversion",
                 "HOLD",
                 0.2,
                 price,
                 atr_pct,
-                f"ADX {adx:.1f} is 18 or more; the market is trending, not ranging.",
-                "Wait for a range with ADX under 18.",
+                f"ADX {adx:.1f} is {max_adx:g} or more; the market is trending, not ranging.",
+                f"Wait for a range with ADX under {max_adx:g}.",
             )
 
-        if abs(z_score) < Z_THRESHOLD:
+        if abs(z_score) < z_threshold:
             return _build_signal(
                 "mean-reversion",
                 "HOLD",
                 0.25,
                 price,
                 atr_pct,
-                f"Z-score {z_score:+.2f} is inside the 2.0 band.",
-                "Wait for a 2-sigma stretch.",
+                f"Z-score {z_score:+.2f} is inside the {z_threshold:g} band.",
+                f"Wait for a {z_threshold:g}-sigma stretch.",
             )
 
         rsi = _safe_rsi(closes, 14)
-        if z_score <= -Z_THRESHOLD and rsi > 45:
+        if z_score <= -z_threshold and rsi > 45:
             return _build_signal(
                 "mean-reversion",
                 "HOLD",
@@ -85,7 +88,7 @@ def create_module() -> CallableStrategyModule:
                 f"Price is {z_score:+.2f} sigma low but RSI {rsi:.0f} does not confirm.",
                 "Wait for RSI confirmation below 45.",
             )
-        if z_score >= Z_THRESHOLD and rsi < 55:
+        if z_score >= z_threshold and rsi < 55:
             return _build_signal(
                 "mean-reversion",
                 "HOLD",
@@ -97,7 +100,7 @@ def create_module() -> CallableStrategyModule:
             )
 
         action = "BUY" if z_score < 0 else "SELL"
-        confidence = 0.5 + (0.2 * min(1.0, (abs(z_score) - Z_THRESHOLD) / 1.0))
+        confidence = 0.5 + (0.2 * min(1.0, (abs(z_score) - z_threshold) / 1.0))
 
         return _build_signal(
             "mean-reversion",

@@ -10,6 +10,15 @@ from sqlalchemy.orm import Session
 from app.models import PositionManagementState, Trade
 
 
+DEFAULT_EXIT_POLICY: dict[str, float] = {
+    "break_even_r": 1.0,
+    "partial_target_r": 2.0,
+    "partial_fraction": 0.5,
+    "trailing_distance_r": 1.0,
+    "maximum_holding_minutes": 1440,
+}
+
+
 @dataclass(frozen=True, slots=True)
 class ManagementAction:
     action: str
@@ -21,6 +30,33 @@ class ManagementAction:
 
 
 class PositionManagementService:
+    def __init__(self, settings: object | None = None) -> None:
+        self.settings = settings
+
+    def exit_policy(self) -> dict[str, float]:
+        """Read the five exit-plan values from settings, or use the defaults."""
+        source = self.settings
+        policy = {
+            "break_even_r": float(getattr(source, "break_even_r", DEFAULT_EXIT_POLICY["break_even_r"])),
+            "partial_target_r": float(getattr(source, "partial_target_r", DEFAULT_EXIT_POLICY["partial_target_r"])),
+            "partial_fraction": float(getattr(source, "partial_fraction", DEFAULT_EXIT_POLICY["partial_fraction"])),
+            "trailing_distance_r": float(getattr(source, "trailing_distance_r", DEFAULT_EXIT_POLICY["trailing_distance_r"])),
+            "maximum_holding_minutes": float(
+                getattr(source, "maximum_holding_minutes", DEFAULT_EXIT_POLICY["maximum_holding_minutes"])
+            ),
+        }
+        if policy["break_even_r"] <= 0:
+            raise ValueError("break_even_r must be greater than zero.")
+        if policy["partial_target_r"] <= 0:
+            raise ValueError("partial_target_r must be greater than zero.")
+        if not 0 < policy["partial_fraction"] < 1:
+            raise ValueError("partial_fraction must be between 0 and 1.")
+        if policy["trailing_distance_r"] <= 0:
+            raise ValueError("trailing_distance_r must be greater than zero.")
+        if policy["maximum_holding_minutes"] < 1:
+            raise ValueError("maximum_holding_minutes must be at least 1.")
+        return policy
+
     def register_entry(self, db: Session, trade: Trade) -> PositionManagementState:
         existing = db.scalar(
             select(PositionManagementState).where(
@@ -47,15 +83,7 @@ class PositionManagementService:
             remaining_quantity=float(trade.quantity),
             highest_price=entry,
             lowest_price=entry,
-            policy_json=json.dumps(
-                {
-                    "break_even_r": 1.0,
-                    "partial_target_r": 2.0,
-                    "partial_fraction": 0.5,
-                    "trailing_distance_r": 1.0,
-                    "maximum_holding_minutes": 1440,
-                }
-            ),
+            policy_json=json.dumps(self.exit_policy()),
             version=1,
             opened_at=trade.created_at or datetime.now(UTC),
         )
@@ -122,28 +150,37 @@ class PositionManagementService:
         if risk <= 0:
             return ManagementAction("EXIT_ALL", state.id, state.version, exit_quantity=state.remaining_quantity, reason="Invalid risk geometry.")
         r_multiple = (current_price - state.entry_price) / risk
-        if r_multiple >= float(policy["partial_target_r"]) and state.stage != "PARTIAL_PROFIT":
-            trailing = max(state.current_stop, current_price - (risk * float(policy["trailing_distance_r"])))
+        partial_target_r = float(policy["partial_target_r"])
+        break_even_r = float(policy["break_even_r"])
+        trailing_distance_r = float(policy["trailing_distance_r"])
+        if r_multiple >= partial_target_r and state.stage != "PARTIAL_PROFIT":
+            trailing = max(state.current_stop, current_price - (risk * trailing_distance_r))
             return ManagementAction(
                 "PARTIAL_AND_AMEND",
                 state.id,
                 state.version,
                 new_stop=trailing,
                 exit_quantity=state.remaining_quantity * float(policy["partial_fraction"]),
-                reason="Two-R partial profit and structure-preserving trail.",
+                reason=f"{partial_target_r:g}-R partial profit and structure-preserving trail.",
             )
-        if r_multiple >= float(policy["break_even_r"]) and state.current_stop < state.entry_price:
+        if r_multiple >= break_even_r and state.current_stop < state.entry_price:
             return ManagementAction(
                 "AMEND_STOP",
                 state.id,
                 state.version,
                 new_stop=state.entry_price,
-                reason="One-R break-even protection.",
+                reason=f"{break_even_r:g}-R break-even protection.",
             )
         if state.stage == "PARTIAL_PROFIT":
-            trailing = max(state.current_stop, current_price - risk)
+            trailing = max(state.current_stop, current_price - (risk * trailing_distance_r))
             if trailing > state.current_stop:
-                return ManagementAction("AMEND_STOP", state.id, state.version, new_stop=trailing, reason="Volatility trail.")
+                return ManagementAction(
+                    "AMEND_STOP",
+                    state.id,
+                    state.version,
+                    new_stop=trailing,
+                    reason="Structure-preserving trail.",
+                )
         return ManagementAction("NONE", state.id, state.version, reason="No management transition required.")
 
     def apply(

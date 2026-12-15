@@ -23,6 +23,110 @@ from .modules.utils import (
 )
 
 
+# Per-strategy parameters a tenant config may set. The list is small on purpose:
+# each entry is a value the strategy module already reads, with a fixed range.
+STRATEGY_PARAMETER_SPECS: dict[str, dict[str, dict[str, Any]]] = {
+    "trend-following": {
+        "min_adx": {
+            "type": "float",
+            "default": 22.0,
+            "min": 5.0,
+            "max": 60.0,
+            "description": "Smallest ADX value that counts as an established trend.",
+        },
+    },
+    "breakout": {
+        "lookback": {
+            "type": "int",
+            "default": 40,
+            "min": 10,
+            "max": 200,
+            "description": "Bars used for the Donchian level.",
+        },
+        "min_volume_z": {
+            "type": "float",
+            "default": 1.0,
+            "min": 0.0,
+            "max": 5.0,
+            "description": "Smallest volume z-score that confirms the break.",
+        },
+    },
+    "mean-reversion": {
+        "z_threshold": {
+            "type": "float",
+            "default": 2.0,
+            "min": 0.5,
+            "max": 5.0,
+            "description": "Smallest distance from the mean, in standard deviations.",
+        },
+        "max_adx": {
+            "type": "float",
+            "default": 18.0,
+            "min": 0.0,
+            "max": 60.0,
+            "description": "Largest ADX value that still counts as a range.",
+        },
+    },
+    "sentiment-bias": {
+        "min_bias": {
+            "type": "float",
+            "default": 0.25,
+            "min": 0.0,
+            "max": 1.0,
+            "description": "Smallest sentiment bias, in either direction, that fires.",
+        },
+    },
+}
+
+
+def strategy_catalog_names() -> list[str]:
+    return [item["name"] for item in StrategyEngine.STRATEGY_DEFINITIONS]
+
+
+def normalize_strategy_parameters(parameters_by_strategy: dict[str, Any] | None) -> dict[str, dict[str, float]]:
+    """Validate per-strategy parameters and return numbers with known types."""
+    if parameters_by_strategy in (None, {}):
+        return {}
+    if not isinstance(parameters_by_strategy, dict):
+        raise ValueError("Strategy parameters must be a mapping of strategy name to parameters.")
+    known_strategies = set(strategy_catalog_names())
+    normalized: dict[str, dict[str, float]] = {}
+    for strategy_name, values in parameters_by_strategy.items():
+        if strategy_name not in known_strategies:
+            raise ValueError(f"Unknown strategy for parameters: {strategy_name}")
+        if values in (None, {}):
+            continue
+        if not isinstance(values, dict):
+            raise ValueError(f"Parameters for {strategy_name} must be a mapping.")
+        specs = STRATEGY_PARAMETER_SPECS.get(strategy_name, {})
+        clean: dict[str, float] = {}
+        for key, raw_value in values.items():
+            spec = specs.get(key)
+            if spec is None:
+                raise ValueError(f"Unknown parameter '{key}' for strategy {strategy_name}.")
+            if isinstance(raw_value, bool):
+                raise ValueError(f"Parameter '{key}' for {strategy_name} must be a number.")
+            try:
+                number = float(raw_value)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"Parameter '{key}' for {strategy_name} must be a number.") from exc
+            if number != number:
+                raise ValueError(f"Parameter '{key}' for {strategy_name} must be a number.")
+            if spec["type"] == "int":
+                if not number.is_integer():
+                    raise ValueError(f"Parameter '{key}' for {strategy_name} must be a whole number.")
+                number = int(number)
+            if number < float(spec["min"]) or number > float(spec["max"]):
+                raise ValueError(
+                    f"Parameter '{key}' for {strategy_name} must be between "
+                    f"{spec['min']} and {spec['max']}."
+                )
+            clean[key] = number
+        if clean:
+            normalized[strategy_name] = clean
+    return normalized
+
+
 class StrategyEngine:
     # Net directional agreement needed before the engine returns BUY or SELL.
     # 0.35 means roughly two thirds of the weighted vote must point one way.
@@ -57,10 +161,11 @@ class StrategyEngine:
         {"name": "pivot-breakout", "description": "Confirmed pivot S/R breakout with volume oscillator gate.", "supported_timeframes": ["15m", "1h", "4h"], "suitable_regimes": ["breakout"]},
     )
 
-    def __init__(self, settings: Settings):
+    def __init__(self, settings: Settings, strategy_parameters: dict[str, Any] | None = None):
         self.settings = settings
         self.regime_classifier = RegimeClassifier()
-        self._strategy_modules: dict[str, Any] = self._build_strategy_modules(settings)
+        self.strategy_parameters: dict[str, dict[str, float]] = normalize_strategy_parameters(strategy_parameters)
+        self._strategy_modules: dict[str, Any] = self._build_strategy_modules(settings, self.strategy_parameters)
         configured = [self.LEGACY_STRATEGY_ALIASES.get(name, name) for name in self.settings.effective_enabled_strategies]
         self._active_strategy_names = configured
         self._governed_strategy_names: list[str] | None = None
@@ -68,7 +173,11 @@ class StrategyEngine:
         if invalid:
             raise ValueError(f"Unsupported strategy names configured: {', '.join(invalid)}")
 
-    def _build_strategy_modules(self, settings: Settings) -> dict[str, Any]:
+    def _build_strategy_modules(
+        self,
+        settings: Settings,
+        parameters_by_strategy: dict[str, dict[str, float]] | None = None,
+    ) -> dict[str, Any]:
         from app.domain.strategy.modules.trend_following import create_module as create_trend_following
         from app.domain.strategy.modules.breakout import create_module as create_breakout
         from app.domain.strategy.modules.scalping import create_module as create_scalping
@@ -81,29 +190,27 @@ class StrategyEngine:
         from app.domain.strategy.modules.multi_timeframe_confluence import create_module as create_multi_timeframe_confluence
         from app.domain.strategy.modules.pivot_breakout import create_module as create_pivot_breakout
 
-        # Sentiment bias needs settings
-        sentiment_module = None
-        try:
-            from app.domain.strategy.modules.sentiment_bias import create_module as create_sentiment_bias
-            sentiment_module = create_sentiment_bias(settings)
-        except Exception:
-            pass
-
-        modules = {
-            "trend-following": create_trend_following(),
-            "breakout": create_breakout(),
-            "scalping": create_scalping(),
-            "mean-reversion": create_mean_reversion(),
-            "momentum": create_momentum(),
-            "smart-money-concepts": create_smart_money_concepts(),
-            "grid": create_grid(),
-            "pattern-heuristic": create_pattern_heuristic(),
-            "multi-timeframe-confluence": create_multi_timeframe_confluence(),
-            "pivot-breakout": create_pivot_breakout(),
+        params = parameters_by_strategy or {}
+        return {
+            "trend-following": create_trend_following(params.get("trend-following")),
+            "breakout": create_breakout(params.get("breakout")),
+            "scalping": create_scalping(params.get("scalping")),
+            "mean-reversion": create_mean_reversion(params.get("mean-reversion")),
+            "momentum": create_momentum(params.get("momentum")),
+            "smart-money-concepts": create_smart_money_concepts(params.get("smart-money-concepts")),
+            "grid": create_grid(params.get("grid")),
+            "sentiment-bias": create_sentiment_bias(settings, params.get("sentiment-bias")),
+            "pattern-heuristic": create_pattern_heuristic(params.get("pattern-heuristic")),
+            "multi-timeframe-confluence": create_multi_timeframe_confluence(params.get("multi-timeframe-confluence")),
+            "pivot-breakout": create_pivot_breakout(params.get("pivot-breakout")),
         }
-        if sentiment_module:
-            modules["sentiment-bias"] = sentiment_module
-        return modules
+
+    def apply_strategy_parameters(self, parameters_by_strategy: dict[str, Any] | None) -> dict[str, dict[str, float]]:
+        """Validate and apply a full per-strategy parameter set. Missing strategies use defaults."""
+        normalized = normalize_strategy_parameters(parameters_by_strategy)
+        self.strategy_parameters = normalized
+        self._strategy_modules = self._build_strategy_modules(self.settings, normalized)
+        return normalized
 
     def strategy_catalog(self) -> list[dict[str, Any]]:
         enabled = set(self.active_strategy_names)
@@ -113,9 +220,25 @@ class StrategyEngine:
                 "description": item["description"],
                 "supported_timeframes": item.get("supported_timeframes", []),
                 "suitable_regimes": item.get("suitable_regimes", []),
+                "parameters": self.parameter_catalog(item["name"]),
                 "enabled": item["name"] in enabled,
             }
             for item in self.STRATEGY_DEFINITIONS
+        ]
+
+    @staticmethod
+    def parameter_catalog(strategy_name: str) -> list[dict[str, Any]]:
+        specs = STRATEGY_PARAMETER_SPECS.get(strategy_name, {})
+        return [
+            {
+                "name": name,
+                "type": spec["type"],
+                "default": spec["default"],
+                "min": spec["min"],
+                "max": spec["max"],
+                "description": spec["description"],
+            }
+            for name, spec in specs.items()
         ]
 
     @property

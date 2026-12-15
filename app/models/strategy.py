@@ -2,10 +2,67 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import text as sql_text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .tenancy import Base
+
+
+class StrategyConfig(Base):
+    """One strategy setup for one tenant.
+
+    Two tracks share this table (see TODO_2026-12-15.md, item 14):
+
+    * ``beacon_default`` - Beacon's own strategy set. One active row per tenant.
+      It is the only config that can trade live, and the user cannot edit it.
+    * ``user_paper`` - a strategy config made by the user. It holds exactly
+      one catalog strategy. Many may be saved, but only one is active per
+      tenant at a time. It runs in the paper ledger only and never sends an
+      order to a broker.
+    """
+
+    __tablename__ = "strategy_configs"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "name", name="uq_strategy_configs_tenant_name"),
+        CheckConstraint("track IN ('beacon_default', 'user_paper')", name="ck_strategy_configs_track"),
+        CheckConstraint("status IN ('active', 'inactive')", name="ck_strategy_configs_status"),
+        Index(
+            "uq_strategy_configs_one_active_beacon_default_per_tenant",
+            "tenant_id",
+            unique=True,
+            postgresql_where=sql_text("track = 'beacon_default' AND status = 'active'"),
+            sqlite_where=sql_text("track = 'beacon_default' AND status = 'active'"),
+        ),
+        Index(
+            "uq_strategy_configs_one_active_user_paper_per_tenant",
+            "tenant_id",
+            unique=True,
+            postgresql_where=sql_text("track = 'user_paper' AND status = 'active'"),
+            sqlite_where=sql_text("track = 'user_paper' AND status = 'active'"),
+        ),
+    )
+
+    TRACK_BEACON_DEFAULT = "beacon_default"
+    TRACK_USER_PAPER = "user_paper"
+    STATUS_ACTIVE = "active"
+    STATUS_INACTIVE = "inactive"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    tenant_id: Mapped[str] = mapped_column(String(36), index=True, default="local")
+    name: Mapped[str] = mapped_column(String(120))
+    track: Mapped[str] = mapped_column(String(20), default=TRACK_USER_PAPER, index=True)
+    status: Mapped[str] = mapped_column(String(20), default=STATUS_ACTIVE, index=True)
+    strategy_names: Mapped[str] = mapped_column(Text, default="[]")
+    parameters_json: Mapped[str] = mapped_column(Text, default="{}")
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
+        index=True,
+    )
 
 
 class StrategyRegistry(Base):

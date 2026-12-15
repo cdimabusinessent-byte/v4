@@ -29,7 +29,7 @@ def _volatility_percentile(highs: list[float], lows: list[float], closes: list[f
     return 100.0 * sum(1 for value in history if value <= current) / len(history)
 
 
-def create_module() -> CallableStrategyModule:
+def create_module(parameters: dict[str, float] | None = None) -> CallableStrategyModule:
     def evaluate(context: StrategyContext) -> StrategySignal:
         closes = context.closes
         atr_pct = context.atr_pct

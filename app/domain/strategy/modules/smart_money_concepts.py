@@ -32,7 +32,7 @@ BODY_ATR = 0.4
 CLOSE_POSITION = 0.6
 
 
-def create_module() -> CallableStrategyModule:
+def create_module(parameters: dict[str, float] | None = None) -> CallableStrategyModule:
     def evaluate(context: StrategyContext) -> StrategySignal:
         closes = context.closes
         highs = context.highs

@@ -33,3 +33,11 @@ def test_rls_manifest_includes_api_keys_and_notifications() -> None:
     # both tables must be listed or the check silently skips them.
     assert "personal_api_keys" in RLS_TENANT_TABLES
     assert "tenant_notifications" in RLS_TENANT_TABLES
+
+
+def test_rls_manifest_includes_strategy_configs_and_paper_ledger() -> None:
+    # Migration 20261215_000034 enables forced RLS on strategy_configs.
+    # Migration 20261215_000035 enables forced RLS on the paper ledger tables.
+    assert "strategy_configs" in RLS_TENANT_TABLES
+    assert "paper_accounts" in RLS_TENANT_TABLES
+    assert "paper_ledger_entries" in RLS_TENANT_TABLES

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import csv
 import io
 import json
@@ -25,6 +26,11 @@ from app.services.tenancy import CurrentPrincipal
 
 templates = Jinja2Templates(directory="app/templates")
 templates.env.globals["static_url"] = static_url
+
+# Only these two pages show live market snapshots. Other signed-in pages do
+# not wait on the market-data request. The snapshot has a short time limit
+# here so a slow provider never holds up the page.
+_SNAPSHOT_PAGES = {"command-center", "market-intelligence"}
 
 
 # UI-1 number and time helpers. One place, used everywhere. A missing
@@ -117,11 +123,19 @@ async def _page_context(
     snapshot = None
     snapshot_error = None
     symbol_indications: list[dict[str, Any]] = []
-    try:
-        snapshot = _snapshot_dict(await trading_service.build_snapshot(db))
-    except Exception as exc:
-        snapshot_error = f"Could not load live market data: {str(exc).strip() or exc.__class__.__name__}"
-        request.app.state.bot_state["last_error"] = snapshot_error
+    if active_page in _SNAPSHOT_PAGES:
+        try:
+            timeout = getattr(settings, "page_snapshot_timeout_seconds", 3.0)
+            snapshot = _snapshot_dict(
+                await asyncio.wait_for(trading_service.build_snapshot(db), timeout=timeout)
+            )
+        except TimeoutError:
+            # The page still renders at once with a clear note. Do not store
+            # this page speed cap as a system error for every other page.
+            snapshot_error = "Could not load live market data in time."
+        except Exception as exc:
+            snapshot_error = f"Could not load live market data: {str(exc).strip() or exc.__class__.__name__}"
+            request.app.state.bot_state["last_error"] = snapshot_error
 
     selected_symbols = (
         trading_service.get_selected_execution_symbols()

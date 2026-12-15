@@ -40,6 +40,7 @@ class Trade(Base):
     outcome: Mapped[str | None] = mapped_column(String(16), nullable=True)
     reconciliation_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
     is_dry_run: Mapped[bool] = mapped_column(Boolean, default=True)
+    strategy_config_id: Mapped[int | None] = mapped_column(ForeignKey("strategy_configs.id"), nullable=True, index=True)
     notes: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True

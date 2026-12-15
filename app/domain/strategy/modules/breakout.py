@@ -44,7 +44,10 @@ def _volatility_percentile(highs: list[float], lows: list[float], closes: list[f
     return 100.0 * sum(1 for value in history if value <= current) / len(history)
 
 
-def create_module() -> CallableStrategyModule:
+def create_module(parameters: dict[str, float] | None = None) -> CallableStrategyModule:
+    lookback = int((parameters or {}).get("lookback", LOOKBACK))
+    min_volume_z = float((parameters or {}).get("min_volume_z", MIN_VOLUME_Z))
+
     def evaluate(context: StrategyContext) -> StrategySignal:
         closes = context.closes
         highs = context.highs
@@ -54,20 +57,20 @@ def create_module() -> CallableStrategyModule:
         price = closes[-1]
         atr_abs = max(atr_pct * price, price * 1e-9)
 
-        if len(closes) < LOOKBACK + RETEST_BARS + 2:
+        if len(closes) < lookback + RETEST_BARS + 2:
             return _build_signal(
                 "breakout",
                 "HOLD",
                 0.2,
                 price,
                 atr_pct,
-                "Not enough bars for a 40-bar Donchian level.",
+                f"Not enough bars for a {lookback}-bar Donchian level.",
                 "Wait for history.",
             )
 
         # Exclude the current bar: the level must exist before the break.
-        upper = max(highs[-LOOKBACK - 1:-1])
-        lower = min(lows[-LOOKBACK - 1:-1])
+        upper = max(highs[-lookback - 1:-1])
+        lower = min(lows[-lookback - 1:-1])
         buffer = ATR_BUFFER * atr_abs
         volume_z = _volume_z(volumes)
         volatility_pct = _volatility_percentile(highs, lows, closes)
@@ -83,14 +86,14 @@ def create_module() -> CallableStrategyModule:
                 "Wait for volatility to normalise.",
             )
 
-        if volume_z < MIN_VOLUME_Z:
+        if volume_z < min_volume_z:
             return _build_signal(
                 "breakout",
                 "HOLD",
                 0.25,
                 price,
                 atr_pct,
-                f"Volume z-score {volume_z:.2f} is below 1; a break without volume is noise.",
+                f"Volume z-score {volume_z:.2f} is below {min_volume_z:g}; a break without volume is noise.",
                 "Wait for volume confirmation.",
             )
 
@@ -126,7 +129,7 @@ def create_module() -> CallableStrategyModule:
             price,
             atr_pct,
             (
-                f"Close beyond the {LOOKBACK}-bar Donchian level plus 0.1 ATR, "
+                f"Close beyond the {lookback}-bar Donchian level plus 0.1 ATR, "
                 f"volume z {volume_z:.2f}{', retested' if retested else ''}"
                 "."
             ),

@@ -72,7 +72,7 @@ class TradingService:
         self.emergency_stop = EmergencyStopService()
         self.risk_ledger = RiskLedgerService()
         self.mt5_position_sizer = Mt5PositionSizer()
-        self.position_management = PositionManagementService()
+        self.position_management = PositionManagementService(settings)
         self.strategy_attribution = StrategyAttributionService()
         self.strategy_calibrator = StrategyProbabilityCalibrator()
         self.central_risk = CentralRiskController()
@@ -553,6 +553,7 @@ class TradingService:
             signal_symbol=snapshot.signal_symbol,
             execution_symbol=snapshot.execution_symbol,
             action=action,
+            strategy_config_id=getattr(snapshot, "strategy_config_id", None) or getattr(self.settings, "strategy_config_id", None),
             status="PENDING",
         )
         db.add(request)
@@ -1390,6 +1391,8 @@ class TradingService:
             market_data_symbol=market_data_symbol,
             execution_symbol=execution_symbol,
             market_data_provider=selected_provider,
+            strategy_config_id=getattr(self.settings, "strategy_config_id", None),
+            strategy_config_track=getattr(self.settings, "strategy_config_track", "") or "",
             latest_price=latest_price,
             rsi=rsi,
             position_quantity=position_quantity,
@@ -1551,6 +1554,8 @@ class TradingService:
             "strategy_vote_action": snapshot.strategy_vote_action,
             "confidence": snapshot.confidence,
             "regime": snapshot.regime,
+            "strategy_config_id": getattr(snapshot, "strategy_config_id", None),
+            "strategy_config_track": getattr(snapshot, "strategy_config_track", ""),
             "strategies": snapshot.strategy_names,
             "ml_probability_up": snapshot.ml_probability_up,
             "ml_action": snapshot.ml_action,
@@ -2528,6 +2533,7 @@ class TradingService:
                 entry_stop_loss=snapshot.stop_loss,
                 entry_take_profit=snapshot.take_profit,
                 strategy_weights=self._strategy_weights_json(snapshot),
+                strategy_config_id=getattr(snapshot, "strategy_config_id", None) or getattr(self.settings, "strategy_config_id", None),
                 confidence=snapshot.confidence,
                 equity_before=equity_before,
                 equity_after=await self._estimate_equity(snapshot),
@@ -2760,6 +2766,7 @@ class TradingService:
                 entry_stop_loss=snapshot.stop_loss,
                 entry_take_profit=snapshot.take_profit,
                 strategy_weights=self._strategy_weights_json(snapshot),
+                strategy_config_id=getattr(snapshot, "strategy_config_id", None) or getattr(self.settings, "strategy_config_id", None),
                 confidence=snapshot.confidence,
                 equity_before=equity_before,
                 equity_after=await self._estimate_equity(snapshot),

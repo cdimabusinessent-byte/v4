@@ -10,6 +10,9 @@ Keep this manifest in sync with the migrations that enable row-level security:
 * ``20261213_000029_billing_gateways`` - billing webhook inbox and invoices
 * ``20261213_000030_tenant_invites`` - team invites
 * ``20261213_000031_api_keys_notifications`` - personal API keys and notices
+* ``20261215_000034_strategy_configs`` - per-tenant strategy configs
+* ``20261215_000035_paper_ledger`` - paper accounts and ledger entries
+* ``20261215_000036_one_active_user_paper`` - one active user paper config per tenant
 
 Every table in this tuple must have a ``tenant_id`` column, ``ENABLE ROW LEVEL
 SECURITY``, ``FORCE ROW LEVEL SECURITY``, and at least one policy. Tables that
@@ -37,6 +40,8 @@ RLS_TENANT_TABLES: tuple[str, ...] = (
     "mt5_profiles",
     "mt5_worker_leases",
     "operational_events",
+    "paper_accounts",
+    "paper_ledger_entries",
     "personal_api_keys",
     "position_management_state",
     "push_notification_deliveries",
@@ -48,6 +53,7 @@ RLS_TENANT_TABLES: tuple[str, ...] = (
     "risk_control_state",
     "risk_decisions",
     "secret_rotation_records",
+    "strategy_configs",
     "strategy_trade_attribution",
     "subscriptions",
     "tenant_audit_events",

@@ -92,7 +92,15 @@ def test_strategy_catalog_is_stable_and_complete() -> None:
     assert first == second
     assert [item["name"] for item in first] == EXPECTED_STRATEGY_NAMES
     for item in first:
-        assert set(item) == {"name", "description", "supported_timeframes", "suitable_regimes", "enabled"}
+        assert set(item) == {
+            "name",
+            "description",
+            "supported_timeframes",
+            "suitable_regimes",
+            "parameters",
+            "enabled",
+        }
+        assert isinstance(item["parameters"], list)
 
 
 def test_governance_hold_is_preserved() -> None:

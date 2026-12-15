@@ -13,6 +13,7 @@ from app.config import Settings
 from app.models import Mt5Profile, TenantEntitlement
 from app.schemas import Mt5ProfileCreateRequest
 from app.services.mt5 import Mt5TradingClient
+from app.services.strategy_runtime import live_runtime_update
 from app.services.tenancy import TenantScope, record_tenant_audit, require_profile_slot, set_database_tenant
 
 logger = logging.getLogger("beacon.mt5_profiles")
@@ -149,7 +150,13 @@ class Mt5ProfileService:
             return None
 
         target_settings = runtime_settings or self.settings
-        self._apply_runtime_update(target_settings, self._build_runtime_update(profile), trading_service=trading_service)
+        update = self._build_runtime_update(profile)
+        # Step 6: the live track reads the tenant's active Beacon default
+        # config (strategy list + parameters). Governance stays on this path:
+        # the web app applies it at startup; worker/preview keep the config
+        # list and do not copy user paper configs into the live engine.
+        update.update(live_runtime_update(db, profile.tenant_id))
+        self._apply_runtime_update(target_settings, update, trading_service=trading_service)
 
         return self._serialize_profile(profile)
 
@@ -250,7 +257,9 @@ class Mt5ProfileService:
     def build_preview_settings_from_profile(self, db: Session, profile_id: int, scope: TenantScope) -> tuple[Settings, dict[str, Any]]:
         profile = self.get_profile(db, profile_id, scope)
         serialized = self._serialize_profile(profile)
-        return self.settings.model_copy(update=self._build_runtime_update(profile)), serialized
+        update = self._build_runtime_update(profile)
+        update.update(live_runtime_update(db, profile.tenant_id))
+        return self.settings.model_copy(update=update), serialized
 
     def capture_runtime_state(self, runtime_settings: Settings | None = None) -> dict[str, Any]:
         target_settings = runtime_settings or self.settings
@@ -276,7 +285,12 @@ class Mt5ProfileService:
 
     def build_worker_settings(self, db: Session, profile_id: int, scope: TenantScope) -> Settings:
         profile = self.get_profile(db, profile_id, scope)
-        return self.settings.model_copy(update=self._build_runtime_update(profile))
+        update = self._build_runtime_update(profile)
+        # Step 6: the live worker loads the active Beacon default config for
+        # this tenant. A profile may also carry its own strategy_config_id;
+        # it only wins when it is the active Beacon default row.
+        update.update(live_runtime_update(db, profile.tenant_id))
+        return self.settings.model_copy(update=update)
 
     def _deactivate_tenant_profiles(self, db: Session, tenant_id: str) -> None:
         statement = select(Mt5Profile).where(Mt5Profile.tenant_id == tenant_id, Mt5Profile.is_active.is_(True))
@@ -373,9 +387,38 @@ class Mt5ProfileService:
 
         trading_service.settings = target_settings
         trading_service.mt5 = self.mt5_client_factory(target_settings)
+        engine = getattr(trading_service, "strategy_engine", None)
+        if engine is not None:
+            engine.settings = target_settings
+            # Re-apply the resolved config parameters so a runtime switch
+            # does not keep the old engine's strategy modules. The strategy
+            # list itself comes from enabled_strategies, which the update
+            # above already set from the active Beacon default row.
+            parameters_json = getattr(target_settings, "strategy_parameters_json", "{}")
+            if parameters_json and parameters_json != "{}":
+                import json as _json
+
+                try:
+                    parsed = _json.loads(parameters_json)
+                except ValueError:
+                    parsed = {}
+                if isinstance(parsed, dict) and parsed:
+                    engine.apply_strategy_parameters(parsed)
+            dependent = getattr(trading_service, "_execution", None)
+            if dependent is not None and hasattr(dependent, "strategy_engine"):
+                dependent.strategy_engine = engine
+            dependent = getattr(trading_service, "_backtesting", None)
+            if dependent is not None and hasattr(dependent, "strategy_engine"):
+                dependent.strategy_engine = engine
+        position_management = getattr(trading_service, "position_management", None)
+        if position_management is not None:
+            position_management.settings = target_settings
         if hasattr(trading_service, "mt5_execution"):
             trading_service.mt5_execution.settings = target_settings
             trading_service.mt5_execution.mt5 = trading_service.mt5
+            mt5_position_management = getattr(trading_service.mt5_execution, "position_management", None)
+            if mt5_position_management is not None:
+                mt5_position_management.settings = target_settings
 
     def _build_payload_runtime_update(self, payload: Mt5ProfileCreateRequest) -> dict[str, Any]:
         primary_symbol, normalized_symbols = self._resolve_primary_symbol(payload.primary_symbol, payload.symbols)

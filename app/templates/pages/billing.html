@@ -8,7 +8,7 @@
   <span class="badge badge--{{ 'healthy' if plan.status == 'ACTIVE' else 'warning' }}">{{ plan.status|replace('_', ' ') }}</span>
 </header>
 
-<section class="grid grid--3">
+<section class="grid grid--3" data-mobile-title="Summary">
   <article class="panel">
     <header class="panel-header"><div><h2 class="panel-title">Current plan</h2></div></header>
     <div class="panel-body stack">
@@ -34,7 +34,7 @@
         <button class="btn" type="button" id="billing-portal">Manage payment and invoices</button>
       </div>
       {% else %}
-      <p class="muted">Billing is not open yet. Ask support and an operator can grant a plan.</p>
+      <p class="muted">Ask support and an operator can grant a plan.</p>
       {% endif %}
     </div>
   </article>
@@ -55,9 +55,10 @@
 </section>
 
 <section class="panel">
-  <header class="panel-header"><div><h2 class="panel-title">Change plan</h2><div class="panel-subtitle">{% if providers.enabled %}You pay on the provider's own page. Beacon changes your plan only when the provider confirms the payment.{% else %}Billing is not open yet. You can stay on the free Paper plan. Ask support and an operator can grant a plan.{% endif %}</div></div></header>
+  <header class="panel-header"><div><h2 class="panel-title">Change plan</h2><div class="panel-subtitle">{% if providers.enabled %}You pay on the provider's own page. Beacon changes your plan only when the provider confirms the payment.{% else %}Choose the plan that fits. You can stay on the free Paper plan.{% endif %}</div></div></header>
   <div class="panel-body stack">
-    <p class="muted">Paid plans charge your card today. You get a 30-day money-back guarantee: ask for a refund within 30 days of payment and you get your money back. You can stay on the free Paper plan instead. No card is needed for Paper.</p>
+    {% if not providers.enabled %}<p class="muted">Billing is not open yet. Ask support and an operator can grant a plan.</p>{% endif %}
+    <p class="muted">Paid plans charge your card today. You get a 30-day money-back guarantee if you ask for a refund within 30 days. No card is needed for Paper.</p>
     {% if providers.enabled %}
     <label class="field">
       <span>Payment provider</span>
@@ -68,22 +69,34 @@
       </select>
     </label>
     {% endif %}
-    <div class="stack">
-      {% for item in plans %}{% if item.price_cents %}
-      <div class="row-between">
-        <div>
-          <strong>{{ item.name }}</strong>
-          <div class="muted">${{ '%.2f'|format(item.price_cents / 100) }} per {{ item.interval|lower }}. Charged today. 30-day money-back guarantee. {{ item.limits.get('research_runs_per_month', '—') }} research runs a month.</div>
-        </div>
-        {% if item.code == plan.plan.code %}
-        <span class="badge badge--info">Current plan</span>
-        {% elif item.code == 'ENTERPRISE' %}
-        <a class="btn" href="/pricing">Contact support</a>
-        {% else %}
-        {% if providers.enabled %}<button class="btn btn--primary" type="button" data-billing-checkout="{{ item.code }}" data-plan-choice="{{ item.code }}">Choose {{ item.name }}</button>{% else %}<span class="muted">Billing is not open yet</span>{% endif %}
-        {% endif %}
+    <div class="billing-plans">
+      <div class="price-grid">
+        {% for item in plans %}
+        <article class="price-card{% if item.code == 'TRADER' or item.code == 'DESK' %} price-card--featured{% endif %}">
+          {% if item.code == plan.plan.code %}<span class="price-card__badge">Current plan</span>{% elif item.code == 'TRADER' %}<span class="price-card__badge">Recommended</span>{% elif item.code == 'DESK' %}<span class="price-card__badge price-card__badge--alt">For teams</span>{% endif %}
+          <h3 class="price-card__name">{{ item.name }}</h3>
+          <p class="price-card__desc">{% if item.code == 'PAPER' %}For exploring Beacon and developing strategies.{% elif item.code == 'TRADER' %}For individual traders looking for advanced trading tools.{% elif item.code == 'DESK' %}For traders and teams managing more advanced operations.{% else %}For organizations requiring customized access and commercial arrangements.{% endif %}</p>
+          <p class="price-card__amount">{% if item.code == 'ENTERPRISE' %}Custom{% elif item.price_cents %}${{ '%.0f'|format(item.price_cents / 100) }}<span class="price-card__per"> /month</span>{% else %}Free{% endif %}</p>
+          <ul class="price-card__list">
+            <li><strong>{{ item.limits.get('max_members', '—') }}</strong> member{{ '' if item.limits.get('max_members') == 1 else 's' }}</li>
+            <li><strong>{{ item.limits.get('max_profiles', '—') }}</strong> MT5 profiles</li>
+            <li><strong>{{ item.limits.get('max_active_workers', '—') }}</strong> active worker{{ '' if item.limits.get('max_active_workers') == 1 else 's' }}</li>
+            <li><strong>{{ item.limits.get('research_runs_per_month', '—') }}</strong> research runs / month</li>
+            <li>{{ 'Live broker execution' if 'exec.live' in item.features else 'Paper execution' }}</li>
+          </ul>
+          {% if item.code == plan.plan.code %}
+          {% elif item.code == 'ENTERPRISE' %}
+          <a class="btn price-card__cta" href="/pricing">Contact support</a>
+          {% elif not item.price_cents %}
+          <span class="price-card__cta price-card__state">No card needed</span>
+          {% elif providers.enabled %}
+          <button class="btn btn--primary price-card__cta" type="button" data-billing-checkout="{{ item.code }}" data-plan-choice="{{ item.code }}">Choose {{ item.name }}</button>
+          {% else %}
+          <button class="btn price-card__cta" type="button" disabled>Choose {{ item.name }}</button>
+          {% endif %}
+        </article>
+        {% endfor %}
       </div>
-      {% endif %}{% endfor %}
     </div>
     <div class="result-panel" id="billing-result" role="status" aria-live="polite"></div>
   </div>

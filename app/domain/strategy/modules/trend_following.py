@@ -38,7 +38,9 @@ def _structure_agrees(highs: list[float], lows: list[float], side: str) -> bool:
     return recent_high < prior_high and recent_low < prior_low
 
 
-def create_module() -> CallableStrategyModule:
+def create_module(parameters: dict[str, float] | None = None) -> CallableStrategyModule:
+    min_adx = float((parameters or {}).get("min_adx", MIN_ADX))
+
     def evaluate(context: StrategyContext) -> StrategySignal:
         closes = context.closes
         highs = context.highs
@@ -57,15 +59,15 @@ def create_module() -> CallableStrategyModule:
         elif ema_fast < ema_slow and minus_di > plus_di:
             side = "down"
 
-        if side == "none" or adx < MIN_ADX:
+        if side == "none" or adx < min_adx:
             return _build_signal(
                 "trend-following",
                 "HOLD",
                 0.2,
                 price,
                 atr_pct,
-                f"No established trend (ADX {adx:.1f} < {MIN_ADX:.0f} or flat EMA stack).",
-                "Wait for a trend with ADX at least 22 and an aligned EMA stack.",
+                f"No established trend (ADX {adx:.1f} < {min_adx:g} or flat EMA stack).",
+                f"Wait for a trend with ADX at least {min_adx:g} and an aligned EMA stack.",
             )
 
         if not _structure_agrees(highs, lows, side):
@@ -119,7 +121,7 @@ def create_module() -> CallableStrategyModule:
                 "Enter on the first bar that reclaims EMA20 and breaks the prior bar.",
             )
 
-        strength = min(1.0, (adx - MIN_ADX) / 20.0)
+        strength = min(1.0, (adx - min_adx) / 20.0)
         depth_quality = 1.0 - min(1.0, abs(depth_atr - 1.25) / 1.75)
         confidence = 0.45 + (0.25 * strength) + (0.2 * depth_quality)
 

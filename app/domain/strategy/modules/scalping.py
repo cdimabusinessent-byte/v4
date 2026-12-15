@@ -7,7 +7,7 @@ from app.domain.strategy.modules.utils import _atr_pct, _build_signal, _ema
 from app.domain.strategy.types import StrategySignal
 
 
-def create_module() -> CallableStrategyModule:
+def create_module(parameters: dict[str, float] | None = None) -> CallableStrategyModule:
     def evaluate(context: StrategyContext) -> StrategySignal:
         closes = context.closes
         volumes = context.volumes

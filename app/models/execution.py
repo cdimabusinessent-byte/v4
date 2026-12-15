@@ -23,6 +23,7 @@ class ExecutionRequest(Base):
     execution_symbol: Mapped[str] = mapped_column(String(20), index=True)
     action: Mapped[str] = mapped_column(String(8), index=True)
     status: Mapped[str] = mapped_column(String(20), index=True)
+    strategy_config_id: Mapped[int | None] = mapped_column(ForeignKey("strategy_configs.id"), nullable=True, index=True)
     broker_order_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     error: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True)

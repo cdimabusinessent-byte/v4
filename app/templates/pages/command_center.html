@@ -36,13 +36,13 @@
 {% if 'exec.auto' not in plan.features %}
 {{ locked_panel("Scheduled automation", "Scheduled strategy evaluation and its start and stop controls. Manual runs and paper cycles stay available on your plan.", ['TRADER','DESK','ENTERPRISE'], plan_names) }}
 {% endif %}
-<section class="grid grid--metrics" aria-label="Primary system metrics">
+<section class="grid grid--metrics" aria-label="Primary system metrics" data-mobile-title="Key numbers">
   <article class="metric-card metric-card--accent"><div class="metric-label">Trading mode</div><div class="metric-value metric-value--text">{{ system_health.execution_mode|replace('_', ' ') }}</div><div class="metric-meta">{{ system_health.execution_provider|upper }} Â· {{ system_health.environment }}</div></article>
   <article class="metric-card"><div class="metric-label">Open positions</div><div class="metric-value" data-recheck="managed-positions">{{ portfolio_risk.open_managed_positions }}</div><div class="metric-meta">{{ portfolio_risk.recent_rejections }} recent risk rejections</div></article>
   <article class="metric-card"><div class="metric-label">Open incidents</div><div class="metric-value" data-recheck="open-incidents">{{ operations_summary.open_incidents }}</div><div class="metric-meta">{{ operations_summary.critical_incidents }} critical Â· {{ operations_summary.failed_alerts }} failed alerts</div></article>
   <article class="metric-card metric-card--safe"><div class="metric-label">Current opportunity</div><div class="metric-value metric-value--text">{{ snapshot.suggested_action if snapshot else 'UNAVAILABLE' }}</div><div class="metric-meta">{% if snapshot %}{{ snapshot.execution_symbol }} Â· {{ "%.1f"|format(snapshot.confidence * 100) }}% confidence{% else %}No fresh snapshot{% endif %}</div></article>
 </section>
-<section class="workspace-grid">
+<section class="workspace-grid" data-mobile-title="Activity">
   <div class="stack">
     <article class="panel">
       <header class="panel-header"><div><h2 class="panel-title">Needs attention</h2></div><span class="badge-row">{{ evidence_badge(operations_summary.status) }} {{ freshness_chip(operations_summary) }}</span></header>

@@ -46,7 +46,7 @@ def _vwap(highs: list[float], lows: list[float], closes: list[float], volumes: l
     return sum(value * weight for value, weight in zip(typical, weights)) / total
 
 
-def create_module() -> CallableStrategyModule:
+def create_module(parameters: dict[str, float] | None = None) -> CallableStrategyModule:
     def evaluate(context: StrategyContext) -> StrategySignal:
         closes = context.closes
         highs = context.highs

@@ -33,6 +33,17 @@ class Settings(BaseSettings):
         "trend-following,breakout,scalping,mean-reversion,momentum,"
         "smart-money-concepts,grid,sentiment-bias,pattern-heuristic,multi-timeframe-confluence"
     )
+    # Runtime strategy config resolved from strategy_configs (item 14, Step 6).
+    # Empty / None means "use enabled_strategies above", so local single-user
+    # mode and old tests keep working with no config row.
+    strategy_config_id: int | None = None
+    strategy_config_track: str = ""
+    strategy_config_name: str = ""
+    # JSON mapping of strategy name -> parameters, from the active config row.
+    strategy_parameters_json: str = "{}"
+    # "live" = order path may use this config. "paper" = the config is a user
+    # paper config and the order path must stay simulated (never broker).
+    strategy_runtime_mode: str = "live"
 
     # Database settings
     database_url: str = "sqlite:///./beacon.db"
@@ -72,8 +83,20 @@ class Settings(BaseSettings):
     stale_market_data_seconds: int = 900
 
     request_timeout_seconds: float = 10.0
+    # Time limit for the market snapshot a signed-in page renders with.
+    # A slow provider must not hold up the page.
+    page_snapshot_timeout_seconds: float = 3.0
     fee_rate: float = 0.001
     news_sentiment_bias: str = "0"
+
+    # Position exit plan. These values are read when a position opens and saved
+    # in position_management_state.policy_json. An open position keeps the values
+    # it started with when these settings change later.
+    break_even_r: float = 1.0
+    partial_target_r: float = 2.0
+    partial_fraction: float = 0.5
+    trailing_distance_r: float = 1.0
+    maximum_holding_minutes: int = 1440
 
     backtest_spread_bps: float = 5.0
     backtest_slippage_bps: float = 3.0

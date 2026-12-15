@@ -24,7 +24,9 @@ SWING_BARS = 10
 MIN_BIAS = 0.25
 
 
-def create_module(settings: Settings) -> CallableStrategyModule:
+def create_module(settings: Settings, parameters: dict[str, float] | None = None) -> CallableStrategyModule:
+    min_bias = float((parameters or {}).get("min_bias", MIN_BIAS))
+
     def evaluate(context: StrategyContext) -> StrategySignal:
         atr_pct = context.atr_pct
         price = context.price
@@ -36,9 +38,9 @@ def create_module(settings: Settings) -> CallableStrategyModule:
             except ValueError:
                 bias = 0.0
 
-        if bias > MIN_BIAS:
+        if bias > min_bias:
             action = "BUY"
-        elif bias < -MIN_BIAS:
+        elif bias < -min_bias:
             action = "SELL"
         else:
             return _build_signal(
@@ -48,7 +50,7 @@ def create_module(settings: Settings) -> CallableStrategyModule:
                 price,
                 atr_pct,
                 "No strong sentiment bias input.",
-                "Wait for a bias beyond 0.25 in either direction.",
+                f"Wait for a bias beyond {min_bias:g} in either direction.",
             )
 
         if len(closes) < SWING_BARS + 2 or len(closes) < 50:

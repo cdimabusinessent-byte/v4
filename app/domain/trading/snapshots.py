@@ -30,6 +30,10 @@ class MarketSnapshot:
     position_quantity: float
     suggested_action: str
     rules: SymbolRules
+    # Active strategy config that produced this snapshot (item 14, Step 7).
+    # None means no config row was resolved; orders stay untagged.
+    strategy_config_id: int | None = None
+    strategy_config_track: str = ""
     strategy_vote_action: str = "HOLD"
     last_candle_open_time: int | None = None
     confidence: float = 0.0
@@ -89,6 +93,7 @@ def trade_to_dict(trade: Any | None) -> dict[str, Any] | None:
         "entry_stop_loss": trade.entry_stop_loss,
         "entry_take_profit": trade.entry_take_profit,
         "strategy_weights": trade.strategy_weights,
+        "strategy_config_id": getattr(trade, "strategy_config_id", None),
         "confidence": trade.confidence,
         "equity_before": trade.equity_before,
         "equity_after": trade.equity_after,
