@@ -18,13 +18,13 @@ from app.services.dashboard import DashboardService
 from app.services.entitlements import require_feature, usage_for
 from app.services.plans import FEATURE_LABELS, PLAN_CATALOG, PLAN_NAMES, public_plan_payload, tenant_plan_payload
 from app.services.mt5_profiles import Mt5ProfileService
-from app.services.static_assets import install_static_helpers
+from app.services.static_assets import static_url
 from app.services.trading import TradingService
 from app.services.tenancy import CurrentPrincipal
 
 
 templates = Jinja2Templates(directory="app/templates")
-install_static_helpers(templates)
+templates.env.globals["static_url"] = static_url
 
 
 # UI-1 number and time helpers. One place, used everywhere. A missing

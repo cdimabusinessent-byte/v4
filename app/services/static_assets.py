@@ -16,8 +16,6 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
-from fastapi.templating import Jinja2Templates
-
 _STATIC_ROOT = Path(__file__).resolve().parent.parent / "static"
 _cache: dict[str, tuple[int, int, str]] = {}
 
@@ -26,7 +24,7 @@ def _safe_key(path: str) -> str:
     """Return a clean path that stays inside app/static/, or "" if it escapes."""
     # Treat a backslash as a separator too: on Windows a path like
     # "..\\secret" would escape without this check.
-    key = path.strip().replace(chr(92), "/").lstrip("/")
+    key = path.strip().replace("\\", "/").lstrip("/")
     parts = [part for part in key.split("/") if part not in ("", ".")]
     if not parts or ".." in parts:
         return ""
@@ -45,6 +43,10 @@ def static_version(path: str) -> str:
     key = _safe_key(path)
     if not key:
         return "missing"
+    return _version_for_key(key)
+
+
+def _version_for_key(key: str) -> str:
     target = _STATIC_ROOT / key
     try:
         stat = target.stat()
@@ -70,9 +72,4 @@ def static_url(path: str) -> str:
     key = _safe_key(path)
     if not key:
         return "/static/"
-    return f"/static/{key}?v={static_version(key)}"
-
-
-def install_static_helpers(templates: Jinja2Templates) -> None:
-    """Make ``static_url`` available in every template that uses this env."""
-    templates.env.globals["static_url"] = static_url
+    return f"/static/{key}?v={_version_for_key(key)}"

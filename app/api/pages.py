@@ -35,7 +35,7 @@ from app.services.bot_runtime import (
     load_mt5_symbol_readiness,
 )
 from app.services.dashboard import DashboardService
-from app.services.static_assets import install_static_helpers
+from app.services.static_assets import static_url
 from app.services.observability import ObservabilityStore
 from app.services.plans import FEATURE_LABELS, public_plan_payload, tenant_plan_payload
 from app.services.risk_controls import EmergencyStopService
@@ -43,7 +43,7 @@ from app.services.tenancy import CurrentPrincipal, PlatformScope, TenantScope
 from app.services.trading import TradingService
 
 templates = Jinja2Templates(directory="app/templates")
-install_static_helpers(templates)
+templates.env.globals["static_url"] = static_url
 logger = logging.getLogger("beacon.bot")
 
 

@@ -11,7 +11,6 @@
   // accepted, now choose the workspace. Workspace names are shown only
   // after the password check passes. A failed check leaks nothing.
   let step = 0;
-  let saved = null;
   let busy = false;
 
   const say = (text, isError) => {
@@ -28,7 +27,6 @@
 
   const resetToStart = () => {
     step = 0;
-    saved = null;
     if (workspaceField) workspaceField.hidden = true;
     if (submitButton) submitButton.textContent = "Sign in";
   };
@@ -117,7 +115,6 @@
         }
         // Password passed. Only now may names be shown. No session
         // exists yet; Continue below creates the one real session.
-        saved = body;
         const home = items.find((item) => item.is_home) || items[0];
         step = 1;
         renderWorkspaces(items, home.tenant_id);
@@ -140,17 +137,5 @@
     } finally {
       setBusy(false);
     }
-  });
-
-  // Safety net: a click that never becomes a submit must not stay silent.
-  // The form uses novalidate, so a normal click always fires submit. If
-  // this fires and the result box is still empty after a tick, the submit
-  // handler did not run. Say so, then try the submit once more.
-  submitButton?.addEventListener("click", () => {
-    window.setTimeout(() => {
-      if (!result || result.textContent.trim() || busy) return;
-      say("Sign in did not start. ", true);
-      form?.requestSubmit ? form.requestSubmit(submitButton) : form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-    }, 0);
   });
 })();

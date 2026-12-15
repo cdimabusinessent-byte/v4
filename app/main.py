@@ -18,7 +18,6 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
-from fastapi.templating import Jinja2Templates
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from starlette.middleware.httpsredirect import HTTPSRedirectMiddleware
@@ -108,11 +107,7 @@ from app.services.bot_runtime import (
     serialize_snapshot,
     should_defer_mt5_startup_checks,
 )
-from app.services.static_assets import install_static_helpers
 
-
-templates = Jinja2Templates(directory="app/templates")
-install_static_helpers(templates)
 logger = logging.getLogger("beacon.bot")
 
 

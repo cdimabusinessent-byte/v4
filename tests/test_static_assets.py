@@ -7,6 +7,7 @@ address must fail the suite.
 
 from __future__ import annotations
 
+import os
 import re
 import time
 from pathlib import Path
@@ -56,8 +57,6 @@ def test_version_refreshes_when_file_changes(tmp_path, monkeypatch):
     assert before == second
     stamp = target.stat()
     Path(target).write_text("SECOND VERSION, LONGER\n", encoding="utf-8")
-    import os
-
     os.utime(target, ns=(stamp.st_atime_ns, stamp.st_mtime_ns + 1_000_000))
     third = assets.static_version("js/probe.js")
     assert third != before
@@ -90,12 +89,13 @@ def test_dotdot_paths_are_refused(tmp_path, monkeypatch):
     assert assets.static_url("js/ok.js").startswith("/static/js/ok.js?v=")
 
 
-def test_all_three_template_setups_have_static_url():
+def test_both_template_setups_have_static_url():
+    # Only two setups render pages: dashboard (/ui/*) and pages (public).
+    # app/main.py once had a third setup that rendered nothing; it is gone.
     from app.api.dashboard import templates as dashboard_templates
     from app.api.pages import templates as pages_templates
-    from app.main import templates as main_templates
 
-    for templates in (dashboard_templates, pages_templates, main_templates):
+    for templates in (dashboard_templates, pages_templates):
         assert "static_url" in templates.env.globals
         assert callable(templates.env.globals["static_url"])
 
