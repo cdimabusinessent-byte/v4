@@ -60,8 +60,20 @@
     };
     if (tenantId) payload.tenant_id = tenantId;
     if (probeOnly) payload.workspaces_only = true;
-    const response = await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-    const body = await response.json();
+    let response;
+    try {
+      response = await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+    } catch (networkError) {
+      resetToStart();
+      say("Sign in did not reach the server. Check your connection, then try again.", true);
+      return null;
+    }
+    let body = {};
+    try {
+      body = await response.json();
+    } catch (parseError) {
+      body = {};
+    }
     if (!response.ok) {
       resetToStart();
       say(body.detail || "Sign in failed.", true);
@@ -128,5 +140,17 @@
     } finally {
       setBusy(false);
     }
+  });
+
+  // Safety net: a click that never becomes a submit must not stay silent.
+  // The form uses novalidate, so a normal click always fires submit. If
+  // this fires and the result box is still empty after a tick, the submit
+  // handler did not run. Say so, then try the submit once more.
+  submitButton?.addEventListener("click", () => {
+    window.setTimeout(() => {
+      if (!result || result.textContent.trim() || busy) return;
+      say("Sign in did not start. ", true);
+      form?.requestSubmit ? form.requestSubmit(submitButton) : form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    }, 0);
   });
 })();
