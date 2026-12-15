@@ -65,6 +65,51 @@ class StrategyConfig(Base):
     )
 
 
+class TenantStrategyScorecard(Base):
+    """One saved results snapshot for one tenant strategy config version.
+
+    A scorecard is built from closed trades only. It never mixes paper
+    trades with live trades and never mixes two configs. The beacon
+    default track reads live trades only. A user paper track reads
+    paper trades only and shows the simulated-results disclaimer.
+    """
+
+    __tablename__ = "tenant_strategy_scorecards"
+    __table_args__ = (
+        CheckConstraint("track IN ('beacon_default', 'user_paper')", name="ck_tenant_scorecards_track"),
+        UniqueConstraint(
+            "tenant_id", "strategy_config_id", "config_version", "track",
+            name="uq_tenant_strategy_scorecards_config_version",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    tenant_id: Mapped[str] = mapped_column(String(36), index=True)
+    strategy_config_id: Mapped[int] = mapped_column(ForeignKey("strategy_configs.id"), index=True)
+    config_version: Mapped[int] = mapped_column(Integer, index=True)
+    track: Mapped[str] = mapped_column(String(20), index=True)
+    evaluation_stage: Mapped[str] = mapped_column(String(32), default="PAPER_TRADING", index=True)
+    sample_size: Mapped[int] = mapped_column(Integer, default=0)
+    total_return_pct: Mapped[float] = mapped_column(Float, default=0.0)
+    expectancy: Mapped[float] = mapped_column(Float, default=0.0)
+    sharpe_ratio: Mapped[float] = mapped_column(Float, default=0.0)
+    sortino_ratio: Mapped[float] = mapped_column(Float, default=0.0)
+    profit_factor: Mapped[float] = mapped_column(Float, default=0.0)
+    win_rate_pct: Mapped[float] = mapped_column(Float, default=0.0)
+    average_win: Mapped[float] = mapped_column(Float, default=0.0)
+    average_loss: Mapped[float] = mapped_column(Float, default=0.0)
+    max_drawdown_pct: Mapped[float] = mapped_column(Float, default=0.0)
+    maximum_consecutive_losses: Mapped[int] = mapped_column(Integer, default=0)
+    total_realized_pnl: Mapped[float] = mapped_column(Float, default=0.0)
+    total_fees: Mapped[float] = mapped_column(Float, default=0.0)
+    has_enough_evidence: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    metadata_json: Mapped[str] = mapped_column(Text, default="{}")
+    evaluated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC), index=True
+    )
+
+
 class StrategyRegistry(Base):
     __tablename__ = "strategy_registry"
 

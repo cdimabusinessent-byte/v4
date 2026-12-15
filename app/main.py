@@ -74,6 +74,7 @@ from app.services.observability import ObservabilityStore
 from app.services.operations import OperationsService
 from app.services.mt5_profiles import Mt5ProfileService
 from app.services.strategy_configs import StrategyConfigService
+from app.services.tenant_scorecards import TenantScorecardService
 from app.services.rate_limit import AuthRateLimiter
 from app.services.research_validation import ResearchValidationService
 from app.services.risk_controls import EmergencyStopService
@@ -145,6 +146,7 @@ async def lifespan(app: FastAPI):
     app.state.tenant_runtime = TenantRuntimeService()
     app.state.mt5_profile_service = Mt5ProfileService(settings)
     app.state.strategy_config_service = StrategyConfigService(settings)
+    app.state.tenant_scorecard_service = TenantScorecardService(settings)
     app.state.mobile_auth_service = MobileAuthService(
         session_days=settings.mobile_session_days,
         max_active_sessions_per_user=settings.mobile_max_active_sessions_per_user,
@@ -258,6 +260,14 @@ def get_mt5_profile_service(request: Request) -> Mt5ProfileService:
 
 def get_strategy_config_service(request: Request) -> StrategyConfigService:
     return request.app.state.strategy_config_service
+
+
+def get_tenant_scorecard_service(request: Request) -> TenantScorecardService:
+    service = getattr(request.app.state, "tenant_scorecard_service", None)
+    if service is None:
+        service = TenantScorecardService(getattr(request.app.state, "settings", None))
+        request.app.state.tenant_scorecard_service = service
+    return service
 
 
 def get_mobile_auth_service(request: Request) -> MobileAuthService:
@@ -374,6 +384,7 @@ def create_app() -> FastAPI:
             write_dependency=require_csrf,
             database_dependency=get_db,
             service_dependency=get_strategy_config_service,
+            scorecard_service_dependency=get_tenant_scorecard_service,
         )
     )
     app.include_router(

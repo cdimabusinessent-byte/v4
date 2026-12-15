@@ -114,6 +114,7 @@ class Settings(BaseSettings):
     strategy_min_confidence_threshold_sell: float = 0.3
     backtest_empirical_cost_min_samples: int = 20
     strategy_governance_min_samples: int = 30
+    tenant_scorecard_min_closed_trades: int = 30
     strategy_governance_min_profit_factor: float = 1.05
     strategy_governance_max_drawdown_pct: float = 20.0
     strategy_governance_min_marginal_sharpe_delta: float = 0.0

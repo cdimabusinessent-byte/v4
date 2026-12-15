@@ -7,7 +7,7 @@ from .mt5 import Mt5Profile, Mt5ExecutionJob, Mt5WorkerLease
 from .users import AppUser, MobileSession, AuthRateLimitEntry
 from .identity import PasswordResetToken, RegistrationInvite
 from .risk import RiskControlState, RiskControlEvent, AccountRiskLedger, RiskDecisionRecord
-from .strategy import StrategyConfig, StrategyRegistry, StrategyScorecard, StrategyTradeAttribution, ResearchExperiment
+from .strategy import StrategyConfig, StrategyRegistry, StrategyScorecard, StrategyTradeAttribution, ResearchExperiment, TenantStrategyScorecard
 from .paper import PaperAccount, PaperLedgerEntry
 from .execution import ExecutionRequest, BrokerFillJournal, BrokerPositionJournal, ExecutionCostObservation, ExecutionCostProfile
 from .members import TenantInvite
@@ -53,6 +53,7 @@ __all__ = [
     "RiskDecisionRecord",
     # Strategy
     "StrategyConfig",
+    "TenantStrategyScorecard",
     "StrategyRegistry",
     "StrategyScorecard",
     "StrategyTradeAttribution",

@@ -41,3 +41,4 @@ def test_rls_manifest_includes_strategy_configs_and_paper_ledger() -> None:
     assert "strategy_configs" in RLS_TENANT_TABLES
     assert "paper_accounts" in RLS_TENANT_TABLES
     assert "paper_ledger_entries" in RLS_TENANT_TABLES
+    assert "tenant_strategy_scorecards" in RLS_TENANT_TABLES

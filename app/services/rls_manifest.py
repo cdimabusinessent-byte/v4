@@ -13,6 +13,7 @@ Keep this manifest in sync with the migrations that enable row-level security:
 * ``20261215_000034_strategy_configs`` - per-tenant strategy configs
 * ``20261215_000035_paper_ledger`` - paper accounts and ledger entries
 * ``20261215_000036_one_active_user_paper`` - one active user paper config per tenant
+* ``20261215_000037_tenant_strategy_scorecards`` - per-tenant scorecards
 
 Every table in this tuple must have a ``tenant_id`` column, ``ENABLE ROW LEVEL
 SECURITY``, ``FORCE ROW LEVEL SECURITY``, and at least one policy. Tables that
@@ -54,6 +55,7 @@ RLS_TENANT_TABLES: tuple[str, ...] = (
     "risk_decisions",
     "secret_rotation_records",
     "strategy_configs",
+    "tenant_strategy_scorecards",
     "strategy_trade_attribution",
     "subscriptions",
     "tenant_audit_events",

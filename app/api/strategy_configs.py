@@ -18,12 +18,13 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.domain.strategy.engine import strategy_catalog_names
 from app.services.strategy_configs import StrategyConfigError, StrategyConfigService
+from app.services.tenant_scorecards import TenantScorecardError, TenantScorecardService
 from app.services.tenancy import CurrentPrincipal
 
 
@@ -55,8 +56,17 @@ def build_strategy_configs_router(
     write_dependency: Callable[..., Any],
     database_dependency: Callable[..., Any],
     service_dependency: Callable[..., Any],
+    scorecard_service_dependency: Callable[..., Any] | None = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/strategy-configs", tags=["strategy-configs"])
+
+    def scorecards(request: Any = None) -> TenantScorecardService:
+        if scorecard_service_dependency is None or request is None:
+            return TenantScorecardService()
+        try:
+            return scorecard_service_dependency(request)
+        except TypeError:
+            return scorecard_service_dependency()
 
     def _active_paper_id(service: StrategyConfigService, db: Session, scope: Any) -> int | None:
         active = service.get_active_user_paper_config(db, scope)
@@ -188,5 +198,37 @@ def build_strategy_configs_router(
         except StrategyConfigError as exc:
             raise _error(exc) from exc
         return {"deleted": True, "id": config_id}
+
+    @router.get("/scorecards")
+    async def list_scorecards(
+        request: Request,
+        principal: CurrentPrincipal = Depends(operator_dependency),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        return {"scorecards": scorecards(request).list_scorecards(db, principal.scope)}
+
+    @router.get("/{config_id}/scorecard")
+    async def get_scorecard(
+        request: Request,
+        config_id: int,
+        principal: CurrentPrincipal = Depends(operator_dependency),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        try:
+            return {"scorecard": scorecards(request).get_scorecard(db, principal.scope, config_id)}
+        except TenantScorecardError as exc:
+            raise _error(exc) from exc
+
+    @router.post("/{config_id}/scorecard/refresh")
+    async def refresh_scorecard(
+        request: Request,
+        config_id: int,
+        principal: CurrentPrincipal = Depends(write_dependency),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        try:
+            return {"scorecard": scorecards(request).refresh_scorecard(db, principal.scope, config_id)}
+        except TenantScorecardError as exc:
+            raise _error(exc) from exc
 
     return router

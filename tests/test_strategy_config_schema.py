@@ -24,7 +24,7 @@ from app.services.rls_manifest import RLS_TENANT_TABLES
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 PREVIOUS_REVISION = "20261214_000033_global_tables_rls"
-HEAD_REVISION = "20261215_000036_one_active_user_paper"
+HEAD_REVISION = "20261215_000037_tenant_strategy_scorecards"
 
 
 @pytest.fixture()
@@ -105,6 +105,7 @@ def test_strategy_config_tables_are_in_rls_manifest():
     assert "strategy_configs" in RLS_TENANT_TABLES
     assert "paper_accounts" in RLS_TENANT_TABLES
     assert "paper_ledger_entries" in RLS_TENANT_TABLES
+    assert "tenant_strategy_scorecards" in RLS_TENANT_TABLES
 
 
 def test_migrations_upgrade_and_downgrade_on_sqlite(tmp_path: Path):

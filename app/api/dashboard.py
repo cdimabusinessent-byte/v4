@@ -240,6 +240,7 @@ def build_dashboard_router(
         if page_id == "strategies":
             scope = context["current_principal"].scope
             config_service = getattr(request.app.state, "strategy_config_service", None)
+            scorecard_service = getattr(request.app.state, "tenant_scorecard_service", None)
             if config_service is not None:
                 config_service.ensure_beacon_default(db, scope)
                 rows = config_service.list_configs(db, scope)
@@ -247,10 +248,17 @@ def build_dashboard_router(
                     (row for row in rows if row["track"] == "user_paper" and row["status"] == "active"),
                     None,
                 )
+                live_config = next((row for row in rows if row["track"] == "beacon_default"), None)
+                paper_configs = [row for row in rows if row["track"] == "user_paper"]
+                if scorecard_service is not None:
+                    if live_config is not None:
+                        live_config["scorecard"] = scorecard_service.get_scorecard(db, scope, int(live_config["id"]))
+                    for row in paper_configs:
+                        row["scorecard"] = scorecard_service.get_scorecard(db, scope, int(row["id"]))
                 context.update(
                     {
-                        "live_config": next((row for row in rows if row["track"] == "beacon_default"), None),
-                        "paper_configs": [row for row in rows if row["track"] == "user_paper"],
+                        "live_config": live_config,
+                        "paper_configs": paper_configs,
                         "active_paper_config": active_paper,
                         "strategy_catalog_names": strategy_catalog_names(),
                     }
