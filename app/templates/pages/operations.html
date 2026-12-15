@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Operations · {{ settings.app_name }}{% endblock %}
-{% block head %}<script src="/static/js/operations.js" defer></script>{% endblock %}
+{% block head %}<script src="{{ static_url('js/operations.js') }}" defer></script>{% endblock %}
 {% block content %}
 {% from "macros.html" import freshness_chip, evidence_badge, direction_badge, empty_state %}
 <header class="page-heading"><div><h1>Health and incidents</h1></div><span class="badge-row">{{ evidence_badge(operations_summary.status) }} {{ freshness_chip(operations_summary) }}</span></header>

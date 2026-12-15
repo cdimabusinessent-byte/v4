@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "partials/locked_panel.html" import locked_panel %}
 {% block title %}Research Lab · {{ settings.app_name }}{% endblock %}
-{% block head %}<script src="/static/js/research.js" defer></script>{% endblock %}
+{% block head %}<script src="{{ static_url('js/research.js') }}" defer></script>{% endblock %}
 {% block content %}
 {% from "macros.html" import freshness_chip, evidence_badge, direction_badge, empty_state %}
 <header class="page-heading"><div><h1>Research Lab</h1></div><div class="button-row">{% if 'data.export' in plan.features %}<a class="btn" href="/api/ui/export/experiments.csv">Download experiments CSV</a>{% endif %}<span class="badge badge--info">{{ experiments|length }} experiments</span></div></header>

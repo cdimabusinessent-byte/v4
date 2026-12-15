@@ -36,21 +36,21 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Beacon">
   <title>{% block title %}{{ settings.app_name }}{% endblock %}</title>
-  <link rel="stylesheet" href="/static/css/tokens.css">
-  <link rel="stylesheet" href="/static/css/base.css">
-  <link rel="stylesheet" href="/static/css/components.css">
-  <link rel="stylesheet" href="/static/css/pages.css">
-  <script src="/static/js/api-client.js" defer></script>
-  <script src="/static/js/plan-error.js" defer></script>
-  <script src="/static/js/dialogs.js" defer></script>
-  <script src="/static/js/tables.js" defer></script>
-  <script src="/static/js/app-shell.js" defer></script>
-  <script src="/static/js/pwa.js" defer></script>
-  <script src="/static/js/connection.js" defer></script>
-  <script src="/static/js/push.js" defer></script>
-  <script src="/static/js/reauth.js" defer></script>
-  <script src="/static/js/workspace-picker.js" defer></script>
-  <script src="/static/js/shell.js" defer></script>
+  <link rel="stylesheet" href="{{ static_url('css/tokens.css') }}">
+  <link rel="stylesheet" href="{{ static_url('css/base.css') }}">
+  <link rel="stylesheet" href="{{ static_url('css/components.css') }}">
+  <link rel="stylesheet" href="{{ static_url('css/pages.css') }}">
+  <script src="{{ static_url('js/api-client.js') }}" defer></script>
+  <script src="{{ static_url('js/plan-error.js') }}" defer></script>
+  <script src="{{ static_url('js/dialogs.js') }}" defer></script>
+  <script src="{{ static_url('js/tables.js') }}" defer></script>
+  <script src="{{ static_url('js/app-shell.js') }}" defer></script>
+  <script src="{{ static_url('js/pwa.js') }}" defer></script>
+  <script src="{{ static_url('js/connection.js') }}" defer></script>
+  <script src="{{ static_url('js/push.js') }}" defer></script>
+  <script src="{{ static_url('js/reauth.js') }}" defer></script>
+  <script src="{{ static_url('js/workspace-picker.js') }}" defer></script>
+  <script src="{{ static_url('js/shell.js') }}" defer></script>
   {% block head %}{% endblock %}
 </head>
 <body data-workspace="{{ active_page }}" data-compat-refresh="void refreshStatus();">
@@ -160,7 +160,7 @@
       <p class="more-sheet-user">Signed in as {{ current_principal.display_name }} Â· {{ current_principal.role | replace('_', ' ') }}</p>
     </div>
   </div>
-  <script src="/static/js/mobile-nav.js" defer></script>
+  <script src="{{ static_url('js/mobile-nav.js') }}" defer></script>
   {% include "partials/confirmation_dialog.html" %}
   <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
   {# UI-2: 401 re-auth sheet is built by reauth.js only when a 401 happens. #}

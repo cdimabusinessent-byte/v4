@@ -2,7 +2,7 @@
 {% from "partials/locked_panel.html" import locked_panel %}
 {% set profiles_locked = 'profiles.multi' not in plan.features and mt5_profiles %}
 {% block title %}Administration · {{ settings.app_name }}{% endblock %}
-{% block head %}<script src="/static/js/administration.js" defer></script>{% endblock %}
+{% block head %}<script src="{{ static_url('js/administration.js') }}" defer></script>{% endblock %}
 {% block content %}
 {% from "macros.html" import freshness_chip, evidence_badge, direction_badge, empty_state %}
 <header class="page-heading">
