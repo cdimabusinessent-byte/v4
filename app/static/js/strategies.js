@@ -3,8 +3,6 @@
   const result = document.querySelector("#strategy-configs-result");
   const form = document.querySelector("#paper-config-form");
   const nameInput = document.querySelector("#paper-config-name");
-  const listEl = document.querySelector("#paper-config-list");
-  const trackHost = document.querySelector("#paper-track");
 
   const say = (text, isError) => {
     if (!result) return;
@@ -151,13 +149,4 @@
     cancel.addEventListener("click", () => resetForm());
   }
 
-  if (listEl && trackHost) {
-    const active = listEl.querySelector("[data-paper-active='true']");
-    const inactive = listEl.querySelectorAll("[data-paper-active='false']");
-    if (active && inactive.length) {
-      // The server markup already marks the active row; this only keeps
-      // the message line in sync after a page load.
-      say(`${active.querySelector("[data-paper-name]")?.textContent.trim() || "Paper strategy"} paper is now active.`);
-    }
-  }
 })();

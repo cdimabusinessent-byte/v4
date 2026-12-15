@@ -124,7 +124,7 @@ def test_create_and_activate_switches_the_old_one_off_with_a_clear_message(clien
     body = second.json()
     assert body["switched_off_id"] == first["config"]["id"]
     assert body["message"] == (
-        "Momentum paper paper is now active. Breakout paper paper is saved but not active."
+        "Momentum paper is now active. Breakout paper is saved but not active."
     )
 
     listed = client.get("/api/strategy-configs").json()
@@ -138,7 +138,7 @@ def test_create_and_activate_switches_the_old_one_off_with_a_clear_message(clien
     payload = reactivated.json()
     assert payload["switched_off_id"] == body["config"]["id"]
     assert payload["message"] == (
-        "Breakout paper paper is now active. Momentum paper paper is saved but not active."
+        "Breakout paper is now active. Momentum paper is saved but not active."
     )
 
 

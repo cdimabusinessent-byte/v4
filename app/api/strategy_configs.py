@@ -40,10 +40,6 @@ class StrategyConfigUpdateRequest(BaseModel):
     parameters: dict[str, Any] | None = None
 
 
-class StrategyConfigActiveRequest(BaseModel):
-    active: bool = True
-
-
 def _error(exc: StrategyConfigError) -> HTTPException:
     message = str(exc)
     if "not found" in message.casefold():
@@ -70,14 +66,14 @@ def build_strategy_configs_router(
         active = service.get_active_user_paper_config(db, scope)
         if active is None:
             return "No user paper strategy is active."
-        message = f"{active.name} paper is now active."
+        message = f"{active.name} is now active."
         if switched_off_id is not None and switched_off_id != active.id:
             try:
                 previous = service.get_config(db, scope, switched_off_id)
             except StrategyConfigError:
                 previous = None
             if previous is not None:
-                message += f" {previous.name} paper is saved but not active."
+                message += f" {previous.name} is saved but not active."
         return message
 
     @router.get("")

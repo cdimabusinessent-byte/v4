@@ -308,22 +308,20 @@ class Mt5ProfileService:
         """
         if strategy_config_id is None:
             return None
+        config_id = int(strategy_config_id)
         config_service = StrategyConfigService(self.settings)
         # Creates the locked Beacon default when it is missing, so the
         # comparison below always has the live row to check against.
-        default = config_service.ensure_beacon_default(db, scope)
-        if int(strategy_config_id) != int(default["id"]):
-            try:
-                config = config_service.get_config(db, scope, int(strategy_config_id))
-            except Exception:
-                raise ValueError("Strategy config not found.")
-            if config.track != "beacon_default":
-                raise ValueError(
-                    "A user paper strategy config cannot be used for live MT5 profiles. "
-                    "Paper configs run in the paper ledger only."
-                )
-            raise ValueError("Only the active Beacon default strategy config can be linked to an MT5 profile.")
-        return int(strategy_config_id)
+        config_service.ensure_beacon_default(db, scope)
+        # get_config raises StrategyConfigError (a ValueError) when the id
+        # is unknown or belongs to another tenant.
+        config = config_service.get_config(db, scope, config_id)
+        if config.track != "beacon_default" or config.status != "active":
+            raise ValueError(
+                "A user paper strategy config cannot be used for live MT5 profiles. "
+                "Paper configs run in the paper ledger only."
+            )
+        return config_id
 
     def _deactivate_tenant_profiles(self, db: Session, tenant_id: str) -> None:
         statement = select(Mt5Profile).where(Mt5Profile.tenant_id == tenant_id, Mt5Profile.is_active.is_(True))
