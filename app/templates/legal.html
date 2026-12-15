@@ -1,4 +1,4 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ title }} · {{ settings.app_name }}</title><link rel="stylesheet" href="/static/css/tokens.css"><link rel="stylesheet" href="/static/css/base.css"><link rel="stylesheet" href="/static/css/components.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ title }} · {{ settings.app_name }}</title><link rel="stylesheet" href="{{ static_url('css/tokens.css') }}"><link rel="stylesheet" href="{{ static_url('css/base.css') }}"><link rel="stylesheet" href="{{ static_url('css/components.css') }}"></head>
 <body><main class="page" id="main-content"><section class="panel"><header class="panel-header"><div><div class="eyebrow">{{ settings.app_name }}</div><h1>{{ title }}</h1></div></header><div class="panel-body stack"><p>{{ body }}</p><div class="button-row"><a class="btn" href="/">Home</a><a class="btn btn--primary" href="/login">Sign in</a></div></div></section></main></body></html>

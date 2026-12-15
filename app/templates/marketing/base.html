@@ -11,7 +11,7 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/static/icons/beacon-apple-180.png">
   <title>{% block title %}Beacon — Intelligent Trading. Engineered for Precision.{% endblock %}</title>
-  <link rel="stylesheet" href="/static/css/marketing.css">
+  <link rel="stylesheet" href="{{ static_url('css/marketing.css') }}">
   {% block head %}{% endblock %}
 </head>
 <body class="site">
@@ -75,7 +75,7 @@
 
 {% include "marketing/footer.html" %}
 
-<script src="/static/js/marketing.js" defer></script>
+<script src="{{ static_url('js/marketing.js') }}" defer></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>
