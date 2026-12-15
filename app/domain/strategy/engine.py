@@ -275,6 +275,14 @@ class StrategyEngine:
         cost_bps: float | None = None,
         p_hit_by_strategy: dict[str, float] | None = None,
     ) -> StrategyDecision:
+        # Closed candles only. MT5 and Binance return the still-forming
+        # candle as the last row. A vote on that row would repaint every
+        # poll inside the candle, so the last row is dropped here, once,
+        # before any strategy, the regime classifier, or the independence
+        # replay sees the series. Entry prices therefore use the last
+        # closed close.
+        closed = {key: list(values)[:-1] for key, values in series.items() if isinstance(values, list)}
+        series = {**series, **closed}
         closes = series["closes"]
         highs = series["highs"]
         lows = series["lows"]

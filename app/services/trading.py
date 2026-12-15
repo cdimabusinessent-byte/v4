@@ -1165,7 +1165,8 @@ class TradingService:
         highs = [float(item[2]) for item in klines]
         lows = [float(item[3]) for item in klines]
         volumes = [float(item[5]) for item in klines]
-        return {"timestamps": timestamps, "closes": closes, "highs": highs, "lows": lows, "volumes": volumes}
+        opens = [float(item[1]) for item in klines]
+        return {"timestamps": timestamps, "opens": opens, "closes": closes, "highs": highs, "lows": lows, "volumes": volumes}
 
     async def build_snapshot_for_symbol(self, db: Session, market_data_symbol: str) -> MarketSnapshot:
         return await self._build_snapshot(db, symbol_override=market_data_symbol)

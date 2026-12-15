@@ -146,13 +146,13 @@
           "15m": {
             "action": "HOLD",
             "confidence": 0.0,
-            "regime": "balanced",
+            "regime": "transitional",
             "stop_loss": null,
             "strategies": [
               [
-                "scalping",
+                "smart-money-concepts",
                 "HOLD",
-                0.2
+                0.25
               ]
             ],
             "take_profit": null
@@ -160,7 +160,7 @@
           "1d": {
             "action": "HOLD",
             "confidence": 0.0,
-            "regime": "balanced",
+            "regime": "transitional",
             "stop_loss": null,
             "strategies": [
               [
@@ -174,9 +174,14 @@
           "1h": {
             "action": "HOLD",
             "confidence": 0.0,
-            "regime": "balanced",
+            "regime": "transitional",
             "stop_loss": null,
             "strategies": [
+              [
+                "smart-money-concepts",
+                "HOLD",
+                0.25
+              ],
               [
                 "sentiment-bias",
                 "HOLD",
@@ -248,7 +253,7 @@
         "up-trend": {
           "15m": {
             "action": "HOLD",
-            "confidence": 0.5725,
+            "confidence": 0.5715,
             "regime": "trend",
             "stop_loss": null,
             "strategies": [
@@ -260,14 +265,14 @@
               [
                 "momentum",
                 "BUY",
-                0.5725
+                0.5715
               ]
             ],
             "take_profit": null
           },
           "1d": {
             "action": "HOLD",
-            "confidence": 0.5725,
+            "confidence": 0.5715,
             "regime": "trend",
             "stop_loss": null,
             "strategies": [
@@ -279,7 +284,7 @@
               [
                 "momentum",
                 "BUY",
-                0.5725
+                0.5715
               ],
               [
                 "sentiment-bias",
@@ -291,7 +296,7 @@
           },
           "1h": {
             "action": "HOLD",
-            "confidence": 0.5725,
+            "confidence": 0.5715,
             "regime": "trend",
             "stop_loss": null,
             "strategies": [
@@ -303,7 +308,7 @@
               [
                 "momentum",
                 "BUY",
-                0.5725
+                0.5715
               ],
               [
                 "sentiment-bias",
@@ -415,7 +420,7 @@
           "15m": {
             "action": "HOLD",
             "confidence": 0.0,
-            "regime": "balanced",
+            "regime": "transitional",
             "stop_loss": null,
             "strategies": [
               [
@@ -429,7 +434,7 @@
           "1d": {
             "action": "HOLD",
             "confidence": 0.0,
-            "regime": "balanced",
+            "regime": "transitional",
             "stop_loss": null,
             "strategies": [
               [
@@ -443,7 +448,7 @@
           "1h": {
             "action": "HOLD",
             "confidence": 0.0,
-            "regime": "balanced",
+            "regime": "transitional",
             "stop_loss": null,
             "strategies": [
               [
@@ -654,7 +659,7 @@
           "15m": {
             "action": "HOLD",
             "confidence": 0.0,
-            "regime": "balanced",
+            "regime": "transitional",
             "stop_loss": null,
             "strategies": [
               [
@@ -668,7 +673,7 @@
           "1d": {
             "action": "HOLD",
             "confidence": 0.0,
-            "regime": "balanced",
+            "regime": "transitional",
             "stop_loss": null,
             "strategies": [
               [
@@ -682,7 +687,7 @@
           "1h": {
             "action": "HOLD",
             "confidence": 0.0,
-            "regime": "balanced",
+            "regime": "transitional",
             "stop_loss": null,
             "strategies": [
               [
@@ -741,21 +746,21 @@
         "up-trend": {
           "15m": {
             "action": "HOLD",
-            "confidence": 0.5725,
+            "confidence": 0.5715,
             "regime": "trend",
             "stop_loss": null,
             "strategies": [
               [
                 "momentum",
                 "BUY",
-                0.5725
+                0.5715
               ]
             ],
             "take_profit": null
           },
           "1d": {
             "action": "HOLD",
-            "confidence": 0.5725,
+            "confidence": 0.5715,
             "regime": "trend",
             "stop_loss": null,
             "strategies": [
@@ -767,14 +772,14 @@
               [
                 "momentum",
                 "BUY",
-                0.5725
+                0.5715
               ]
             ],
             "take_profit": null
           },
           "1h": {
             "action": "HOLD",
-            "confidence": 0.5725,
+            "confidence": 0.5715,
             "regime": "trend",
             "stop_loss": null,
             "strategies": [
@@ -786,7 +791,7 @@
               [
                 "momentum",
                 "BUY",
-                0.5725
+                0.5715
               ]
             ],
             "take_profit": null

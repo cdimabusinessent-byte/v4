@@ -29,8 +29,8 @@ from app.services.tenancy import TenantScope
 from app.services.trading import TradingService
 
 CANDLE_LIMIT = 120
-BUY_END = 124  # first BUY window for the one-strategy paper engine (probe-verified)
-SELL_END = 156  # first SELL window on the down series (probe-verified)
+BUY_END = 125  # first BUY window for the one-strategy paper engine (probe-verified; +1 for closed-bar rule)
+SELL_END = 99  # first SELL window on the down series (probe-verified; closed-bar rule)
 
 
 class FakeBrokerClient:
