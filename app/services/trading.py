@@ -1999,9 +1999,15 @@ class TradingService:
             market_data_client=self._market_data_client,
             mt5_client=self.mt5,
         )
+        # A user paper config holds exactly one strategy. The live
+        # engine needs two agreeing contributors, so a one-strategy
+        # paper engine would never trade. Paper testing is the one
+        # place that allows the single strategy to act on its own
+        # vote. It is dry-run only and can never place a real order.
         paper_service.strategy_engine = StrategyEngine(
             paper_settings,
             strategy_parameters=self._paper_parameters(update),
+            allow_single_contributor=True,
         )
         snapshot = await paper_service.build_snapshot_for_symbol(db, symbol)
         result = self._build_cycle_result(snapshot)

@@ -161,8 +161,17 @@ class StrategyEngine:
         {"name": "pivot-breakout", "description": "Confirmed pivot S/R breakout with volume oscillator gate.", "supported_timeframes": ["15m", "1h", "4h"], "suitable_regimes": ["breakout"]},
     )
 
-    def __init__(self, settings: Settings, strategy_parameters: dict[str, Any] | None = None):
+    def __init__(
+        self,
+        settings: Settings,
+        strategy_parameters: dict[str, Any] | None = None,
+        allow_single_contributor: bool = False,
+    ):
         self.settings = settings
+        # Live trading keeps the two-contributor quorum. Paper testing
+        # of one user strategy sets this flag, so that one strategy can
+        # trade on paper with its own vote. See run_paper_cycle_for_symbol.
+        self.allow_single_contributor = allow_single_contributor
         self.regime_classifier = RegimeClassifier()
         self.strategy_parameters: dict[str, dict[str, float]] = normalize_strategy_parameters(strategy_parameters)
         self._strategy_modules: dict[str, Any] = self._build_strategy_modules(settings, self.strategy_parameters)
@@ -341,7 +350,11 @@ class StrategyEngine:
         # alone is never evidence: that is how scalar EMA crosses traded noise.
         # Where only one strategy is declared for a timeframe (1m today), the
         # engine stays flat until a second strategy is added for it.
-        has_quorum = len(directional) >= self.MIN_DIRECTIONAL_CONTRIBUTORS
+        # Exception: a one-strategy paper test sets
+        # allow_single_contributor, so the user can test that one
+        # strategy on paper. Live engines never set the flag.
+        required_contributors = 1 if self.allow_single_contributor else self.MIN_DIRECTIONAL_CONTRIBUTORS
+        has_quorum = len(directional) >= required_contributors
         if has_quorum and abs(agreement) >= self.DIRECTIONAL_AGREEMENT_THRESHOLD:
             action = "BUY" if agreement > 0 else "SELL"
         else:
@@ -428,16 +441,21 @@ class StrategyEngine:
         below the limit in absolute value. A single contributor never passes:
         the quorum already rejected that case.
         """
-        if len(supporters) < self.MIN_DIRECTIONAL_CONTRIBUTORS:
+        required_contributors = 1 if self.allow_single_contributor else self.MIN_DIRECTIONAL_CONTRIBUTORS
+        if len(supporters) < required_contributors:
             return {
                 "independent": False,
                 "max_abs_correlation": None,
                 "pairs": [],
                 "reason": (
                     f"Only {len(supporters)} contributor(s); "
-                    f"{self.MIN_DIRECTIONAL_CONTRIBUTORS} independent contributors are required."
+                    f"{required_contributors} independent contributors are required."
                 ),
             }
+        if len(supporters) == 1:
+            # One-strategy paper test only: there is no second vote to
+            # compare, so independence does not block the paper trade.
+            return {"independent": True, "max_abs_correlation": None, "pairs": [], "reason": None}
 
         vectors = {
             signal.name: vote_vector(

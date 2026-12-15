@@ -1,10 +1,11 @@
 """Paper cycle on real fake candles (no stubbed snapshot).
 
-The candles are generated with the same shapes as tests/test_signal_contract.py.
-A two-strategy engine votes BUY on the up window. The one-strategy paper
-engine votes BUY too, but its action stays HOLD: the engine needs two
-agreeing contributors. So the one-strategy paper cycle makes no trade on
-this window, and that vote is asserted directly from the engine.
+Candles use the same generated shapes as tests/test_signal_contract.py.
+A user paper config holds one strategy, so the paper engine must allow
+that one strategy to act on its own vote. The live engine still needs
+two agreeing contributors. Here the one-strategy paper engine buys on
+the up series, sells on the down series, and books the closed result to
+its paper ledger. The broker client must never be called.
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.config import Settings
 from app.domain.strategy.engine import StrategyEngine
-from app.models import Base, Tenant, Trade
+from app.models import Base, PaperLedgerEntry, Tenant, Trade
 from app.services.binance import SymbolRules
 from app.services.bot_runtime import run_paper_cycles_for_tenants
 from app.services.paper_ledger import PaperLedgerService
@@ -28,6 +29,15 @@ from app.services.tenancy import TenantScope
 from app.services.trading import TradingService
 
 CANDLE_LIMIT = 120
+BUY_END = 124  # first BUY window for the one-strategy paper engine (probe-verified)
+SELL_END = 156  # first SELL window on the down series (probe-verified)
+
+
+class FakeBrokerClient:
+    """Any broker call fails the test. Paper trades must never call it."""
+
+    def __getattr__(self, name: str):
+        raise AssertionError(f"Broker called during a paper trade: {name}")
 
 
 class FakeMarketDataClient:
@@ -84,6 +94,8 @@ def _db():
 
 
 def _settings(enabled: str) -> Settings:
+    # Default confidence gates (buy 0.6, sell 0.3) are kept on purpose.
+    # The paper test must pass with the normal gates, not weakened ones.
     return Settings(
         database_url="sqlite:///:memory:",
         trading_symbol="BTCUSDT",
@@ -94,9 +106,6 @@ def _settings(enabled: str) -> Settings:
         dry_run=True,
         ml_enabled=False,
         candle_limit=CANDLE_LIMIT,
-        strategy_min_confidence_threshold_buy=0.0,
-        strategy_min_confidence_threshold_sell=0.0,
-        strategy_min_confidence_threshold=0.0,
     )
 
 
@@ -105,7 +114,7 @@ def _scope(tenant_id: str) -> TenantScope:
 
 
 @pytest.mark.asyncio
-async def test_paper_cycle_on_real_candles_votes_buy_but_stays_flat_for_one_strategy():
+async def test_one_strategy_paper_engine_buys_and_sells_on_real_candles_and_books_to_ledger():
     engine, db = _db()
     try:
         db.add(Tenant(id="candles-a", name="candles-a", status="ACTIVE"))
@@ -114,36 +123,68 @@ async def test_paper_cycle_on_real_candles_votes_buy_but_stays_flat_for_one_stra
         config = StrategyConfigService(_settings("trend-following")).create_user_paper_config(
             db, scope, name="Trend paper", strategy_names=["trend-following"]
         )
-        PaperLedgerService().create_account(
+        account = PaperLedgerService().create_account(
             db, scope, strategy_config_id=config["id"], initial_balance=1_000.0
         )
 
         up_series = _make_series(2, drift=0.0006)
-        buy_end = 171  # first BUY window for the two-strategy engine (probe-verified)
+        down_series = _make_series(3, drift=-0.0006)
 
-        # The two-strategy engine signals BUY on these real candles.
-        two_engine = StrategyEngine(_settings("trend-following,momentum"))
-        two_decision = two_engine.evaluate(_window(up_series, buy_end), "1h")
-        assert two_decision.action == "BUY"
+        # Live rule is unchanged: without the paper flag, one contributor
+        # can never make the engine trade.
+        live_engine = StrategyEngine(_settings("trend-following"))
+        live_decision = live_engine.evaluate(_window(up_series, BUY_END), "1h")
+        assert live_decision.action == "HOLD"
 
-        # The one-strategy paper engine votes BUY at the same window. Its
-        # action stays HOLD because one contributor is not enough quorum.
-        one_engine = StrategyEngine(_settings("trend-following"))
-        one_decision = one_engine.evaluate(_window(up_series, buy_end), "1h")
-        votes = [(signal.name, signal.action) for signal in one_decision.all_strategies]
-        assert ("trend-following", "BUY") in votes
-        assert one_decision.action == "HOLD"
+        # Paper rule: the same one strategy acts on its own vote on paper.
+        paper_engine = StrategyEngine(_settings("trend-following"), allow_single_contributor=True)
+        paper_decision = paper_engine.evaluate(_window(up_series, BUY_END), "1h")
+        assert paper_decision.action == "BUY"
 
-        # End to end through the paper cycle on the same candles: flat, no trade.
         service = TradingService(
             _settings("trend-following"),
-            binance_client=FakeMarketDataClient(up_series, buy_end),
+            binance_client=FakeMarketDataClient(up_series, BUY_END),
         )
-        result = await service.run_paper_cycle_for_symbol(db, "BTCUSDT", scope=scope)
-        assert result["active"] is True
-        assert result["action"] == "HOLD"
-        assert result["trade"] is None
-        assert db.scalars(select(Trade)).all() == []
+        service.mt5 = FakeBrokerClient()
+
+        buy_result = await service.run_paper_cycle_for_symbol(db, "BTCUSDT", scope=scope)
+        assert buy_result["active"] is True
+        assert buy_result["action"] == "BUY"
+        assert buy_result.get("execution_block") is None
+        assert buy_result["trade"] is not None
+        assert buy_result["trade"]["side"] == "BUY"
+        assert buy_result["strategy_config_id"] == config["id"]
+        assert buy_result["trade"]["is_dry_run"] is True
+
+        service.binance = FakeMarketDataClient(down_series, SELL_END)
+        sell_result = await service.run_paper_cycle_for_symbol(db, "BTCUSDT", scope=scope)
+        assert sell_result["action"] == "SELL"
+        assert sell_result.get("execution_block") is None
+        assert sell_result["trade"] is not None
+        assert sell_result["trade"]["side"] == "SELL"
+        assert sell_result["strategy_config_id"] == config["id"]
+
+        entries = list(
+            db.scalars(
+                select(PaperLedgerEntry)
+                .where(PaperLedgerEntry.account_id == account["id"])
+                .order_by(PaperLedgerEntry.id.asc())
+            )
+        )
+        kinds = [entry.kind for entry in entries]
+        assert "DEPOSIT" in kinds
+        assert "REALIZED_PNL" in kinds
+        assert "COMMISSION" in kinds
+
+        account_row = PaperLedgerService().get_account_for_config(db, scope, config["id"])
+        assert account_row is not None
+        entry_sum = round(sum(entry.amount for entry in entries), 8)
+        assert entry_sum == pytest.approx(account_row.balance)
+
+        trades = list(db.scalars(select(Trade).order_by(Trade.id.asc())))
+        assert [trade.side for trade in trades] == ["BUY", "SELL"]
+        assert all(trade.strategy_config_id == config["id"] for trade in trades)
+        assert all(trade.is_dry_run for trade in trades)
     finally:
         db.close()
         engine.dispose()
@@ -167,8 +208,9 @@ async def test_background_loop_helper_runs_paper_cycle_for_active_tenant_only():
         series = _make_series(2, drift=0.0006)
         service = TradingService(
             _settings("trend-following"),
-            binance_client=FakeMarketDataClient(series, 171),
+            binance_client=FakeMarketDataClient(series, BUY_END),
         )
+        service.mt5 = FakeBrokerClient()
 
         results = await run_paper_cycles_for_tenants(db, service)
 
@@ -176,8 +218,11 @@ async def test_background_loop_helper_runs_paper_cycle_for_active_tenant_only():
         assert results[0]["active"] is True
         assert results[0]["paper"] is True
         assert results[0]["strategy_config_id"] == 1
-        assert results[0]["trade"] is None
-        assert db.scalars(select(Trade)).all() == []
+        assert results[0]["action"] == "BUY"
+        assert results[0]["trade"] is not None
+        assert results[0]["trade"]["side"] == "BUY"
+        trades = list(db.scalars(select(Trade)))
+        assert len(trades) == 1 and trades[0].side == "BUY"
     finally:
         db.close()
         engine.dispose()
