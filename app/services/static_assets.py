@@ -24,7 +24,9 @@ _cache: dict[str, tuple[int, int, str]] = {}
 
 def _safe_key(path: str) -> str:
     """Return a clean path that stays inside app/static/, or "" if it escapes."""
-    key = path.strip().lstrip("/")
+    # Treat a backslash as a separator too: on Windows a path like
+    # "..\\secret" would escape without this check.
+    key = path.strip().replace(chr(92), "/").lstrip("/")
     parts = [part for part in key.split("/") if part not in ("", ".")]
     if not parts or ".." in parts:
         return ""

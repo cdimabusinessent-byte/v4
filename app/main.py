@@ -108,9 +108,11 @@ from app.services.bot_runtime import (
     serialize_snapshot,
     should_defer_mt5_startup_checks,
 )
+from app.services.static_assets import install_static_helpers
 
 
 templates = Jinja2Templates(directory="app/templates")
+install_static_helpers(templates)
 logger = logging.getLogger("beacon.bot")
 
 
