@@ -1,8 +1,8 @@
 """Cache version helper: refresh on change, missing-file recovery, ../ refusal.
 
 These tests use a temp static folder. They never touch the real scripts.
-The last tests scan the signed-in and public templates: a plain script
-or style address must fail the suite.
+The last test scans every template file: a plain script or style
+address must fail the suite.
 """
 
 from __future__ import annotations
@@ -14,22 +14,15 @@ from pathlib import Path
 import app.services.static_assets as assets
 
 _TEMPLATE_ROOT = Path(__file__).resolve().parents[1] / "app" / "templates"
-_SIGNED_IN_TEMPLATES = [
-    _TEMPLATE_ROOT / "base.html",
-    *_TEMPLATE_ROOT.glob("pages/*.html"),
-]
-# Public pages rendered through a template setup that has static_url.
-# offline.html is not here: it is served as a raw file by the PWA router,
-# so a template call there would show as literal text. Its one style
-# address is plain on purpose. The service worker falls back to it only
-# when the network is down.
-_PUBLIC_TEMPLATES = [
-    *sorted(_TEMPLATE_ROOT.glob("marketing/*.html")),
-    _TEMPLATE_ROOT / "login.html",
-    _TEMPLATE_ROOT / "register.html",
-    _TEMPLATE_ROOT / "pricing.html",
-    _TEMPLATE_ROOT / "legal.html",
-    _TEMPLATE_ROOT / "invite.html",
+# Every template file is scanned by default. Only offline.html is out:
+# it is served as a raw file by the PWA router, so a template call there
+# would show as literal text. Its one style address is plain on purpose.
+# The service worker falls back to it only when the network is down.
+_EXCLUDED_TEMPLATES = {_TEMPLATE_ROOT / "offline.html"}
+_ALL_TEMPLATES = [
+    path
+    for path in sorted(_TEMPLATE_ROOT.rglob("*.html"))
+    if path not in _EXCLUDED_TEMPLATES
 ]
 _PLAIN_ASSET = re.compile(r'(?:src|href)="/static/[^"]+?\.(?:js|css)(?:["?])')
 
@@ -117,25 +110,15 @@ def _plain_asset_offenders(paths) -> list[str]:
     return offenders
 
 
-def test_signed_in_templates_use_static_url_for_scripts_and_styles():
+def test_all_templates_use_static_url_for_scripts_and_styles():
     # A plain /static/ script or style address can serve a stale cached
-    # copy. Every such address in a signed-in template must go through
-    # static_url(...), which adds the content code. Icons and images
-    # are not scripts or styles, so plain addresses for them are fine.
-    offenders = _plain_asset_offenders(_SIGNED_IN_TEMPLATES)
+    # copy. Every such address in every template must go through
+    # static_url(...), which adds the content code. A new template is
+    # covered at once; it needs no entry in a list here. Icons and
+    # images are not scripts or styles, so plain addresses for them are
+    # fine. Only offline.html is out (see _EXCLUDED_TEMPLATES above).
+    offenders = _plain_asset_offenders(_ALL_TEMPLATES)
     assert not offenders, (
-        "Signed-in templates must load scripts and styles via static_url(...). "
-        "Plain /static/ addresses found:\n" + "\n".join(offenders)
-    )
-
-
-def test_public_templates_use_static_url_for_scripts_and_styles():
-    # Same rule for the public pages: marketing base, home, footer,
-    # login, register, pricing, legal and invite templates. The home
-    # page and the pricing page extend the marketing base, so their
-    # style and script addresses live there. Icons stay plain.
-    offenders = _plain_asset_offenders(_PUBLIC_TEMPLATES)
-    assert not offenders, (
-        "Public templates must load scripts and styles via static_url(...). "
+        "Templates must load scripts and styles via static_url(...). "
         "Plain /static/ addresses found:\n" + "\n".join(offenders)
     )
