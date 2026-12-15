@@ -15,7 +15,14 @@ from app.schemas import Mt5ProfileCreateRequest
 from app.services.mt5 import Mt5TradingClient
 from app.services.strategy_runtime import live_runtime_update
 from app.services.strategy_configs import StrategyConfigService
-from app.services.tenancy import TenantScope, record_tenant_audit, require_profile_slot, set_database_tenant
+from app.services.tenancy import (
+    TenantScope,
+    record_tenant_audit,
+    require_profile_slot,
+    require_verified_demo_account,
+    set_database_tenant,
+    trade_mode_label,
+)
 
 logger = logging.getLogger("beacon.mt5_profiles")
 
@@ -179,6 +186,18 @@ class Mt5ProfileService:
         self._persist_validation_result(db, profile, validation)
         if not validation["ok"]:
             raise ValueError(f"MT5 profile connection test failed: {validation['error']}")
+        # A blocked demo check above already raised. This read is the
+        # stored-facts check, so activation never relies on memory only.
+        require_verified_demo_account(
+            db,
+            profile.tenant_id,
+            profile,
+            {
+                "trade_mode": profile.verified_trade_mode,
+                "login": profile.verified_login,
+                "server": profile.verified_server,
+            },
+        )
 
         # Activation is durable selection only. A dedicated tenant/profile worker
         # consumes it; API processes never switch a shared MT5 runtime.
@@ -198,7 +217,11 @@ class Mt5ProfileService:
             return None
 
         validation = await self._validate_profile_connection(profile)
-        self._persist_validation_result(db, profile, validation)
+        try:
+            self._persist_validation_result(db, profile, validation)
+        except PermissionError as exc:
+            self.deactivate_profile(db, profile.id, scope=scope, error=str(exc))
+            return None
         if not validation["ok"]:
             self.deactivate_profile(db, profile.id, scope=scope, error=validation["error"])
             return None
@@ -227,6 +250,12 @@ class Mt5ProfileService:
                 "account": {
                     "equity": float(account.get("equity") or 0.0),
                     "balance": float(account.get("balance") or 0.0),
+                    "trade_mode": account.get("trade_mode"),
+                    "trade_mode_label": trade_mode_label(
+                        int(account["trade_mode"]) if account.get("trade_mode") is not None else None
+                    ),
+                    "login": account.get("login"),
+                    "server": account.get("server"),
                 },
                 "active_positions": active_positions,
                 "server": payload.server.strip(),
@@ -243,7 +272,10 @@ class Mt5ProfileService:
     async def test_saved_profile(self, db: Session, profile_id: int, scope: TenantScope) -> dict[str, Any]:
         profile = self.get_profile(db, profile_id, scope)
         validation = await self._validate_profile_connection(profile)
-        self._persist_validation_result(db, profile, validation)
+        try:
+            self._persist_validation_result(db, profile, validation)
+        except PermissionError as exc:
+            return {"ok": False, "error": str(exc), "profile": self._serialize_profile(profile)}
         response: dict[str, Any] = {
             "ok": validation["ok"],
             "profile": self._serialize_profile(profile),
@@ -371,6 +403,17 @@ class Mt5ProfileService:
                 "account": {
                     "equity": float(account.get("equity") or 0.0),
                     "balance": float(account.get("balance") or 0.0),
+                    "trade_mode": account.get("trade_mode"),
+                    "trade_mode_label": trade_mode_label(
+                        int(account["trade_mode"]) if account.get("trade_mode") is not None else None
+                    ),
+                    "login": account.get("login"),
+                    "server": account.get("server"),
+                },
+                "verified": {
+                    "trade_mode": account.get("trade_mode"),
+                    "login": account.get("login"),
+                    "server": account.get("server"),
                 },
                 "active_positions": active_positions,
                 "error": None,
@@ -395,6 +438,23 @@ class Mt5ProfileService:
         return "MT5 connection test failed."
 
     def _persist_validation_result(self, db: Session, profile: Mt5Profile, validation: dict[str, Any]) -> None:
+        if validation.get("ok"):
+            proven = validation.get("verified") or (validation.get("account") or {})
+            # The demo-account gate runs here, so every path that saves a
+            # validation result (test, activate, apply-if-valid) is gated.
+            require_verified_demo_account(db, profile.tenant_id, profile, proven)
+            mode = proven.get("trade_mode")
+            try:
+                profile.verified_trade_mode = int(mode) if mode is not None else None
+            except (TypeError, ValueError):
+                profile.verified_trade_mode = None
+            login = proven.get("login")
+            try:
+                profile.verified_login = int(login) if login is not None else None
+            except (TypeError, ValueError):
+                profile.verified_login = None
+            server = proven.get("server")
+            profile.verified_server = str(server).strip()[:100] if server else None
         validated_at = datetime.now(UTC)
         profile.last_connection_ok = bool(validation["ok"])
         profile.last_connection_error = None if validation["ok"] else str(validation["error"] or "Connection test failed")[:255]
@@ -518,6 +578,10 @@ class Mt5ProfileService:
             "last_connection_ok": profile.last_connection_ok,
             "last_connection_error": profile.last_connection_error,
             "last_validated_at": profile.last_validated_at.isoformat() if profile.last_validated_at else None,
+            "verified_trade_mode": profile.verified_trade_mode,
+            "verified_trade_mode_label": trade_mode_label(profile.verified_trade_mode),
+            "verified_login": profile.verified_login,
+            "verified_server": profile.verified_server,
             "created_at": profile.created_at.isoformat() if profile.created_at else None,
             "updated_at": profile.updated_at.isoformat() if profile.updated_at else None,
         }

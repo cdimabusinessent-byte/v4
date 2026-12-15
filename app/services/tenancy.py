@@ -157,6 +157,51 @@ def require_worker_slot(db: Session, scope: TenantScope, profile_id: int) -> Non
         raise PermissionError("Active worker quota reached for this tenant.")
 
 
+
+# MT5 reports the account kind as one number: 0 demo, 1 contest, 2 real.
+# The free (PAPER) plan may use demo accounts only (TODO item 18).
+MT5_TRADE_MODE_DEMO = 0
+MT5_TRADE_MODE_CONTEST = 1
+MT5_TRADE_MODE_REAL = 2
+
+
+def trade_mode_label(mode: int | None) -> str:
+    """Return a plain name for an MT5 account kind number."""
+    if mode == MT5_TRADE_MODE_DEMO:
+        return "demo"
+    if mode == MT5_TRADE_MODE_CONTEST:
+        return "contest"
+    if mode == MT5_TRADE_MODE_REAL:
+        return "real"
+    return "unknown"
+
+
+def require_verified_demo_account(
+    db: Session, tenant_id: str, profile: Any, account: dict[str, Any] | None
+) -> None:
+    """Block a non-demo account for a tenant without live execution.
+
+    The account facts must come from the terminal login (`account` is the
+    MT5 account info dict), never from a form field. A tenant with live
+    execution in its plan is never blocked here. A tenant with no
+    entitlement row predates entitlements and is not blocked.
+    """
+    entitlement = db.get(TenantEntitlement, tenant_id)
+    if entitlement is None or entitlement.live_execution_allowed:
+        return
+    mode = (account or {}).get("trade_mode")
+    login = (account or {}).get("login")
+    server = (account or {}).get("server")
+    if mode is None or login is None or not server:
+        raise PermissionError("The MT5 account kind is not proven. The free plan allows demo accounts only.")
+    try:
+        mode_number = int(mode)
+    except (TypeError, ValueError):
+        mode_number = -1
+    if mode_number != MT5_TRADE_MODE_DEMO:
+        raise PermissionError("The free plan allows demo accounts only.")
+    if int(profile.login) != int(login) or str(profile.server).strip() != str(server).strip():
+        raise PermissionError("The MT5 account login or server does not match this profile. The free plan allows demo accounts only.")
 def require_live_execution(db: Session, tenant_id: str) -> None:
     """Block live execution for a tenant whose plan does not allow it.
 

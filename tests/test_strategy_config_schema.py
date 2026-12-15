@@ -24,7 +24,7 @@ from app.services.rls_manifest import RLS_TENANT_TABLES
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 PREVIOUS_REVISION = "20261214_000033_global_tables_rls"
-HEAD_REVISION = "20261215_000037_tenant_strategy_scorecards"
+HEAD_REVISION = "20261215_000038_mt5_profile_verified_account"
 
 
 @pytest.fixture()

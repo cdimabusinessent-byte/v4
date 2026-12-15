@@ -20,7 +20,12 @@ from app.services.strategy_attribution import StrategyAttributionService
 from app.services.trade_accounting import TradeAccountingService
 from app.services.execution_costs import ExecutionCostService
 from app.services.mt5_workers import Mt5WorkerLeaseService
-from app.services.tenancy import TenantScope, require_live_execution, set_database_tenant
+from app.services.tenancy import (
+    TenantScope,
+    require_live_execution,
+    require_verified_demo_account,
+    set_database_tenant,
+)
 
 
 class Mt5ExecutionService:
@@ -396,6 +401,29 @@ class Mt5ExecutionService:
                 self.fail_job(db, job, str(exc))
                 return {"status": "FAILED", "error": str(exc), "client_order_id": job.client_order_id}
 
+        # Demo-account gate on the stored proven facts (item 18). A free
+        # (PAPER) plan tenant may send orders only from a proven demo
+        # account. This check needs no broker call, so it runs before
+        # the order path; the fresh terminal check below runs again
+        # right before the order sends.
+        worker_profile = None
+        if profile_service is not None and hasattr(profile_service, "get_profile"):
+            worker_profile = profile_service.get_profile(db, profile_id, scope)
+            try:
+                require_verified_demo_account(
+                    db,
+                    scope.tenant_id,
+                    worker_profile,
+                    {
+                        "trade_mode": worker_profile.verified_trade_mode,
+                        "login": worker_profile.verified_login,
+                        "server": worker_profile.verified_server,
+                    },
+                )
+            except PermissionError as exc:
+                self.fail_job(db, job, str(exc))
+                return {"status": "FAILED", "error": str(exc), "client_order_id": job.client_order_id}
+
         if profile_service is not None:
             active_profile = profile_service.get_active_profile(db, scope)
             if active_profile is not None:
@@ -408,6 +436,35 @@ class Mt5ExecutionService:
         client = self.mt5_client_factory(runtime_settings)
         max_attempts = max(1, int(getattr(runtime_settings, "mt5_operation_max_retries", 0) or 0) + 1)
         backoff_seconds = max(0.0, float(getattr(runtime_settings, "mt5_operation_retry_backoff_seconds", 0.0) or 0.0))
+
+        # Fresh terminal check: prove the account kind again right before
+        # the order sends, so a changed login, server, or account kind
+        # stops the job even if the stored facts still look clean.
+        if worker_profile is not None:
+            try:
+                fresh_account = await client.get_account_info()
+            except Exception as exc:
+                error = f"MT5 account check failed before order: {exc}"
+                self.fail_job(db, job, error)
+                return {"status": "FAILED", "error": error, "client_order_id": job.client_order_id}
+            try:
+                require_verified_demo_account(db, scope.tenant_id, worker_profile, fresh_account)
+            except PermissionError as exc:
+                self.fail_job(db, job, str(exc))
+                return {"status": "FAILED", "error": str(exc), "client_order_id": job.client_order_id}
+            # Refresh the stored facts from this proven login.
+            try:
+                worker_profile.verified_trade_mode = int(fresh_account["trade_mode"])
+            except (KeyError, TypeError, ValueError):
+                pass
+            try:
+                worker_profile.verified_login = int(fresh_account["login"])
+            except (KeyError, TypeError, ValueError):
+                pass
+            if fresh_account.get("server"):
+                worker_profile.verified_server = str(fresh_account["server"]).strip()[:100]
+            db.add(worker_profile)
+            db.commit()
 
         for attempt in range(1, max_attempts + 1):
             self._heartbeat_claim(db, job)

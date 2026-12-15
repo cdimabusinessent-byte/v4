@@ -46,6 +46,11 @@ class Mt5Profile(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     last_connection_ok: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     last_connection_error: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Proven by a successful terminal login only (TODO item 18). MT5 reports
+    # the account kind as one number: 0 demo, 1 contest, 2 real.
+    verified_trade_mode: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    verified_login: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    verified_server: Mapped[str | None] = mapped_column(String(100), nullable=True)
     last_validated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True

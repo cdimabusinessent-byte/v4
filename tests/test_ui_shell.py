@@ -27,7 +27,13 @@ class FakeMt5Client:
         pass
 
     async def get_account_info(self) -> dict:
-        return {"equity": 1000.0, "balance": 1000.0}
+        return {
+            "equity": 1000.0,
+            "balance": 1000.0,
+            "trade_mode": 0,
+            "login": 12345,
+            "server": "Broker-Demo",
+        }
 
     async def get_active_positions_count(self) -> int:
         return 0
