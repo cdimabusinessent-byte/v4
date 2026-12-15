@@ -77,6 +77,20 @@
   form?.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (busy) return;
+    // The form has novalidate: the browser does not block the submit
+    // event or show its own bubbles. Check each field here so every
+    // failure lands in the result box above the button.
+    const checks = [
+      [emailInput, "Enter a valid email address."],
+      [passwordInput, "Enter your password."],
+    ];
+    for (const [input, message] of checks) {
+      if (input && !input.checkValidity()) {
+        say(message, true);
+        input.focus();
+        return;
+      }
+    }
     if (step === 0) {
       setBusy(true);
       try {
