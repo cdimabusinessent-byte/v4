@@ -4,7 +4,7 @@
 {% set score = strategy.latest_scorecard %}
 <section class="hero">
   <div class="hero-copy">
-    <div class="eyebrow"><a class="breadcrumb-link" href="/ui/strategies">Strategies</a> </div>
+    <div class="eyebrow"><a class="breadcrumb-link" href="/ui/strategies">Strategies</a> / {{ strategy.display_name }}</div>
     <h1>{{ strategy.display_name }}</h1>
     <p>{{ strategy.hypothesis }}</p>
     <div class="hero-chips">
@@ -24,7 +24,7 @@
     <dl class="hero-facts">
       <div><dt>Evidence stage</dt><dd>{{ score.evaluation_stage if score.evaluation_stage is defined else score.status|replace('_',' ') }}</dd></div>
       <div><dt>Sample</dt><dd>{{ score.sample_size }} obs</dd></div>
-      <div><dt>Gate</dt><dd>{{ 'Passed' if activation_ready else 'Evidence' }}</dd></div>
+      <div><dt>Gate</dt><dd>{{ 'Passed' if activation_ready else 'Not yet' }}</dd></div>
     </dl>
   </aside>
 </section>
@@ -32,15 +32,15 @@
   <article class="metric-card">
     <div class="metric-label">Evidence stage</div>
     <div class="metric-value">{{ score.evaluation_stage if score.evaluation_stage is defined else score.status|replace('_',' ') }}</div>
-    <div class="metric-meta">{{ score.sample_size }} observations</div>
+    <div class="metric-meta">{{ score.sample_size }} tests</div>
   </article>
   <article class="metric-card">
-    <div class="metric-label">Standalone expectancy</div>
+    <div class="metric-label">Expected result on its own</div>
     <div class="metric-value">{{ score.expectancy if score.expectancy is defined else 'Unavailable' }}</div>
     
   </article>
   <article class="metric-card">
-    <div class="metric-label">Portfolio contribution</div>
+    <div class="metric-label">Effect on your portfolio</div>
     <div class="metric-value">{% if score.improves_portfolio is defined and score.improves_portfolio is not none %}{{ 'Improves' if score.improves_portfolio else 'Harms' }}{% else %}Not evaluated{% endif %}</div>
     <div class="metric-meta">Correlation {{ score.correlation_to_portfolio if score.correlation_to_portfolio is defined and score.correlation_to_portfolio is not none else 'unavailable' }}</div>
   </article>
@@ -54,8 +54,8 @@
   <article class="panel">
     <header class="panel-header"><div><h2 class="panel-title">Setup</h2></div></header>
     <div class="panel-body stack">
-      <div><strong>Supported timeframes</strong><p>{{ strategy.supported_timeframes|join(', ') or 'Not declared' }}</p></div>
-      <div><strong>Suitable regimes</strong><p>{{ strategy.suitable_regimes|join(', ') or 'Not declared' }}</p></div>
+      <div><strong>Timeframes it uses</strong><p>{{ strategy.supported_timeframes|join(', ') or 'Not declared' }}</p></div>
+      <div><strong>Market conditions it needs</strong><p>{{ strategy.suitable_regimes|join(', ') or 'Not declared' }}</p></div>
       <div><strong>Signal state</strong><p>{{ 'Enabled' if strategy.enabled_for_signals else 'Disabled' }} · {{ strategy.status_reason }}</p></div>
     </div>
   </article>
@@ -63,9 +63,9 @@
     <header class="panel-header"><div><h2 class="panel-title">Lifecycle readiness checklist</h2></div></header>
     <div class="panel-body">
       <ul class="attention-list">
-        <li class="attention-item"><span class="badge badge--{{ 'healthy' if score.sample_size else 'warning' }}">Sample</span><span>{{ score.sample_size }} measured observations.</span></li>
-        <li class="attention-item"><span class="badge badge--{{ 'healthy' if score.improves_portfolio is defined and score.improves_portfolio is sameas true else 'warning' }}">Portfolio</span><span>Positive marginal contribution {{ 'demonstrated' if score.improves_portfolio is defined and score.improves_portfolio is sameas true else 'not demonstrated' }}.</span></li>
-        {% for stage in missing_activation_evidence %}<li class="attention-item" data-severity="WARNING"><span class="badge badge--warning">Missing</span><span>{{ stage|replace('_',' ') }} scorecard required.</span></li>{% endfor %}
+        <li class="attention-item"><span class="badge badge--{{ 'healthy' if score.sample_size else 'warning' }}">Sample</span><span>{{ score.sample_size }} tests.</span></li>
+        <li class="attention-item"><span class="badge badge--{{ 'healthy' if score.improves_portfolio is defined and score.improves_portfolio is sameas true else 'warning' }}">Portfolio</span><span>Helps your portfolio: {{ 'yes' if score.improves_portfolio is defined and score.improves_portfolio is sameas true else 'not yet shown' }}.</span></li>
+        {% for stage in missing_activation_evidence %}<li class="attention-item" data-severity="WARNING"><span class="badge badge--warning">Missing</span><span>{{ stage|replace('_',' ') }} result required.</span></li>{% endfor %}
       </ul>
     </div>
   </article>
@@ -76,7 +76,7 @@
     <table class="data-table">
       <thead><tr><th>Return</th><th>Sharpe</th><th>Drawdown</th><th>Costs</th><th>Correlation</th><th>Marginal Sharpe</th><th>Marginal drawdown</th></tr></thead>
       <tbody><tr>
-        <td>{{ score.total_return_pct if score.total_return_pct is defined else 'Insufficient evidence' }}</td>
+        <td>{{ score.total_return_pct if score.total_return_pct is defined else 'Not enough tests yet' }}</td>
         <td>{{ score.sharpe_ratio if score.sharpe_ratio is defined else '—' }}</td>
         <td>{{ score.max_drawdown_pct if score.max_drawdown_pct is defined else '—' }}</td>
         <td>{{ score.transaction_costs if score.transaction_costs is defined else '—' }}</td>

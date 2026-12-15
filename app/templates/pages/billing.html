@@ -14,7 +14,6 @@
     <div class="panel-body stack">
       <div><span class="muted">Plan</span><div class="metric-value">{{ plan.plan.name }}</div></div>
       <div><span class="muted">Price</span><div>{{ ('$%.2f'|format(plan.plan.price_cents / 100)) if plan.plan.price_cents else 'Free' }} per {{ plan.plan.interval|lower }}</div></div>
-      <div><span class="muted">Granted by</span><div>{{ 'Subscription' if plan.source == 'PLAN' else plan.source|replace('_', ' ')|title }}</div></div>
       <div><span class="muted">Seats</span><div>{{ plan.subscription.seats if plan.subscription else 1 }}</div></div>
     </div>
   </article>
