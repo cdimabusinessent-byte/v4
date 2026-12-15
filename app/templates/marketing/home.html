@@ -41,11 +41,6 @@
         </li>
       </ul>
 
-      <ul class="hero-chips-m" aria-label="How Beacon protects a trading operation">
-        <li>Paper first</li>
-        <li>Exits stay open</li>
-        <li>Workspaces stay separate</li>
-      </ul>
     </div>
 
     <div class="dash reveal reveal--2" aria-label="Illustrative Beacon dashboard preview">
@@ -336,7 +331,7 @@
             <div class="wf-bar"><span class="wf-bar__fill" style="height:66%"></span><span class="wf-bar__label">W5</span></div>
             <div class="wf-bar"><span class="wf-bar__fill" style="height:92%"></span><span class="wf-bar__label">W6</span></div>
           </div>
-          <p class="chart-footnote">Each window is tested on data the strategy has not seen, then the window moves forward.</p>
+          
         </div>
 
         <div class="chart-card">
@@ -357,7 +352,7 @@
             <path d="M0 28 L70 34 L140 30 L210 58 L280 96 L350 72 L420 44 L490 36 L560 32" fill="none" stroke="#ff9d9d" stroke-width="2" stroke-linecap="round"/>
             <text x="252" y="124" fill="#ff9d9d" font-size="11" font-family="monospace">&minus;6.8%</text>
           </svg>
-          <p class="chart-footnote">Drawdown shows how far a value can fall from its highest point before it recovers.</p>
+          
         </div>
       </div>
 
@@ -371,7 +366,7 @@
             <div class="alloc__row"><span class="alloc__name">Mean rev.</span><span class="alloc__bar"><span class="alloc__fill alloc__fill--2" style="width:31%"></span></span><span class="alloc__pct">+31%</span></div>
             <div class="alloc__row"><span class="alloc__name">Momentum</span><span class="alloc__bar"><span class="alloc__fill alloc__fill--3" style="width:25%"></span></span><span class="alloc__pct">+25%</span></div>
           </div>
-          <p class="chart-footnote">Share of total portfolio contribution in this illustration.</p>
+          
         </div>
       </div>
 
@@ -444,7 +439,7 @@
           </li>
         </ul>
 
-        <p class="halt-panel__note">The halt blocks new entries only. You can still manage open positions. You can still close them and run exits.</p>
+        
 
         <div class="halt-controls" aria-hidden="true">
           <span class="halt-button">Emergency halt</span>
@@ -521,7 +516,7 @@
           </li>
           <li>
             <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="7" height="16" rx="1.5"/><rect x="13.5" y="4" width="7" height="16" rx="1.5"/></svg></span>
-            <span><strong>Separated web and execution responsibilities.</strong>The web application does research and risk checks. The worker does execution. The browser never places orders with a broker.</span>
+            <span><strong>Separated web and execution responsibilities.</strong>Research and risk checks run in Beacon. The worker places orders. Your browser never talks to your broker.</span>
           </li>
           <li>
             <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m5 4 14 8-14 8V4Z"/></svg></span>
@@ -555,7 +550,6 @@
         <span class="dash-head__tag">Illustrative</span>
       </div>
 
-      <p class="team-panel__intro">Each workspace keeps its own team and work. People in one workspace cannot see the work of another.</p>
 
       <ul class="risk-list team-roles">
         <li>

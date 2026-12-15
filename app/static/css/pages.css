@@ -128,11 +128,6 @@
 .auth-brand h1 { max-width: 12ch; margin: 14px 0 0; font-size: clamp(32px, 4.6vw, 56px); font-weight: 700; line-height: 1.02; letter-spacing: -.045em; }
 .auth-brand h1 em { font-style: normal; background: var(--grad-brand); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .auth-lede { max-width: 46ch; margin: 16px 0 0; color: var(--text-muted); font-size: 14px; }
-.auth-points { display: grid; gap: 10px; margin: 30px 0 0; padding: 0; list-style: none; max-width: 430px; }
-.auth-points li { display: grid; grid-template-columns: auto 1fr; align-items: start; gap: 11px; padding: 11px 13px; background: rgba(10, 18, 32, .7); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 12.5px; color: var(--text-muted); }
-.auth-points strong { display: block; color: var(--text); font-size: 12.5px; font-weight: 650; margin-bottom: 2px; }
-.auth-points svg { width: 17px; height: 17px; color: var(--blue); margin-top: 1px; }
-.auth-foot { display: flex; flex-wrap: wrap; gap: 8px; }
 .auth-panel { display: grid; place-items: center; padding: clamp(24px, 4vw, 56px); }
 .auth-card { width: min(420px, 100%); padding: clamp(22px, 3vw, 32px); background: linear-gradient(180deg, rgba(255, 255, 255, .045), rgba(255, 255, 255, 0) 50%), var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-xl); box-shadow: var(--shadow-lg); }
 .auth-card h2 { margin: 8px 0 0; font-size: 24px; font-weight: 700; letter-spacing: -.025em; }
@@ -147,7 +142,6 @@
   .auth-shell { grid-template-columns: 1fr; }
   .auth-brand { border-right: 0; border-bottom: 1px solid var(--border); padding-bottom: 32px; }
   .auth-brand h1 { max-width: none; font-size: clamp(30px, 8vw, 44px); }
-  .auth-points { display: none; }
   .auth-panel { place-items: start center; padding-top: 32px; }
 }
 

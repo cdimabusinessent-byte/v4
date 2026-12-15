@@ -4,7 +4,7 @@
 {% set score = strategy.latest_scorecard %}
 <section class="hero">
   <div class="hero-copy">
-    <div class="eyebrow"><a class="breadcrumb-link" href="/ui/strategies">Strategies</a> / Strategy evidence workspace</div>
+    <div class="eyebrow"><a class="breadcrumb-link" href="/ui/strategies">Strategies</a> </div>
     <h1>{{ strategy.display_name }}</h1>
     <p>{{ strategy.hypothesis }}</p>
     <div class="hero-chips">
@@ -32,12 +32,12 @@
   <article class="metric-card">
     <div class="metric-label">Evidence stage</div>
     <div class="metric-value">{{ score.evaluation_stage if score.evaluation_stage is defined else score.status|replace('_',' ') }}</div>
-    <div class="metric-meta">Sample {{ score.sample_size }}</div>
+    <div class="metric-meta">{{ score.sample_size }} observations</div>
   </article>
   <article class="metric-card">
     <div class="metric-label">Standalone expectancy</div>
     <div class="metric-value">{{ score.expectancy if score.expectancy is defined else 'Unavailable' }}</div>
-    <div class="metric-meta">After disclosed transaction costs</div>
+    
   </article>
   <article class="metric-card">
     <div class="metric-label">Portfolio contribution</div>
@@ -47,12 +47,12 @@
   <article class="metric-card">
     <div class="metric-label">Activation readiness</div>
     <div class="metric-value">{{ 'Ready' if activation_ready else 'Blocked' }}</div>
-    <div class="metric-meta">Backend prerequisites govern transitions</div>
+    
   </article>
 </section>
 <section class="workspace-grid">
   <article class="panel">
-    <header class="panel-header"><div><h2 class="panel-title">Mandate</h2><div class="panel-subtitle">Declared operating scope for this strategy.</div></div></header>
+    <header class="panel-header"><div><h2 class="panel-title">Setup</h2></div></header>
     <div class="panel-body stack">
       <div><strong>Supported timeframes</strong><p>{{ strategy.supported_timeframes|join(', ') or 'Not declared' }}</p></div>
       <div><strong>Suitable regimes</strong><p>{{ strategy.suitable_regimes|join(', ') or 'Not declared' }}</p></div>
@@ -60,7 +60,7 @@
     </div>
   </article>
   <article class="panel">
-    <header class="panel-header"><div><h2 class="panel-title">Lifecycle readiness checklist</h2><div class="panel-subtitle">No transition control is rendered while evidence is incomplete.</div></div></header>
+    <header class="panel-header"><div><h2 class="panel-title">Lifecycle readiness checklist</h2></div></header>
     <div class="panel-body">
       <ul class="attention-list">
         <li class="attention-item"><span class="badge badge--{{ 'healthy' if score.sample_size else 'warning' }}">Sample</span><span>{{ score.sample_size }} measured observations.</span></li>
@@ -71,7 +71,7 @@
   </article>
 </section>
 <section class="panel">
-  <header class="panel-header"><div><h2 class="panel-title">Standalone versus portfolio evidence</h2><div class="panel-subtitle">A profitable strategy may still be rejected when correlated exposure harms the portfolio.</div></div><span class="panel-tag">Tenant evidence</span></header>
+  <header class="panel-header"><div><h2 class="panel-title">Standalone versus portfolio evidence</h2><div class="panel-subtitle">A profitable strategy can still be rejected if it adds too much shared risk.</div></div></header>
   <div class="table-shell">
     <table class="data-table">
       <thead><tr><th>Return</th><th>Sharpe</th><th>Drawdown</th><th>Costs</th><th>Correlation</th><th>Marginal Sharpe</th><th>Marginal drawdown</th></tr></thead>

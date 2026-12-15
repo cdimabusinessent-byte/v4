@@ -3,16 +3,14 @@
 {% block content %}
 <header class="page-heading">
   <div>
-    <div class="eyebrow">Membership</div>
     <h1>Plan and usage</h1>
-    <p>Your plan decides which workspaces act and which stay locked. Reads and exits always stay open.</p>
   </div>
   <span class="badge badge--{{ 'healthy' if plan.status == 'ACTIVE' else 'warning' }}">{{ plan.status|replace('_', ' ') }}</span>
 </header>
 
 <section class="grid grid--3">
   <article class="panel">
-    <header class="panel-header"><div><h2 class="panel-title">Current plan</h2><div class="panel-subtitle">Set by your subscription.</div></div></header>
+    <header class="panel-header"><div><h2 class="panel-title">Current plan</h2></div></header>
     <div class="panel-body stack">
       <div><span class="muted">Plan</span><div class="metric-value">{{ plan.plan.name }}</div></div>
       <div><span class="muted">Price</span><div>{{ ('$%.2f'|format(plan.plan.price_cents / 100)) if plan.plan.price_cents else 'Free' }} per {{ plan.plan.interval|lower }}</div></div>
@@ -22,7 +20,7 @@
   </article>
 
   <article class="panel">
-    <header class="panel-header"><div><h2 class="panel-title">Renewal</h2><div class="panel-subtitle">Money is handled by the payment provider, not here.</div></div></header>
+    <header class="panel-header"><div><h2 class="panel-title">Renewal</h2></div></header>
     <div class="panel-body stack">
       {% if plan.subscription and plan.subscription.trial_ends_at %}
       <div><span class="muted">Trial ends</span><div>{{ plan.subscription.trial_ends_at[:10] }}</div></div>
@@ -33,7 +31,6 @@
       <div><span class="muted">Renewal</span><div>The free plan does not expire.</div></div>
       {% endif %}
       {% if providers.enabled %}
-      <p class="muted">Card and wallet details stay at the payment provider. Beacon keeps only the plan state and a copy of each invoice.</p>
       <div class="button-row">
         <button class="btn" type="button" id="billing-portal">Manage payment and invoices</button>
       </div>
@@ -44,7 +41,7 @@
   </article>
 
   <article class="panel">
-    <header class="panel-header"><div><h2 class="panel-title">Research runs this month</h2><div class="panel-subtitle">Counted by the server.</div></div></header>
+    <header class="panel-header"><div><h2 class="panel-title">Research runs this month</h2></div></header>
     <div class="panel-body stack">
       <div class="metric-value">{{ usage.used }} <span class="muted">of</span> {{ usage.limit if usage.limit else 'no limit' }}</div>
       {% if usage.limit %}
@@ -94,7 +91,7 @@
 </section>
 
 <section class="panel">
-  <header class="panel-header"><div><h2 class="panel-title">Invoices</h2><div class="panel-subtitle">A copy of the provider's invoices. The provider stays the source of truth.</div></div></header>
+  <header class="panel-header"><div><h2 class="panel-title">Invoices</h2></div></header>
   {% if billing.invoices %}
   <div class="table-shell">
     <table class="data-table">
@@ -122,7 +119,7 @@
 </section>
 
 <section class="panel">
-  <header class="panel-header"><div><h2 class="panel-title">What your plan includes</h2><div class="panel-subtitle">Locked features stay visible and name the plan that unlocks them.</div></div><a href="/pricing">Compare plans</a></header>
+  <header class="panel-header"><div><h2 class="panel-title">What your plan includes</h2></div><a href="/pricing">Compare plans</a></header>
   <div class="table-shell">
     <table class="data-table">
       <thead><tr><th>Feature</th><th>Status</th><th>Unlocked by</th></tr></thead>
@@ -141,7 +138,7 @@
 </section>
 
 <section class="panel">
-  <header class="panel-header"><div><h2 class="panel-title">All plans</h2><div class="panel-subtitle">Launch prices. Tax is shown at checkout.</div></div></header>
+  <header class="panel-header"><div><h2 class="panel-title">All plans</h2><div class="panel-subtitle">Tax is shown at checkout.</div></div></header>
   <div class="table-shell">
     <table class="data-table">
       <thead><tr><th>Plan</th><th>Price</th><th>Profiles</th><th>Live workers</th><th>Members</th><th>Research runs</th></tr></thead>

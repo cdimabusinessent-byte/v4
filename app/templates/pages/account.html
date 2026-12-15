@@ -1,14 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Account · {{ settings.app_name }}{% endblock %}
 {% block content %}
-<header class="page-heading"><div><div class="eyebrow">Account</div><h1>Account, keys and notices</h1><p>Your keys and notices belong to you and this workspace only.</p></div></header>
-<section class="panel"><header class="panel-header"><div><h2 class="panel-title">Welcome steps</h2><div class="panel-subtitle">Do these in order. Nothing here places a trade.</div></div></header><div class="panel-body"><ol class="attention-list">
+<header class="page-heading"><div><h1>Account, keys and notices</h1></div></header>
+<section class="panel"><header class="panel-header"><div><h2 class="panel-title">Welcome steps</h2></div></header><div class="panel-body"><ol class="attention-list">
 <li class="attention-item"><span class="badge badge--info">1</span><span>Save your MT5 profile in <a href="/ui/administration">Administration</a>.</span></li>
 <li class="attention-item"><span class="badge badge--info">2</span><span>Check your <a href="/ui/billing">plan and usage</a>. Reads and exits stay open on every plan.</span></li>
 <li class="attention-item"><span class="badge badge--info">3</span><span>Invite your team from <a href="/ui/members">Members</a> if your plan allows seats.</span></li>
 <li class="attention-item"><span class="badge badge--info">4</span><span>Run paper first from the <a href="/ui/command-center">Command Center</a>. Live stays off until you arm it.</span></li>
 </ol></div></section>
-<section class="panel"><header class="panel-header"><div><h2 class="panel-title\">Personal API keys</h2><div class="panel-subtitle">Desk and Enterprise only. A key is shown once. Beacon stores only a hash.</div></div><span class="badge badge--{{ 'healthy' if has_api_access else 'info' }}">{{ 'Included' if has_api_access else 'Locked' }}</span></header>
+<section class="panel"><header class="panel-header"><div><h2 class="panel-title\">Personal API keys</h2><div class="panel-subtitle">Desk and Enterprise only. A key is shown once.</div></div><span class="badge badge--{{ 'healthy' if has_api_access else 'info' }}">{{ 'Included' if has_api_access else 'Locked' }}</span></header>
 <div class="panel-body stack">
 {% if has_api_access %}
 <div class="button-row"><input class="input" id="api-key-label" placeholder="Key label, for example My laptop" maxlength="120"><button class="btn btn--primary" type="button" id="api-key-create">Create key</button></div>
@@ -18,12 +18,12 @@
 {% for item in api_keys %}<tr><td>{{ item.label }}</td><td class="mono">{{ item.key_prefix }}…</td><td><span class="badge badge--{{ 'healthy' if item.status == 'ACTIVE' else 'info' }}">{{ item.status|title }}</span></td><td>{{ item.created_at[:10] if item.created_at else '—' }}</td><td>{{ item.last_used_at[:10] if item.last_used_at else 'Never' }}</td><td>{% if item.status == 'ACTIVE' %}<button class="btn" type="button" data-api-key-revoke="{{ item.id }}">Revoke</button>{% endif %}</td></tr>{% endfor %}
 </tbody></table></div>{% else %}<p class="muted">No keys yet.{% if has_api_access %} Create one above.{% endif %}</p>{% endif %}
 </div></section>
-<section class="panel"><header class="panel-header"><div><h2 class="panel-title">Notices</h2><div class="panel-subtitle">Payment problems, trial ends and privacy results land here.</div></div><span class="badge badge--{{ 'warning' if notices.unread_count else 'info' }}">{{ notices.unread_count }} unread</span></header>
+<section class="panel"><header class="panel-header"><div><h2 class="panel-title">Notices</h2><div class="panel-subtitle">Payment problems and trial ends show here.</div></div><span class="badge badge--{{ 'warning' if notices.unread_count else 'info' }}">{{ notices.unread_count }} unread</span></header>
 <div class="panel-body stack">
 <div class="button-row"><button class="btn" type="button" id="notices-read-all">Mark all read</button></div>
 <div class="result-panel" id="notice-result" role="status" aria-live="polite"></div>
 {% if notices.notifications %}<ul class="attention-list">{% for item in notices.notifications %}<li class="attention-item"><span class="badge badge--{{ 'warning' if not item.is_read else 'info' }}">{{ 'New' if not item.is_read else 'Read' }}</span><span><strong>{{ item.title }}</strong><br>{{ item.body }}<br><span class="muted">{{ item.kind }} · {{ item.created_at[:10] if item.created_at else '—' }}</span></span>{% if not item.is_read %}<button class="btn" type="button" data-notice-read="{{ item.id }}">Mark read</button>{% endif %}</li>{% endfor %}</ul>{% else %}<p class="muted">No notices yet.</p>{% endif %}
 </div></section>
-<section class="panel"><header class="panel-header"><div><h2 class="panel-title">Privacy</h2><div class="panel-subtitle">Your data, your workspace.</div></div></header><div class="panel-body stack"><p class="muted">Export or deletion requests are handled from your account session. Privacy and terms: <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="/status">Status</a></p></div></section>
+<section class="panel"><header class="panel-header"><div><h2 class="panel-title">Privacy</h2></div></header><div class="panel-body stack"><p class="muted">Privacy and terms: <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="/status">Status</a></p></div></section>
 {% endblock %}
 {% block scripts %}<script src="/static/js/account.js" defer></script>{% endblock %}

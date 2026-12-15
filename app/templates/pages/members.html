@@ -3,15 +3,14 @@
 {% block content %}
 <header class="page-heading">
   <div>
-    <div class="eyebrow">Team</div>
     <h1>Members and seats</h1>
-    <p>One seat per person. An open invite holds a seat until it is accepted, revoked or expires.</p>
+    <p>One seat per person.</p>
   </div>
   <span class="badge badge--info">{{ seats.members }} of {{ seats.limit if seats.limit else 'no limit' }} seats used</span>
 </header>
 
 <section class="panel">
-  <header class="panel-header"><div><h2 class="panel-title">Invite someone</h2><div class="panel-subtitle">The owner and admins can invite. Each invite opens one seat for a week.</div></div></header>
+  <header class="panel-header"><div><h2 class="panel-title">Invite someone</h2><div class="panel-subtitle">Only the owner and admins can invite.</div></div></header>
   <div class="panel-body stack">
     <div class="grid grid--2">
       <label class="field">
@@ -27,7 +26,7 @@
         </select>
       </label>
     </div>
-    <p class="muted">Share the invite link with that person yourself. Send a link is not wired to email yet.</p>
+    <p class="muted">Copy the invite link and send it to that person yourself.</p>
     <div class="button-row">
       <button class="btn btn--primary" type="button" id="member-invite">Create invite</button>
     </div>
@@ -77,7 +76,7 @@
 </section>
 
 <section class="panel">
-  <header class="panel-header"><div><h2 class="panel-title">Open invites</h2><div class="panel-subtitle">An expired or revoked invite cannot be used again.</div></div></header>
+  <header class="panel-header"><div><h2 class="panel-title">Open invites</h2></div></header>
   {% if invites %}
   <div class="table-shell">
     <table class="data-table">
