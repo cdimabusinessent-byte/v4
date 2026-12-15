@@ -2,14 +2,14 @@
 
 The delegated path is ``TradingService.execution``. It builds an
 ``ExecutionService`` and passes the ``TradingService`` itself into it.
-``ExecutionService.execute_buy`` and ``execute_sell`` then call helper
-methods, and each helper calls the ``TradingService`` helper with the
-same name.
+``ExecutionService.execute_buy`` and ``execute_sell`` forward the call
+to ``TradingService._execute_buy`` and ``_execute_sell``. There is one
+copy of the buy and sell logic, in ``TradingService``.
 
 ``TradingService._register_execution_request`` reads the tag from the
-snapshot first, then from settings. The ``Trade`` rows in
-``ExecutionService`` read the tag the same way. These tests prove both
-rows carry the tag through the delegated path.
+snapshot first, then from settings. The ``Trade`` rows read the tag
+the same way. These tests prove both rows carry the tag through the
+delegated path.
 
 The tests use dry-run mode. In dry-run mode the code makes no broker
 call. The stand-in clients fail the test if the code calls them.
