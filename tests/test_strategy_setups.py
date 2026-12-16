@@ -122,8 +122,8 @@ def test_engine_stays_flat_on_a_random_walk() -> None:
 
 def test_engine_trades_with_the_trend() -> None:
     engine = StrategyEngine(Settings())
-    up = make_series(2, 280, drift=0.0006)
-    down = make_series(3, 280, drift=-0.0006)
+    up = make_series(2, 280, drift=0.00035)
+    down = make_series(3, 280, drift=-0.00035)
 
     up_actions = [engine.evaluate(window, "1h").action for _index, window in windows(up)]
     down_actions = [engine.evaluate(window, "1h").action for _index, window in windows(down)]

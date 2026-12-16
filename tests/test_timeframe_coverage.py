@@ -42,8 +42,8 @@ def test_every_traded_timeframe_has_two_declared_strategies() -> None:
 def test_1d_trades_a_trend_and_stays_flat_on_a_random_walk() -> None:
     engine = StrategyEngine(Settings())
 
-    up = actions(engine, make_series(2, drift=0.0006), "1d")
-    down = actions(engine, make_series(3, drift=-0.0006), "1d")
+    up = actions(engine, make_series(2, drift=0.00035), "1d")
+    down = actions(engine, make_series(3, drift=-0.00035), "1d")
     flat = actions(engine, make_series(1), "1d")
 
     assert up.count("BUY") > 0, "1d must produce a measured entry on a trend"

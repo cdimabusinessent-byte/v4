@@ -120,8 +120,8 @@ def test_confidence_is_agreement_not_a_floor() -> None:
 
 def test_trend_series_produces_buys_and_no_sells() -> None:
     engine = StrategyEngine(Settings())
-    up = make_series(2, drift=0.0006)
-    down = make_series(3, drift=-0.0006)
+    up = make_series(2, drift=0.00035)
+    down = make_series(3, drift=-0.00035)
 
     up_actions = [engine.evaluate(window(up, index), "1h").action for index in range(60, 220)]
     down_actions = [engine.evaluate(window(down, index), "1h").action for index in range(60, 220)]

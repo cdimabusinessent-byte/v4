@@ -293,6 +293,9 @@ expectancy also rises, and expectancy cannot be measured here yet.
 | `MIN_EV_BPS` | engine.py | 2.0 | Drops thin edges | Lets thin edges through |
 | `MIN_EV_COST_FRACTION` | engine.py | 0.25 | Wider spreads need much bigger edges | Costs bite harder |
 | `MIN_ADX` | trend_following.py | 25 | Fewer, cleaner trends | Trend trades in chop |
+| `BUY_ADX_MIN` / `BUY_ADX_MAX` | trend_following.py | 25 / 35 | BUY only in moderate trends | BUY in extreme trends (measured: losers) |
+| `BUY_DEPTH_MIN` | trend_following.py | 1.25 | Deeper pullbacks only | Shallow pullbacks (chase) return |
+| `RSI` lower bound (BUY) | trend_following.py | 55 | BUY only with momentum | BUY in weak momentum |
 | `MIN_PULLBACK_ATR` / `MAX_PULLBACK_ATR` | trend_following.py | 0.75 / 3.0 | Waits for deeper pullbacks | Enters shallow pullbacks |
 | `ATR_BUFFER` | breakout.py | 0.1 | Demands a cleaner break | A touch returns |
 | `MIN_VOLUME_Z` | breakout.py | 1.0 | Stronger volume proof | Quiet breaks return |
