@@ -20,9 +20,10 @@ from app.domain.strategy.types import StrategySignal
 # Pullback depth from the 10-bar extreme, in ATR.
 MIN_PULLBACK_ATR = 0.75
 MAX_PULLBACK_ATR = 3.0
-# Side-aware pullback depth bounds (measured on 12 months EURUSDz H1).
-# Deeper pullbacks select better entries; too shallow is a chase.
-BUY_DEPTH_MIN = 1.25
+# Side-aware pullback depth bounds. Reverted the overfit 1.25 floor after
+# pooled 3-window analysis: depth bins are noisy and 1.25-1.5 was the worst
+# bin (-0.077%). Keep the original 0.75 floor (shallow <0.75 loses).
+BUY_DEPTH_MIN = 0.75
 BUY_DEPTH_MAX = 3.0
 SELL_DEPTH_MIN = 1.0
 SELL_DEPTH_MAX = 3.0
@@ -123,12 +124,12 @@ def create_module(parameters: dict[str, float] | None = None) -> CallableStrateg
         else:
             depth_atr = (price - min(lows[-SWING_BARS:])) / atr_abs
 
-        # RSI filter: skip overbought buys / oversold sells, and require some
-        # momentum on the entry side. Measured on 12 months EURUSDz H1: BUY
-        # with RSI >= 55 averages +0.1416% vs +0.1059% for all RSI.
+        # RSI filter: skip overbought buys (>=80) / oversold sells (<=20).
+        # The RSI >= 55 lower bound was removed: pooled 3-window analysis
+        # showed no RSI bin is consistently positive, so the bound overfit.
         _rsi = _safe_rsi(closes, 14)
         rsi_ok = True
-        if side == "up" and (_rsi >= 80.0 or _rsi < 55.0):
+        if side == "up" and _rsi >= 80.0:
             rsi_ok = False
         if side == "down" and _rsi <= 20.0:
             rsi_ok = False
