@@ -2102,7 +2102,7 @@ async def test_run_backtest_returns_metrics() -> None:
 
 
 async def test_run_backtest_honors_market_data_symbol_override() -> None:
-    closes = [100 + index for index in range(120)]
+    closes = [100 + index for index in range(180)]  # 180: one forming candle is dropped (closed-bar rule)
     settings = Settings(
         database_url="sqlite:///:memory:",
         trading_symbol="BTCUSDT",
@@ -2111,7 +2111,7 @@ async def test_run_backtest_honors_market_data_symbol_override() -> None:
     )
     service = TradingService(settings, binance_client=FakeBinanceClient(closes))
 
-    result = await service.run_backtest(history_limit=80, market_data_symbol="EURUSD")
+    result = await service.run_backtest(history_limit=121, market_data_symbol="EURUSD")  # >120: one forming candle is dropped (closed-bar rule)
 
     assert result["market_data_symbol"] == "EURUSD"
     assert result["signal_symbol"] == "BTCUSDT"

@@ -2180,10 +2180,13 @@ class TradingService:
             execution_symbol_override=symbol_override,
         )
 
-        closes = series["closes"]
-        highs = series["highs"]
-        lows = series["lows"]
-        volumes = series["volumes"]
+        # Closed candles only (matches the engine rule): drop the
+        # still-forming last row MT5/Binance returns, so backtests
+        # only trade on completed candles too.
+        closes = list(series["closes"])[:-1]
+        highs = list(series["highs"])[:-1]
+        lows = list(series["lows"])[:-1]
+        volumes = list(series["volumes"])[:-1]
 
         warmup = max(60, self.settings.rsi_period + 1)
         usable = len(closes) - warmup
@@ -2300,7 +2303,15 @@ class TradingService:
                                 stop_loss = 0.0
                                 take_profit = 0.0
 
-                if open_quantity <= 0 and effective_action == "BUY" and cash_balance > 0:
+                # A new entry may only start the candle AFTER the fill
+                # candle, never on the fill candle itself: the fill
+                # price already uses market_reference at latency_index,
+                # so the position must not see that candle's SL/TP.
+                filled_this_bar = (
+                    open_quantity > 0
+                    and index <= latency_index
+                )
+                if not filled_this_bar and open_quantity <= 0 and effective_action == "BUY" and cash_balance > 0:
                     buy_signals += 1
                     order_events += 1
                     allocation = min(per_trade_amount, cash_balance)

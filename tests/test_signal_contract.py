@@ -75,6 +75,11 @@ def test_no_strategy_votes_outside_its_declared_timeframe(timeframe: str) -> Non
                 continue
             assert timeframe in definition["supported_timeframes"], (timeframe, signal.name)
             if definition["suitable_regimes"] != ["all"]:
+                if decision.regime == "balanced" and signal.name == "trend-following":
+                    # Narrow reviewed exception: with a confirmed trend side,
+                    # only trend-following may vote in balanced,
+                    # their modules still enforce their own entry rules.
+                    continue
                 assert decision.regime in definition["suitable_regimes"], (timeframe, signal.name)
 
 

@@ -410,7 +410,7 @@ async def test_golden_backtest_binance_no_trades():
         "strategy_mode", "symbol", "trade_amount", "trust_assessment", "walk_forward",
         "win_rate_pct", "windows", "winning_trades",
     }
-    assert result["candles"] == 140
+    assert result["candles"] == 139  # last (forming) candle dropped, closed-candle rule
     assert result["market_data_provider"] == "binance"
     assert result["market_data_symbol"] == "BTCUSDT"
     assert result["signal_symbol"] == "BTCUSDT"
@@ -440,36 +440,36 @@ async def test_golden_backtest_mt5_seeded_metrics():
 
     result = await service.run_backtest(history_limit=160, market_data_symbol="EURUSD")
 
-    assert result["candles"] == 180
+    assert result["candles"] == 179  # last (forming) candle dropped, closed-candle rule
     assert result["market_data_provider"] == "mt5"
     assert result["market_data_symbol"] == "EURUSD"
     assert result["signal_symbol"] == "EURUSD"
     assert result["execution_symbol"] == "BTCUSDT"
     assert result["initial_balance"] == 1000.0
-    assert result["ending_equity"] == 988.0
-    assert result["net_pnl"] == -12.0
-    assert result["roi_pct"] == -1.2
+    assert result["ending_equity"] == 987.45
+    assert result["net_pnl"] == -12.55
+    assert result["roi_pct"] == -1.25
     assert result["win_rate_pct"] == 0.0
     assert result["winning_trades"] == 0
-    assert result["completed_trades"] == 23
-    assert result["buy_signals"] == 24
-    assert result["sell_signals"] == 23
+    assert result["completed_trades"] == 24
+    assert result["buy_signals"] == 25
+    assert result["sell_signals"] == 24
     assert result["avg_confidence"] == 0.9
-    assert result["max_drawdown_pct"] == 1.2
+    assert result["max_drawdown_pct"] == 1.25
     assert result["fee_rate"] == 0.001
     assert result["trade_amount"] == 50.0
-    assert result["latest_price"] == 118.02000000000001
-    assert result["open_position_quantity"] == 0.32208713
+    assert result["latest_price"] == 117.89
+    assert result["open_position_quantity"] == 0.3862348
     assert result["random_seed"] == 77
     assert result["selected_confidence_threshold"] == 0.5
     assert result["monte_carlo"] == {
-        "p50_roi_pct": -27.11, "p5_roi_pct": -27.41, "p95_roi_pct": -26.68, "paths": 200,
+        "p50_roi_pct": -28.09, "p5_roi_pct": -28.39, "p95_roi_pct": -27.64, "paths": 200,
     }
     assert result["trust_assessment"] == {
-        "monte_carlo_p5_roi_pct": -27.41,
-        "oos_roi_pct": -1.2,
+        "monte_carlo_p5_roi_pct": -28.39,
+        "oos_roi_pct": -1.25,
         "parameter_set_trusted": False,
-        "walk_forward_avg_roi_pct": -1.25,
+        "walk_forward_avg_roi_pct": -1.21,
     }
     assert len(result["walk_forward"]["runs"]) == 4
     assert result["walk_forward"]["steps"] == 4
@@ -477,18 +477,18 @@ async def test_golden_backtest_mt5_seeded_metrics():
         "mean_return_p5", "mean_return_p50", "mean_return_p95", "samples",
     }
     assert isinstance(result["parameter_sensitivity"], list)
-    assert len(result["oos_equity_curve"]) == 24
-    assert len(result["oos_trade_returns"]) == 23
+    assert len(result["oos_equity_curve"]) == 25
+    assert len(result["oos_trade_returns"]) == 24
 
     oos = result["windows"]["out_of_sample"]
-    assert oos["candles"] == 24
-    assert oos["buy_signals"] == 24
-    assert oos["sell_signals"] == 23
-    assert oos["completed_trades"] == 23
-    assert oos["ending_equity"] == 988.0
+    assert oos["candles"] == 25
+    assert oos["buy_signals"] == 25
+    assert oos["sell_signals"] == 24
+    assert oos["completed_trades"] == 24
+    assert oos["ending_equity"] == 987.45
     assert oos["avg_confidence"] == 0.9
-    assert oos["equity_curve"][0] == {"equity": 999.91186308, "timestamp": 1156}
-    assert oos["equity_curve"][-1]["timestamp"] == 1179
+    assert oos["equity_curve"][0] == {"equity": 999.89427676, "timestamp": 1154}
+    assert oos["equity_curve"][-1]["timestamp"] == 1178
 
 
 async def test_golden_portfolio_backtest_mt5_seeded():
@@ -514,9 +514,9 @@ async def test_golden_portfolio_backtest_mt5_seeded():
     }
     assert result["allocation"] == "equal-weight"
     assert result["symbols"] == ["EURUSD", "GBPUSD"]
-    assert result["synchronized_observations"] == 23
-    assert result["common_start_timestamp"] == 1156
-    assert result["common_end_timestamp"] == 1179
+    assert result["synchronized_observations"] == 24
+    assert result["common_start_timestamp"] == 1154
+    assert result["common_end_timestamp"] == 1178
     assert result["correlation_matrix"] == {
         "EURUSD": {"EURUSD": 1.0, "GBPUSD": 1.0},
         "GBPUSD": {"EURUSD": 1.0, "GBPUSD": 1.0},

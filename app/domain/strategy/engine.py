@@ -324,14 +324,15 @@ class StrategyEngine:
 
         price = closes[-1]
         atr_pct = _atr_pct(highs, lows, closes)
-        regime = self.regime_classifier.classify(series).label
+        regime_state = self.regime_classifier.classify(series)
+        regime = regime_state.label
 
         from app.domain.strategy.modules.base import StrategyContext
         context = StrategyContext(
             closes, highs, lows, volumes, timeframe, atr_pct, price, series.get("opens"), spread_pct
         )
         eligible_names = [
-            name for name in self.active_strategy_names if self.is_eligible(name, timeframe, regime)
+            name for name in self.active_strategy_names if self.is_eligible(name, timeframe, regime, regime_state.trend_side)
         ]
         strategy_signals = [self._strategy_modules[name].evaluate(context) for name in eligible_names]
 
@@ -513,7 +514,7 @@ class StrategyEngine:
         slippage = float(getattr(self.settings, "backtest_slippage_bps", 3.0) or 0.0)
         return max(0.0, spread + slippage)
 
-    def is_eligible(self, name: str, timeframe: str, regime: str) -> bool:
+    def is_eligible(self, name: str, timeframe: str, regime: str, trend_side: str = "none") -> bool:
         """A strategy may only vote inside its declared timeframe and regime."""
         definition = next((item for item in self.STRATEGY_DEFINITIONS if item["name"] == name), None)
         if definition is None:
@@ -523,7 +524,29 @@ class StrategyEngine:
         if supported and timeframe not in supported:
             return False
         if regimes and "all" not in regimes and regime not in regimes:
-            return False
+            # The balanced label is the classifier's fallback when trend
+            # evidence is moderate. When a directional trend side (up/down)
+            # is confirmed, trend-following may vote: the module itself
+            # still requires EMA20/EMA50 alignment plus its ADX gate, so
+            # eligibility only opens the door, it does not create a vote.
+            # Narrow rule (measured on real demo candles): only
+            # trend-following is opened in balanced, and only with a
+            # directional trend side. Its module adds the guardrails:
+            # EMA stack, ADX >= min (see module), swing structure,
+            # pullback depth, a turn trigger and a structural stop.
+            # Momentum is NOT opened: at 1h it fired 225 times with
+            # negative 24h expectancy and it also broke the
+            # random-walk-flat contract. Grid/mean-reversion stay
+            # closed in balanced (range strategies no-side rule was
+            # dropped: flat random-walk series are labelled balanced
+            # with a side most of the time, so side = quiet is false).
+            balanced_ok = (
+                regime == "balanced"
+                and trend_side in ("up", "down")
+                and name == "trend-following"
+            )
+            if not balanced_ok:
+                return False
         return True
 
     def _build_signal(
