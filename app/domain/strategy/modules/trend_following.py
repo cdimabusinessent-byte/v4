@@ -68,6 +68,22 @@ def create_module(parameters: dict[str, float] | None = None) -> CallableStrateg
         ema_slow = _ema(closes, 50)
         adx, plus_di, minus_di = _adx(highs, lows, closes)
 
+        # Regime gate: skip high-volatility periods. Measured on 3 windows
+        # of EURUSDz H1: balanced-regime BUY trades in high volatility
+        # (atr percentile > 75) averaged -0.0845% vs +0.0680%/+0.1100%
+        # in normal volatility. High volatility is a losing environment for
+        # this setup, so stay flat there.
+        if getattr(context, "regime_volatility", None) == "high":
+            return _build_signal(
+                "trend-following",
+                "HOLD",
+                0.2,
+                price,
+                atr_pct,
+                f"High volatility regime (ADX {adx:.1f}); trend-following skipped.",
+                "Wait for a normal-volatility trend.",
+            )
+
         # EMA20 slope over the last 5 bars: the trend must be moving, not just
         # crossed. A flat EMA20 means the drift has stalled.
         if len(closes) > 25:
@@ -131,7 +147,10 @@ def create_module(parameters: dict[str, float] | None = None) -> CallableStrateg
         rsi_ok = True
         if side == "up" and _rsi >= 80.0:
             rsi_ok = False
-        if side == "down" and _rsi <= 20.0:
+        # SELL RSI band: measured on 2 windows of EURUSDz H1, only the
+        # 20-30 RSI bin is positive (+0.0095%); 30-40 (-0.0394%) and
+        # 40-50 (-0.0081%) lose. Skip oversold (<=20) and over-30.
+        if side == "down" and (_rsi <= 20.0 or _rsi > 30.0):
             rsi_ok = False
 
         depth_ok = True

@@ -329,7 +329,8 @@ class StrategyEngine:
 
         from app.domain.strategy.modules.base import StrategyContext
         context = StrategyContext(
-            closes, highs, lows, volumes, timeframe, atr_pct, price, series.get("opens"), spread_pct
+            closes, highs, lows, volumes, timeframe, atr_pct, price, series.get("opens"), spread_pct,
+            regime_volatility=regime_state.volatility,
         )
         eligible_names = [
             name for name in self.active_strategy_names if self.is_eligible(name, timeframe, regime, regime_state.trend_side)

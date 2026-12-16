@@ -20,6 +20,9 @@ class StrategyContext:
     opens: list[float] | None = None
     # Live bid/ask spread as a fraction of price, when the caller has it.
     spread_pct: float | None = None
+    # Volatility band from the regime classifier ('low'/'normal'/'high').
+    # Used by trend-following to skip high-volatility losing periods.
+    regime_volatility: str | None = None
 
 
 class StrategyModule(Protocol):
