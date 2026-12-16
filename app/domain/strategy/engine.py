@@ -29,7 +29,7 @@ STRATEGY_PARAMETER_SPECS: dict[str, dict[str, dict[str, Any]]] = {
     "trend-following": {
         "min_adx": {
             "type": "float",
-            "default": 22.0,
+            "default": 25.0,
             "min": 5.0,
             "max": 60.0,
             "description": "Smallest ADX value that counts as an established trend.",

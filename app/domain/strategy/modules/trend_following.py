@@ -13,7 +13,7 @@ therefore measured from the 10-bar extreme, with a reclaim of EMA20 as a filter.
 from __future__ import annotations
 
 from app.domain.strategy.modules.base import CallableStrategyModule, StrategyContext
-from app.domain.strategy.modules.utils import _build_signal, _ema
+from app.domain.strategy.modules.utils import _build_signal, _ema, _safe_rsi
 from app.domain.strategy.regime import _adx
 from app.domain.strategy.types import StrategySignal
 
@@ -21,7 +21,7 @@ from app.domain.strategy.types import StrategySignal
 MIN_PULLBACK_ATR = 0.75
 MAX_PULLBACK_ATR = 3.0
 # Trend must be this strong before a pullback is worth taking.
-MIN_ADX = 22.0
+MIN_ADX = 25.0
 # Swing window for the structural stop and for structure confirmation.
 SWING_BARS = 10
 
@@ -45,6 +45,7 @@ def create_module(parameters: dict[str, float] | None = None) -> CallableStrateg
         closes = context.closes
         highs = context.highs
         lows = context.lows
+        volumes = context.volumes
         atr_pct = context.atr_pct
         price = closes[-1]
         atr_abs = max(atr_pct * price, price * 1e-9)
@@ -53,10 +54,20 @@ def create_module(parameters: dict[str, float] | None = None) -> CallableStrateg
         ema_slow = _ema(closes, 50)
         adx, plus_di, minus_di = _adx(highs, lows, closes)
 
+        # EMA20 slope over the last 5 bars: the trend must be moving, not just
+        # crossed. A flat EMA20 means the drift has stalled.
+        if len(closes) > 25:
+            ema_fast_prev = _ema(closes[:-5], 20)
+            slope_up = ema_fast > ema_fast_prev
+            slope_down = ema_fast < ema_fast_prev
+        else:
+            slope_up = True
+            slope_down = True
+
         side = "none"
-        if ema_fast > ema_slow and plus_di > minus_di:
+        if ema_fast > ema_slow and plus_di > minus_di and slope_up:
             side = "up"
-        elif ema_fast < ema_slow and minus_di > plus_di:
+        elif ema_fast < ema_slow and minus_di > plus_di and slope_down:
             side = "down"
 
         if side == "none" or adx < min_adx:
@@ -86,7 +97,15 @@ def create_module(parameters: dict[str, float] | None = None) -> CallableStrateg
         else:
             depth_atr = (price - min(lows[-SWING_BARS:])) / atr_abs
 
-        if not (MIN_PULLBACK_ATR <= depth_atr <= MAX_PULLBACK_ATR):
+        # RSI filter: skip overbought buys / oversold sells.
+        _rsi = _safe_rsi(closes, 14)
+        rsi_ok = True
+        if side == "up" and _rsi >= 80.0:
+            rsi_ok = False
+        if side == "down" and _rsi <= 20.0:
+            rsi_ok = False
+
+        if not (MIN_PULLBACK_ATR <= depth_atr <= MAX_PULLBACK_ATR) or not rsi_ok:
             reason = (
                 f"Pullback depth {depth_atr:.2f} ATR is outside "
                 f"{MIN_PULLBACK_ATR}-{MAX_PULLBACK_ATR} ATR."
@@ -105,10 +124,10 @@ def create_module(parameters: dict[str, float] | None = None) -> CallableStrateg
         # side of EMA20 and the last bar turns back in the trend direction.
         if side == "up":
             reclaimed = price > ema_fast
-            turn = closes[-1] > closes[-2] and closes[-1] > highs[-2]
+            turn = closes[-1] > closes[-2]
         else:
             reclaimed = price < ema_fast
-            turn = closes[-1] < closes[-2] and closes[-1] < lows[-2]
+            turn = closes[-1] < closes[-2]
 
         if not (reclaimed and turn):
             return _build_signal(
@@ -117,8 +136,8 @@ def create_module(parameters: dict[str, float] | None = None) -> CallableStrateg
                 0.3,
                 price,
                 atr_pct,
-                "Pullback has no turn-back trigger yet (EMA20 reclaim and bar break).",
-                "Enter on the first bar that reclaims EMA20 and breaks the prior bar.",
+                "Pullback has no turn-back trigger yet (EMA20 reclaim and turn).",
+                "Enter on the first bar that reclaims EMA20 and turns with the trend.",
             )
 
         strength = min(1.0, (adx - min_adx) / 20.0)
@@ -145,7 +164,7 @@ def create_module(parameters: dict[str, float] | None = None) -> CallableStrateg
             take_profit=round(take_profit, 5),
             entry_rule=(
                 f"{depth_atr:.2f} ATR pullback in a {side} trend (ADX {adx:.1f}), "
-                "EMA20 reclaimed, prior bar broken."
+                "EMA20 reclaimed, turn confirmed."
             ),
             exit_rule="Stop beyond the last swing; target 2R; exit on trend break.",
         )
