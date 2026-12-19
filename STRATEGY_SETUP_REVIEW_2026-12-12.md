@@ -132,12 +132,20 @@ seeds when trade count moves, suite green, version bumped when a rule changes.
    Measured 2026-12-19: comparison recorded in section 15. Real flat windows
    stay at zero entries, but real trend windows also stay near zero (1 entry in
    3,600 evaluations). The trend side of the criterion fails. No rule changed.
+   Finished 2026-12-19: the gate follow-up is in section 16. Item 7 is closed
+   as a negative validation: the stack is almost silent on real EURUSDz bars.
 8. **Calibration.** Fill the 30-trade cells from paper trading. Do not lower the
    floor. Until this happens the EV gate runs on confidence, not on a measured
    probability, and that must stay visible in the UI.
 9. **Exit management.** Add the trend-break and trailing exit rules (#1) once a
    bar-path replay can measure them. Before that, the rules would be untested
    text.
+
+   Measured 2026-12-19: the rules are already in `position_management.py`
+   (seven-point plan Point 5). A bar-path replay is built in
+   `tools/exit_replay.py`. Trend-break exit is mixed and trailing never
+   triggered (the hard 2R take-profit closes before the 2R partial). Defaults
+   kept. See section 17.
 
 ### Phase C — research-only extensions (new data and new risk model)
 
@@ -607,3 +615,62 @@ real windows as `trend`. No rule change here. Loosening the quorum is
 forbidden (tuning guide). If the `trend` label thresholds are tested later,
 measure them on real bars first, one knob at a time, and keep flat and
 random-walk series at zero entries.
+
+## 17. Phase B item 9 measurement — exit management bar-path replay (2026-12-19)
+
+The trend-break and trailing rules already exist in
+`app/services/position_management.py` (seven-point plan Point 5). They had
+no bar-path measurement. New `tools/exit_replay.py` fills that gap.
+
+Method: walk the recorded EURUSDz H1 bars (`data/recorded/eurusdz_1h.json`,
+21,000 bars, 2023-08-03..2026-12-18) one bar at a time and call the real
+`PositionManagementService.plan` state machine. The replay checks the
+intrabar stop and take-profit first (stop wins when both levels touch in one
+bar). At each bar close it applies break-even at 1R, 50 % partial at 2R,
+trailing (fixed 1R or ATR mode), 1440-minute max hold and the optional
+trend-break exit (close below EMA20 for a long). Entry is at the signal bar
+close; exits start on the next bar. Cost is 8 bp per trade, the same as
+earlier sections.
+
+Entries are the trend-following setup from section 14 (560-bar trailing H1
+window, closed 4H/1D EMA20/50 stacks with the neutral-allowed filter, EV
+gate, 2R check, W0/W1/W2 windows): 62 candidate signals. Only one position
+is open at a time, so signals that arrive while a trade is open are skipped:
+37 trades for defaults and 39 for the trend-break variant.
+
+| Variant | Window | n | net % | win % | avg bars | exits |
+|---|---|---:|---:|---:|---:|---|
+| defaults (trend break off, trail 1R) | W0 | 12 | -0.1190 | 25.0 | 17.3 | max hold 6, stop 5, target 1 |
+| defaults | W1 | 14 | +0.0151 | 42.9 | 12.1 | max hold 5, stop 6, target 3 |
+| defaults | W2 | 11 | -0.0993 | 27.3 | 10.6 | max hold 3, stop 6, target 2 |
+| defaults | Total | 37 | -0.0624 | 32.4 | 13.4 | max hold 14, stop 17, target 6 |
+| trend break on | W0 | 13 | -0.0975 | 15.4 | 8.5 | trend break 9, max hold 2, stop 1, target 1 |
+| trend break on | W1 | 15 | +0.0106 | 26.7 | 7.0 | trend break 7, max hold 3, stop 2, target 3 |
+| trend break on | W2 | 11 | -0.1138 | 18.2 | 8.1 | trend break 6, max hold 1, stop 3, target 1 |
+| trend break on | Total | 39 | -0.0605 | 20.5 | 7.8 | trend break 22, max hold 6, stop 6, target 5 |
+ATR-trail variants are identical to their R-trail counterparts (0 partial exits).
+
+Findings:
+
+- Trend-break exit: total net moves from -0.0624 % to -0.0605 % (+0.19 bp
+  per trade). W0 improves, W1 gets worse (+0.0151 % -> +0.0106 %) and W2
+  gets worse (-0.0993 % -> -0.1138 %). Win rate falls from 32.4 % to
+  20.5 %, average hold falls from 13.4 to 7.8 bars, and 22 of 39 trades
+  exit on trend break. Trade count rises from 37 to 39 because earlier
+  exits free slots. The gain is mixed and small; all windows except W1
+  stay net negative. Keep `trend_break_exit_enabled = False`.
+- Trailing: no partial exit happened in any variant (0 of 37 / 0 of 39).
+  The hard take-profit sits at about 2R, and the partial target is also
+  2R. The take-profit closes the whole position before bar-close
+  management can take the partial and start the trailing stop. ATR trail
+  and 1R trail give identical results. Trailing is inactive in this
+  wiring and is not validated by this replay. Keep `trailing_mode = "r"`.
+  To measure trailing, resolve the 2R take-profit / 2R partial conflict as
+  one separate change and replay it again.
+
+Decision: item 9 is complete as a measurement. The rules are in place and
+the bar-path replay can measure them. The measured evidence does not
+support changing either default. No threshold or rule changed;
+`STRATEGY_SET_VERSION` stays `2026-12-19.38`. The replay covers long
+trend-following trades only (the module is long-only) and uses H1 high/low
+paths with a conservative stop-first rule; it is not a profit claim.
