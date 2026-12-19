@@ -128,6 +128,10 @@ seeds when trade count moves, suite green, version bumped when a rule changes.
 7. **Real-series validation.** Run `tools/strategy_bench.py` on recorded bid/ask
    series for the instruments in use. This is item 2 in the tuning guide and it
    blocks every claim about edge, including the Phase A changes.
+
+   Measured 2026-12-19: comparison recorded in section 15. Real flat windows
+   stay at zero entries, but real trend windows also stay near zero (1 entry in
+   3,600 evaluations). The trend side of the criterion fails. No rule changed.
 8. **Calibration.** Fill the 30-trade cells from paper trading. Do not lower the
    floor. Until this happens the EV gate runs on confidence, not on a measured
    probability, and that must stay visible in the UI.
@@ -454,3 +458,152 @@ made here. The decision stands: keep the neutral-allowed HTF filter
 (overall net goes from -0.0144 % to +0.0133 %, every window stays at 18+
 trades), reject strict (W0 has only 4 trades), reject skip balanced (0
 trades). `STRATEGY_SET_VERSION` stays at 2026-12-19.38.
+
+## 15. Phase B item 7 measurement — real-series validation (2026-12-19)
+
+Data: real EURUSDz bars recorded from the MT5 terminal
+(Exness-MT5Trial10, `copy_rates_from_pos`) and saved in
+`data/recorded/eurusdz_<tf>.json`. Six timeframes:
+
+| tf | bars | span (UTC) | bars with spread > 0 | median nonzero spread |
+|---|---:|---|---:|---:|
+| 1d | 1,864 | 2021-01-03..2026-12-18 | 31 | 1.39 bp |
+| 4h | 9,607 | 2021-01-03..2026-12-18 | 84 | 1.39 bp |
+| 1h | 21,000 | 2023-08-03..2026-12-18 | 1,033 | 0.43 bp |
+| 15m | 10,000 | 2026-07-27..2026-12-18 | 374 | 0.62 bp |
+| 5m | 10,000 | 2026-11-02..2026-12-18 | 388 | 0.83 bp |
+| 1m | 10,000 | 2026-12-09..2026-12-18 | 394 | 1.12 bp |
+
+Each bar holds bid OHLC, volume and the broker spread in points; the spread
+as a fraction of price is `spread_points * point / close`. The trial terminal
+records zero spread on most bars, and its current quote spread is 6 points
+(0.56 bp). Broker commission and a real ask-side fill are not in this
+recording. The engine still uses the configured 8 bp fallback cost in the
+EV gate, so the earlier 8 bp cost results still apply.
+
+Method: `tools/strategy_bench.py` now has a `real_series()` section. It loads
+the recorded files, cuts each into 160-bar windows (60-bar warm-up, 100
+evaluations), ranks windows by the return t-statistic, and replays the same
+engine loop on the flattest 2 windows, the strongest up-trend 2 windows and
+the strongest down-trend 2 windows, using each bar's recorded spread. This is
+the real-data counterpart of the synthetic flat/trend table in the tuning
+guide.
+
+Result (200 evaluations per cell, 3,600 evaluations total):
+
+| Window | tf | BUY | SELL | entry rate |
+|---|---|---:|---:|---:|
+| real flat | all six | 0 | 0 | 0.0 % |
+| real up-trend | 1d / 4h / 1h / 15m / 1m | 0 | 0 | 0.0 % |
+| real up-trend | 5m | 1 | 0 | 0.5 % |
+| real down-trend | all six | 0 | 0 | 0.0 % |
+
+A wider stride scan of the same recorded files gave the same picture:
+
+| tf | evaluations | BUY | SELL | entry rate | `trend` labels |
+|---|---:|---:|---:|---:|---:|
+| 1d | 602 | 0 | 0 | 0.00 % | 0 |
+| 4h | 637 | 0 | 0 | 0.00 % | 0 |
+| 1h | 698 | 1 | 0 | 0.14 % | 1 |
+| 15m | 663 | 0 | 0 | 0.00 % | 0 |
+| 5m | 663 | 0 | 0 | 0.00 % | 0 |
+| 1m | 663 | 0 | 0 | 0.00 % | 1 |
+| Total | 3,926 | 1 | 0 | 0.03 % | 2 |
+
+The single 1h entry came in the `breakout` regime. `balanced` and `range`
+dominate the labels on every timeframe (about 70-90 % together); `breakout`,
+`volatile` and `transitional` are the rest; `trend` is almost never emitted.
+
+Comparison with the current synthetic baseline (same bench run; tuning guide
+section 5 baseline refreshed from it):
+
+- Flat: synthetic 0.0 % entries on 1d/1h/1m; real flat windows 0.0 %. Holds.
+- Trend: the synthetic trend series now give 0.0 % on every 1d and 1h cell.
+  They trade on 1m: up-trend 2.7 % BUY, down-trend 1.4 % SELL, strong
+  up-trend 21.8 % BUY and strong down-trend 24.1 % SELL. Real 1h trend windows
+  give 0 entries in 400 evaluations; real 1m trend windows give 0 entries in
+  400 evaluations. The only real bench entry is 1 BUY in 200 5m up-trend
+  evaluations. The trend side does not hold where the synthetic baseline
+  trades (1m).
+
+Decision: the comparison is recorded, but the acceptance criterion is only
+half met. The flat side holds; the trend side fails. On real EURUSDz the full
+engine is almost silent (0.03 % entries over 3,926 evaluations), and the
+classifier almost never emits `trend` (2 of 3,926 evaluations). The synthetic
+trend entry rates do not transfer to real data. This still shows no edge.
+No threshold or rule was changed here. The next step is to measure which gate
+refuses the trend-window setups (regime label, module filters, quorum,
+independence or the EV gate) before any filter is loosened; the tuning guide
+rule forbids loosening a filter to raise trade count without expectancy
+evidence.
+
+## 16. Item 7 follow-up — gate that refuses the 1m trend windows (2026-12-19)
+
+Prompted by section 15. Replayed the exact four 1m trend windows that
+`tools/strategy_bench.py` picks: two up-trend and two down-trend, 160 bars
+each (60-bar warm-up, 100 evaluations; 400 evaluations total). No threshold
+was changed.
+
+Windows (UTC):
+
+| Direction | Start index | Span (UTC) | Window t-stat |
+|---|---:|---|---:|
+| up | 1,920 | 2026-12-11 07:08..09:47 | +2.23 |
+| up | 5,280 | 2026-12-15 15:15..17:54 | +2.03 |
+| down | 800 | 2026-12-10 12:23..15:02 | -2.47 |
+| down | 2,240 | 2026-12-11 12:28..15:07 | -2.21 |
+
+Regime labels over the 400 bars:
+
+| Label | Bars |
+|---|---:|
+| range | 186 |
+| balanced | 183 |
+| transitional | 17 |
+| breakout | 9 |
+| volatile | 5 |
+| trend | 0 |
+
+Eligible 1m strategies per bar:
+
+| Eligible | Bars | What is eligible |
+|---|---:|---|
+| 0 | 22 | transitional (17) + volatile (5): no 1m strategy declares these regimes |
+| 1 | 378 | range 186 -> grid only; balanced 183 -> scalping only; breakout 9 -> momentum only |
+| 2 or more | 0 | only `trend` allows scalping + momentum, and `trend` occurs 0 times |
+
+First gate that refuses, in pipeline order:
+
+| Gate | Bars | Share |
+|---|---:|---:|
+| regime label / eligibility (no eligible strategy) | 22 | 5.5 % |
+| quorum — 0 directional votes | 296 | 74.0 % |
+| quorum — 1 directional vote | 82 | 20.5 % |
+| agreement threshold (< 0.35) | 0 | 0 % |
+| independence | 0 | 0 % |
+| EV gate | 0 | 0 % |
+| 2R gate | 0 | 0 % |
+| Entries | 0 | 0 % |
+
+Module filters (only bars where the module is eligible):
+
+| Module | Eligible bars | BUY | SELL | HOLD | Main HOLD reasons |
+|---|---:|---:|---:|---:|---|
+| scalping | 183 (balanced) | 43 | 21 | 119 | no micro EMA separation or volume impulse (119) |
+| grid | 186 (range) | 6 | 8 | 172 | volatility percentile not compressed (99), inside the band (39), beyond the band without a turn or RSI (34) |
+| momentum | 9 (breakout) | 0 | 4 | 5 | no histogram, ROC or VWAP agreement (5) |
+
+Diagnosis: the blocker is the regime label, through eligibility and quorum.
+On 1m the only regime with two eligible strategies is `trend` (scalping and
+momentum). None of the 400 trend-window bars got the `trend` label. Every
+bar had at most one eligible strategy, so the two-contributor quorum could
+never be met. The one directional vote that did appear (82 bars) was always
+alone. Independence, agreement threshold, EV gate and 2R gate were never
+reached.
+
+This does not prove the module filters are right or wrong. It shows the
+quorum is the hard stop because the regime classifier does not label these
+real windows as `trend`. No rule change here. Loosening the quorum is
+forbidden (tuning guide). If the `trend` label thresholds are tested later,
+measure them on real bars first, one knob at a time, and keep flat and
+random-walk series at zero entries.

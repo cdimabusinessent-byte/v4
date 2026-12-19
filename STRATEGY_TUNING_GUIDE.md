@@ -265,8 +265,8 @@ From `tools/strategy_bench.py`, 220 evaluations per cell, warm-up 60 bars. BUY /
 | Series | 1d | 1h | 1m | 1m at 1 bp spread |
 |---|---|---|---|---|
 | flat | 0.0 / 0.0 | 0.0 / 0.0 | 0.0 / 0.0 | 0.0 / 0.0 |
-| up-trend (0.06 % per bar) | 0.5 / 0.0 | 0.5 / 0.0 | 2.7 / 0.0 | 2.7 / 0.0 |
-| down-trend (−0.06 %) | 0.0 / 1.8 | 0.0 / 1.8 | 0.0 / 1.4 | 0.0 / 1.4 |
+| up-trend (0.06 % per bar) | 0.0 / 0.0 | 0.0 / 0.0 | 2.7 / 0.0 | 2.7 / 0.0 |
+| down-trend (−0.06 %) | 0.0 / 0.0 | 0.0 / 0.0 | 0.0 / 1.4 | 0.0 / 1.4 |
 | strong up-trend (0.20 %) | 0.0 / 0.0 | 0.0 / 0.0 | 21.8 / 0.0 | 21.8 / 0.0 |
 | strong down-trend (−0.20 %) | 0.0 / 0.0 | 0.0 / 0.0 | 0.0 / 24.1 | 0.0 / 24.1 |
 
@@ -274,7 +274,7 @@ Independence at 0.5: 2 entries blocked on the strong 1m up-trend (max |corr| 0.6
 on the strong 1m down-trend (max 1.0). On 1h it blocks nothing, because the only 1h pair
 (`trend-following` + `momentum`) stays between 0.00 and 0.39.
 
-Ten seeds of the strong 1m up-trend: 516 entries before, 495 after, 21 blocked.
+Ten seeds of the strong 1m up-trend: 516 entries before, 491 after, 25 blocked.
 
 Other gates: regime accuracy 85.7 % (target ≥ 80), 1.9 flips per 100 bars (target ≤ 5),
 full suite 328 passed, 17 skipped.
@@ -330,9 +330,18 @@ In priority order. Each item states how you know it worked.
    does not qualify. Done when real or paper trades fill the cells, the gate switches on,
    and the reliability plot is within 10 percentage points. Do not lower the 30-sample
    floor to make the gate switch on earlier.
-2. **Real-series validation.** Feed recorded bid/ask series through
-   `tools/strategy_bench.py` and compare. Done when the flat/trend ratios hold on real
-   data and the comparison is in the audit document.
+2. **Real-series validation — measured 2026-12-19, trend side fails.** Feed recorded
+   bid/ask series through `tools/strategy_bench.py` (now has a `real_series()`
+   section) and compare. Recorded EURUSDz bars for six timeframes are in
+   `data/recorded/`. Real flat windows stay at zero entries, but real trend windows also
+   stay near zero: 1 entry in 3,600 evaluations, and 1 entry in 3,926 evaluations in a
+   wider scan. The classifier emitted `trend` 2 times in 3,926 evaluations. The
+   flat/trend ratios do not hold on real data. Full numbers and limits (trial broker
+   records zero spread on most bars) are in
+   `STRATEGY_SETUP_REVIEW_2026-12-12.md` section 15. The gate diagnosis for the 1m
+   trend windows is in section 16: the regime label never says `trend`, so at most one
+   1m strategy is eligible and the two-contributor quorum refuses every bar. No rule
+   changed.
 3. **1d coverage — done.** The cause was structural, not a threshold: only
    `trend-following` ever voted on 1d, so the two-contributor rule kept every bar flat.
    `momentum` now declares 1d. 1d produces 0.5 % BUY on the up-trend and 1.8 % SELL on the

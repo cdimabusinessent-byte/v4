@@ -9,17 +9,25 @@ number comes from seeded data and a fixed procedure, so two runs agree. Compare
 a change against these numbers before you commit it. See
 ``STRATEGY_TUNING_GUIDE.md`` for the procedure and the gates.
 
+The last section replays recorded EURUSDz bars from ``data/recorded/`` when the
+files exist. Each bar carries its broker spread in points, so the spread is the
+recorded ask minus bid. This is real-series validation of the same run loop.
+
 This harness measures signals; it does not measure profit. There is no fill
-model and no real price series in the workspace.
+model. Flat and trend windows are picked from real bars by their return
+t-statistic; they are not synthetic labels.
 """
 
 from __future__ import annotations
 
+import json
+import math
 import random
 import sys
 from collections import Counter
+from datetime import datetime, timezone
 from pathlib import Path
-from statistics import median
+from statistics import median, pstdev
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -60,8 +68,15 @@ def run(
     timeframe: str,
     spread_pct: float | None = None,
     correlation_limit: float = CORRELATION_OFF,
+    spreads: list[float] | None = None,
 ) -> dict[str, float]:
-    """Evaluate every bar after the warm-up and return rates and counts."""
+    """Evaluate every bar after the warm-up and return rates and counts.
+
+    ``spreads`` gives the spread as a fraction of price for each bar. When it
+    is set, bar ``index - 1`` supplies the spread because ``evaluate`` drops the
+    last (still-forming) row before it decides. ``spread_pct`` is the fixed
+    fallback.
+    """
     engine = StrategyEngine(Settings())
     engine.MAX_CONTRIBUTOR_CORRELATION = correlation_limit
     actions: Counter[str] = Counter()
@@ -69,7 +84,8 @@ def run(
     worst_correlation: float | None = None
     for index in range(WARM_UP, len(data["closes"])):
         window = {key: values[: index + 1] for key, values in data.items()}
-        decision = engine.evaluate(window, timeframe, spread_pct=spread_pct)
+        bar_spread = spreads[index - 1] if spreads is not None else spread_pct
+        decision = engine.evaluate(window, timeframe, spread_pct=bar_spread)
         actions[decision.action] += 1
         if decision.block_reason and "counted twice" in decision.block_reason:
             correlation_blocks += 1
@@ -198,6 +214,98 @@ def structure_stops() -> None:
         )
 
 
+REAL_DIR = ROOT / "data" / "recorded"
+REAL_WINDOW = 160
+REAL_PER_GROUP = 2
+REAL_TIMEFRAMES = ("1d", "4h", "1h", "15m", "5m", "1m")
+
+
+def load_recorded(path: Path) -> tuple[dict[str, object], dict[str, list[float]], list[float]]:
+    payload = json.loads(path.read_text())
+    point = float(payload["point"])
+    bars = payload["bars"]
+    data = {
+        "opens": [float(bar[1]) for bar in bars],
+        "highs": [float(bar[2]) for bar in bars],
+        "lows": [float(bar[3]) for bar in bars],
+        "closes": [float(bar[4]) for bar in bars],
+        "volumes": [float(bar[5]) for bar in bars],
+    }
+    spreads = [
+        float(bar[6]) * point / float(bar[4]) if float(bar[4]) > 0 else 0.0
+        for bar in bars
+    ]
+    return payload, data, spreads
+
+
+def trend_tstat(closes: list[float]) -> float:
+    returns = [
+        math.log(closes[i + 1] / closes[i])
+        for i in range(len(closes) - 1)
+        if closes[i] > 0 and closes[i + 1] > 0
+    ]
+    if len(returns) < 2:
+        return 0.0
+    mean_return = sum(returns) / len(returns)
+    spread = pstdev(returns)
+    return mean_return / spread * math.sqrt(len(returns)) if spread > 0 else 0.0
+
+
+def real_windows(data: dict[str, list[float]]) -> tuple[list[int], list[int], list[int]]:
+    count = len(data["closes"])
+    scored = [
+        (trend_tstat(data["closes"][start:start + REAL_WINDOW]), start)
+        for start in range(0, count - REAL_WINDOW + 1, REAL_WINDOW)
+    ]
+    flats = [start for _t, start in sorted(scored, key=lambda item: abs(item[0]))[:REAL_PER_GROUP]]
+    ups = [start for _t, start in sorted(scored, key=lambda item: -item[0])[:REAL_PER_GROUP]]
+    downs = [start for _t, start in sorted(scored, key=lambda item: item[0])[:REAL_PER_GROUP]]
+    return flats, ups, downs
+
+
+def real_series() -> None:
+    section("Real recorded EURUSDz series (bid OHLC + recorded spread per bar)")
+    files = [REAL_DIR / f"eurusdz_{timeframe}.json" for timeframe in REAL_TIMEFRAMES]
+    files = [path for path in files if path.exists()]
+    if not files:
+        print("No recorded files in `data/recorded/`; synthetic tables only.")
+        return
+    print(f"Windows: {REAL_WINDOW} bars, warm-up {WARM_UP}, {REAL_PER_GROUP} windows per group (flat = smallest |t|, trend = largest |t|).")
+    print()
+    print("| tf | bars | first bar (UTC) | spread > 0 | median nonzero spread |")
+    print("|---|---:|---|---:|---:|")
+    loaded = []
+    for path in files:
+        payload, data, spreads = load_recorded(path)
+        bars = payload["bars"]
+        nonzero = [value for value in spreads if value > 0]
+        median_bp = median(nonzero) * 10000.0 if nonzero else 0.0
+        first_day = datetime.fromtimestamp(int(bars[0][0]), timezone.utc).strftime("%Y-%m-%d")
+        last_day = datetime.fromtimestamp(int(bars[-1][0]), timezone.utc).strftime("%Y-%m-%d")
+        print(
+            f"| {payload['timeframe']} | {len(bars)} | {first_day}..{last_day} | {len(nonzero)} "
+            f"| {median_bp:.2f} bp |"
+        )
+        loaded.append((payload, data, spreads))
+    print()
+    print("| Window | tf | evals | BUY | SELL | entry rate |")
+    print("|---|---|---:|---:|---:|---:|")
+    for payload, data, spreads in loaded:
+        timeframe = str(payload["timeframe"])
+        flats, ups, downs = real_windows(data)
+        for label, starts in (("real flat", flats), ("real up-trend", ups), ("real down-trend", downs)):
+            buys = sells = total = 0
+            for start in starts:
+                window = {key: values[start:start + REAL_WINDOW] for key, values in data.items()}
+                window_spreads = spreads[start:start + REAL_WINDOW]
+                result = run(window, timeframe, spreads=window_spreads)
+                buys += round(result["buy"] * result["total"])
+                sells += round(result["sell"] * result["total"])
+                total += result["total"]
+            rate = (buys + sells) / total if total else 0.0
+            print(f"| {label} | {timeframe} | {total} | {buys} | {sells} | {rate:.1%} |")
+
+
 def main() -> None:
     print("# Strategy bench")
     print(f"\nBars per series: {BARS}, warm-up: {WARM_UP}, seeds are fixed.")
@@ -205,6 +313,7 @@ def main() -> None:
     structure_stops()
     independence()
     seed_spread()
+    real_series()
     print("\nRegime gates are enforced by `tests/test_regime_classifier.py` (accuracy >= 80 %, flips <= 5 per 100 bars).")
 
 
