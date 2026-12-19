@@ -47,3 +47,5 @@ class StrategyDecision:
     # Probability used in the expected-value gate: measured hit rate when every
     # supporter has one, otherwise the mean contributor confidence.
     p_hit: float | None = None
+    # Reward-to-risk ratio of the combined stop and target, when both exist.
+    reward_risk_ratio: float | None = None

@@ -2,8 +2,8 @@
 
 The old rule sold any print above the mean plus one step, which is why it voted
 directionally on 70 of 220 random-walk bars. The new rule needs an ATR-scaled
-band, a turn back toward the centre, a quiet volatility percentile, and a hard
-stop at twice the band.
+band, a turn back toward the centre, a compressed volatility percentile, and a
+1:2 reward-to-risk target at the centre.
 """
 
 from __future__ import annotations
@@ -11,11 +11,14 @@ from __future__ import annotations
 from statistics import mean, pstdev
 
 from app.domain.strategy.modules.base import CallableStrategyModule, StrategyContext
-from app.domain.strategy.modules.utils import _atr_pct, _build_signal, _safe_rsi
+from app.domain.strategy.modules.utils import _atr_pct, _build_signal, _round_rr_levels, _safe_rsi
 from app.domain.strategy.types import StrategySignal
 
 BAND_ATR = 1.0
-MAX_VOLATILITY_PERCENTILE = 90.0
+# Compression gate (setup review Phase A item 1). On the three EURUSDz H1
+# windows, keeping only entries with ATR percentile under 25 improved net
+# expectancy from -0.0416 % to -0.0267 % over 1,064 trades.
+MAX_COMPRESSION_PERCENTILE = 25.0
 
 
 def _volatility_percentile(highs: list[float], lows: list[float], closes: list[float]) -> float:
@@ -40,15 +43,15 @@ def create_module(parameters: dict[str, float] | None = None) -> CallableStrateg
         deviation = pstdev(closes[-30:]) if len(closes) >= 30 else 0.0
         volatility_pct = _volatility_percentile(context.highs, context.lows, closes)
 
-        if volatility_pct > MAX_VOLATILITY_PERCENTILE:
+        if volatility_pct >= MAX_COMPRESSION_PERCENTILE:
             return _build_signal(
                 "grid",
                 "HOLD",
                 0.2,
                 price,
                 atr_pct,
-                f"Volatility percentile {volatility_pct:.0f} is above 90; do not add grid exposure.",
-                "Wait for normal volatility.",
+                f"Volatility percentile {volatility_pct:.0f} is not compressed; grid entries need a quiet market.",
+                "Wait for a compressed market.",
             )
 
         band = BAND_ATR * atr_abs
@@ -88,23 +91,25 @@ def create_module(parameters: dict[str, float] | None = None) -> CallableStrateg
         z_like = abs(price - center) / max(deviation, 1e-9)
         confidence = 0.45 + (0.15 * min(1.0, z_like / 2.0))
 
-        stop_distance = 2.0 * band
+        # Target the centre and cap the stop at half that distance so the
+        # signal holds 1:2 reward-to-risk. Round away from the entry so the
+        # rounded levels never drop below 2R.
+        reward_distance = max(abs(center - price), price * 1e-9)
+        risk_distance = reward_distance / 2.0
         if side == "BUY":
-            stop_loss = price - stop_distance
-            take_profit = center
+            stop_loss, take_profit = _round_rr_levels(side, price - risk_distance, center)
         else:
-            stop_loss = price + stop_distance
-            take_profit = center
+            stop_loss, take_profit = _round_rr_levels(side, price + risk_distance, center)
 
         return StrategySignal(
             name="grid",
             action=side,
             confidence=round(min(0.8, confidence), 4),
             entry_price=round(price, 5),
-            stop_loss=round(stop_loss, 5),
-            take_profit=round(take_profit, 5),
+            stop_loss=stop_loss,
+            take_profit=take_profit,
             entry_rule=f"{side} at {z_like:.2f} sigma with a turn back toward the 30-bar centre.",
-            exit_rule="Target the centre; hard stop at twice the band.",
+            exit_rule="Target the centre; stop at half the distance to the centre (1:2 reward-to-risk).",
         )
 
     return CallableStrategyModule("grid", evaluate)

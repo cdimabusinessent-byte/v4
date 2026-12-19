@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.api.dependencies import enforce_write_access, get_db, get_trading_service, require_current_principal, require_csrf
 from app.schemas import ProAnalysisExecuteRequest, ProAnalysisRequest
 from app.domain.analysis import ProfessionalAnalysisService
+from app.services.macro_data import MacroDataService
 from app.services.tenancy import CurrentPrincipal
 
 
@@ -23,10 +24,14 @@ def build_market_intelligence_router(
         payload: ProAnalysisRequest,
         request: Request,
         principal: CurrentPrincipal = Depends(require_current_principal),
+        db: Session = Depends(get_db),
         trading_service: Any = Depends(trading_dependency),
     ) -> dict[str, Any]:
         settings = request.app.state.settings
-        service = ProfessionalAnalysisService(settings, trading_service.mt5, trading_service.strategy_engine)
+        macro_snapshot = MacroDataService(settings).latest(db)
+        service = ProfessionalAnalysisService(
+            settings, trading_service.mt5, trading_service.strategy_engine, macro_snapshot=macro_snapshot
+        )
         try:
             return await service.generate_report(
                 symbols=payload.symbols,

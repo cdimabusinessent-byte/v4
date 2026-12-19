@@ -11,6 +11,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 ENV_FILE_PATH = PROJECT_ROOT / ".env"
 
+# Candle timeframes the strategy engine and market data feeds support.
+STRATEGY_TIMEFRAMES: tuple[str, ...] = ("1m", "5m", "15m", "1h", "4h", "1d")
+
 
 class Settings(BaseSettings):
     """Flat settings class with nested organization for code clarity."""
@@ -89,6 +92,23 @@ class Settings(BaseSettings):
     fee_rate: float = 0.001
     news_sentiment_bias: str = "0"
 
+    # Macro fundamental bias (plan point 1). Free sources: US Treasury real
+    # yield XML (no key) and FRED series CSV/API (free key optional). When
+    # macro_bias_enabled is false, sentiment-bias keeps the manual input.
+    macro_bias_enabled: bool = False
+    fred_api_key: str = ""
+    macro_data_ttl_minutes: int = 360
+    macro_http_timeout_seconds: float = 10.0
+    macro_bias_weight: float = 0.5
+    macro_series_breakeven: str = "T10YIE"
+    macro_series_cpi: str = "CPIAUCSL"
+    macro_series_fed_funds: str = "DFF"
+    macro_series_dollar: str = "DTWEXBGS"
+    macro_dxy_proxy: str = "FRED DTWEXBGS (broad dollar index proxy)"
+    macro_changes_window_bars: int = 20
+    macro_fed_change_window_bars: int = 90
+    macro_fomc_stand_aside_hours: float = 24.0
+
     # Position exit plan. These values are read when a position opens and saved
     # in position_management_state.policy_json. An open position keeps the values
     # it started with when these settings change later.
@@ -97,6 +117,11 @@ class Settings(BaseSettings):
     partial_fraction: float = 0.5
     trailing_distance_r: float = 1.0
     maximum_holding_minutes: int = 1440
+    trailing_mode: str = "r"
+    trend_break_exit_enabled: bool = False
+    # File that keeps values saved from the trade management settings page.
+    # Empty means the project root trading_settings.json file.
+    trading_settings_path: str = ""
 
     backtest_spread_bps: float = 5.0
     backtest_slippage_bps: float = 3.0
@@ -107,6 +132,9 @@ class Settings(BaseSettings):
     backtest_walk_forward_steps: int = 4
     backtest_monte_carlo_paths: int = 200
     backtest_random_seed: int = 42
+
+    # Central reward-to-risk floor for directional entries (plan point 4).
+    min_reward_risk_ratio: float = 2.0
 
     strategy_min_confidence_threshold: float = 0.5
     strategy_side_confidence_thresholds_enabled: bool = False
@@ -198,6 +226,8 @@ class Settings(BaseSettings):
     risk_total_drawdown_limit_pct: float = 10.0
     risk_max_consecutive_losses: int = 5
     risk_mt5_per_trade_pct: float = 0.5
+    # Hard cap on risk per trade. A larger risk setting is rejected at sizing.
+    risk_max_per_trade_pct: float = 1.0
     risk_mt5_max_active_positions: int = 5
     strict_no_reentry_enabled: bool = True
     strict_candle_close_enabled: bool = False
@@ -242,6 +272,22 @@ class Settings(BaseSettings):
     pro_analysis_execution_disable_overlap: bool = False
     pro_analysis_execution_require_higher_timeframe_alignment: bool = True
     pro_analysis_execution_require_vwap_alignment: bool = True
+
+    # Strategy-path session filter (plan point 6). Default off so behaviour
+    # does not change until measured.
+    strategy_session_filter_enabled: bool = False
+    strategy_session_disable_overlap: bool = False
+    # Free news calendar stand-aside window (plan point 6). Default off.
+    news_stand_aside_enabled: bool = False
+    news_stand_aside_minutes_before: int = 60
+    news_stand_aside_minutes_after: int = 60
+    news_high_impact_types: str = "FOMC,CPI,NFP"
+
+    # Auto-suspend setups with negative expectancy (plan point 7).
+    auto_suspend_enabled: bool = False
+    auto_suspend_min_trades: int = 25
+    auto_suspend_min_profit_factor: float = 1.0
+    auto_suspend_net_expectancy_threshold: float = 0.0
 
     # Telegram settings
     telegram_enabled: bool = False
@@ -349,7 +395,7 @@ class Settings(BaseSettings):
     @property
     def effective_strategy_candle_interval(self) -> str:
         candidate = (self.strategy_candle_mode or self.candle_interval or "1h").strip().lower()
-        if candidate in {"1h", "4h"}:
+        if candidate in STRATEGY_TIMEFRAMES:
             return candidate
         return "1h"
 

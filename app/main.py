@@ -62,6 +62,8 @@ from app.api.positions import build_positions_router
 from app.api.research import build_research_router
 from app.api.risk import build_risk_router
 from app.api.strategies import build_strategies_router
+from app.api.signal_dashboard import build_signal_dashboard_router
+from app.api.trading_settings import build_trading_settings_router
 from app.api.strategy_configs import build_strategy_configs_router
 from app.config import Settings, get_settings
 from app.database import SessionLocal, ensure_database_schema, get_db
@@ -118,6 +120,9 @@ logger = logging.getLogger("beacon.bot")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
+    from app.services.trading_settings import apply_saved
+
+    apply_saved(settings)
     settings.validate_saas_configuration()
     ensure_database_schema()
     
@@ -434,6 +439,24 @@ def create_app() -> FastAPI:
             read_dependency=require_current_principal,
             write_dependency=require_csrf,
             database_dependency=get_db,
+        )
+    )
+    app.include_router(
+        build_signal_dashboard_router(
+            operator_dependency=require_current_principal,
+            write_dependency=require_csrf,
+            database_dependency=get_db,
+            trading_dependency=get_trading_service,
+            profile_dependency=get_mt5_profile_service,
+        )
+    )
+    app.include_router(
+        build_trading_settings_router(
+            operator_dependency=require_current_principal,
+            write_dependency=require_csrf,
+            database_dependency=get_db,
+            trading_dependency=get_trading_service,
+            profile_dependency=get_mt5_profile_service,
         )
     )
     _configure_http_middleware(app, settings)

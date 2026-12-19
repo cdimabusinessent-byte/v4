@@ -32,7 +32,23 @@ def create_module(settings: Settings, parameters: dict[str, float] | None = None
         price = context.price
         closes = context.closes
         bias = 0.0
-        if settings.news_sentiment_bias:
+        source = "manual"
+        macro_enabled = bool(getattr(settings, "macro_bias_enabled", False))
+        if macro_enabled and getattr(context, "macro_bias_available", False):
+            source = "macro"
+            if not getattr(context, "macro_bias_allowed", True):
+                return _build_signal(
+                    "sentiment-bias",
+                    "HOLD",
+                    0.2,
+                    price,
+                    atr_pct,
+                    "FOMC stand-aside window: macro bias is muted.",
+                    "Wait for the FOMC window to pass.",
+                )
+            weight = float(getattr(settings, "macro_bias_weight", 1.0) or 1.0)
+            bias = float(getattr(context, "macro_bias", 0.0) or 0.0) * weight
+        elif settings.news_sentiment_bias:
             try:
                 bias = float(settings.news_sentiment_bias)
             except ValueError:
@@ -49,7 +65,7 @@ def create_module(settings: Settings, parameters: dict[str, float] | None = None
                 0.2,
                 price,
                 atr_pct,
-                "No strong sentiment bias input.",
+                f"No strong {source} bias input.",
                 f"Wait for a bias beyond {min_bias:g} in either direction.",
             )
 
@@ -100,7 +116,7 @@ def create_module(settings: Settings, parameters: dict[str, float] | None = None
             atr_pct,
             atr_abs,
             stop_level,
-            f"Sentiment bias {bias:+.2f} with price beyond the 50-bar EMA and the last bar following through.",
+            f"Sentiment bias {bias:+.2f} ({source}) with price beyond the 50-bar EMA and the last bar following through.",
             "Stop beyond the 10-bar swing; target 2R; exit on sentiment fade or EMA loss.",
         )
 

@@ -13,29 +13,20 @@ therefore measured from the 10-bar extreme, with a reclaim of EMA20 as a filter.
 from __future__ import annotations
 
 from app.domain.strategy.modules.base import CallableStrategyModule, StrategyContext
-from app.domain.strategy.modules.utils import _build_signal, _ema, _safe_rsi
+from app.domain.strategy.modules.utils import _build_signal, _ema, _round_rr_levels
 from app.domain.strategy.regime import _adx
 from app.domain.strategy.types import StrategySignal
 
-# Pullback depth from the 10-bar extreme, in ATR.
-MIN_PULLBACK_ATR = 0.75
-MAX_PULLBACK_ATR = 3.0
-# Side-aware pullback depth bounds. Reverted the overfit 1.25 floor after
-# pooled 3-window analysis: depth bins are noisy and 1.25-1.5 was the worst
-# bin (-0.077%). Keep the original 0.75 floor (shallow <0.75 loses).
+# BUY pullback depth from the 10-bar extreme, in ATR. Reverted the overfit
+# 1.25 floor after pooled 3-window analysis: depth bins are noisy and 1.25-1.5
+# was the worst bin (-0.077%). Keep the original 0.75 floor (shallow <0.75 loses).
 BUY_DEPTH_MIN = 0.75
 BUY_DEPTH_MAX = 3.0
-SELL_DEPTH_MIN = 1.0
-SELL_DEPTH_MAX = 3.0
 # Trend must be this strong before a pullback is worth taking.
 MIN_ADX = 25.0
-# Side-aware ADX bounds. Measured on 12 months EURUSDz H1:
 # BUY works best in moderate trends (ADX 25-35); extreme trends reverse.
-# SELL works best in mid trends (ADX 30-40); very strong and very weak trends lose.
 BUY_ADX_MIN = 25.0
 BUY_ADX_MAX = 35.0
-SELL_ADX_MIN = 30.0
-SELL_ADX_MAX = 40.0
 # Swing window for the structural stop and for structure confirmation.
 SWING_BARS = 10
 
@@ -68,6 +59,24 @@ def create_module(parameters: dict[str, float] | None = None) -> CallableStrateg
         ema_slow = _ema(closes, 50)
         adx, plus_di, minus_di = _adx(highs, lows, closes)
 
+        # Choppy-market skip (plan point 2). The engine uses one classifier;
+        # this module only reads its fields. No trend-side means no trade.
+        # Balanced is kept when the engine eligibility rule allows it with a
+        # confirmed trend side: W0/W1/W2 measurement showed skipping balanced
+        # removed every trend-following entry (0 trades), so it over-filtered.
+        regime_label = getattr(context, "regime_label", None)
+        regime_trend_side = getattr(context, "regime_trend_side", None)
+        if regime_label in {"range", "transitional"} or regime_trend_side == "none":
+            return _build_signal(
+                "trend-following",
+                "HOLD",
+                0.2,
+                price,
+                atr_pct,
+                f"Choppy market ({regime_label or 'unknown'} regime, trend side {regime_trend_side or 'unknown'}); trend-following skipped.",
+                "Wait for a trend regime with a confirmed trend side.",
+            )
+
         # Regime gate: skip high-volatility periods. Measured on 3 windows
         # of EURUSDz H1: balanced-regime BUY trades in high volatility
         # (atr percentile > 75) averaged -0.0845% vs +0.0680%/+0.1100%
@@ -83,6 +92,25 @@ def create_module(parameters: dict[str, float] | None = None) -> CallableStrateg
                 f"High volatility regime (ADX {adx:.1f}); trend-following skipped.",
                 "Wait for a normal-volatility trend.",
             )
+
+        # Market-level filter: skip large 500-bar drift periods. Measured on
+        # 3 windows of EURUSDz H1: BUY in periods with |500-bar drift|
+        # >= 2% averaged negative in every window (W0 -0.0755%,
+        # W1 -0.0641% to -0.4915%, W2 -0.1908%). Moderate drift (1-2%)
+        # is where pullbacks pay. Stay flat in strong-drift periods.
+        if len(closes) > 500:
+            base = closes[-501]
+            drift_500 = (closes[-1] / base) - 1.0 if base else 0.0
+            if abs(drift_500) >= 0.02:
+                return _build_signal(
+                    "trend-following",
+                    "HOLD",
+                    0.2,
+                    price,
+                    atr_pct,
+                    f"Strong 500-bar drift ({drift_500*100:+.2f}%); trend-following skipped.",
+                    "Wait for a moderate 500-bar drift (under 2%).",
+                )
 
         # EMA20 slope over the last 5 bars: the trend must be moving, not just
         # crossed. A flat EMA20 means the drift has stalled.
@@ -100,6 +128,35 @@ def create_module(parameters: dict[str, float] | None = None) -> CallableStrateg
         elif ema_fast < ema_slow and minus_di > plus_di and slope_down:
             side = "down"
 
+        # Higher-timeframe filter (plan point 2). A 4H/1D EMA stack on the
+        # opposite side blocks the entry. A neutral or missing higher-timeframe
+        # read is allowed (neutral-allowed variant).
+        htf_trend = str(getattr(context, "htf_trend", "none") or "none").lower()
+        if (side == "up" and htf_trend == "down") or (side == "down" and htf_trend == "up"):
+            return _build_signal(
+                "trend-following",
+                "HOLD",
+                0.2,
+                price,
+                atr_pct,
+                f"Higher-timeframe trend is {htf_trend}; {side} side blocked.",
+                "Wait for the 4H and 1D EMA stacks to agree with the entry side.",
+            )
+
+
+        # SELL side removed: consistently negative across all 3 windows.
+        # Trend-following is now long-only. Down-trends produce HOLD.
+        if side == "down":
+            return _build_signal(
+                "trend-following",
+                "HOLD",
+                0.2,
+                price,
+                atr_pct,
+                "Down-trend: SELL side disabled (consistently negative).",
+                "Trend-following is long-only; no short entries.",
+            )
+
         # BUY: only moderate trends (measured sweet spot ADX 25-35).
         if side == "up" and (adx < BUY_ADX_MIN or adx > BUY_ADX_MAX):
             return _build_signal(
@@ -111,8 +168,6 @@ def create_module(parameters: dict[str, float] | None = None) -> CallableStrateg
                 f"ADX {adx:.1f} outside BUY band {BUY_ADX_MIN:g}-{BUY_ADX_MAX:g}.",
                 f"Wait for a moderate trend (ADX {BUY_ADX_MIN:g}-{BUY_ADX_MAX:g}).",
             )
-        # SELL: keep the original broad ADX rule (min_adx only) so strong
-        # downtrends still trade and synthetic contract tests stay green.
         if side == "none" or adx < min_adx:
             return _build_signal(
                 "trend-following",
@@ -135,52 +190,25 @@ def create_module(parameters: dict[str, float] | None = None) -> CallableStrateg
                 "Wait for swing structure to confirm the trend.",
             )
 
-        if side == "up":
-            depth_atr = (max(highs[-SWING_BARS:]) - price) / atr_abs
-        else:
-            depth_atr = (price - min(lows[-SWING_BARS:])) / atr_abs
+        depth_atr = (max(highs[-SWING_BARS:]) - price) / atr_abs
 
-        # RSI filter: skip overbought buys (>=80) / oversold sells (<=20).
-        # The RSI >= 55 lower bound was removed: pooled 3-window analysis
-        # showed no RSI bin is consistently positive, so the bound overfit.
-        _rsi = _safe_rsi(closes, 14)
-        rsi_ok = True
-        if side == "up" and _rsi >= 80.0:
-            rsi_ok = False
-        # SELL RSI band: measured on 2 windows of EURUSDz H1, only the
-        # 20-30 RSI bin is positive (+0.0095%); 30-40 (-0.0394%) and
-        # 40-50 (-0.0081%) lose. Skip oversold (<=20) and over-30.
-        if side == "down" and (_rsi <= 20.0 or _rsi > 30.0):
-            rsi_ok = False
-
-        depth_ok = True
-        if side == "up" and not (BUY_DEPTH_MIN <= depth_atr <= BUY_DEPTH_MAX):
-            depth_ok = False
-        if side == "down" and not (MIN_PULLBACK_ATR <= depth_atr <= MAX_PULLBACK_ATR):
-            depth_ok = False
-        if not depth_ok or not rsi_ok:
-            reason = (
-                f"Pullback depth {depth_atr:.2f} ATR is outside the "
-                f"{side} band."
-            )
+        # No RSI filter on the BUY side: pooled 3-window analysis showed no RSI
+        # bin is consistently positive, so the bound overfit.
+        if not (BUY_DEPTH_MIN <= depth_atr <= BUY_DEPTH_MAX):
             return _build_signal(
                 "trend-following",
                 "HOLD",
                 0.25,
                 price,
                 atr_pct,
-                reason,
+                f"Pullback depth {depth_atr:.2f} ATR is outside the {side} band.",
                 "Wait for a controlled pullback, then a turn back with the trend.",
             )
 
-        # The pullback must not have broken the trend: price stays on the trend
-        # side of EMA20 and the last bar turns back in the trend direction.
-        if side == "up":
-            reclaimed = price > ema_fast
-            turn = closes[-1] > closes[-2]
-        else:
-            reclaimed = price < ema_fast
-            turn = closes[-1] < closes[-2]
+        # The pullback must not have broken the trend: price stays above EMA20
+        # and the last bar turns back up.
+        reclaimed = price > ema_fast
+        turn = closes[-1] > closes[-2]
 
         if not (reclaimed and turn):
             return _build_signal(
@@ -197,24 +225,18 @@ def create_module(parameters: dict[str, float] | None = None) -> CallableStrateg
         depth_quality = 1.0 - min(1.0, abs(depth_atr - 1.25) / 1.75)
         confidence = 0.45 + (0.25 * strength) + (0.2 * depth_quality)
 
-        if side == "up":
-            stop_loss = min(lows[-SWING_BARS:]) - (0.5 * atr_abs)
-            risk = max(price - stop_loss, atr_abs * 0.25)
-            take_profit = price + (2.0 * risk)
-            action = "BUY"
-        else:
-            stop_loss = max(highs[-SWING_BARS:]) + (0.5 * atr_abs)
-            risk = max(stop_loss - price, atr_abs * 0.25)
-            take_profit = price - (2.0 * risk)
-            action = "SELL"
+        stop_loss = min(lows[-SWING_BARS:]) - (0.5 * atr_abs)
+        risk = max(price - stop_loss, atr_abs * 0.25)
+        take_profit = price + (2.0 * risk)
 
+        stop_loss, take_profit = _round_rr_levels("BUY", stop_loss, take_profit)
         return StrategySignal(
             name="trend-following",
-            action=action,
+            action="BUY",
             confidence=round(max(0.0, min(0.99, confidence)), 4),
             entry_price=round(price, 5),
-            stop_loss=round(stop_loss, 5),
-            take_profit=round(take_profit, 5),
+            stop_loss=stop_loss,
+            take_profit=take_profit,
             entry_rule=(
                 f"{depth_atr:.2f} ATR pullback in a {side} trend (ADX {adx:.1f}), "
                 "EMA20 reclaimed, turn confirmed."

@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}Trade management · {{ settings.app_name }}{% endblock %}
+{% block content %}
+<section class="hero">
+  <div class="hero-copy">
+    <h1>Trade management</h1>
+    <p class="hero-subtitle">Set how an open position protects profit and when it exits.</p>
+  </div>
+  <aside class="hero-status" aria-label="Trade management status">
+    <div class="hero-status-head">
+      <span class="status-orb" aria-hidden="true"></span>
+      <div>
+        <div class="hero-status-label">Current plan</div>
+        <div class="hero-status-value">{{ "%.2f"|format(exit_settings.break_even_r) }}R break-even · {{ "%.2f"|format(exit_settings.partial_target_r) }}R partial</div>
+      </div>
+    </div>
+    <dl class="hero-facts">
+      <div><dt>Partial size</dt><dd>{{ "%.0f"|format(exit_settings.partial_fraction * 100) }}%</dd></div>
+      <div><dt>Max hold</dt><dd>{{ exit_settings.maximum_holding_minutes }} min</dd></div>
+    </dl>
+  </aside>
+</section>
+<section class="panel">
+  <header class="panel-header"><div><h2 class="panel-title">Exit plan</h2><div class="panel-subtitle">These values apply when a new position opens. An open position keeps the values it started with.</div></div></header>
+  <div class="panel-body">
+    <form id="trading-settings-form" class="stack" novalidate>
+      <div class="form-grid">
+        <div>
+          <label for="break-even-r">Break-even at (R)</label>
+          <input class="input" id="break-even-r" name="break_even_r" type="number" step="0.1" min="0.1" required value="{{ exit_settings.break_even_r }}">
+          <div class="dim">Move the stop to entry after this profit, in units of initial risk.</div>
+        </div>
+        <div>
+          <label for="partial-target-r">Partial profit at (R)</label>
+          <input class="input" id="partial-target-r" name="partial_target_r" type="number" step="0.1" min="0.1" required value="{{ exit_settings.partial_target_r }}">
+          <div class="dim">Take part of the position off at this profit, in units of initial risk.</div>
+        </div>
+        <div>
+          <label for="partial-fraction">Partial size (0 to 1)</label>
+          <input class="input" id="partial-fraction" name="partial_fraction" type="number" step="0.05" min="0.05" max="0.95" required value="{{ exit_settings.partial_fraction }}">
+          <div class="dim">Fraction of the position to close at the partial target. For example 0.5 is one half.</div>
+        </div>
+        <div>
+          <label for="trailing-distance-r">Trail distance (R)</label>
+          <input class="input" id="trailing-distance-r" name="trailing_distance_r" type="number" step="0.1" min="0.1" required value="{{ exit_settings.trailing_distance_r }}">
+          <div class="dim">Distance the stop follows behind price after the partial.</div>
+        </div>
+        <div>
+          <label for="maximum-holding-minutes">Maximum hold (minutes)</label>
+          <input class="input" id="maximum-holding-minutes" name="maximum_holding_minutes" type="number" step="1" min="1" required value="{{ exit_settings.maximum_holding_minutes }}">
+          <div class="dim">Close the position when it reaches this age.</div>
+        </div>
+        <div>
+          <label for="trailing-mode">Trail mode</label>
+          <select class="select" id="trailing-mode" name="trailing_mode">
+            <option value="r" {% if exit_settings.trailing_mode == 'r' %}selected{% endif %}>Fixed R distance</option>
+            <option value="atr" {% if exit_settings.trailing_mode == 'atr' %}selected{% endif %}>ATR volatility</option>
+          </select>
+          <div class="dim">Fixed R uses the trade risk. ATR uses the market range at the current bar.</div>
+        </div>
+      </div>
+      <label class="screen-row"><input type="checkbox" id="trend-break-exit" name="trend_break_exit_enabled" {% if exit_settings.trend_break_exit_enabled %}checked{% endif %}> <span>Close the position when the signal trend breaks (for example a close below EMA20 for a BUY).</span></label>
+      <div class="button-row">
+        <button class="btn btn--primary" type="submit">Save settings</button>
+      </div>
+      <p class="result-panel" id="trading-settings-result" role="status" aria-live="polite"></p>
+    </form>
+  </div>
+</section>
+<section class="panel">
+  <header class="panel-header"><div><h2 class="panel-title">How exits are checked</h2></div></header>
+  <div class="panel-body stack">
+    <p class="muted">Exits are checked once per cycle. A sharp price move inside one bar can be missed. The broker stop stays the first line of protection.</p>
+    <p class="muted">The result page does not promise profit. It shows the same rules the trade engine uses.</p>
+  </div>
+</section>
+<section class="panel">
+  <header class="panel-header"><div><h2 class="panel-title">Device alerts</h2><div class="panel-subtitle">Turn on browser alerts for this device. Then "Remind me" on the Signal dashboard can wake this device.</div></div></header>
+  <div class="panel-body stack">
+    <div data-push-panel></div>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ static_url('js/trading_settings.js') }}" defer></script>{% endblock %}

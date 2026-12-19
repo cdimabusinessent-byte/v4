@@ -152,7 +152,9 @@ class UiProjectionService:
     NAVIGATION = (
         ("command-center", "Command Center", "/"),
         ("market-intelligence", "Market Intelligence", "/ui/market-intelligence"),
+        ("signal-dashboard", "Signal Dashboard", "/ui/signal-dashboard"),
         ("strategies", "Strategies", "/ui/strategies"),
+        ("trading-settings", "Trade management", "/ui/trading-settings"),
         ("portfolio-risk", "Portfolio & Risk", "/ui/portfolio-risk"),
         ("positions-execution", "Positions & Execution", "/ui/positions-execution"),
         ("research-lab", "Research Lab", "/ui/research-lab"),
@@ -165,7 +167,7 @@ class UiProjectionService:
     NAVIGATION_GROUPS = (
         (
             "Monitor",
-            ("command-center", "market-intelligence", "strategies"),
+            ("command-center", "market-intelligence", "signal-dashboard", "strategies", "trading-settings"),
         ),
         (
             "Operate",

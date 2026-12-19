@@ -37,6 +37,87 @@ def test_mt5_position_sizing_uses_equity_stop_and_tick_economics() -> None:
     assert result.estimated_loss_at_stop == 50.0
 
 
+def test_risk_pct_drives_position_size_and_respects_the_cap() -> None:
+    common = {
+        "equity": 10_000,
+        "entry_price": 1.1000,
+        "stop_loss": 1.0950,
+        "configured_max_lots": 1.0,
+        "specifications": {
+            "trade_tick_size": 0.0001,
+            "trade_tick_value_loss": 10.0,
+            "volume_min": 0.01,
+            "volume_max": 100.0,
+            "volume_step": 0.01,
+        },
+    }
+    half = Mt5PositionSizer().calculate(risk_pct=0.5, max_risk_pct=1.0, **common)
+    full = Mt5PositionSizer().calculate(risk_pct=1.0, max_risk_pct=1.0, **common)
+
+    assert half.volume_lots == Decimal("0.1")
+    assert full.volume_lots == Decimal("0.2")
+    assert full.estimated_loss_at_stop == 100.0
+
+
+def test_risk_max_per_trade_pct_rejects_oversized_risk() -> None:
+    try:
+        Mt5PositionSizer().calculate(
+            equity=10_000,
+            entry_price=1.1000,
+            stop_loss=1.0950,
+            risk_pct=1.5,
+            configured_max_lots=1.0,
+            specifications={
+                "trade_tick_size": 0.0001,
+                "trade_tick_value_loss": 10.0,
+                "volume_min": 0.01,
+                "volume_max": 100.0,
+                "volume_step": 0.01,
+            },
+            max_risk_pct=1.0,
+        )
+    except ValueError as exc:
+        assert "hard cap" in str(exc)
+    else:
+        raise AssertionError("Oversized risk was accepted")
+
+
+async def test_trading_service_passes_risk_pct_and_hard_cap_to_sizing() -> None:
+    from app.services.trading import TradingService
+    from test_trading import AlwaysBuyEngine, FakeMt5Client, build_session
+
+    closes = [100 - index for index in range(16)]
+    db = build_session()
+    try:
+        settings = Settings(
+            database_url="sqlite:///:memory:",
+            trading_symbol="GBPUSDm",
+            market_data_provider="mt5",
+            execution_provider="mt5",
+            mt5_symbol="GBPUSDm",
+            mt5_symbols="GBPUSDm",
+            mt5_volume_lots=1.0,
+            dry_run=True,
+            risk_mt5_per_trade_pct=0.5,
+            risk_max_per_trade_pct=1.0,
+        )
+        service = TradingService(settings, mt5_client=FakeMt5Client(closes))
+        service.strategy_engine = AlwaysBuyEngine()
+        snapshot = await service.build_snapshot(db)
+
+        assert await service._resolve_mt5_lot_volume(snapshot) == Decimal("0.11")
+
+        settings.risk_mt5_per_trade_pct = 1.5
+        try:
+            await service._resolve_mt5_lot_volume(snapshot)
+        except ValueError as exc:
+            assert "hard cap" in str(exc)
+        else:
+            raise AssertionError("Oversized risk was accepted by trading service")
+    finally:
+        db.close()
+
+
 def test_mt5_position_sizing_refuses_broker_minimum_that_exceeds_budget() -> None:
     try:
         Mt5PositionSizer().calculate(

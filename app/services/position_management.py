@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -57,7 +58,21 @@ class PositionManagementService:
             raise ValueError("maximum_holding_minutes must be at least 1.")
         return policy
 
-    def register_entry(self, db: Session, trade: Trade) -> PositionManagementState:
+    def register_entry(
+        self,
+        db: Session,
+        trade: Trade,
+        *,
+        time_stop_minutes: float | None = None,
+        time_stop_bars: int | None = None,
+        time_stop_label: str | None = None,
+    ) -> PositionManagementState:
+        """Open management state and save its exit policy.
+
+        A setup time stop (for example the mean-reversion 20-bar stop) is saved
+        in the same policy copy, so it stays with the position after settings
+        change and is enforced by ``plan()``.
+        """
         existing = db.scalar(
             select(PositionManagementState).where(
                 PositionManagementState.entry_trade_id == trade.id,
@@ -67,9 +82,24 @@ class PositionManagementService:
         if existing is not None:
             return existing
         entry = float(trade.fill_price or trade.price)
-        stop = float(trade.entry_stop_loss or (entry * 0.98))
-        if stop >= entry:
-            raise ValueError("Long position management requires an initial stop below entry.")
+        side = str(getattr(trade, "side", "BUY") or "BUY").upper()
+        if side == "SELL":
+            stop = float(trade.entry_stop_loss or (entry * 1.02))
+            if stop <= entry:
+                raise ValueError("Short position management requires an initial stop above entry.")
+        else:
+            stop = float(trade.entry_stop_loss or (entry * 0.98))
+            if stop >= entry:
+                raise ValueError("Long position management requires an initial stop below entry.")
+        policy: dict[str, Any] = dict(self.exit_policy())
+        if time_stop_minutes is not None:
+            if time_stop_minutes <= 0:
+                raise ValueError("time_stop_minutes must be greater than zero.")
+            policy["time_stop_minutes"] = float(time_stop_minutes)
+            if time_stop_bars is not None:
+                policy["time_stop_bars"] = int(time_stop_bars)
+            if time_stop_label:
+                policy["time_stop_label"] = str(time_stop_label)
         state = PositionManagementState(
             tenant_id=trade.tenant_id,
             entry_trade_id=trade.id,
@@ -83,7 +113,7 @@ class PositionManagementService:
             remaining_quantity=float(trade.quantity),
             highest_price=entry,
             lowest_price=entry,
-            policy_json=json.dumps(self.exit_policy()),
+            policy_json=json.dumps(policy),
             version=1,
             opened_at=trade.created_at or datetime.now(UTC),
         )
@@ -110,12 +140,15 @@ class PositionManagementService:
         if state.lowest_price is None or price < state.lowest_price:
             state.lowest_price = price
             changed = True
-        if state.take_profit is not None and state.target_reached_at is None and price >= state.take_profit:
-            state.target_reached_at = now
-            changed = True
-        if state.stop_reached_at is None and price <= state.current_stop:
-            state.stop_reached_at = now
-            changed = True
+        is_short = state.initial_stop > state.entry_price
+        if state.take_profit is not None and state.target_reached_at is None:
+            if (is_short and price <= state.take_profit) or (not is_short and price >= state.take_profit):
+                state.target_reached_at = now
+                changed = True
+        if state.stop_reached_at is None:
+            if (is_short and price >= state.current_stop) or (not is_short and price <= state.current_stop):
+                state.stop_reached_at = now
+                changed = True
         if changed:
             state.updated_at = now
             db.add(state)
@@ -136,25 +169,69 @@ class PositionManagementService:
             state.updated_at = datetime.now(UTC)
             db.commit()
 
-    def plan(self, state: PositionManagementState, current_price: float, now: datetime | None = None) -> ManagementAction:
+    def plan(
+        self,
+        state: PositionManagementState,
+        current_price: float,
+        now: datetime | None = None,
+        atr: float | None = None,
+        trend_broken: bool = False,
+    ) -> ManagementAction:
         if state.stage in {"CLOSED", "EXIT_PENDING", "ENTRY_FAILED", "PENDING_ENTRY"}:
             return ManagementAction("NONE", state.id, state.version, reason=f"State is {state.stage}.")
         timestamp = now or datetime.now(UTC)
         opened_at = state.opened_at if state.opened_at.tzinfo else state.opened_at.replace(tzinfo=UTC)
         policy = json.loads(state.policy_json)
-        risk = state.entry_price - state.initial_stop
-        if current_price <= state.current_stop:
+        is_short = state.initial_stop > state.entry_price
+        if is_short:
+            risk = state.initial_stop - state.entry_price
+            stop_hit = current_price >= state.current_stop
+            target_hit = state.take_profit is not None and current_price <= state.take_profit
+        else:
+            risk = state.entry_price - state.initial_stop
+            stop_hit = current_price <= state.current_stop
+            target_hit = state.take_profit is not None and current_price >= state.take_profit
+        if stop_hit:
             return ManagementAction("EXIT_ALL", state.id, state.version, exit_quantity=state.remaining_quantity, reason="Stop invalidation.")
         if timestamp - opened_at >= timedelta(minutes=int(policy["maximum_holding_minutes"])):
             return ManagementAction("EXIT_ALL", state.id, state.version, exit_quantity=state.remaining_quantity, reason="Maximum holding time reached.")
+        setup_time_stop = policy.get("time_stop_minutes")
+        if setup_time_stop is not None and timestamp - opened_at >= timedelta(
+            minutes=float(setup_time_stop)
+        ):
+            label = str(policy.get("time_stop_label") or "Setup")
+            bars = policy.get("time_stop_bars")
+            detail = f" ({int(bars)} bars)" if bars else ""
+            return ManagementAction(
+                "EXIT_ALL",
+                state.id,
+                state.version,
+                exit_quantity=state.remaining_quantity,
+                reason=f"{label} time stop reached{detail}.",
+            )
         if risk <= 0:
             return ManagementAction("EXIT_ALL", state.id, state.version, exit_quantity=state.remaining_quantity, reason="Invalid risk geometry.")
-        r_multiple = (current_price - state.entry_price) / risk
+        if is_short:
+            r_multiple = (state.entry_price - current_price) / risk
+        else:
+            r_multiple = (current_price - state.entry_price) / risk
+        # Trend-break exit: close when the signal timeframe closes against the position.
+        trend_break_enabled = bool(getattr(self.settings, "trend_break_exit_enabled", False))
+        if trend_break_enabled and trend_broken:
+            return ManagementAction("EXIT_ALL", state.id, state.version, exit_quantity=state.remaining_quantity, reason="Trend break exit.")
         partial_target_r = float(policy["partial_target_r"])
         break_even_r = float(policy["break_even_r"])
         trailing_distance_r = float(policy["trailing_distance_r"])
+        trailing_mode = str(getattr(self.settings, "trailing_mode", "r") or "r").lower()
+        if trailing_mode == "atr" and atr is not None and atr > 0:
+            trail_distance = atr * trailing_distance_r
+        else:
+            trail_distance = risk * trailing_distance_r
         if r_multiple >= partial_target_r and state.stage != "PARTIAL_PROFIT":
-            trailing = max(state.current_stop, current_price - (risk * trailing_distance_r))
+            if is_short:
+                trailing = min(state.current_stop, current_price + trail_distance)
+            else:
+                trailing = max(state.current_stop, current_price - trail_distance)
             return ManagementAction(
                 "PARTIAL_AND_AMEND",
                 state.id,
@@ -163,7 +240,8 @@ class PositionManagementService:
                 exit_quantity=state.remaining_quantity * float(policy["partial_fraction"]),
                 reason=f"{partial_target_r:g}-R partial profit and structure-preserving trail.",
             )
-        if r_multiple >= break_even_r and state.current_stop < state.entry_price:
+        break_even_condition = (state.current_stop > state.entry_price) if is_short else (state.current_stop < state.entry_price)
+        if r_multiple >= break_even_r and break_even_condition:
             return ManagementAction(
                 "AMEND_STOP",
                 state.id,
@@ -172,8 +250,13 @@ class PositionManagementService:
                 reason=f"{break_even_r:g}-R break-even protection.",
             )
         if state.stage == "PARTIAL_PROFIT":
-            trailing = max(state.current_stop, current_price - (risk * trailing_distance_r))
-            if trailing > state.current_stop:
+            if is_short:
+                trailing = min(state.current_stop, current_price + trail_distance)
+                improved = trailing < state.current_stop
+            else:
+                trailing = max(state.current_stop, current_price - trail_distance)
+                improved = trailing > state.current_stop
+            if improved:
                 return ManagementAction(
                     "AMEND_STOP",
                     state.id,
@@ -196,13 +279,25 @@ class PositionManagementService:
         if state.version != action.expected_version:
             raise ValueError("Position management state changed; discard stale broker action.")
         state.highest_price = max(state.highest_price, observed_price)
+        if state.lowest_price is None or observed_price < state.lowest_price:
+            state.lowest_price = observed_price
+        is_short = state.initial_stop > state.entry_price
         if action.action == "AMEND_STOP" and action.new_stop is not None:
-            state.current_stop = max(state.current_stop, action.new_stop)
-            state.stage = "BREAK_EVEN" if state.current_stop <= state.entry_price else state.stage
+            if is_short:
+                state.current_stop = min(state.current_stop, action.new_stop)
+                if state.current_stop >= state.entry_price:
+                    state.stage = "BREAK_EVEN"
+            else:
+                state.current_stop = max(state.current_stop, action.new_stop)
+                if state.current_stop <= state.entry_price:
+                    state.stage = "BREAK_EVEN"
         elif action.action == "PARTIAL_AND_AMEND":
             state.remaining_quantity = max(0.0, state.remaining_quantity - action.exit_quantity)
             if action.new_stop is not None:
-                state.current_stop = max(state.current_stop, action.new_stop)
+                if is_short:
+                    state.current_stop = min(state.current_stop, action.new_stop)
+                else:
+                    state.current_stop = max(state.current_stop, action.new_stop)
             state.stage = "PARTIAL_PROFIT"
         elif action.action == "EXIT_ALL":
             state.stage = "EXIT_PENDING"

@@ -163,7 +163,9 @@ def test_mobile_shell_has_five_tabs_and_a_more_sheet() -> None:
 
     # The desktop rail still lists every workspace (grouped navigation).
     rail = page.text.split('class="nav-rail"', 1)[1].split("</aside>", 1)[0]
-    assert rail.count('class="nav-link"') == 10
+    assert rail.count('class="nav-link"') == 12
+    for href in ("/ui/signal-dashboard", "/ui/trading-settings"):
+        assert f'href="{href}"' in rail
     db.close()
 
 

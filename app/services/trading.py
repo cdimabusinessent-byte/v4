@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import inspect
 import json
 import random
 import time
@@ -33,6 +34,7 @@ from app.services.execution_costs import ExecutionCostService
 from app.services.indicators import calculate_rsi
 from app.services.kraken import KrakenMarketDataClient
 from app.services.ml import MLSignalService
+from app.services.macro_data import MacroDataService
 from app.services.mt5_execution import Mt5ExecutionService
 from app.services.mt5 import Mt5TradingClient
 from app.services.okx import OkxMarketDataClient
@@ -40,7 +42,10 @@ from app.services.performance import calculate_performance
 from app.services.tenancy import CurrentPrincipal, PlatformScope, TenantScope, set_database_tenant
 from app.services.position_sizing import Mt5PositionSizer
 from app.services.position_management import PositionManagementService
+from app.domain.strategy.modules.mean_reversion import MAX_HOLD_BARS as MEAN_REVERSION_MAX_HOLD_BARS
 from app.domain.analysis import ProfessionalAnalysisService
+from app.domain.analysis.session_analyzer import SessionAnalyzer
+from app.services.news_calendar import NewsCalendarService
 from app.services.paper_ledger import PAPER_DISCLAIMER, PaperLedgerError, PaperLedgerService
 from app.services.risk_controls import EmergencyStopService
 from app.services.risk_ledger import RiskLedgerService
@@ -54,8 +59,50 @@ from app.domain.trading.risk import RiskService
 from app.domain.trading.reconciliation import ReconciliationService
 from app.domain.trading.symbols import SymbolService
 from app.domain.trading.backtesting import BacktestingService
+
 from app.domain.strategy.engine import PaperStrategyEngine, StrategyEngine
+from app.domain.strategy.modules.utils import _atr_pct, _ema
 from app.domain.strategy.types import StrategyDecision
+
+
+_TIMEFRAME_MINUTES = {"1m": 1, "5m": 5, "15m": 15, "1h": 60, "4h": 240, "1d": 1440}
+
+
+def _setup_time_stop_policy(strategy_names: list[str], timeframe: str) -> dict[str, Any]:
+    """Return the exit-policy fields for a setup's own time stop.
+
+    Mean-reversion states a 20-bar time stop in its exit rule. Position
+    management enforces it from entry when the setup is one of the selected
+    strategies. Other setups keep only the global maximum holding time.
+    """
+    names = {str(name).strip().lower() for name in (strategy_names or [])}
+    if "mean-reversion" not in names:
+        return {}
+    minutes_per_bar = _TIMEFRAME_MINUTES.get(str(timeframe or "").strip().lower(), 60)
+    return {
+        "time_stop_minutes": float(MEAN_REVERSION_MAX_HOLD_BARS * minutes_per_bar),
+        "time_stop_bars": int(MEAN_REVERSION_MAX_HOLD_BARS),
+        "time_stop_label": "Mean-reversion",
+    }
+
+
+def _closed_closes_from_klines(klines: list[list[Any]]) -> list[float]:
+    """Closes from closed bars only. The last provider row is still forming."""
+    closes = [float(item[4]) for item in klines if len(item) > 4]
+    return closes[:-1] if len(closes) > 1 else closes
+
+
+def _ema_stack_trend_from_closes(closes: list[float]) -> str:
+    """Higher-timeframe trend from a 20/50 EMA stack."""
+    if len(closes) < 50:
+        return "none"
+    fast = _ema(closes, 20)
+    slow = _ema(closes, 50)
+    if fast > slow:
+        return "up"
+    if fast < slow:
+        return "down"
+    return "none"
 
 
 class TradingService:
@@ -98,6 +145,7 @@ class TradingService:
         self._reconciliation: ReconciliationService | None = None
         self._symbols: SymbolService | None = None
         self._backtesting: BacktestingService | None = None
+        self._strategy_governance: Any = None
 
     @property
     def execution(self) -> ExecutionService:
@@ -234,7 +282,12 @@ class TradingService:
     async def _generate_pro_analysis_execution_plan(self, execution_symbol: str) -> dict[str, Any] | None:
         if execution_symbol not in set(self.settings.effective_mt5_symbols):
             return None
-        service = ProfessionalAnalysisService(self.settings, self.mt5, self.strategy_engine)
+        service = ProfessionalAnalysisService(
+            self.settings,
+            self.mt5,
+            self.strategy_engine,
+            macro_snapshot=getattr(self, "_macro_snapshot_for_analysis", None),
+        )
         return await service.generate_execution_plan(symbol=execution_symbol)
 
     def register_market_data_client(self, provider: str, client: Any) -> None:
@@ -322,6 +375,7 @@ class TradingService:
             risk_pct=float(self.settings.risk_mt5_per_trade_pct),
             configured_max_lots=configured_maximum,
             specifications=specifications,
+            max_risk_pct=float(self.settings.risk_max_per_trade_pct),
         )
         return decision.volume_lots
 
@@ -413,9 +467,8 @@ class TradingService:
 
     def _interval_seconds(self) -> int:
         interval = self.settings.effective_strategy_candle_interval
-        if interval == "4h":
-            return 4 * 60 * 60
-        return 60 * 60
+        seconds = {"1m": 60, "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400}
+        return seconds.get(interval, 3600)
 
     def _to_epoch_seconds(self, timestamp: int | None) -> int | None:
         if timestamp is None:
@@ -1185,6 +1238,31 @@ class TradingService:
     async def build_snapshot(self, db: Session) -> MarketSnapshot:
         return await self._build_snapshot(db)
 
+    def _engine_accepts_kwarg(self, name: str) -> bool:
+        try:
+            parameters = inspect.signature(self.strategy_engine.evaluate).parameters.values()
+        except (TypeError, ValueError):
+            return False
+        return any(
+            item.kind == inspect.Parameter.VAR_KEYWORD or item.name == name
+            for item in parameters
+        )
+
+    async def _resolve_htf_trend(self, client: Any, symbol: str) -> str:
+        """Read 4H and 1D EMA stacks and require both to agree. Closed bars only."""
+        trends: list[str] = []
+        for interval in ("4h", "1d"):
+            try:
+                klines = await client.get_klines(symbol=symbol, interval=interval, limit=120)
+            except Exception:
+                return "none"
+            trends.append(_ema_stack_trend_from_closes(_closed_closes_from_klines(klines)))
+        if all(item == "up" for item in trends):
+            return "up"
+        if all(item == "down" for item in trends):
+            return "down"
+        return "none"
+
     async def _build_snapshot(self, db: Session, symbol_override: str | None = None) -> MarketSnapshot:
         errors: list[str] = []
         selected_provider = self.settings.effective_market_data_provider
@@ -1193,6 +1271,7 @@ class TradingService:
         execution_symbol = self._get_execution_symbol(symbol_override)
         series: dict[str, list[float]] | None = None
         rules: SymbolRules | None = None
+        selected_client: Any | None = None
 
         for provider, candidate_symbol, client in self._market_data_candidates(symbol_override=symbol_override):
             try:
@@ -1210,6 +1289,7 @@ class TradingService:
                 )
                 selected_provider = provider
                 market_data_symbol = candidate_symbol
+                selected_client = client
                 break
             except Exception as exc:
                 detail = str(exc).strip() or exc.__class__.__name__
@@ -1230,8 +1310,17 @@ class TradingService:
         spread_pct: float | None = None
         if self.settings.effective_strategy_candle_interval == "1m":
             # A 1m scalp must know its cost. One extra broker read only on 1m.
+            # Use the execution broker when it is MT5. Otherwise use the market
+            # data provider that served the candles, so Binance-only setups work.
+            spread_client = self.mt5
+            if (
+                self.settings.effective_execution_provider != "mt5"
+                and selected_client is not None
+                and hasattr(selected_client, "get_symbol_market_state")
+            ):
+                spread_client = selected_client
             try:
-                state = await self.mt5.get_symbol_market_state(execution_symbol)
+                state = await spread_client.get_symbol_market_state(execution_symbol)
                 bid = float(state.get("bid") or 0.0)
                 ask = float(state.get("ask") or 0.0)
                 mid = (bid + ask) / 2 if bid > 0 and ask > 0 else 0.0
@@ -1242,12 +1331,30 @@ class TradingService:
 
         timeframe = self.settings.effective_strategy_candle_interval
         evaluate_kwargs: dict[str, object] = {}
+        if selected_client is not None and self._engine_accepts_kwarg("htf_trend"):
+            evaluate_kwargs["htf_trend"] = await self._resolve_htf_trend(selected_client, market_data_symbol)
         if spread_pct is not None:
             evaluate_kwargs["spread_pct"] = spread_pct
             # The EV gate uses the live spread plus the configured slippage.
             evaluate_kwargs["cost_bps"] = (spread_pct * 10000.0) + max(
                 0.0, float(self.settings.backtest_slippage_bps)
             )
+        # Free macro snapshot (plan point 1). The latest row is shown in the
+        # snapshot; the signal input is used only when the feed is enabled and
+        # the row is fresh. A stale or missing row falls back to manual bias.
+        macro_service = MacroDataService(self.settings)
+        try:
+            macro_latest = macro_service.latest(db)
+        except Exception:
+            macro_latest = None
+        macro_enabled = bool(getattr(self.settings, "macro_bias_enabled", False))
+        macro_is_fresh = macro_latest is not None and not macro_latest.get("stale_now") and not macro_latest.get("stale")
+        macro_for_signal = macro_latest if (macro_enabled and macro_is_fresh) else None
+        if macro_for_signal is not None:
+            evaluate_kwargs["macro_bias"] = float(macro_for_signal.get("macro_bias") or 0.0)
+            evaluate_kwargs["macro_bias_allowed"] = bool(macro_for_signal.get("macro_bias_allowed", True))
+            evaluate_kwargs["macro_bias_available"] = True
+        self._macro_snapshot_for_analysis = macro_latest if macro_enabled else None
         # Measured hit rate per strategy for this timeframe and regime. It is
         # all-or-nothing: the gate keeps mean confidence until every contributing
         # strategy has a full cell.
@@ -1354,6 +1461,37 @@ class TradingService:
                         pro_analysis_gate_blocked = True
                         pro_analysis_quality_gate_passed = False
 
+        # Strategy-path session filter and news stand-aside (plan point 6).
+        from datetime import datetime, timezone
+        _now_utc = datetime.now(timezone.utc)
+        strategy_session_allowed = True
+        strategy_session_name: str | None = None
+        if bool(getattr(self.settings, "strategy_session_filter_enabled", False)):
+            try:
+                _sa = SessionAnalyzer(self.settings)
+                _allowed, _name, _active = _sa.check_session_allowed(
+                    str(getattr(self.settings, "pro_analysis_execution_trading_style", "DAY TRADING")),
+                    as_of=_now_utc,
+                    require_session_filter=True,
+                    disable_overlap=bool(getattr(self.settings, "strategy_session_disable_overlap", False)),
+                )
+                strategy_session_allowed = bool(_allowed)
+                strategy_session_name = str(_name)
+            except Exception:
+                strategy_session_allowed = True
+        news_stand_aside_blocked = False
+        news_stand_aside_reason: str | None = None
+        if bool(getattr(self.settings, "news_stand_aside_enabled", False)):
+            try:
+                _nc = NewsCalendarService(self.settings, db=db)
+                _blocked, _reason, _event = _nc.stand_aside(_now_utc)
+                news_stand_aside_blocked = bool(_blocked)
+                news_stand_aside_reason = _reason
+            except Exception:
+                news_stand_aside_blocked = False
+                news_stand_aside_reason = None
+        news_allowed = not news_stand_aside_blocked
+
         last_candle_open_time = series["timestamps"][-1] if series.get("timestamps") else None
         candle_close_gate_enabled = bool(self.settings.strict_candle_close_enabled)
         seconds_until_candle_close = self._seconds_until_candle_close(last_candle_open_time)
@@ -1372,7 +1510,8 @@ class TradingService:
                 minimum_confidence=confidence_gate_threshold,
                 position_quantity=position_quantity,
                 candle_closed=candle_closed,
-                session_allowed=pro_analysis_session_allowed,
+                session_allowed=(pro_analysis_session_allowed and strategy_session_allowed) if pro_analysis_vote_action is not None else strategy_session_allowed,
+                news_allowed=news_allowed,
                 quality_gate_passed=pro_analysis_quality_gate_passed,
             )
         )
@@ -1429,7 +1568,17 @@ class TradingService:
             pro_analysis_session_name=pro_analysis_session_name,
             pro_analysis_session_allowed=pro_analysis_session_allowed,
             pro_analysis_quality_gate_passed=pro_analysis_quality_gate_passed,
+            strategy_session_allowed=strategy_session_allowed,
+            news_stand_aside=news_stand_aside_blocked,
+            news_stand_aside_reason=news_stand_aside_reason,
             pro_analysis_rr=pro_analysis_rr,
+            macro_bias=float((macro_latest or {}).get("macro_bias") or 0.0),
+            macro_bias_allowed=bool((macro_latest or {}).get("macro_bias_allowed", True)),
+            macro_bias_available=macro_for_signal is not None,
+            macro_bias_source="macro" if macro_for_signal is not None else "",
+            macro_as_of=str((macro_latest or {}).get("as_of") or "") or None,
+            macro_stale=bool((macro_latest or {}).get("stale") or (macro_latest or {}).get("stale_now")),
+            macro_proxy=str((macro_latest or {}).get("proxy_label") or ""),
         )
 
     async def _get_authoritative_live_position_quantity(self, execution_symbol: str) -> float:
@@ -1617,7 +1766,10 @@ class TradingService:
         if not normalized_symbol:
             raise ValueError("A symbol is required for professional analysis execution.")
 
-        service = ProfessionalAnalysisService(self.settings, self.mt5, self.strategy_engine)
+        macro_snapshot = MacroDataService(self.settings).latest(db)
+        service = ProfessionalAnalysisService(
+            self.settings, self.mt5, self.strategy_engine, macro_snapshot=macro_snapshot
+        )
         plan = await service.generate_execution_plan(
             symbol=normalized_symbol,
             account_size=account_size,
@@ -1688,6 +1840,60 @@ class TradingService:
                 continue
             await self.manage_open_positions(db, TenantScope(tenant_id=str(tenant_id)))
         await self._maybe_retrain_ml_model(db)
+        # Auto-suspend setups with negative net expectancy (plan point 7).
+        # Off by default; only runs when enabled.
+        if bool(getattr(self.settings, "auto_suspend_enabled", False)):
+            try:
+                from app.models import StrategyTradeAttribution
+                from app.services.setup_auto_suspend import SetupAutoSuspendService
+                from app.services.strategy_governance import StrategyGovernanceService
+
+                gov = getattr(self, "_strategy_governance", None)
+                if gov is None:
+                    gov = StrategyGovernanceService(self.settings)
+                    self._strategy_governance = gov
+                from app.services import push as push_service
+                from app.services.operations import OperationsService
+
+                operations = OperationsService()
+
+                def _audit(tid: str, strategy_id: str, details: dict[str, Any]) -> None:
+                    operations.record_event(
+                        db,
+                        TenantScope(tenant_id=tid),
+                        category="STRATEGY_AUTO_SUSPEND",
+                        severity="WARNING",
+                        message=str(details.get("reason") or f"Auto-suspended {strategy_id}."),
+                        actor="system:auto-suspend",
+                        details={"strategy_id": strategy_id, **details},
+                    )
+
+                def _notify(tid: str, strategy_id: str, _reason: str) -> None:
+                    push_service.queue(
+                        db,
+                        tenant_id=tid,
+                        user_id=None,
+                        category="STRATEGY_AUTO_SUSPEND",
+                        severity="WARNING",
+                        message=f"Strategy {strategy_id} was auto-suspended. Open Strategies for the reason.",
+                        url_path="/ui/strategies",
+                    )
+
+                suspender = SetupAutoSuspendService(
+                    self.settings, governance=gov, audit=_audit, notify=_notify
+                )
+                tenant_ids = list(
+                    db.scalars(
+                        select(StrategyTradeAttribution.tenant_id)
+                        .where(StrategyTradeAttribution.status == "CLOSED")
+                        .distinct()
+                    )
+                )
+                for tenant_id in tenant_ids:
+                    if tenant_id:
+                        suspender.evaluate(db, tenant_id=str(tenant_id))
+            except Exception:
+                pass
         selected_symbols = self.get_selected_execution_symbols()
         legacy_scope = TenantScope(tenant_id="local", request_id=request_id)
         if (
@@ -1723,6 +1929,43 @@ class TradingService:
 
         return await self.run_cycle(db, request_id=request_id, scope=legacy_scope)
 
+    async def _management_context(self, symbol: str, is_short: bool) -> tuple[float | None, bool]:
+        """ATR and EMA20 trend-break read for open-position management, closed bars only."""
+        want_atr = str(getattr(self.settings, "trailing_mode", "r") or "r").lower() == "atr"
+        want_trend = bool(getattr(self.settings, "trend_break_exit_enabled", False))
+        if not (want_atr or want_trend):
+            return None, False
+        closes: list[float] = []
+        highs: list[float] = []
+        lows: list[float] = []
+        for _provider, candidate_symbol, client in self._market_data_candidates(symbol_override=symbol):
+            try:
+                klines = await client.get_klines(
+                    symbol=candidate_symbol,
+                    interval=self.settings.effective_strategy_candle_interval,
+                    limit=80,
+                )
+            except Exception:
+                continue
+            closed = klines[:-1] if len(klines) > 1 else klines
+            if not closed:
+                continue
+            highs = [float(item[2]) for item in closed]
+            lows = [float(item[3]) for item in closed]
+            closes = [float(item[4]) for item in closed]
+            break
+        if len(closes) < 2:
+            return None, False
+        atr: float | None = None
+        if want_atr:
+            atr_pct = _atr_pct(highs, lows, closes)
+            atr = atr_pct * closes[-1] if atr_pct > 0 else None
+        trend_broken = False
+        if want_trend and len(closes) >= 20:
+            ema20 = _ema(closes, 20)
+            trend_broken = closes[-1] > ema20 if is_short else closes[-1] < ema20
+        return atr, trend_broken
+
     async def manage_open_positions(self, db: Session, scope: TenantScope) -> list[dict[str, Any]]:
         """Execute confirmed MT5 management transitions with exact-ticket semantics for a specific tenant.
 
@@ -1747,7 +1990,11 @@ class TradingService:
                 # knows which level was seen first even if the exit fill is at
                 # the other one.
                 self.position_management.observe(db, state, current_price, scope.tenant_id)
-                action = self.position_management.plan(state, current_price)
+                is_short = state.initial_stop > state.entry_price
+                atr, trend_broken = await self._management_context(state.execution_symbol, is_short)
+                action = self.position_management.plan(
+                    state, current_price, atr=atr, trend_broken=trend_broken
+                )
                 if action.action == "NONE":
                     continue
                 if self.settings.effective_execution_provider != "mt5":
@@ -2779,7 +3026,14 @@ class TradingService:
                     ).items()
                 },
             )
-            self.position_management.register_entry(db, trade)
+            self.position_management.register_entry(
+                db,
+                trade,
+                **_setup_time_stop_policy(
+                    list(getattr(snapshot, "strategy_names", []) or []),
+                    self.settings.effective_strategy_candle_interval,
+                ),
+            )
             self._complete_execution_request(
                 db,
                 execution_request,

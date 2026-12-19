@@ -59,7 +59,20 @@ class MarketSnapshot:
     pro_analysis_session_name: str | None = None
     pro_analysis_session_allowed: bool = True
     pro_analysis_quality_gate_passed: bool = True
+    # Strategy-path session filter (plan point 6).
+    strategy_session_allowed: bool = True
+    # News stand-aside (plan point 6).
+    news_stand_aside: bool = False
+    news_stand_aside_reason: str | None = None
     pro_analysis_rr: float | None = None
+    # Free macro bias snapshot fields (plan point 1).
+    macro_bias: float = 0.0
+    macro_bias_allowed: bool = True
+    macro_bias_available: bool = False
+    macro_bias_source: str = ""
+    macro_as_of: str | None = None
+    macro_stale: bool = False
+    macro_proxy: str = ""
 
     @property
     def symbol(self) -> str:

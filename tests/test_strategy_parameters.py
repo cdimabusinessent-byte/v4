@@ -49,7 +49,7 @@ def test_catalog_lists_strategy_names_and_parameter_specs():
         for spec in params.values():
             assert {"type", "default", "min", "max", "description"} <= set(spec)
     assert by_name["trend-following"]["parameters"][0]["name"] == "min_adx"
-    assert by_name["trend-following"]["parameters"][0]["default"] == 22.0
+    assert by_name["trend-following"]["parameters"][0]["default"] == 25.0
     # Strategies without listed parameters still return an empty list.
     assert by_name["scalping"]["parameters"] == []
 

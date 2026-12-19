@@ -11,7 +11,13 @@ from __future__ import annotations
 from statistics import mean, pstdev
 
 from app.domain.strategy.modules.base import CallableStrategyModule, StrategyContext
-from app.domain.strategy.modules.utils import _atr_pct, _build_signal
+from app.domain.strategy.modules.utils import (
+    FALSE_BREAK_BARS,
+    _atr_pct,
+    _build_signal,
+    _ema,
+    _false_break,
+)
 from app.domain.strategy.types import StrategySignal
 
 LOOKBACK = 40
@@ -113,6 +119,18 @@ def create_module(parameters: dict[str, float] | None = None) -> CallableStrateg
                 atr_pct,
                 f"No close beyond the Donchian level plus a 0.1 ATR buffer ({distance:.2f} ATR away).",
                 "Wait for a close beyond the level, not a touch.",
+            )
+
+        # Point 3 guard: reject a false break (a close back inside the level).
+        if _false_break(closes, level, action):
+            return _build_signal(
+                "breakout",
+                "HOLD",
+                0.25,
+                price,
+                atr_pct,
+                f"False break: price closed back inside the {level:.5f} level within {FALSE_BREAK_BARS} bars.",
+                "Wait for a break that holds.",
             )
 
         # A retest means price already traded back to the level after the break.

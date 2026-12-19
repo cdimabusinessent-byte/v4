@@ -15,6 +15,7 @@ from .api_keys import PersonalApiKey
 from .notifications import TenantNotification
 from .operations import OperationalEvent, DeploymentEvidence, AlertDelivery, RestoreDrillRecord, SecretRotationRecord
 from .push import PushNotification, PushNotificationDelivery, PushSubscription
+from .macro import MacroSnapshot
 
 __all__ = [
     "Base",
@@ -77,4 +78,6 @@ __all__ = [
     "PushNotification",
     "PushNotificationDelivery",
     "PushSubscription",
+    # Macro
+    "MacroSnapshot",
 ]

@@ -19,10 +19,17 @@ from .style_analyzer import StyleAnalyzer, TradingStyleProfile
 class ProfessionalAnalysisService:
     """Composed professional analysis service using decomposed analyzers."""
     
-    def __init__(self, settings: Settings, mt5_client: Any, strategy_engine: StrategyEngine):
+    def __init__(
+        self,
+        settings: Settings,
+        mt5_client: Any,
+        strategy_engine: StrategyEngine,
+        macro_snapshot: dict[str, Any] | None = None,
+    ):
         self.settings = settings
         self.mt5 = mt5_client
         self.strategy_engine = strategy_engine
+        self.macro_snapshot = macro_snapshot
         self.multi_timeframe_engine = MultiTimeframeDecisionEngine()
         
         # Initialize decomposed analyzers
@@ -562,6 +569,26 @@ class ProfessionalAnalysisService:
         return "\n".join(lines)
 
     def _fundamental_bias_summary(self) -> dict[str, Any]:
+        snapshot = self.macro_snapshot
+        if snapshot and getattr(self.settings, "macro_bias_enabled", False):
+            bias = float(snapshot.get("macro_bias") or 0.0)
+            proxy = snapshot.get("proxy_label") or "macro feed"
+            as_of = str(snapshot.get("as_of") or "")[:10]
+            stale = bool(snapshot.get("stale") or snapshot.get("stale_now"))
+            stance = "bullish USD" if bias > 0.1 else "bearish USD" if bias < -0.1 else "neutral"
+            stale_text = " Stale data: run the macro refresh." if stale else ""
+            summary = (
+                f"Macro bias {bias:+.2f} ({stance}) from {proxy} as of {as_of}.{stale_text}"
+            )
+            return {
+                "score": round(bias, 2),
+                "summary": summary,
+                "source": "macro",
+                "as_of": snapshot.get("as_of"),
+                "stale": stale,
+                "proxy_label": proxy,
+                "allowed": bool(snapshot.get("macro_bias_allowed", True)),
+            }
         bias = float(self.settings.news_sentiment_bias or 0.0)
         if bias > 0.1:
             summary = "Configured macro/news bias is bullish; long setups get slight preference."
@@ -572,6 +599,7 @@ class ProfessionalAnalysisService:
         return {
             "score": round(bias, 2),
             "summary": summary,
+            "source": "manual",
         }
 
     def _smart_money_summary(

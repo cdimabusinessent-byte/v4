@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 from app.domain.strategy.modules.base import CallableStrategyModule, StrategyContext
-from app.domain.strategy.modules.utils import _build_signal, _build_structural_signal, _ema
+from app.domain.strategy.modules.utils import (
+    _build_signal,
+    _build_structural_signal,
+    _ema,
+)
 from app.domain.strategy.types import StrategySignal
 
 # Minor swing used for a continuation stop. The broken pivot can be far away;

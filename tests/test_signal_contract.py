@@ -60,6 +60,25 @@ def test_eligibility_follows_declarations(name: str, timeframe: str, regime: str
     assert engine.is_eligible(name, timeframe, regime) is expected
 
 
+def test_grid_does_not_declare_an_unreachable_low_volatility_regime() -> None:
+    # Setup review Phase A item 3. The classifier never emits low-volatility;
+    # grid gates low volatility itself with the ATR compression filter.
+    engine = StrategyEngine(Settings())
+    definition = next(item for item in engine.STRATEGY_DEFINITIONS if item["name"] == "grid")
+
+    assert definition["suitable_regimes"] == ["range"]
+    assert engine.is_eligible("grid", "1h", "range") is True
+    assert engine.is_eligible("grid", "1h", "low-volatility") is False
+
+    # No strategy may declare a regime the classifier cannot produce.
+    classifier_labels = {
+        "trend", "breakout", "volatile", "range", "balanced", "transitional", "insufficient-data"
+    }
+    for item in engine.STRATEGY_DEFINITIONS:
+        declared = set(item["suitable_regimes"])
+        assert declared <= classifier_labels | {"all", "experimental"}, item["name"]
+
+
 @pytest.mark.parametrize("timeframe", ["1m", "5m", "15m", "1h", "4h", "1d"])
 def test_no_strategy_votes_outside_its_declared_timeframe(timeframe: str) -> None:
     engine = StrategyEngine(Settings())
@@ -126,10 +145,11 @@ def test_trend_series_produces_buys_and_no_sells() -> None:
     up_actions = [engine.evaluate(window(up, index), "1h").action for index in range(60, 220)]
     down_actions = [engine.evaluate(window(down, index), "1h").action for index in range(60, 220)]
 
-    assert up_actions.count("BUY") > up_actions.count("SELL")
-    assert down_actions.count("SELL") > down_actions.count("BUY")
+    # Trend-following is now long-only: BUY on up-trends, flat on down-trends.
     assert up_actions.count("BUY") > 0
-    assert down_actions.count("SELL") > 0
+    assert up_actions.count("SELL") == 0
+    assert down_actions.count("BUY") == 0
+    assert down_actions.count("SELL") == 0
 
 
 def test_pivot_candle_anatomy_four_outcomes() -> None:

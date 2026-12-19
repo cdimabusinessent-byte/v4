@@ -24,11 +24,19 @@ class Mt5PositionSizer:
         risk_pct: float,
         configured_max_lots: float,
         specifications: dict[str, object],
+        max_risk_pct: float | None = None,
     ) -> PositionSizeDecision:
         if equity <= 0:
             raise ValueError("MT5 risk sizing requires positive account equity.")
         if risk_pct <= 0:
             raise ValueError("MT5 risk sizing requires a positive risk percentage.")
+        if max_risk_pct is not None:
+            if max_risk_pct <= 0:
+                raise ValueError("MT5 risk sizing requires a positive hard risk cap.")
+            if risk_pct > max_risk_pct:
+                raise ValueError(
+                    f"MT5 risk per trade {risk_pct:g}% exceeds the {max_risk_pct:g}% hard cap."
+                )
         if stop_loss is None or stop_loss <= 0 or stop_loss >= entry_price:
             raise ValueError("MT5 BUY risk sizing requires a valid stop below entry.")
 
@@ -63,6 +71,10 @@ class Mt5PositionSizer:
             )
 
         estimated_loss = float(normalized) * loss_per_lot
+        if max_risk_pct is not None:
+            max_budget = equity * max_risk_pct / 100.0
+            if estimated_loss > max_budget + 1e-9:
+                raise ValueError("Estimated loss at stop exceeds the hard risk cap.")
         return PositionSizeDecision(
             volume_lots=normalized,
             risk_budget=round(risk_budget, 8),

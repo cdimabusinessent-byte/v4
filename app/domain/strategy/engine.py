@@ -154,7 +154,7 @@ class StrategyEngine:
         {"name": "mean-reversion", "description": "RSI plus Bollinger-style reversion setup.", "supported_timeframes": ["15m", "1h", "4h"], "suitable_regimes": ["range"]},
         {"name": "momentum", "description": "MACD histogram and volume spike momentum.", "supported_timeframes": ["1m", "5m", "15m", "1h", "4h", "1d"], "suitable_regimes": ["trend", "breakout"]},
         {"name": "smart-money-concepts", "description": "Liquidity grab and rejection logic.", "supported_timeframes": ["15m", "1h", "4h"], "suitable_regimes": ["breakout", "volatile", "transitional"]},
-        {"name": "grid", "description": "Grid boundary entries around fair value.", "supported_timeframes": ["1m", "5m", "15m", "1h"], "suitable_regimes": ["range", "low-volatility"]},
+        {"name": "grid", "description": "Grid boundary entries around fair value.", "supported_timeframes": ["1m", "5m", "15m", "1h"], "suitable_regimes": ["range"]},
         {"name": "sentiment-bias", "description": "Manual sentiment-bias directional filter.", "supported_timeframes": ["1h", "4h", "1d"], "suitable_regimes": ["all"]},
         {"name": "pattern-heuristic", "description": "Heuristic pattern score from drift, volatility, and volume.", "supported_timeframes": ["15m", "1h"], "suitable_regimes": ["experimental"]},
         {"name": "multi-timeframe-confluence", "description": "Legacy single-series EMA stack retained for research only.", "supported_timeframes": ["1h", "4h"], "suitable_regimes": ["experimental"]},
@@ -274,6 +274,10 @@ class StrategyEngine:
         spread_pct: float | None = None,
         cost_bps: float | None = None,
         p_hit_by_strategy: dict[str, float] | None = None,
+        macro_bias: float = 0.0,
+        macro_bias_allowed: bool = True,
+        macro_bias_available: bool = False,
+        htf_trend: str = "none",
     ) -> StrategyDecision:
         # Closed candles only. MT5 and Binance return the still-forming
         # candle as the last row. A vote on that row would repaint every
@@ -331,6 +335,12 @@ class StrategyEngine:
         context = StrategyContext(
             closes, highs, lows, volumes, timeframe, atr_pct, price, series.get("opens"), spread_pct,
             regime_volatility=regime_state.volatility,
+            regime_label=regime,
+            regime_trend_side=regime_state.trend_side,
+            htf_trend=htf_trend,
+            macro_bias=macro_bias,
+            macro_bias_allowed=macro_bias_allowed,
+            macro_bias_available=macro_bias_available,
         )
         eligible_names = [
             name for name in self.active_strategy_names if self.is_eligible(name, timeframe, regime, regime_state.trend_side)
@@ -421,6 +431,26 @@ class StrategyEngine:
                 confidence = 0.0
                 stop_loss, take_profit = None, None
 
+        # Central 1:2 reward-to-risk gate. No directional entry can reach the
+        # order path when its target does not cover twice its risk.
+        reward_risk_ratio: float | None = None
+        if action in {"BUY", "SELL"} and stop_loss is not None and take_profit is not None:
+            risk = abs(price - stop_loss)
+            reward = abs(take_profit - price)
+            ratio = reward / risk if risk > 0 else 0.0
+            reward_risk_ratio = ratio
+            minimum_ratio = max(
+                0.0, float(getattr(self.settings, "min_reward_risk_ratio", 2.0))
+            )
+            if risk <= 0 or ratio < minimum_ratio:
+                block_reason = (
+                    f"Reward-to-risk {ratio:.3f} is below the "
+                    f"{minimum_ratio:.2f}:1 minimum."
+                )
+                action = "HOLD"
+                confidence = 0.0
+                stop_loss, take_profit = None, None
+
         return StrategyDecision(
             action=action,
             confidence=confidence,
@@ -433,6 +463,7 @@ class StrategyEngine:
             block_reason=block_reason,
             independence=independence,
             p_hit=round(p_hit, 4) if p_hit is not None else None,
+            reward_risk_ratio=round(reward_risk_ratio, 4) if reward_risk_ratio is not None else None,
         )
 
     def assess_independence(

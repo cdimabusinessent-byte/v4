@@ -121,6 +121,39 @@ def test_settings_exit_plan_is_saved_when_a_position_opens() -> None:
         assert trail.reason == "Structure-preserving trail."
 
 
+def test_setup_time_stop_is_saved_and_enforced() -> None:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    service = PositionManagementService()
+    opened = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
+    with Session(engine) as db:
+        trade = _register_trade(db, created_at=opened)
+        state = service.register_entry(
+            db,
+            trade,
+            time_stop_minutes=1200.0,
+            time_stop_bars=20,
+            time_stop_label="Mean-reversion",
+        )
+        policy = json.loads(state.policy_json)
+        assert policy["time_stop_minutes"] == 1200.0
+        assert policy["time_stop_bars"] == 20
+        assert policy["time_stop_label"] == "Mean-reversion"
+
+        # 19 bars in: still managed, no exit.
+        before = service.plan(state, 100.0, now=opened + timedelta(minutes=19 * 60))
+        assert before.action == "NONE"
+        # 20 bars in: the setup time stop exits the position.
+        after = service.plan(state, 100.0, now=opened + timedelta(minutes=20 * 60))
+        assert after.action == "EXIT_ALL"
+        assert after.reason == "Mean-reversion time stop reached (20 bars)."
+
+        # An entry without a setup time stop keeps the five global fields only.
+        other = _register_trade(db)
+        plain = service.register_entry(db, other)
+        assert "time_stop_minutes" not in json.loads(plain.policy_json)
+
+
 def test_exit_policy_rejects_invalid_settings() -> None:
     assert PositionManagementService().exit_policy() == {
         "break_even_r": 1.0,
@@ -173,3 +206,138 @@ def test_position_management_time_exit_and_optimistic_version_guard() -> None:
             assert "stale" in str(exc)
         else:
             raise AssertionError("Stale management action was accepted")
+
+
+def test_position_management_short_side_break_even_partial_trailing() -> None:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    service = PositionManagementService()
+    with Session(engine) as db:
+        trade = Trade(
+            symbol="EURUSD",
+            execution_symbol="EURUSD",
+            side="SELL",
+            quantity=1,
+            price=100,
+            quote_amount=100,
+            rsi_value=50,
+            signal="SELL",
+            status="FILLED",
+            entry_stop_loss=105,
+            entry_take_profit=85,
+            is_dry_run=True,
+            created_at=datetime.now(UTC),
+        )
+        db.add(trade)
+        db.commit()
+        db.refresh(trade)
+        state = service.register_entry(db, trade)
+        assert state.initial_stop == 105
+
+        # 1R profit for a short: (100 - 95) / 5 = 1R -> break-even, stop to entry.
+        break_even = service.plan(state, 95)
+        assert break_even.action == "AMEND_STOP" and break_even.new_stop == 100
+        state = service.apply(db, break_even, 95, tenant_id="local")
+
+        # 2R profit: partial exit and trail.
+        partial = service.plan(state, 90)
+        assert partial.action == "PARTIAL_AND_AMEND" and partial.exit_quantity == 0.5
+        state = service.apply(db, partial, 90, tenant_id="local")
+        assert state.stage == "PARTIAL_PROFIT" and state.remaining_quantity == 0.5
+
+        # Trail moves down as price falls.
+        trail = service.plan(state, 88)
+        assert trail.action == "AMEND_STOP"
+        assert trail.new_stop < 100
+
+
+def test_position_management_short_stop_hit() -> None:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    service = PositionManagementService()
+    with Session(engine) as db:
+        trade = Trade(
+            symbol="EURUSD",
+            execution_symbol="EURUSD",
+            side="SELL",
+            quantity=1,
+            price=100,
+            quote_amount=100,
+            rsi_value=50,
+            signal="SELL",
+            status="FILLED",
+            entry_stop_loss=105,
+            entry_take_profit=85,
+            is_dry_run=True,
+            created_at=datetime.now(UTC),
+        )
+        db.add(trade)
+        db.commit()
+        db.refresh(trade)
+        state = service.register_entry(db, trade)
+        action = service.plan(state, 106)
+        assert action.action == "EXIT_ALL" and "Stop" in action.reason
+
+
+def test_trend_break_exit_enabled() -> None:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    settings = Settings(trend_break_exit_enabled=True)
+    service = PositionManagementService(settings)
+    with Session(engine) as db:
+        trade = Trade(
+            symbol="EURUSD",
+            execution_symbol="EURUSD",
+            side="BUY",
+            quantity=1,
+            price=100,
+            quote_amount=100,
+            rsi_value=50,
+            signal="BUY",
+            status="FILLED",
+            entry_stop_loss=95,
+            entry_take_profit=115,
+            is_dry_run=True,
+            created_at=datetime.now(UTC),
+        )
+        db.add(trade)
+        db.commit()
+        db.refresh(trade)
+        state = service.register_entry(db, trade)
+        action = service.plan(state, 101, trend_broken=True)
+        assert action.action == "EXIT_ALL" and "Trend break" in action.reason
+
+
+def test_atr_trailing_mode() -> None:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    settings = Settings(trailing_mode="atr", trailing_distance_r=1.0)
+    service = PositionManagementService(settings)
+    with Session(engine) as db:
+        trade = Trade(
+            symbol="EURUSD",
+            execution_symbol="EURUSD",
+            side="BUY",
+            quantity=1,
+            price=100,
+            quote_amount=100,
+            rsi_value=50,
+            signal="BUY",
+            status="FILLED",
+            entry_stop_loss=95,
+            entry_take_profit=115,
+            is_dry_run=True,
+            created_at=datetime.now(UTC),
+        )
+        db.add(trade)
+        db.commit()
+        db.refresh(trade)
+        state = service.register_entry(db, trade)
+        # break-even first
+        be = service.plan(state, 105, atr=2.0)
+        assert be.action == "AMEND_STOP"
+        state = service.apply(db, be, 105, tenant_id="local")
+        partial = service.plan(state, 110, atr=2.0)
+        assert partial.action == "PARTIAL_AND_AMEND"
+        # trail uses atr * trailing_distance_r = 2.0
+        assert partial.new_stop == pytest.approx(110 - 2.0)

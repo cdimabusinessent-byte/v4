@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from statistics import mean, pstdev
 from typing import Any
 
@@ -54,6 +55,25 @@ def _safe_rsi(closes: list[float], period: int) -> float:
     return float(calculate_rsi(closes, period))
 
 
+def _round_rr_levels(action: str, stop_loss: float, take_profit: float) -> tuple[float, float]:
+    """Round levels so rounding never lowers the reward-to-risk ratio.
+
+    A BUY stop rounds up toward the entry and its target rounds up away from
+    the entry. A SELL level rounds down. The 2R signal then stays at 2.0 or
+    more after rounding, and the strict engine gate can accept it.
+    """
+    factor = 100000.0
+    if action == "BUY":
+        return (
+            math.ceil(stop_loss * factor) / factor,
+            math.ceil(take_profit * factor) / factor,
+        )
+    return (
+        math.floor(stop_loss * factor) / factor,
+        math.floor(take_profit * factor) / factor,
+    )
+
+
 def _build_signal(
     name: str,
     action: str,
@@ -74,13 +94,15 @@ def _build_signal(
         stop_loss = price * (1 + max(atr_pct * 1.0, 0.0015))
         take_profit = price * (1 - max(atr_pct * 2.0, 0.0030))
 
+    if action in {"BUY", "SELL"} and stop_loss is not None and take_profit is not None:
+        stop_loss, take_profit = _round_rr_levels(action, stop_loss, take_profit)
     return StrategySignal(
         name=name,
         action=action,
         confidence=round(confidence, 4),
         entry_price=round(price, 5),
-        stop_loss=round(stop_loss, 5) if stop_loss is not None else None,
-        take_profit=round(take_profit, 5) if take_profit is not None else None,
+        stop_loss=stop_loss,
+        take_profit=take_profit,
         entry_rule=entry_rule,
         exit_rule=exit_rule,
     )
@@ -124,10 +146,10 @@ def _structural_levels(
     if action == "BUY":
         stop_loss = stop_level - buffer
         risk = max(price - stop_loss, atr_abs * 0.25)
-        return round(stop_loss, 5), round(price + reward * risk, 5)
+        return _round_rr_levels(action, stop_loss, price + reward * risk)
     stop_loss = stop_level + buffer
     risk = max(stop_loss - price, atr_abs * 0.25)
-    return round(stop_loss, 5), round(price - reward * risk, 5)
+    return _round_rr_levels(action, stop_loss, price - reward * risk)
 
 
 def _build_structural_signal(
@@ -188,6 +210,25 @@ def _build_structural_signal(
     )
 
 
+# Point 3 guard. A false break closes back inside the broken level within a
+# few bars and must not be treated as a real break.
+FALSE_BREAK_BARS = 5
+
+
+def _false_break(closes: list[float], level: float, action: str, bars: int = FALSE_BREAK_BARS) -> bool:
+    """True when a recent close beyond ``level`` was followed by a close back inside."""
+    recent = closes[-bars - 1:]
+    saw_break = False
+    for close in recent:
+        beyond = close > level if action == "BUY" else close < level
+        inside = close <= level if action == "BUY" else close >= level
+        if beyond:
+            saw_break = True
+        elif saw_break and inside:
+            return True
+    return False
+
+
 def _weight_by_regime(signals: list[Any], regime: str) -> list[float]:
     weights_map: dict[str, dict[str, float]] = {
         "trend": {
@@ -243,7 +284,7 @@ def _combine_risk_levels(
     if candidates:
         stop_loss = mean([item.stop_loss for item in candidates if item.stop_loss is not None])
         take_profit = mean([item.take_profit for item in candidates if item.take_profit is not None])
-        return round(stop_loss, 5), round(take_profit, 5)
+        return _round_rr_levels(action, stop_loss, take_profit)
 
     if action == "BUY":
         stop_loss = price * (1 - max(atr_pct * 1.2, 0.0015))
@@ -251,4 +292,4 @@ def _combine_risk_levels(
     else:
         stop_loss = price * (1 + max(atr_pct * 1.2, 0.0015))
         take_profit = price * (1 - max(atr_pct * 2.4, 0.0030))
-    return round(stop_loss, 5), round(take_profit, 5)
+    return _round_rr_levels(action, stop_loss, take_profit)

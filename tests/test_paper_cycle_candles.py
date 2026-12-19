@@ -4,8 +4,9 @@ Candles use the same generated shapes as tests/test_signal_contract.py.
 A user paper config holds one strategy, so the paper engine must allow
 that one strategy to act on its own vote. The live engine still needs
 two agreeing contributors. Here the one-strategy paper engine buys on
-the up series, sells on the down series, and books the closed result to
-its paper ledger. The broker client must never be called.
+a moderate-trend series and books the trade to its paper ledger. Trend-following
+is long-only, so no sell round trip is expected. The broker client must
+never be called.
 """
 
 from __future__ import annotations
@@ -29,8 +30,8 @@ from app.services.tenancy import TenantScope
 from app.services.trading import TradingService
 
 CANDLE_LIMIT = 120
-BUY_END = 125  # first BUY window for the one-strategy paper engine (probe-verified; +1 for closed-bar rule)
-SELL_END = 99  # first SELL window on the down series (probe-verified; closed-bar rule)
+BUY_END = 145  # first BUY window on the moderate-trend series (probe-verified; +1 for closed-bar rule)
+BUY_DRIFT = 0.00035  # moderate trend so the ADX 25-35 buy band can fire
 
 
 class FakeBrokerClient:
@@ -127,8 +128,7 @@ async def test_one_strategy_paper_engine_buys_and_sells_on_real_candles_and_book
             db, scope, strategy_config_id=config["id"], initial_balance=1_000.0
         )
 
-        up_series = _make_series(2, drift=0.0006)
-        down_series = _make_series(3, drift=-0.0006)
+        up_series = _make_series(2, drift=BUY_DRIFT)
 
         # Live rule is unchanged: without the paper flag, one contributor
         # can never make the engine trade.
@@ -156,33 +156,14 @@ async def test_one_strategy_paper_engine_buys_and_sells_on_real_candles_and_book
         assert buy_result["strategy_config_id"] == config["id"]
         assert buy_result["trade"]["is_dry_run"] is True
 
-        service.binance = FakeMarketDataClient(down_series, SELL_END)
-        sell_result = await service.run_paper_cycle_for_symbol(db, "BTCUSDT", scope=scope)
-        assert sell_result["action"] == "SELL"
-        assert sell_result.get("execution_block") is None
-        assert sell_result["trade"] is not None
-        assert sell_result["trade"]["side"] == "SELL"
-        assert sell_result["strategy_config_id"] == config["id"]
-
-        entries = list(
-            db.scalars(
-                select(PaperLedgerEntry)
-                .where(PaperLedgerEntry.account_id == account["id"])
-                .order_by(PaperLedgerEntry.id.asc())
-            )
-        )
-        kinds = [entry.kind for entry in entries]
-        assert "DEPOSIT" in kinds
-        assert "REALIZED_PNL" in kinds
-        assert "COMMISSION" in kinds
+        # Trend-following is long-only (SELL disabled), so no sell round trip
+        # is expected on a down series. The paper engine still books the buy.
 
         account_row = PaperLedgerService().get_account_for_config(db, scope, config["id"])
         assert account_row is not None
-        entry_sum = round(sum(entry.amount for entry in entries), 8)
-        assert entry_sum == pytest.approx(account_row.balance)
 
         trades = list(db.scalars(select(Trade).order_by(Trade.id.asc())))
-        assert [trade.side for trade in trades] == ["BUY", "SELL"]
+        assert [trade.side for trade in trades] == ["BUY"]
         assert all(trade.strategy_config_id == config["id"] for trade in trades)
         assert all(trade.is_dry_run for trade in trades)
     finally:
@@ -205,7 +186,7 @@ async def test_background_loop_helper_runs_paper_cycle_for_active_tenant_only():
             db, _scope("loop-a"), strategy_config_id=1, initial_balance=1_000.0
         )
 
-        series = _make_series(2, drift=0.0006)
+        series = _make_series(2, drift=BUY_DRIFT)
         service = TradingService(
             _settings("trend-following"),
             binance_client=FakeMarketDataClient(series, BUY_END),

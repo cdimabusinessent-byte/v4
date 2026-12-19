@@ -47,5 +47,6 @@ def test_1d_trades_a_trend_and_stays_flat_on_a_random_walk() -> None:
     flat = actions(engine, make_series(1), "1d")
 
     assert up.count("BUY") > 0, "1d must produce a measured entry on a trend"
-    assert down.count("SELL") > 0
+    # Trend-following is long-only: no SELL on down-trends.
+    assert down.count("BUY") == 0
     assert flat.count("BUY") == 0 and flat.count("SELL") == 0

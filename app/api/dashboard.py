@@ -106,6 +106,16 @@ def _snapshot_dict(snapshot: Any) -> dict[str, Any]:
         "pro_analysis_gate_reasons": snapshot.pro_analysis_gate_reasons,
         "pro_analysis_session_name": snapshot.pro_analysis_session_name,
         "pro_analysis_rr": snapshot.pro_analysis_rr,
+        "strategy_session_allowed": getattr(snapshot, "strategy_session_allowed", True),
+        "news_stand_aside": getattr(snapshot, "news_stand_aside", False),
+        "news_stand_aside_reason": getattr(snapshot, "news_stand_aside_reason", None),
+        "macro_bias": snapshot.macro_bias,
+        "macro_bias_allowed": snapshot.macro_bias_allowed,
+        "macro_bias_available": snapshot.macro_bias_available,
+        "macro_bias_source": snapshot.macro_bias_source,
+        "macro_as_of": snapshot.macro_as_of,
+        "macro_stale": snapshot.macro_stale,
+        "macro_proxy": snapshot.macro_proxy,
     }
 
 
@@ -150,6 +160,15 @@ async def _page_context(
             except Exception as exc:
                 symbol_indications.append({"symbol": symbol, "suggested_action": "UNAVAILABLE", "error": str(exc)})
 
+    macro_snapshot = None
+    if active_page == "market-intelligence":
+        try:
+            from app.services.macro_data import MacroDataService
+
+            macro_snapshot = MacroDataService(settings).latest(db)
+        except Exception:
+            macro_snapshot = None
+
     profiles = profile_service.list_profiles(db, principal.scope)
     active_profile = next((item for item in profiles if item.get("is_active")), None)
     runtime_symbols = (active_profile or {}).get("symbols") or settings.effective_mt5_symbols
@@ -176,6 +195,8 @@ async def _page_context(
             "plan": tenant_plan_payload(db, principal.tenant_id),
             "plan_names": PLAN_NAMES,
             "feature_labels": FEATURE_LABELS,
+            "macro_snapshot": macro_snapshot,
+            "macro_bias_enabled": bool(getattr(settings, "macro_bias_enabled", False)),
         }
     )
     return context

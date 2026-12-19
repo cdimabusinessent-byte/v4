@@ -66,9 +66,12 @@ def test_trend_following_fires_on_a_pullback_and_stops_at_structure() -> None:
 def test_breakout_needs_volume_and_a_close_beyond_the_level() -> None:
     r = random.Random(4)
     closes = [100.0 + r.gauss(0, 0.05) for _ in range(120)]
-    closes[-1] = max(closes) * 1.02
     highs = [c * 1.001 for c in closes]
     lows = [c * 0.999 for c in closes]
+    # A normal break just beyond the level, not an over-extended chase.
+    closes[-1] = max(closes[:-1]) + 0.2
+    highs[-1] = closes[-1] * 1.001
+    lows[-1] = closes[-1] * 0.999
     volumes = [100.0] * 119 + [400.0]
     data = {"opens": closes, "closes": closes, "highs": highs, "lows": lows, "volumes": volumes}
 
@@ -92,7 +95,7 @@ def test_mean_reversion_is_flat_in_a_trend() -> None:
     assert "ADX" in signal.entry_rule
 
 
-def test_grid_stays_flat_inside_the_band_and_uses_a_two_band_stop() -> None:
+def test_grid_stays_flat_inside_the_band_and_targets_two_r() -> None:
     data = make_series(3, 280, drift=0.0)
     evaluator = module("grid")
 
@@ -106,9 +109,29 @@ def test_grid_stays_flat_inside_the_band_and_uses_a_two_band_stop() -> None:
 
     assert holds / len(results) >= 0.8
     for context, signal in entries:
-        band = context.atr_pct * signal.entry_price
-        assert abs(abs(signal.entry_price - signal.stop_loss) - 2.0 * band) <= band * 0.01
+        risk = abs(signal.entry_price - signal.stop_loss)
+        reward = abs(signal.take_profit - signal.entry_price)
+        assert reward >= 2.0 * risk - 1e-4
+        # The target is the 30-bar centre.
         assert signal.take_profit is not None
+        center = sum(context.closes[-30:]) / 30.0
+        assert abs(signal.take_profit - center) <= 1e-4
+
+
+def test_grid_needs_a_compressed_market() -> None:
+    # Setup review Phase A item 1. Seed 0 fires a grid BUY at bar 71 with an
+    # ATR percentile under 25, and at bar 87 with a percentile above 25.
+    data = make_series(0, 280)
+    evaluator = module("grid")
+    signals = {
+        index: evaluator.evaluate(context_for(window)) for index, window in windows(data)
+    }
+
+    assert signals[71].action == "BUY"
+    blocked = signals[87]
+    assert blocked.action == "HOLD"
+    assert "not compressed" in blocked.entry_rule
+    assert "quiet market" in blocked.entry_rule
 
 
 def test_engine_stays_flat_on_a_random_walk() -> None:
@@ -128,5 +151,7 @@ def test_engine_trades_with_the_trend() -> None:
     up_actions = [engine.evaluate(window, "1h").action for _index, window in windows(up)]
     down_actions = [engine.evaluate(window, "1h").action for _index, window in windows(down)]
 
-    assert up_actions.count("BUY") > up_actions.count("SELL")
-    assert down_actions.count("SELL") > down_actions.count("BUY")
+    # Trend-following is now long-only: BUY on up-trends, flat on down-trends.
+    assert up_actions.count("BUY") > 0
+    assert up_actions.count("SELL") == 0
+    assert down_actions.count("BUY") == 0

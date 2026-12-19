@@ -15,6 +15,9 @@ Keep this manifest in sync with the migrations that enable row-level security:
 * ``20261215_000036_one_active_user_paper`` - one active user paper config per tenant
 * ``20261215_000037_tenant_strategy_scorecards`` - per-tenant scorecards
 
+``macro_snapshots`` (migration ``20261217_000039_macro_snapshots``) is a global
+public-data table and is intentionally outside tenant RLS.
+
 Every table in this tuple must have a ``tenant_id`` column, ``ENABLE ROW LEVEL
 SECURITY``, ``FORCE ROW LEVEL SECURITY``, and at least one policy. Tables that
 are intentionally outside tenant RLS (the tenant registry itself, auth

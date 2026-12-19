@@ -2,13 +2,22 @@
 (() => {
   "use strict";
 
-  const panel = document.querySelector("[data-push-panel]");
-  if (!panel) return;
+  const panels = Array.from(document.querySelectorAll("[data-push-panel]"));
+  if (!panels.length) return;
 
   const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
   let publicKey = "";
 
-  function render(state, message) {
+  function button(label, onClick, className) {
+    const node = document.createElement("button");
+    node.type = "button";
+    node.className = className;
+    node.textContent = label;
+    node.addEventListener("click", onClick);
+    return node;
+  }
+
+  function renderPanel(panel, state, message) {
     panel.textContent = "";
     const text = document.createElement("p");
     text.className = "push-panel-text";
@@ -25,13 +34,8 @@
     }
   }
 
-  function button(label, onClick, className) {
-    const node = document.createElement("button");
-    node.type = "button";
-    node.className = className;
-    node.textContent = label;
-    node.addEventListener("click", onClick);
-    return node;
+  function render(state, message) {
+    panels.forEach((panel) => renderPanel(panel, state, message));
   }
 
   function keyBytes(value) {

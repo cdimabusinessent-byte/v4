@@ -11,8 +11,21 @@ from app.services.binance import SymbolRules
 from app.services.mt5_execution import Mt5ExecutionService
 from app.services.mt5 import Mt5TradingClient
 from app.services.pro_analysis import ProfessionalAnalysisService
-from app.services.trading import MarketSnapshot, TradingService
+from app.services.trading import MarketSnapshot, TradingService, _setup_time_stop_policy
 from app.services.tenancy import TenantScope
+
+
+def test_setup_time_stop_policy_follows_mean_reversion_and_timeframe() -> None:
+    assert _setup_time_stop_policy(["mean-reversion"], "1h") == {
+        "time_stop_minutes": 1200.0,
+        "time_stop_bars": 20,
+        "time_stop_label": "Mean-reversion",
+    }
+    assert _setup_time_stop_policy(["mean-reversion"], "15m")["time_stop_minutes"] == 300.0
+    assert _setup_time_stop_policy(["mean-reversion"], "4h")["time_stop_minutes"] == 4800.0
+    assert _setup_time_stop_policy(["trend-following", "momentum"], "1h") == {}
+    # A mixed entry that includes mean-reversion also carries its time stop.
+    assert _setup_time_stop_policy(["trend-following", "mean-reversion"], "1h")["time_stop_bars"] == 20
 
 
 def add_active_profile(db: Session, tenant_id: str = "local") -> int:
@@ -1145,10 +1158,11 @@ async def test_run_professional_analysis_execution_reports_all_swing_gate_reason
     original_service_class = ProfessionalAnalysisService
 
     class FakeProfessionalAnalysisService:
-        def __init__(self, settings, mt5_client, strategy_engine) -> None:
+        def __init__(self, settings, mt5_client, strategy_engine, macro_snapshot=None) -> None:
             self.settings = settings
             self.mt5 = mt5_client
             self.strategy_engine = strategy_engine
+            self.macro_snapshot = macro_snapshot
 
         async def generate_execution_plan(self, *args, **kwargs):
             return await fake_generate_execution_plan(*args, **kwargs)

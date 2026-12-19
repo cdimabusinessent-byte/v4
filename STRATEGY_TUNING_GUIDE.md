@@ -103,7 +103,7 @@ is the important part; it removes most of the trend losses.
 |---|---|
 | Band | 1.0 ATR around the 30-bar mean |
 | Trigger | Price beyond the band and turning back toward the centre |
-| Filter | RSI ≤ 45 (long) or ≥ 55 (short), ATR percentile below 90 |
+| Filter | RSI ≤ 45 (long) or ≥ 55 (short), ATR percentile below 25 (compressed market) |
 | Stop | 2 × band from entry |
 | Target | The 30-bar centre |
 | Confidence | 0.45 + 0.15 × (distance in sigma), capped at 0.80 |

@@ -41,7 +41,7 @@ volatility-expansion label.
 Two extra facts from the review:
 
 - `grid` declares `suitable_regimes: ["range", "low-volatility"]`, but the
-  classifier never emits `low-volatility`. That half of the declaration is dead.
+  classifier never emits `low-volatility`. That half of the declaration is dead. Fixed 2026-12-19: see section 9.
 - The session filter exists (`session_analyzer.py`, used by the pro analysis and
   `decision_policy`), but the strategy engine does not read it. Session timing
   and the vote path are separate today.
@@ -107,15 +107,21 @@ seeds when trade count moves, suite green, version bumped when a rule changes.
    The 20-bar stop is stated in the exit rule. Check whether position management
    enforces it. If not, that is an unmanaged position, the same defect as item 7
    in the tuning guide. No threshold change.
+
+   Verified 2026-12-19: not enforced. Fixed. See section 10.
 5. **SMC structure shift (#8), only after item 1–2.**
    Hypothesis: a sweep plus displacement plus a structure shift is a cleaner
    setup than a sweep plus displacement.
    Measure: bench sweep count, refusals, and the wrong-side refusals.
    Done when the module still produces entries. If it goes silent, drop it.
+
+   Measured 2026-12-19: dropped. The filter leaves 0 of 146 entries. See section 11.
 6. **Prior-session levels for pivot-breakout (#6).**
    Hypothesis: prior-day high/low is a stronger level than a 15/15 pivot alone.
    Measure: bench trigger count and the median stop distance under the 2 ATR cap.
    Done when it adds entries that pass the cap, or it is dropped.
+
+   Measured 2026-12-19: dropped. It adds 2,641 entries that pass the cap, but they lose in every window. See section 12.
 
 ### Phase B — evidence before any new strategy
 
@@ -179,3 +185,272 @@ they can be measured with the bench and the existing tests.
 
 The largest unclaimed gain is not a strategy. It is evidence: real series and
 paper fills, which unlock `p_hit`, the EV gate and any statement about edge.
+
+## 8. Phase A item 1 measurement — compression gate (2026-12-19, corrected data)
+
+Data-order correction (2026-12-19): `scratchpad/bars.json` holds 21 chunks of
+1,000 bars. Each chunk is ascending in time, but the chunks are stored newest
+first. Earlier scripts used `bars[::-1]`, which reversed time inside every
+chunk. The sections 8, 9 and 11 numbers below are re-measured on the bars
+sorted by open time (2023-08-01 11:00 to 2026-12-16 11:00 UTC, 21,000 H1
+bars). Windows by entry bar: W0 14000-20999, W1 7000-13999, W2 0-6999.
+Return is the fixed 24-bar close-to-close change (signed for SELL). Cost is
+8 bp per trade. Net is gross minus 0.08 %.
+
+Breakout: the current module produces 534 entries (W2 202 / -0.1225 %,
+W1 180 / -0.0358 %, W0 152 / -0.0654 %, total 534 / -0.0770 %). Every
+compression threshold gives worse total net expectancy and does not lower
+the 5-bar close-back-inside rate (53.1 % under 25 vs 52.7 % at 25 or more).
+
+| Gate | Total n / net | Blocked n / avg net |
+|---|---|---|
+| off | 534 / -0.0770 % | - |
+| percentile < 50 | 350 / -0.0910 % | 184 / -0.0504 % |
+| percentile < 40 | 249 / -0.0819 % | 285 / -0.0728 % |
+| percentile < 30 | 167 / -0.1016 % | 367 / -0.0658 % |
+| percentile < 25 | 128 / -0.0948 % | 406 / -0.0714 % |
+
+Decision: no compression gate on breakout. The existing percentile > 90
+blow-off rejection stays.
+
+Grid: the pre-gate module produces 4,214 entries with net -0.0754 %.
+
+| Gate | W2 n / net | W1 n / net | W0 n / net | Total n / net | Blocked n / avg net |
+|---|---|---|---|---|---|
+| off | 1392 / -0.0677 % | 1451 / -0.0855 % | 1371 / -0.0726 % | 4214 / -0.0754 % | - |
+| percentile < 50 | 657 / -0.0892 % | 693 / -0.0677 % | 672 / -0.0754 % | 2022 / -0.0773 % | 2192 / -0.0737 % |
+| percentile < 40 | 530 / -0.0939 % | 560 / -0.0735 % | 541 / -0.0663 % | 1631 / -0.0777 % | 2583 / -0.0739 % |
+| percentile < 30 | 389 / -0.0787 % | 413 / -0.0579 % | 397 / -0.0655 % | 1199 / -0.0671 % | 3015 / -0.0787 % |
+| percentile < 25 | 329 / -0.0788 % | 348 / -0.0426 % | 312 / -0.0751 % | 989 / -0.0649 % | 3225 / -0.0786 % |
+
+Decision: keep the compression gate at ATR percentile < 25 for grid only.
+It improves total net expectancy from -0.0754 % to -0.0649 %, blocked
+trades are worse than kept trades (-0.0786 % average), and every window
+still has at least 312 trades. W2 is slightly worse; W1 and W0 are better.
+The result is still net negative before real fills; this is a measured
+behaviour change, not a profit claim. STRATEGY_SET_VERSION bumped to
+2026-12-19.36. Flat and random-walk series stay at zero engine entries.
+
+## 9. Phase A item 3 measurement — dead low-volatility eligibility (2026-12-19, corrected data)
+
+Data and windows as in section 8. Each grid entry after the compression
+gate (989 entries) was classified with `RegimeClassifier` on the full
+history up to that bar.
+
+By current classifier label:
+
+| Label | n | net % | W2 n / net | W1 n / net | W0 n / net |
+|---|---|---|---|---|---|
+| balanced | 554 | -0.0448 % | 188 / -0.0397 % | 196 / -0.0279 % | 170 / -0.0699 % |
+| range (eligible today) | 420 | -0.0904 % | 137 / -0.1318 % | 143 / -0.0576 % | 140 / -0.0834 % |
+| transitional | 11 | -0.0467 % | 4 / -0.0982 % | 5 / -0.0468 % | 2 / +0.0565 % |
+| trend | 4 | -0.2225 % | 0 / - | 4 / -0.2225 % | 0 / - |
+
+By classifier volatility band: low 813 / -0.0698 %, normal 176 / -0.0422 %.
+
+Candidate A — classifier emits `low-volatility` when volatility is low:
+813 entries fall in `low-volatility` with net -0.0698 %. Of those, 470
+entries were not eligible today and have net -0.0479 %. The label change
+would also relabel 813 quiet bars for every other strategy, including the
+343 low-volatility `range` bars that count as `range` for mean-reversion
+today, and the regime weights would change. No measured gain for grid
+justifies that wider effect.
+
+Candidate B — grid stops declaring `low-volatility`: behavior does not
+change today because the classifier never emitted that label. Grid already
+requires a compressed market itself through the ATR percentile < 25 gate
+(Phase A item 1).
+
+Decision: remove `low-volatility` from grid's `suitable_regimes`. Grid now
+declares `["range"]` only. Add a contract test that no strategy declares a
+regime label the classifier cannot emit. No rule or decision changes, so
+`STRATEGY_SET_VERSION` stays at 2026-12-19.36 and the golden signals are
+unchanged.
+
+## 10. Phase A item 4 verification — mean-reversion 20-bar time stop (2026-12-19)
+
+Check: `PositionManagementService.plan()` enforced only the global
+`maximum_holding_minutes` (default 1,440 minutes) and the saved exit-plan
+fields. The mean-reversion exit rule says "time stop after 20 bars", but no
+code recorded or enforced it. A mean-reversion trade therefore ran up to the
+global maximum holding time (24 hours on H1) instead of 20 bars, unless the
+operator lowered the global setting for every strategy. Result: not enforced.
+
+Fix:
+- `PositionManagementService.register_entry` accepts an optional setup time
+  stop (`time_stop_minutes`, `time_stop_bars`, `time_stop_label`) and saves it
+  in the position's `policy_json` with the rest of the exit plan. Open
+  positions keep the policy they started with.
+- `PositionManagementService.plan` exits the position with `EXIT_ALL` and the
+  reason "Mean-reversion time stop reached (20 bars)." when the saved setup
+  time stop is reached. An entry without a setup time stop behaves as before.
+- `TradingService` builds the setup time stop when it opens a trade whose
+  selected strategies include `mean-reversion`: 20 bars of the strategy
+  candle interval (20 minutes on 1m, 300 on 15m, 1,200 on 1h, 4,800 on 4h)
+  through `_setup_time_stop_policy`. Other strategies, and mixed entries
+  without mean-reversion, do not get a setup time stop.
+- `STRATEGY_SET_VERSION` bumped to 2026-12-19.37 because the exit rule for
+  mean-reversion entries changed.
+
+Tests: `tests/test_position_management.py` (saved policy and exit at bar 20,
+not before) and `tests/test_trading.py` (policy per timeframe and setup).
+The global `maximum_holding_minutes` safety cap is unchanged. On a 4h chart
+the global cap still closes a position before 20 four-hour bars; that is the
+existing general cap, not the setup stop.
+
+
+## 11. Phase A item 5 measurement — SMC structure shift (2026-12-19, corrected data)
+
+Configuration check on 2026-12-19: `smart-money-concepts` is in the engine
+registry, enabled by default, declared for 15m/1h/4h and regimes
+breakout/volatile/transitional, and eligible on 1h in those regimes. Its
+contract, setup, structure-stop and parity tests pass (45 tests). The
+measurement evaluates the live module directly on a 140-bar trailing window;
+the module reads at most the last 27 bars, so the window is exact.
+
+Data: 21,000 EURUSDz H1 bars sorted chronologically (not reversed chunks;
+see section 8). Return is the fixed 24-bar close-to-close change (signed for
+SELL). Cost is 8 bp. Windows by entry bar: W0 14000-20999, W1 7000-13999,
+W2 0-6999.
+
+Baseline step counts over 20,940 evaluated bars: 20,049 no sweep, 695 sweep
+with no displacement bar, 139 refused for the 2 ATR risk cap, 1 refused for
+a wrong-side structural stop, 56 entries (26 BUY, 30 SELL). Baseline net:
+W2 12 / -0.0449 %, W1 16 / +0.1206 %, W0 28 / -0.2006 %, total
+56 / -0.0755 %.
+
+Structure shift was tested as: the displacement close also breaks the most
+recent prior structure before the sweep bar (for BUY, above the most recent
+swing high; for SELL, below the most recent swing low). The swing is a
+confirmed pivot with 1, 2 or 3 bars on each side, scanned 5, 10, 20 or 50
+bars before the sweep. Break variants were tested against the highest high
+(BUY) or lowest low (SELL) of the 2, 3, 4, 5, 10 or 20 bars before the
+sweep, the sweep bar extreme, and the prior bar extreme.
+
+| Variant | Entries kept | W2 | W1 | W0 | Net (kept) |
+|---|---|---|---|---|---|
+| Swing pivot, p=1/2/3, lookback 5/10/20/50 (all 12) | 1 / 56 | 0 | 1 | 0 | -0.2165 % |
+| Pre-sweep K-bar break, K=10 or 20 | 0 / 56 | 0 | 0 | 0 | - |
+| Pre-sweep K-bar break, K=5 | 1 / 56 | 0 | 1 | 0 | -0.2165 % |
+| Pre-sweep K-bar break, K=4 | 2 / 56 | 1 | 1 | 0 | -0.2879 % |
+| Pre-sweep K-bar break, K=3 | 5 / 56 | 1 | 1 | 3 | -0.0915 % |
+| Pre-sweep K-bar break, K=2 | 13 / 56 | 2 | 2 | 9 | -0.1684 % |
+| Prior bar extreme break (current confidence +0.06 condition) | 31 / 56 | 6 | 7 | 18 | -0.1570 % |
+| Sweep bar extreme break | 48 / 56 | 10 | 14 | 24 | -0.0620 % |
+
+The prior-bar variant blocks trades with a positive average (+0.0257 %),
+and the K=2 variant keeps trades that lose more than the baseline
+(-0.1684 % vs -0.0755 %). Only the sweep-bar-extreme variant keeps most
+entries with a slightly better total (-0.0620 %), but it is a one-bar
+confirmation, not a structure shift, and it still loses in W2 and W0.
+
+Why pivot structure shift is silent: the setup sweeps a 25-bar extreme and
+then allows one displacement bar. After a sweep of the low, that one bar
+usually closes below the prior swing highs (mirror for SELL), so a close
+beyond prior structure on the same bar is rare. Requiring more bars for the
+shift would change the entry timing and is a different rule.
+
+Decision: drop the structure-shift filter. The SMC rule stays as sweep,
+rejection and next-bar displacement. No behaviour change, so
+`STRATEGY_SET_VERSION` stays at 2026-12-19.37 and the golden signals are
+unchanged.
+
+## 12. Phase A item 6 measurement — prior-session levels for pivot-breakout (2026-12-19)
+
+Data: 21,000 EURUSDz H1 bars sorted chronologically (2023-08-01 to
+2026-12-16). Return is the fixed 24-bar close-to-close change (signed for
+SELL). Cost is 8 bp. Windows by entry bar: W0 14000-20999, W1 7000-13999,
+W2 0-6999.
+
+Baseline: the current pivot-breakout module (confirmed 15/15 pivots,
+candle anatomy, false-break guard, structural stop with 2 ATR cap).
+
+Candidate: when the pivot path returns HOLD, the same candle anatomy and
+false-break guard are checked against the prior UTC day's high and low
+(PDH/PDL). The stop sits beyond the 5-bar swing or the rejected level, under
+the same structural guard and 2 ATR cap.
+
+Baseline: 953 entries (W2 362 / +0.0051 %, W1 323 / -0.0568 %, W0 268 /
+-0.0869 %, total -0.0417 %).
+
+Candidate session steps: 11,324 HOLD (no level touched), 4,004 BUY break
+candidates, 3,895 SELL break candidates, 389 BUY rejection candidates, 351
+SELL rejection candidates. Refused: 1,204 false breaks, 4,643 over the
+2 ATR cap, 151 wrong-side stops. Added entries that pass the cap: 2,641.
+
+| Set | W2 n / net | W1 n / net | W0 n / net | Total n / net |
+|---|---|---|---|---|
+| baseline | 362 / +0.0051 % | 323 / -0.0568 % | 268 / -0.0869 % | 953 / -0.0417 % |
+| added (PDH/PDL fallback) | 883 / -0.1383 % | 864 / -0.1089 % | 894 / -0.0767 % | 2641 / -0.1078 % |
+| combined | 1245 / -0.0966 % | 1187 / -0.0947 % | 1162 / -0.0790 % | 3594 / -0.0903 % |
+| added, break only | 740 / -0.1552 % | 721 / -0.1121 % | 759 / -0.0777 % | 2220 / -0.1147 % |
+| added, rejection only | 143 / -0.0505 % | 143 / -0.0925 % | 135 / -0.0710 % | 421 / -0.0714 % |
+| added, volume confirmed | 22 / -0.1687 % | 19 / -0.0012 % | 18 / +0.0751 % | 59 / -0.0404 % |
+| added, break + volume confirmed | 16 / -0.2208 % | 9 / -0.0045 % | 8 / +0.0229 % | 33 / -0.1028 % |
+
+Decision: drop prior-session levels for pivot-breakout. The candidate does
+add 2,641 entries that pass the 2 ATR cap. But every added subset is net
+negative in total, added entries lose in all three windows, and combined
+net expectancy worsens from -0.0417 % to -0.0903 %. The tuning guide says
+trade count is not the goal; expectancy is. No behaviour change, so
+`STRATEGY_SET_VERSION` stays at 2026-12-19.37 and the golden signals are
+unchanged.
+
+## 13. Data-order correction follow-up — Point 3 false-break guard recheck (2026-12-19)
+
+The data-order bug in `scratchpad/bars.json` (section 8) also affected the
+Point 3 decision in `docs/IMPLEMENTATION_PLAN_7_POINTS.md`. Re-measured on
+the sorted bars with the shared 140-bar window, 21,000 bars, 24-bar fixed
+return, 8 bp cost and the same window boundaries:
+
+| Module | guard off n / net | guard on n / net | blocked n | blocked avg % |
+|---|---|---|---|---|
+| breakout | 534 / -0.0770 % | 534 / -0.0770 % | 0 | - |
+| pivot-breakout | 1044 / -0.0372 % | 953 / -0.0417 % | 91 | +0.0105 % |
+
+Pivot-breakout guard on vs off by window: W2 362 / +0.0051 % vs 391 /
++0.0177 %; W1 323 / -0.0568 % vs 347 / -0.0564 %; W0 268 / -0.0869 % vs
+306 / -0.0856 %. On the reversed-order data the guard appeared to block
+losing trades; on the corrected data it blocks 91 trades with positive
+average net and makes net worse in every window. The Point 3 acceptance
+test ("net result is not worse") fails, so the guard was removed from
+pivot-breakout. The breakout guard blocks no entries on this file; it
+stays because it has no measured effect.
+
+This changes decisions, so `STRATEGY_SET_VERSION` is bumped to
+2026-12-19.38. `tests/test_signal_parity.py`, `test_trading_golden.py`,
+`test_strategy_setups.py` and `test_signal_contract.py` pass (52 tests)
+without regenerating the goldens, so the golden inputs do not contain a
+false-break block.
+
+## 14. Point 2 re-measurement on sorted bars (2026-12-19)
+
+History check: the 2026-12-17 Point 2 script already loaded the bars with
+`sorted(BARS, key=lambda item: int(item[0]))`. It did not use `bars[::-1]`,
+so the Point 2 measurement was not affected by the chunk-order bug. This
+was confirmed by re-running the same method on sorted bars with the RSI
+filter that was active on 2026-12-17 (BUY blocked when RSI(14) >= 80).
+That run reproduces the old table exactly: baseline 110 / -0.0159 %,
+HTF neutral-allowed 60 / +0.0112 %, strict 28, skip balanced 0.
+
+Current-code re-run (2026-12-19): same method (560-bar trailing window of
+closed H1 bars, closed 4H and 1D EMA20/50 stacks on the last 120 closed
+buckets, 24-bar fixed return, 8 bp cost, EV gate and 2R check, month-based
+windows W0 from 2025-10, W1 2024-09..2025-10, W2 2023-08..2024-09) on the
+same 21,000 sorted EURUSDz H1 bars (2023-08-01 to 2026-12-16). The only
+rule difference is that the RSI >= 80 BUY filter was removed after
+2026-12-17, which adds 2 entries: one in W1 and one in W2.
+
+| Variant | W0 n / net | W1 n / net | W2 n / net | Total n / net |
+|---|---|---|---|---|
+| Baseline, no HTF filter | 40 / +0.0364 % | 34 / +0.1094 % | 38 / -0.1785 % | 112 / -0.0144 % |
+| HTF neutral-allowed, balanced kept | 18 / -0.0098 % | 22 / +0.1981 % | 22 / -0.1527 % | 62 / +0.0133 % |
+| Skip balanced | 0 | 0 | 0 | 0 |
+| HTF strict | 4 / +0.5100 % | 19 / +0.2081 % | 5 / -0.2514 % | 28 / +0.1692 % |
+
+The old table's strict total (+0.0765 %) was an arithmetic error; the
+weighted total of its own window rows is +0.1692 %. No rule change is
+made here. The decision stands: keep the neutral-allowed HTF filter
+(overall net goes from -0.0144 % to +0.0133 %, every window stays at 18+
+trades), reject strict (W0 has only 4 trades), reject skip balanced (0
+trades). `STRATEGY_SET_VERSION` stays at 2026-12-19.38.

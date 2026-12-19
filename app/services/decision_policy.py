@@ -9,6 +9,7 @@ class DecisionPolicyInput:
     position_quantity: float = 0.0
     candle_closed: bool = True
     session_allowed: bool = True
+    news_allowed: bool = True
     quality_gate_passed: bool = True
 
 
@@ -39,6 +40,8 @@ class DecisionPolicy:
             reasons.append("CANDLE_NOT_CLOSED")
         if not policy_input.session_allowed:
             reasons.append("SESSION_NOT_ALLOWED")
+        if not policy_input.news_allowed:
+            reasons.append("NEWS_STAND_ASIDE")
         if not policy_input.quality_gate_passed:
             reasons.append("QUALITY_GATE_FAILED")
         if requested == "SELL" and float(policy_input.position_quantity) <= 0:

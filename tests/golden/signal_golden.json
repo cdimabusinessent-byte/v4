@@ -43,7 +43,7 @@
               [
                 "trend-following",
                 "HOLD",
-                0.25
+                0.2
               ],
               [
                 "momentum",
@@ -67,7 +67,7 @@
               [
                 "trend-following",
                 "HOLD",
-                0.25
+                0.2
               ],
               [
                 "momentum",
@@ -581,7 +581,7 @@
               [
                 "trend-following",
                 "HOLD",
-                0.25
+                0.2
               ],
               [
                 "momentum",
@@ -600,7 +600,7 @@
               [
                 "trend-following",
                 "HOLD",
-                0.25
+                0.2
               ],
               [
                 "momentum",
