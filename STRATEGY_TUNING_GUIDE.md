@@ -404,6 +404,7 @@ Do not start item 1 or 2 by changing strategy thresholds. That would confuse two
 | `app/domain/strategy/version.py` | Rule-set version stored on every outcome row |
 | `tools/strategy_bench.py` | Reproduces the baseline above |
 | `tools/exit_replay.py` | Bar-path replay of the exit management rules on recorded EURUSDz H1 bars |
+| `tools/pairs_research.py` | Research-only pairs study on two recorded series (hedge ratio, half-life, cointegration, cost payback) |
 | `tools/gen_golden.py` | Regenerates `tests/golden/signal_golden.json` |
 | `tests/test_strategy_setups.py` | Setup behaviour per strategy |
 | `tests/test_ev_gate.py` | Cost gate |

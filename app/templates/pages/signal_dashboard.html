@@ -74,6 +74,7 @@
       </tbody>
     </table>
   </div>
+  <p class="muted">The EV gate uses contributor confidence until a cell has 30 closed trades; then it uses the measured hit rate.</p>
 </section>
 <section class="panel" data-macro-bias>
   <header class="panel-header"><div><h2 class="panel-title">Macro bias</h2></div><span class="badge-row">{{ 'Stale' if snapshot.macro_stale else ('Fresh' if snapshot.macro_bias_available else 'Not used') }}</span></header>

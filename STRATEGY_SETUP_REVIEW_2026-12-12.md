@@ -137,6 +137,10 @@ seeds when trade count moves, suite green, version bumped when a rule changes.
 8. **Calibration.** Fill the 30-trade cells from paper trading. Do not lower the
    floor. Until this happens the EV gate runs on confidence, not on a measured
    probability, and that must stay visible in the UI.
+
+   Status 2026-12-19: no paper fills are available, so the cells stay empty and
+   `p_hit` stays neutral. The signal dashboard now states that the EV gate uses
+   contributor confidence until 30 closed trades per cell.
 9. **Exit management.** Add the trend-break and trailing exit rules (#1) once a
    bar-path replay can measure them. Before that, the rules would be untested
    text.
@@ -154,9 +158,18 @@ seeds when trade count moves, suite green, version bumped when a rule changes.
     and two-leg costs. The existing portfolio pieces (`portfolio_evaluation.py`,
     correlation cap 0.85) are the right home. Reject it if the spread half-life
     is shorter than the cost payback.
+
+    Measured 2026-12-19: research tool `tools/pairs_research.py` on EURUSDz vs
+    GBPUSDz H1 (10,000 common bars, 2025-05-13..2026-12-18). Hedge ratio
+    1.228, spread std 0.0144, half-life 812 bars, ADF t -1.98 (not
+    cointegrated at 5%), cost payback 4.0 bars. Verdict: reject, not
+    cointegrated. No engine module added.
 11. **Carry (#10) as a swing overlay, not a signal.** Needs broker swap data and
     positions held for days. Until the executor manages holding time, this is a
     spreadsheet, not a feature.
+
+    Status 2026-12-19: blocked. No broker swap data is available and the
+    executor does not manage multi-day holding time. Not implemented.
 
 ### Phase D — presentation only
 
@@ -164,6 +177,9 @@ seeds when trade count moves, suite green, version bumped when a rule changes.
     existing `|agreement|`, contributor confidence, `p_hit` and `ev_bps` to bands
     and label them as derived. Do not add a fifth gate. Do not let a band
     override the EV gate or the quorum.
+
+    Status 2026-12-19: not started. Optional presentation work; no request for
+    the bands has been made.
 
 ## 5. Prerequisites the plan depends on
 
@@ -674,3 +690,23 @@ support changing either default. No threshold or rule changed;
 `STRATEGY_SET_VERSION` stays `2026-12-19.38`. The replay covers long
 trend-following trades only (the module is long-only) and uses H1 high/low
 paths with a conservative stop-first rule; it is not a profit claim.
+
+## 18. Phase C item 10 measurement — pairs research (2026-12-19)
+
+Method: `tools/pairs_research.py` on recorded EURUSDz and GBPUSDz H1 bars
+(`data/recorded/eurusdz_1h.json`, `data/recorded/gbpusdz_1h.json`), 10,000
+common bars from 2025-05-13 to 2026-12-18. It builds a log-price spread
+with an OLS hedge ratio, estimates the half-life from an AR(1) fit, runs
+an Engle-Granger ADF test on the spread, computes a rolling 100-bar
+z-score, and compares the half-life with a cost payback estimate. Cost is
+16 bp per round trip (two legs at 8 bp each).
+
+Result: hedge ratio 1.228, spread std 0.0144, half-life 812 bars, ADF
+t-statistic -1.98 (5% critical -2.86, not cointegrated), rolling z-score
+-1.27, mean absolute spread change 4.0 bp per bar, cost payback 4.0 bars.
+Verdict: reject. The pair is not cointegrated at the 5% level, so no
+spread-trading module is added. The half-life and cost payback are not
+compared because the cointegration test fails first.
+
+Item 10 stays a research job. No engine module, no strategy registration,
+and `STRATEGY_SET_VERSION` is unchanged.
