@@ -320,3 +320,31 @@ html.dialog-open, html.dialog-open body { overflow: hidden; }
 .account-menu__item:hover, .account-menu__item:focus-visible { background: rgba(255,255,255,.06); }
 #system-health-dialog { border: 1px solid var(--border); border-radius: 14px; background: var(--surface-2, #131a29); color: inherit; max-width: 34rem; width: calc(100% - 32px); padding: 0; }
 #system-health-dialog::backdrop { background: rgba(3,7,14,.72); }
+
+/* Inline scrollable symbol list with favorites */
+.symbol-list {
+  max-height: 280px;
+  overflow-y: auto;
+  border: 1px solid var(--border, #d9d9d9);
+  border-radius: 8px;
+  padding: 8px;
+  display: grid;
+  gap: 6px;
+}
+
+.symbol-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.favorite-star {
+  min-width: 32px;
+  padding: 2px 6px;
+}
+
+.favorite-star.is-favorite {
+  color: #f5a623;
+  font-weight: 700;
+}

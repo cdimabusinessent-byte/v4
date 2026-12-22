@@ -137,9 +137,33 @@ class TenantRuntimeService:
         db.refresh(command)
         return self._command(command)
 
+    def get_favorite_symbols(self, db: Session, scope: TenantScope) -> list[str]:
+        self.get_state(db, scope)
+        set_database_tenant(db, scope.tenant_id)
+        state = db.get(TenantRuntimeState, scope.tenant_id)
+        return json.loads((state.favorite_symbols_json if state is not None else None) or "[]")
+
+    def set_favorite_symbols(self, db: Session, scope: TenantScope, symbols: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        seen: set[str] = set()
+        for item in symbols:
+            value = str(item).strip()
+            if value and value not in seen:
+                seen.add(value)
+                cleaned.append(value)
+        self.get_state(db, scope)
+        set_database_tenant(db, scope.tenant_id)
+        state = db.get(TenantRuntimeState, scope.tenant_id)
+        state.favorite_symbols_json = json.dumps(cleaned)
+        state.updated_at = datetime.now(UTC)
+        db.add(state)
+        db.commit()
+        db.refresh(state)
+        return cleaned
+
     @staticmethod
     def _state(state: TenantRuntimeState) -> dict[str, Any]:
-        return {"active_profile_id": state.active_profile_id, "auto_trading_enabled": state.auto_trading_enabled, "emergency_halt_enabled": state.emergency_halt_enabled, "selected_symbols": json.loads(state.selected_symbols_json or "[]"), "symbol_volumes": json.loads(state.symbol_volumes_json or "{}"), "version": state.version, "updated_at": state.updated_at.isoformat() if state.updated_at else None}
+        return {"active_profile_id": state.active_profile_id, "auto_trading_enabled": state.auto_trading_enabled, "emergency_halt_enabled": state.emergency_halt_enabled, "selected_symbols": json.loads(state.selected_symbols_json or "[]"), "symbol_volumes": json.loads(state.symbol_volumes_json or "{}"), "favorite_symbols": json.loads(state.favorite_symbols_json or "[]"), "version": state.version, "updated_at": state.updated_at.isoformat() if state.updated_at else None}
 
     @staticmethod
     def _command(command: TenantCommand) -> dict[str, Any]:

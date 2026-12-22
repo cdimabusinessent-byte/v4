@@ -309,6 +309,12 @@ def build_dashboard_router(
                     "seats": list_members(db, scope)["seats"],
                 }
             )
+        if page_id == "administration":
+            scope = context["current_principal"].scope
+            tenant_runtime = getattr(request.app.state, "tenant_runtime", None)
+            context["favorite_symbols"] = (
+                tenant_runtime.get_favorite_symbols(db, scope) if tenant_runtime is not None else []
+            )
         return templates.TemplateResponse(request=request, name=template_name, context=context)
 
     for path, (page_id, template_name) in pages.items():

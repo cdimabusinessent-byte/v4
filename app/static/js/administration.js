@@ -76,4 +76,65 @@
     const response = await call(`/api/mt5/profiles/${button.dataset.profileDelete}`, { method: "DELETE", body: {} }, () => "Profile deleted.");
     if (response) reloadAfterMessage();
   }));
+
+  // --- Favorite symbols (watchlist) ----------------------------------------
+  let favorites = new Set();
+  const applyFavoriteState = () => {
+    document.querySelectorAll("[data-favorite-toggle]").forEach((btn) => {
+      const symbol = btn.dataset.favoriteToggle;
+      const isFavorite = favorites.has(symbol);
+      btn.textContent = isFavorite ? "★" : "☆";
+      btn.classList.toggle("is-favorite", isFavorite);
+      btn.setAttribute("aria-pressed", String(isFavorite));
+    });
+    applySymbolFilter();
+  };
+  const applySymbolFilter = () => {
+    const activeBtn = document.querySelector("[data-symbol-filter].is-active");
+    const mode = activeBtn ? activeBtn.dataset.symbolFilter : "all";
+    let visibleCount = 0;
+    document.querySelectorAll("[data-symbol-row]").forEach((row) => {
+      const symbol = row.dataset.symbolRow;
+      const visible = mode === "all" || favorites.has(symbol);
+      row.style.display = visible ? "" : "none";
+      if (visible) visibleCount += 1;
+    });
+    const emptyMessage = document.getElementById("favorites-empty");
+    if (emptyMessage) {
+      emptyMessage.hidden = !(mode === "favorites" && visibleCount === 0);
+    }
+  };
+  const loadFavorites = async () => {
+    try {
+      const payload = await window.BeaconApi.request("/api/tenant/favorite-symbols");
+      favorites = new Set(payload.symbols || []);
+    } catch (error) {
+      favorites = new Set();
+    }
+    applyFavoriteState();
+  };
+  const saveFavorites = async (set) => {
+    try {
+      const payload = await window.BeaconApi.request("/api/tenant/favorite-symbols", { method: "POST", body: { symbols: [...set] } });
+      favorites = new Set(payload.symbols || []);
+    } catch (error) {
+      // Keep the in-memory selection if the server is unavailable.
+    }
+    applyFavoriteState();
+  };
+  document.querySelectorAll("[data-favorite-toggle]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const symbol = btn.dataset.favoriteToggle;
+      if (favorites.has(symbol)) favorites.delete(symbol); else favorites.add(symbol);
+      await saveFavorites(favorites);
+    });
+  });
+  document.querySelectorAll("[data-symbol-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-symbol-filter]").forEach((item) => item.classList.remove("is-active"));
+      btn.classList.add("is-active");
+      applySymbolFilter();
+    });
+  });
+  loadFavorites();
 })();

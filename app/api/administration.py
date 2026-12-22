@@ -470,4 +470,24 @@ def build_administration_router(
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    @router.get("/api/tenant/favorite-symbols")
+    async def tenant_favorite_symbols(
+        request: Request,
+        principal: Any = Depends(require_current_principal),
+        db: Any = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        return {"symbols": request.app.state.tenant_runtime.get_favorite_symbols(db, principal.scope)}
+
+    @router.post("/api/tenant/favorite-symbols")
+    async def set_tenant_favorite_symbols(
+        request: Request,
+        principal: Any = Depends(require_csrf),
+        db: Any = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        payload = await request.json()
+        symbols = payload.get("symbols", [])
+        if not isinstance(symbols, list):
+            raise HTTPException(status_code=422, detail="symbols must be a list")
+        return {"symbols": request.app.state.tenant_runtime.set_favorite_symbols(db, principal.scope, symbols)}
+
     return router

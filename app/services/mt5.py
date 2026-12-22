@@ -196,33 +196,14 @@ class Mt5TradingClient:
             if symbols is None:
                 code, message = mt5_lib.last_error()
                 raise RuntimeError(f"MT5 symbol list failed ({code}): {message}")
-            names: list[str] = []
-            seen: set[str] = set()
-            for item in symbols:
-                name = getattr(item, "name", None)
-                if not name:
-                    continue
-                name = str(name).strip()
-                if not name or name in seen:
-                    continue
-                visible = bool(getattr(item, "visible", False))
-                selected = bool(getattr(item, "select", False))
-                trade_mode = getattr(item, "trade_mode", None)
-                disabled = trade_mode == 0
-                if not (visible or selected) and not disabled:
-                    # Some brokers report no visibility flag; keep the symbol.
-                    pass
-                if visible or selected or trade_mode is None:
-                    seen.add(name)
-                    names.append(name)
+            names = {
+                str(item.name).strip()
+                for item in symbols
+                if getattr(item, "name", None)
+                and (getattr(item, "visible", False) or getattr(item, "select", False))
+            }
             if not names:
-                for item in symbols:
-                    name = getattr(item, "name", None)
-                    if name:
-                        name = str(name).strip()
-                        if name and name not in seen:
-                            seen.add(name)
-                            names.append(name)
+                names = {str(item.name).strip() for item in symbols if getattr(item, "name", None)}
             return sorted(names)
 
         return await self._run_operation("broker symbol lookup", operation)
