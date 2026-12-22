@@ -222,7 +222,7 @@ def test_profile_success_message_stays_visible_before_reload():
     # success line can be read. No button reloads at once or after a
     # short flash.
     assert script.count("window.setTimeout(() => window.location.reload(), 3000)") == 1
-    assert script.count("reloadAfterMessage()") == 4
+    assert script.count("reloadAfterMessage()") == 5
     assert script.count("window.location.reload()") == 1
     assert "500" not in script
     assert "scrollIntoView" in script

@@ -64,6 +64,8 @@ class SignalJournal(Base):
     strategy_config_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     strategy_config_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     model_version: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    signal_engine_key: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    strategy_execution_mode: Mapped[str | None] = mapped_column(String(16), nullable=True)
     outcome: Mapped[str | None] = mapped_column(String(32), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True

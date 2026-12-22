@@ -81,16 +81,47 @@ class Mt5ProfileService:
         scope: TenantScope,
         signal_engine_key: str | None = None,
         strategy_execution_mode: str | None = None,
+        confirmed: bool = False,
     ) -> dict[str, Any]:
         if signal_engine_key and signal_engine_key.strip().lower() not in {"v2", "rsi", "ema"}:
             raise ValueError(f"Unsupported signal engine key: {signal_engine_key!r}.")
         if strategy_execution_mode and strategy_execution_mode.strip().lower() not in {"all", "single"}:
             raise ValueError(f"Unsupported strategy execution mode: {strategy_execution_mode!r}.")
         profile = self.get_profile(db, profile_id, scope)
-        if signal_engine_key:
-            profile.signal_engine_key = signal_engine_key.strip().lower()
-        if strategy_execution_mode:
-            profile.strategy_execution_mode = strategy_execution_mode.strip().lower()
+        new_engine = signal_engine_key.strip().lower() if signal_engine_key else None
+        new_mode = strategy_execution_mode.strip().lower() if strategy_execution_mode else None
+        # Safety gate: switching an active profile to a non-default engine
+        # needs explicit confirmation from the operator.
+        if profile.is_active and new_engine and new_engine != "v2" and new_engine != profile.signal_engine_key:
+            if not confirmed:
+                raise ValueError(
+                    "Switching an active profile to a non-default signal engine requires confirmation."
+                )
+        # Store the previous values so the operator can roll back.
+        if new_engine and new_engine != profile.signal_engine_key:
+            profile.previous_signal_engine_key = profile.signal_engine_key
+        if new_mode and new_mode != profile.strategy_execution_mode:
+            profile.previous_strategy_execution_mode = profile.strategy_execution_mode
+        if new_engine:
+            profile.signal_engine_key = new_engine
+        if new_mode:
+            profile.strategy_execution_mode = new_mode
+        profile.updated_at = datetime.now(UTC)
+        db.add(profile)
+        db.commit()
+        db.refresh(profile)
+        return self._serialize_profile(profile)
+
+    def rollback_signal_settings(self, db: Session, profile_id: int, scope: TenantScope) -> dict[str, Any]:
+        profile = self.get_profile(db, profile_id, scope)
+        if profile.previous_signal_engine_key is None and profile.previous_strategy_execution_mode is None:
+            raise ValueError("No previous signal settings to roll back to.")
+        if profile.previous_signal_engine_key is not None:
+            profile.signal_engine_key = profile.previous_signal_engine_key
+            profile.previous_signal_engine_key = None
+        if profile.previous_strategy_execution_mode is not None:
+            profile.strategy_execution_mode = profile.previous_strategy_execution_mode
+            profile.previous_strategy_execution_mode = None
         profile.updated_at = datetime.now(UTC)
         db.add(profile)
         db.commit()
@@ -598,6 +629,8 @@ class Mt5ProfileService:
             "volume_lots": float(profile.volume_lots),
             "signal_engine_key": profile.signal_engine_key,
             "strategy_execution_mode": profile.strategy_execution_mode,
+            "previous_signal_engine_key": profile.previous_signal_engine_key,
+            "previous_strategy_execution_mode": profile.previous_strategy_execution_mode,
             "is_active": bool(profile.is_active),
             "strategy_config_id": profile.strategy_config_id,
             "password_configured": bool(profile.password_encrypted),

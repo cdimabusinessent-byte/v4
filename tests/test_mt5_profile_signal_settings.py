@@ -62,7 +62,7 @@ def test_update_signal_settings_valid_values(db):
     profile = _profile(db, "t1")
     service = Mt5ProfileService(_settings())
     result = service.update_signal_settings(
-        db, profile.id, scope, signal_engine_key="RSI", strategy_execution_mode="Single"
+        db, profile.id, scope, signal_engine_key="RSI", strategy_execution_mode="Single", confirmed=True
     )
     assert result["signal_engine_key"] == "rsi"
     assert result["strategy_execution_mode"] == "single"
@@ -91,3 +91,40 @@ def test_update_signal_settings_invalid_mode_raises(db):
     service = Mt5ProfileService(_settings())
     with pytest.raises(ValueError):
         service.update_signal_settings(db, profile.id, scope, strategy_execution_mode="many")
+
+
+def test_update_stores_previous_and_rollback(db):
+    scope = _tenant(db, "t5")
+    profile = _profile(db, "t5")
+    service = Mt5ProfileService(_settings())
+    service.update_signal_settings(
+        db, profile.id, scope, signal_engine_key="rsi", strategy_execution_mode="single", confirmed=True
+    )
+    updated = service.get_profile(db, profile.id, scope)
+    assert updated.signal_engine_key == "rsi"
+    assert updated.previous_signal_engine_key == "v2"
+    assert updated.previous_strategy_execution_mode == "all"
+    rolled = service.rollback_signal_settings(db, profile.id, scope)
+    assert rolled["signal_engine_key"] == "v2"
+    assert rolled["strategy_execution_mode"] == "all"
+    assert rolled["previous_signal_engine_key"] is None
+
+
+def test_update_requires_confirmation_for_active_rsi(db):
+    scope = _tenant(db, "t6")
+    profile = _profile(db, "t6")
+    service = Mt5ProfileService(_settings())
+    with pytest.raises(ValueError):
+        service.update_signal_settings(db, profile.id, scope, signal_engine_key="rsi")
+
+
+def test_build_worker_settings_reflects_signal_settings(db):
+    scope = _tenant(db, "t7")
+    profile = _profile(db, "t7")
+    service = Mt5ProfileService(_settings())
+    service.update_signal_settings(
+        db, profile.id, scope, signal_engine_key="ema", strategy_execution_mode="single", confirmed=True
+    )
+    worker_settings = service.build_worker_settings(db, profile.id, scope)
+    assert worker_settings.signal_engine_key == "ema"
+    assert worker_settings.strategy_execution_mode == "single"

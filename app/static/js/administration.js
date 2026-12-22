@@ -47,7 +47,16 @@
     const id = button.dataset.signalSave;
     const engine = document.querySelector(`[data-signal-engine="${id}"]`)?.value;
     const mode = document.querySelector(`[data-strategy-mode="${id}"]`)?.value;
-    const response = await call(`/api/mt5/profiles/${id}/signal-settings`, { method: "POST", body: { signal_engine_key: engine, strategy_execution_mode: mode } }, () => "Signal settings saved. Restart the worker to apply.");
+    if (engine && engine !== "v2") {
+      const approved = await window.BeaconConfirm({ heading: "Switch signal engine", detail: "Switching to a non-default engine on an active profile needs confirmation. Backtest it first.", phrase: "SWITCH" });
+      if (!approved) return;
+    }
+    const response = await call(`/api/mt5/profiles/${id}/signal-settings`, { method: "POST", body: { signal_engine_key: engine, strategy_execution_mode: mode, confirmed: true } }, () => "Signal settings saved. Restart the worker to apply.");
+    if (response) reloadAfterMessage();
+  }));
+  document.querySelectorAll("[data-signal-rollback]").forEach((button) => button.addEventListener("click", async () => {
+    const id = button.dataset.signalRollback;
+    const response = await call(`/api/mt5/profiles/${id}/signal-settings/rollback`, { method: "POST", body: {} }, () => "Signal settings rolled back. Restart the worker to apply.");
     if (response) reloadAfterMessage();
   }));
   document.querySelectorAll("[data-profile-delete]").forEach((button) => button.addEventListener("click", async () => {

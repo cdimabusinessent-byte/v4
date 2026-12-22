@@ -141,7 +141,15 @@ class TradingService:
         self._broker_positions: dict[str, float] = {}
         self._broker_open_orders: dict[str, list[dict[str, Any]]] = {}
         self.ml_service = MLSignalService(settings.ml_model_path)
-        self.signal_engine = SignalEngine(model_path=settings.signal_model_path, engine_key=settings.signal_engine_key)
+        _engine_key = str(getattr(settings, "signal_engine_key", "v2") or "v2").strip().lower()
+        _min_conf = 0.45
+        if _engine_key == "rsi":
+            _min_conf = float(getattr(settings, "signal_min_confidence_rsi", 0.45) or 0.45)
+        elif _engine_key == "ema":
+            _min_conf = float(getattr(settings, "signal_min_confidence_ema", 0.45) or 0.45)
+        else:
+            _min_conf = float(getattr(settings, "signal_min_confidence_v2", 0.45) or 0.45)
+        self.signal_engine = SignalEngine(model_path=settings.signal_model_path, engine_key=_engine_key, min_confidence=_min_conf)
         self._ml_last_retrain_ts: float | None = None
         self._last_signal_by_symbol: dict[str, str] = {}
         self._last_signal_confidence: dict[str, float] = {}
@@ -3100,6 +3108,8 @@ class TradingService:
                     strategy_config_id=_config_id,
                     strategy_config_version=self._strategy_config_version(db, _config_id),
                     model_version=Path(self.settings.signal_model_path).name,
+                    signal_engine_key=getattr(self.settings, "signal_engine_key", None),
+                    strategy_execution_mode=getattr(self.settings, "strategy_execution_mode", None),
                     outcome=trade.outcome,
                 )
             )
@@ -3360,6 +3370,8 @@ class TradingService:
                     strategy_config_id=_config_id,
                     strategy_config_version=self._strategy_config_version(db, _config_id),
                     model_version=Path(self.settings.signal_model_path).name,
+                    signal_engine_key=getattr(self.settings, "signal_engine_key", None),
+                    strategy_execution_mode=getattr(self.settings, "strategy_execution_mode", None),
                     outcome=trade.outcome,
                 )
             )

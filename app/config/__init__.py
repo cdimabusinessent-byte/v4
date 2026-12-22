@@ -80,6 +80,9 @@ class Settings(BaseSettings):
     dry_run: bool = True
     signal_engine_key: str = "v2"
     strategy_execution_mode: str = "all"
+    signal_min_confidence_v2: float = 0.45
+    signal_min_confidence_rsi: float = 0.45
+    signal_min_confidence_ema: float = 0.45
 
     auto_trading_enabled: bool = False
     poll_interval_seconds: int = 300

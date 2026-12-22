@@ -340,7 +340,19 @@ def build_dashboard_router(
             scope,
             signal_engine_key=payload.get("signal_engine_key"),
             strategy_execution_mode=payload.get("strategy_execution_mode"),
+            confirmed=bool(payload.get("confirmed", False)),
         )
+
+    @router.post("/api/mt5/profiles/{profile_id}/signal-settings/rollback")
+    async def rollback_profile_signal_settings(
+        profile_id: int,
+        request: Request,
+        _: None = Depends(operator_dependency),
+        db: Session = Depends(database_dependency),
+        profile_service: Mt5ProfileService = Depends(profile_dependency),
+    ) -> dict[str, Any]:
+        scope = request.state.principal.scope
+        return profile_service.rollback_signal_settings(db, profile_id, scope)
 
     @router.get("/api/ui/summary")
     async def ui_summary(request: Request, _: None = Depends(operator_dependency), db: Session = Depends(database_dependency)) -> dict[str, Any]:
