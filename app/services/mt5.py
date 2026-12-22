@@ -55,7 +55,7 @@ class Mt5TradingClient:
         initialized = mt5_lib.initialize(
             path=self.settings.mt5_terminal_path,
             login=self.settings.mt5_login or None,
-            password=self.settings.mt5_password or None,
+            password=self.settings.mt5_password,
             server=self.settings.mt5_server or None,
         )
         if not initialized:
