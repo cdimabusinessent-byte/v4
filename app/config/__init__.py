@@ -91,6 +91,7 @@ class Settings(BaseSettings):
     stale_market_data_seconds: int = 900
 
     request_timeout_seconds: float = 10.0
+    market_data_total_timeout_seconds: float = 15.0
     # Time limit for the market snapshot a signed-in page renders with.
     # A slow provider must not hold up the page.
     page_snapshot_timeout_seconds: float = 3.0

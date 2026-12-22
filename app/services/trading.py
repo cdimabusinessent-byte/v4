@@ -2454,21 +2454,29 @@ class TradingService:
             selected_provider = "recorded"
             market_data_symbol = market_data_symbol or self.settings.trading_symbol
         else:
-            for provider, candidate_symbol, client in self._market_data_candidates(symbol_override=symbol_override):
-                try:
-                    klines = await client.get_klines(
-                        symbol=candidate_symbol,
-                        interval=self.settings.effective_strategy_candle_interval,
-                        limit=history_limit,
-                    )
-                    series = self._extract_series(klines)
-                    selected_provider = provider
-                    market_data_symbol = candidate_symbol
-                    selected_client = client
-                    break
-                except Exception as exc:
-                    detail = str(exc).strip() or exc.__class__.__name__
-                    errors.append(f"{provider}: {detail}")
+            timeout_seconds = max(1.0, float(getattr(self.settings, "market_data_total_timeout_seconds", 15.0) or 15.0))
+
+            async def _fetch_market_series() -> tuple[dict[str, list[float]], str, str, Any] | None:
+                for provider, candidate_symbol, client in self._market_data_candidates(symbol_override=symbol_override):
+                    try:
+                        klines = await client.get_klines(
+                            symbol=candidate_symbol,
+                            interval=self.settings.effective_strategy_candle_interval,
+                            limit=history_limit,
+                        )
+                        return self._extract_series(klines), provider, candidate_symbol, client
+                    except Exception as exc:
+                        detail = str(exc).strip() or exc.__class__.__name__
+                        errors.append(f"{provider}: {detail}")
+                return None
+
+            try:
+                fetched = await asyncio.wait_for(_fetch_market_series(), timeout=timeout_seconds)
+            except asyncio.TimeoutError:
+                errors.append(f"Market data did not answer within {timeout_seconds:g} seconds.")
+                fetched = None
+            if fetched is not None:
+                series, selected_provider, market_data_symbol, selected_client = fetched
 
         if series is None:
             raise RuntimeError(" | ".join(errors) or "No market data providers succeeded.")

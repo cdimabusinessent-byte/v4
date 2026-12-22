@@ -86,11 +86,19 @@
     if (symbol) params.set("market_data_symbol", symbol);
     const fee = String(values.get("fee_rate") || "").trim();
     if (fee) params.set("fee_rate", fee);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 22000);
     try {
-      show(await window.BeaconApi.request(`/api/backtest/run?${params}`, { method: "POST", write: true }));
+      show(await window.BeaconApi.request(`/api/backtest/run?${params}`, { method: "POST", write: true, signal: controller.signal }));
     } catch (error) {
       result.classList.add("is-visible", "is-error");
+      if (error?.name === "AbortError") {
+        result.textContent = "Market data did not answer in time. Try again, or pick a market data provider in settings.";
+        return;
+      }
       if (!window.BeaconPlanError || !window.BeaconPlanError.render(result, error)) result.textContent = error.message;
+    } finally {
+      window.clearTimeout(timer);
     }
   });
 })();
