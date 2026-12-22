@@ -6,15 +6,15 @@ from typing import Any
 
 from app.config import Settings
 
-from .snapshots import MarketSnapshot
-
 
 class SymbolService:
     def __init__(self, settings: Settings):
         self.settings = settings
         self._selected_execution_symbols: list[str] = []
         self._symbol_execution_volumes: dict[str, float] = {}
-        self._mt5_live_order_enabled_symbols: set[str] = set()
+        self._mt5_live_order_enabled_symbols: set[str] = set(
+            settings.effective_mt5_live_order_enabled_symbols
+        )
 
     def get_available_execution_symbols(self) -> list[str]:
         if self.settings.effective_execution_provider == "mt5":
@@ -28,7 +28,7 @@ class SymbolService:
             return list(available)
         selected = [symbol for symbol in self._selected_execution_symbols if symbol in available]
         if not selected and available:
-            selected = [available[0]]
+            selected = list(available)
             self._selected_execution_symbols = list(selected)
         return list(selected)
 
@@ -98,24 +98,25 @@ class SymbolService:
         return {"symbol": symbol, "enabled": symbol in self._mt5_live_order_enabled_symbols}
 
     def _mt5_live_order_toggle_block_reason(self, execution_symbol: str, action: str) -> str | None:
-        if action != "BUY" or not self.settings.mt5_live_order_symbol_toggle_enabled:
+        if action != "BUY":
             return None
-        if execution_symbol not in self._mt5_live_order_enabled_symbols:
-            return f"MT5 live-order toggle: {execution_symbol} is not enabled for live orders."
-        return None
+        if self.settings.effective_execution_provider != "mt5":
+            return None
+        if not self.settings.mt5_live_order_symbol_toggle_enabled:
+            return None
+        selected = self.settings.effective_mt5_live_order_toggle_symbols
+        if not selected:
+            return None
+        if execution_symbol not in selected:
+            return None
+        if execution_symbol in self._mt5_live_order_enabled_symbols:
+            return None
+        return (
+            f"Execution block: live-order toggle is OFF for {execution_symbol}. "
+            "Enable it in dashboard before opening new entries."
+        )
 
     def _get_execution_symbol(self) -> str:
         if self.settings.effective_execution_provider == "mt5":
             return self.settings.mt5_symbol
         return self.settings.trading_symbol
-
-    def register_market_data_client(self, provider: str, client: Any) -> None:
-        if not hasattr(self, "_market_data_clients"):
-            self._market_data_clients = {}
-        self._market_data_clients[provider] = client
-
-    def get_strategy_catalog(self) -> list[dict[str, Any]]:
-        raise NotImplementedError("Must be implemented by TradingService")
-
-    def apply_strategy_governance(self, active_strategy_names: list[str]) -> None:
-        raise NotImplementedError("Must be implemented by TradingService")

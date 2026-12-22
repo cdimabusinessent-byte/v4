@@ -73,6 +73,9 @@ class MarketSnapshot:
     macro_as_of: str | None = None
     macro_stale: bool = False
     macro_proxy: str = ""
+    # Cached signal-engine result for this snapshot (computed once).
+    signal_engine_direction: str = "none"
+    signal_engine_confidence: float = 0.0
 
     @property
     def symbol(self) -> str:

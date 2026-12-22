@@ -146,3 +146,5 @@ class MobileAuthLoginRequest(BaseModel):
     # only. No session is created, so the picker can show names after the
     # password passes without opening a throwaway session.
     workspaces_only: bool = False
+    # Optional MFA code (TOTP or recovery code) for accounts with MFA enabled.
+    mfa_code: str | None = Field(default=None, max_length=32)

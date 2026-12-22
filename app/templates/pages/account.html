@@ -24,6 +24,17 @@
 <div class="result-panel" id="notice-result" role="status" aria-live="polite"></div>
 {% if notices.notifications %}<ul class="attention-list">{% for item in notices.notifications %}<li class="attention-item"><span class="badge badge--{{ 'warning' if not item.is_read else 'info' }}">{{ 'New' if not item.is_read else 'Read' }}</span><span><strong>{{ item.title }}</strong><br>{{ item.body }}<br><span class="muted">{{ item.kind }} · {{ item.created_at[:10] if item.created_at else '—' }}</span></span>{% if not item.is_read %}<button class="btn" type="button" data-notice-read="{{ item.id }}">Mark read</button>{% endif %}</li>{% endfor %}</ul>{% else %}<p class="muted">No notices yet.</p>{% endif %}
 </div></section>
+<section class="panel"><header class="panel-header"><div><h2 class="panel-title">Multi-factor authentication</h2><div class="panel-subtitle">TOTP with recovery codes.</div></div></header><div class="panel-body stack">
+<div class="button-row"><button class="btn btn--primary" type="button" id="mfa-setup">Set up MFA</button><button class="btn" type="button" id="mfa-disable">Disable MFA</button></div>
+<div class="result-panel" id="mfa-setup-result" role="status" aria-live="polite"></div>
+<div id="mfa-verify-block" hidden>
+  <div class="button-row"><input class="input" id="mfa-verify-code" placeholder="6-digit code" maxlength="6"><button class="btn btn--primary" type="button" id="mfa-verify">Verify setup</button></div>
+</div>
+<div id="mfa-disable-block" hidden>
+  <div class="button-row"><input class="input" id="mfa-disable-code" placeholder="MFA or recovery code"><button class="btn" type="button" id="mfa-disable-confirm">Confirm disable</button></div>
+</div>
+<div class="result-panel" id="mfa-recovery-result" role="status" aria-live="polite"></div>
+</div></section>
 <section class="panel"><header class="panel-header"><div><h2 class="panel-title">Privacy</h2></div></header><div class="panel-body stack"><p class="muted">Privacy and terms: <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="/status">Status</a></p></div></section>
 {% endblock %}
 {% block scripts %}<script src="{{ static_url('js/account.js') }}" defer></script>{% endblock %}

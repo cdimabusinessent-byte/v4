@@ -31,3 +31,6 @@ compose.yaml
 *.md
 *.log
 *.sh
+
+data/
+scratchpad/

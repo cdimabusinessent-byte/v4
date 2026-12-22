@@ -134,6 +134,10 @@ seeds when trade count moves, suite green, version bumped when a rule changes.
    3,600 evaluations). The trend side of the criterion fails. No rule changed.
    Finished 2026-12-19: the gate follow-up is in section 16. Item 7 is closed
    as a negative validation: the stack is almost silent on real EURUSDz bars.
+   Regime tuning tested 2026-12-19: TREND_TSTAT 2.5 gives 20 trend labels and
+   0 entries; 2.0 gives 53 labels and 2 entries (both negative, -0.05 % and
+   -0.07 %); 1.5 gives 139 labels and 3 entries (all negative). TREND_ADX and
+   RANGE_TSTAT changes do not create entries. No threshold changed.
 8. **Calibration.** Fill the 30-trade cells from paper trading. Do not lower the
    floor. Until this happens the EV gate runs on confidence, not on a measured
    probability, and that must stay visible in the UI.
@@ -710,3 +714,25 @@ compared because the cointegration test fails first.
 
 Item 10 stays a research job. No engine module, no strategy registration,
 and `STRATEGY_SET_VERSION` is unchanged.
+
+## 19. Regime threshold tuning on real EURUSDz 1m bars (2026-12-19)
+
+Method: `scratchpad/measure_1m_knob.py` and `scratchpad/measure_1m_entries.py`
+on the four 1m trend windows used by section 16 (400 evaluations). One knob
+changed at a time; all others stayed at their defaults. Flat and random-walk
+series stayed at zero entries for every value tested.
+
+TREND_TSTAT (baseline 3.0):
+- 3.0: 0 trend labels, 0 entries.
+- 2.5: 20 trend labels, 0 entries.
+- 2.0: 53 trend labels, 2 entries, both negative (-0.05 % and -0.07 %).
+- 1.5: 139 trend labels, 3 entries, all negative.
+
+TREND_ADX (baseline 25.0, with TREND_TSTAT 3.0): 25, 20 and 18 all give
+0 trend labels and 0 entries.
+
+RANGE_TSTAT (baseline 2.5): 2.5, 2.0 and 1.5 give 0 entries.
+
+Decision: no threshold changed. Lowering TREND_TSTAT creates entries, but
+every measured entry is negative, so there is no expectancy evidence to
+loosen it. `STRATEGY_SET_VERSION` stays `2026-12-19.38`.

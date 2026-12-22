@@ -10,6 +10,8 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from statistics import mean, pstdev
+import logging
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import desc, func, or_, select
@@ -34,6 +36,8 @@ from app.services.execution_costs import ExecutionCostService
 from app.services.indicators import calculate_rsi
 from app.services.kraken import KrakenMarketDataClient
 from app.services.ml import MLSignalService
+from app.domain.strategy.feature_engineering import infer_asset_class
+from app.domain.strategy.signal_engine import SignalEngine, signal_candles_from_series
 from app.services.macro_data import MacroDataService
 from app.services.mt5_execution import Mt5ExecutionService
 from app.services.mt5 import Mt5TradingClient
@@ -131,14 +135,14 @@ class TradingService:
         self._symbol_locks: dict[str, asyncio.Lock] = {}
         self._broker_positions: dict[str, float] = {}
         self._broker_open_orders: dict[str, list[dict[str, Any]]] = {}
-        self._selected_execution_symbols: list[str] = list(dict.fromkeys(settings.effective_mt5_symbols))
-        default_volume = float(settings.mt5_volume_lots)
-        self._symbol_execution_volumes: dict[str, float] = {
-            symbol: default_volume for symbol in self._selected_execution_symbols
-        }
         self.ml_service = MLSignalService(settings.ml_model_path)
+        self.signal_engine = SignalEngine(model_path=settings.signal_model_path)
         self._ml_last_retrain_ts: float | None = None
-        self._mt5_live_order_enabled_symbols: set[str] = set(settings.effective_mt5_live_order_enabled_symbols)
+        self._last_signal_by_symbol: dict[str, str] = {}
+        self._last_signal_confidence: dict[str, float] = {}
+        self._auto_trade_disabled_symbols: set[str] = set()
+        self._auto_trade_state_path = Path(settings.auto_trade_state_path)
+        self._load_auto_trade_disabled()
         # Domain services (lazy initialization to avoid circular deps)
         self._execution: ExecutionService | None = None
         self._risk: RiskService | None = None
@@ -250,6 +254,17 @@ class TradingService:
     def get_available_execution_symbols(self) -> list[str]:
         return self.symbols.get_available_execution_symbols()
 
+    async def run_backtest_comparison(self, **kwargs: Any) -> dict[str, Any]:
+        base = await self.run_backtest(use_signal_engine=False, **kwargs)
+        sig = await self.run_backtest(use_signal_engine=True, **kwargs)
+        return {
+            "baseline": base,
+            "signal_engine": sig,
+            "delta_roi_pct": round(sig.get("roi_pct", 0.0) - base.get("roi_pct", 0.0), 4),
+            "delta_net_pnl": round(sig.get("net_pnl", 0.0) - base.get("net_pnl", 0.0), 2),
+            "delta_trades": sig.get("completed_trades", 0) - base.get("completed_trades", 0),
+        }
+
     def get_selected_execution_symbols(self) -> list[str]:
         return self.symbols.get_selected_execution_symbols()
 
@@ -299,69 +314,6 @@ class TradingService:
     def apply_strategy_governance(self, active_strategy_names: list[str]) -> None:
         self.strategy_engine.apply_governance(active_strategy_names)
 
-    def get_available_execution_symbols(self) -> list[str]:
-        if self.settings.effective_execution_provider == "mt5":
-            return list(dict.fromkeys(self.settings.effective_mt5_symbols))
-        return [self._get_execution_symbol()]
-
-    def get_selected_execution_symbols(self) -> list[str]:
-        available = self.get_available_execution_symbols()
-        if self.settings.effective_execution_provider != "mt5":
-            self._selected_execution_symbols = list(available)
-            return list(available)
-
-        selected = [symbol for symbol in self._selected_execution_symbols if symbol in available]
-        if not selected and available:
-            selected = [available[0]]
-            self._selected_execution_symbols = list(selected)
-        return list(selected)
-
-    def set_selected_execution_symbols(self, symbols: list[str]) -> list[str]:
-        available = self.get_available_execution_symbols()
-        if self.settings.effective_execution_provider != "mt5":
-            self._selected_execution_symbols = list(available)
-            return list(self._selected_execution_symbols)
-
-        normalized: list[str] = []
-        for item in symbols or []:
-            value = str(item or "").strip()
-            if value and value not in normalized:
-                normalized.append(value)
-
-        invalid = [symbol for symbol in normalized if symbol not in available]
-        if invalid:
-            raise ValueError(f"Unknown execution symbol(s): {', '.join(invalid)}")
-        if not normalized:
-            raise ValueError("Select at least one execution symbol before running the bot.")
-
-        self._selected_execution_symbols = list(normalized)
-        if normalized:
-            self.settings.mt5_symbol = normalized[0]
-        return list(self._selected_execution_symbols)
-
-    def get_symbol_execution_volumes(self) -> dict[str, float]:
-        available = self.get_available_execution_symbols()
-        default_volume = float(self.settings.mt5_volume_lots)
-        for symbol in available:
-            self._symbol_execution_volumes.setdefault(symbol, default_volume)
-        return {symbol: float(self._symbol_execution_volumes.get(symbol, default_volume)) for symbol in available}
-
-    def set_symbol_execution_volume(self, symbol: str, volume_lots: float) -> dict[str, float]:
-        available = self.get_available_execution_symbols()
-        normalized_symbol = str(symbol or "").strip()
-        if normalized_symbol not in available:
-            raise ValueError(f"Unknown execution symbol '{normalized_symbol}'.")
-        normalized_volume = round(float(volume_lots), 2)
-        if normalized_volume < 0.01:
-            raise ValueError("Volume must be at least 0.01 lots.")
-        self._symbol_execution_volumes[normalized_symbol] = normalized_volume
-        if normalized_symbol == self.settings.mt5_symbol:
-            self.settings.mt5_volume_lots = normalized_volume
-        return {
-            "symbol": normalized_symbol,
-            "volume_lots": normalized_volume,
-        }
-
     async def _resolve_mt5_lot_volume(self, snapshot: MarketSnapshot) -> Decimal:
         volumes = self.get_symbol_execution_volumes()
         configured_maximum = float(volumes.get(snapshot.execution_symbol, self.settings.mt5_volume_lots))
@@ -390,60 +342,8 @@ class TradingService:
         text = " ".join(str(item) for item in values if item is not None).strip().lower()
         return "n/a" in text
 
-    def get_mt5_live_order_toggle_states(self) -> list[dict[str, Any]]:
-        if not self.settings.mt5_live_order_symbol_toggle_enabled:
-            return []
-        selected = self.settings.effective_mt5_live_order_toggle_symbols
-        if not selected:
-            return []
-        return [
-            {
-                "symbol": symbol,
-                "enabled": symbol in self._mt5_live_order_enabled_symbols,
-            }
-            for symbol in selected
-        ]
-
-    def set_mt5_live_order_symbol_enabled(self, symbol: str, enabled: bool) -> dict[str, Any]:
-        if not self.settings.mt5_live_order_symbol_toggle_enabled:
-            raise ValueError("MT5 live-order symbol toggle feature is disabled.")
-
-        selected = set(self.settings.effective_mt5_live_order_toggle_symbols)
-        if not selected:
-            raise ValueError("No MT5 toggle symbols are configured.")
-        if symbol not in selected:
-            raise ValueError(f"Symbol {symbol} is not configured for MT5 live-order toggles.")
-
-        if enabled:
-            self._mt5_live_order_enabled_symbols.add(symbol)
-        else:
-            self._mt5_live_order_enabled_symbols.discard(symbol)
-
-        return {
-            "symbol": symbol,
-            "enabled": symbol in self._mt5_live_order_enabled_symbols,
-        }
-
     def _mt5_live_order_toggle_block_reason(self, execution_symbol: str, action: str) -> str | None:
-        if action != "BUY":
-            return None
-        if self.settings.effective_execution_provider != "mt5":
-            return None
-        if not self.settings.mt5_live_order_symbol_toggle_enabled:
-            return None
-
-        selected = self.settings.effective_mt5_live_order_toggle_symbols
-        if not selected:
-            return None
-        if execution_symbol not in selected:
-            return None
-        if execution_symbol in self._mt5_live_order_enabled_symbols:
-            return None
-
-        return (
-            f"Execution block: live-order toggle is OFF for {execution_symbol}. "
-            "Enable it in dashboard before opening new entries."
-        )
+        return self.symbols._mt5_live_order_toggle_block_reason(execution_symbol, action)
 
     async def _estimate_equity(self, snapshot: MarketSnapshot) -> float | None:
         try:
@@ -770,6 +670,15 @@ class TradingService:
     ) -> str | None:
         if snapshot.suggested_action not in {"BUY", "SELL"}:
             return None
+
+        # Per-pair auto-trade toggle (BUY only).
+        if snapshot.suggested_action == "BUY" and not self.is_auto_trade_symbol_enabled(snapshot.execution_symbol):
+            return f"Auto trading disabled for {snapshot.execution_symbol}."
+
+        # Signal engine veto.
+        veto = self._signal_engine_block_reason(snapshot)
+        if veto:
+            return veto
 
         # Single-user desktop installs still execute as the reserved "local" tenant.
         # Tenant HTTP paths pass an explicit scope; this fallback exists only for the
@@ -1263,6 +1172,78 @@ class TradingService:
             return "down"
         return "none"
 
+    def _load_auto_trade_disabled(self) -> None:
+        try:
+            import json
+
+            path = self._auto_trade_state_path
+            if path.exists():
+                data = json.loads(path.read_text(encoding="utf-8"))
+                self._auto_trade_disabled_symbols = set(data.get("disabled", []) or [])
+        except Exception:
+            self._auto_trade_disabled_symbols = set()
+
+    def _save_auto_trade_disabled(self) -> None:
+        try:
+            import json
+
+            self._auto_trade_state_path.parent.mkdir(parents=True, exist_ok=True)
+            self._auto_trade_state_path.write_text(
+                json.dumps({"disabled": sorted(self._auto_trade_disabled_symbols)}), encoding="utf-8"
+            )
+        except Exception:
+            pass
+
+    def set_auto_trade_symbol_enabled(self, symbol: str, enabled: bool) -> dict[str, Any]:
+        sym = str(symbol).strip()
+        available = self.get_available_execution_symbols()
+        if sym not in available:
+            raise ValueError(f"Unknown execution symbol: {sym}")
+        if enabled:
+            self._auto_trade_disabled_symbols.discard(sym)
+        else:
+            self._auto_trade_disabled_symbols.add(sym)
+        self._save_auto_trade_disabled()
+        return {"symbol": sym, "enabled": bool(enabled)}
+
+    def is_auto_trade_symbol_enabled(self, symbol: str) -> bool:
+        return str(symbol).strip() not in self._auto_trade_disabled_symbols
+
+    def _auto_trade_block_reason(self, symbol: str, action: str) -> str | None:
+        sym = str(symbol).strip()
+        if str(action).upper() != "BUY":
+            return None
+        if self.is_auto_trade_symbol_enabled(sym):
+            return None
+        return f"Auto trading disabled for {sym}."
+
+    def get_auto_trade_toggle_states(self) -> list[dict[str, Any]]:
+        return [
+            {"symbol": s, "enabled": self.is_auto_trade_symbol_enabled(s)}
+            for s in self.get_available_execution_symbols()
+        ]
+
+    def _signal_engine_block_reason(self, snapshot: MarketSnapshot) -> str | None:
+        direction = str(getattr(snapshot, "signal_engine_direction", "none") or "none")
+        confidence = float(getattr(snapshot, "signal_engine_confidence", 0.0) or 0.0)
+        if direction == "none":
+            return None
+        action = str(getattr(snapshot, "suggested_action", "HOLD") or "HOLD").upper()
+        reason: str | None = None
+        if direction == "flat":
+            if action in {"BUY", "SELL"}:
+                reason = f"Signal engine abstains (confidence {confidence:.2f})."
+        elif direction == "long" and action == "SELL":
+            reason = "Signal engine (long) blocks SELL."
+        elif direction == "short" and action == "BUY":
+            reason = "Signal engine (short) blocks BUY."
+        if reason is None:
+            return None
+        if bool(getattr(self.settings, "signal_engine_shadow_mode", False)):
+            logging.getLogger("signal_engine.shadow").info("Shadow veto would block %s: %s", action, reason)
+            return None
+        return reason
+
     async def _build_snapshot(self, db: Session, symbol_override: str | None = None) -> MarketSnapshot:
         errors: list[str] = []
         selected_provider = self.settings.effective_market_data_provider
@@ -1354,6 +1335,8 @@ class TradingService:
             evaluate_kwargs["macro_bias"] = float(macro_for_signal.get("macro_bias") or 0.0)
             evaluate_kwargs["macro_bias_allowed"] = bool(macro_for_signal.get("macro_bias_allowed", True))
             evaluate_kwargs["macro_bias_available"] = True
+        if self._engine_accepts_kwarg("tenant_id"):
+            evaluate_kwargs["tenant_id"] = db.info.get("tenant_id") or "local"
         self._macro_snapshot_for_analysis = macro_latest if macro_enabled else None
         # Measured hit rate per strategy for this timeframe and regime. It is
         # all-or-nothing: the gate keeps mean confidence until every contributing
@@ -1374,6 +1357,22 @@ class TradingService:
             )
             if measured_probabilities:
                 evaluate_kwargs["p_hit_by_strategy"] = measured_probabilities
+        # Signal engine evaluation (computed once).
+        signal_hint = "none"
+        signal_conf = 0.0
+        try:
+            candles = signal_candles_from_series(series)
+            if candles is not None and self.signal_engine is not None:
+                res = self.signal_engine.evaluate(candles, symbol=market_data_symbol)
+                signal_hint = str(res.direction)
+                signal_conf = float(res.confidence)
+        except Exception:
+            signal_hint = "none"
+            signal_conf = 0.0
+        self._last_signal_by_symbol[str(market_data_symbol)] = signal_hint
+        self._last_signal_by_symbol[str(execution_symbol)] = signal_hint
+        self._last_signal_confidence[str(market_data_symbol)] = signal_conf
+        self._last_signal_confidence[str(execution_symbol)] = signal_conf
         decision: StrategyDecision = self.strategy_engine.evaluate(series, timeframe, **evaluate_kwargs)
         strategy_vote_action = decision.action
         suggested_action = strategy_vote_action
@@ -1579,6 +1578,8 @@ class TradingService:
             macro_as_of=str((macro_latest or {}).get("as_of") or "") or None,
             macro_stale=bool((macro_latest or {}).get("stale") or (macro_latest or {}).get("stale_now")),
             macro_proxy=str((macro_latest or {}).get("proxy_label") or ""),
+            signal_engine_direction=signal_hint,
+            signal_engine_confidence=signal_conf,
         )
 
     async def _get_authoritative_live_position_quantity(self, execution_symbol: str) -> float:
@@ -1992,8 +1993,10 @@ class TradingService:
                 self.position_management.observe(db, state, current_price, scope.tenant_id)
                 is_short = state.initial_stop > state.entry_price
                 atr, trend_broken = await self._management_context(state.execution_symbol, is_short)
+                cached = getattr(self, "_last_signal_by_symbol", {}).get(state.execution_symbol, "none")
+                signal_flipped = (cached == "long" and is_short) or (cached == "short" and not is_short)
                 action = self.position_management.plan(
-                    state, current_price, atr=atr, trend_broken=trend_broken
+                    state, current_price, atr=atr, trend_broken=trend_broken, signal_flipped=signal_flipped
                 )
                 if action.action == "NONE":
                     continue
@@ -2374,6 +2377,8 @@ class TradingService:
         market_data_symbol: str | None = None,
         db: Session | None = None,
         tenant_id: str | None = None,
+        use_signal_engine: bool = False,
+        input_series: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         if history_limit <= max(self.settings.rsi_period, 60):
             raise ValueError("history_limit must be greater than 60 candles.")
@@ -2398,34 +2403,51 @@ class TradingService:
         selected_client: Any | None = None
         errors: list[str] = []
 
-        for provider, candidate_symbol, client in self._market_data_candidates(symbol_override=symbol_override):
-            try:
-                klines = await client.get_klines(
-                    symbol=candidate_symbol,
-                    interval=self.settings.effective_strategy_candle_interval,
-                    limit=history_limit,
-                )
-                series = self._extract_series(klines)
-                selected_provider = provider
-                market_data_symbol = candidate_symbol
-                selected_client = client
-                break
-            except Exception as exc:
-                detail = str(exc).strip() or exc.__class__.__name__
-                errors.append(f"{provider}: {detail}")
+        if input_series is not None:
+            series = input_series
+            selected_provider = "recorded"
+            market_data_symbol = market_data_symbol or self.settings.trading_symbol
+        else:
+            for provider, candidate_symbol, client in self._market_data_candidates(symbol_override=symbol_override):
+                try:
+                    klines = await client.get_klines(
+                        symbol=candidate_symbol,
+                        interval=self.settings.effective_strategy_candle_interval,
+                        limit=history_limit,
+                    )
+                    series = self._extract_series(klines)
+                    selected_provider = provider
+                    market_data_symbol = candidate_symbol
+                    selected_client = client
+                    break
+                except Exception as exc:
+                    detail = str(exc).strip() or exc.__class__.__name__
+                    errors.append(f"{provider}: {detail}")
 
         if series is None:
             raise RuntimeError(" | ".join(errors) or "No market data providers succeeded.")
 
-        if selected_client is None:
+        if selected_client is None and input_series is None:
             raise RuntimeError("No market data client selected for backtest run.")
 
-        rules = await self._get_sizing_rules(
-            selected_provider,
-            market_data_symbol,
-            selected_client,
-            execution_symbol_override=symbol_override,
-        )
+        if selected_client is None:
+            from app.services.binance import SymbolRules
+
+            rules = SymbolRules(
+                symbol=execution_symbol,
+                base_asset="BASE",
+                quote_asset="QUOTE",
+                step_size=__import__("decimal").Decimal("0.000001"),
+                min_qty=__import__("decimal").Decimal("0.00001"),
+                min_notional=__import__("decimal").Decimal("1"),
+            )
+        else:
+            rules = await self._get_sizing_rules(
+                selected_provider,
+                market_data_symbol,
+                selected_client,
+                execution_symbol_override=symbol_override,
+            )
 
         # Closed candles only (matches the engine rule): drop the
         # still-forming last row MT5/Binance returns, so backtests
@@ -2503,6 +2525,14 @@ class TradingService:
                     "volumes": volumes[: index + 1],
                 }
                 decision = self.strategy_engine.evaluate(window_series, self.settings.effective_strategy_candle_interval)
+                signal_dir = "none"
+                if use_signal_engine:
+                    try:
+                        candles = signal_candles_from_series(window_series)
+                        if candles is not None:
+                            signal_dir = str(self.signal_engine.evaluate(candles, symbol=self.settings.trading_symbol).direction)
+                    except Exception:
+                        signal_dir = "none"
                 cumulative_confidence += decision.confidence
                 signal_count += 1
                 policy_result = DecisionPolicy.evaluate(
@@ -2520,6 +2550,11 @@ class TradingService:
 
                 if open_quantity > 0:
                     exit_signal = effective_action == "SELL"
+                    if use_signal_engine and signal_dir in {"long", "short"}:
+                        # Flip-exit only when profitable.
+                        unrealized = price * open_quantity - entry_cost
+                        if unrealized > 0 and ((signal_dir == "short") ):
+                            exit_signal = True
                     hit_sl = bool(stop_loss and lows[index] <= stop_loss)
                     hit_tp = bool(take_profit and highs[index] >= take_profit)
                     if hit_sl or hit_tp or exit_signal:
@@ -2558,7 +2593,8 @@ class TradingService:
                     open_quantity > 0
                     and index <= latency_index
                 )
-                if not filled_this_bar and open_quantity <= 0 and effective_action == "BUY" and cash_balance > 0:
+                entry_allowed = (not use_signal_engine) or signal_dir in {"long", "none"}
+                if not filled_this_bar and open_quantity <= 0 and effective_action == "BUY" and cash_balance > 0 and entry_allowed:
                     buy_signals += 1
                     order_events += 1
                     allocation = min(per_trade_amount, cash_balance)

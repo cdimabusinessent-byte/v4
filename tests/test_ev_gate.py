@@ -26,7 +26,7 @@ def windows(data: dict[str, list[float]], start: int = 60, stop: int = 280):
 
 
 def test_high_cost_blocks_a_trade_and_reports_the_reason() -> None:
-    engine = StrategyEngine(Settings())
+    engine = StrategyEngine(Settings(news_sentiment_bias="0"))
     # A drifting series produces directional entries; a flat random walk no
     # longer does after trend-following became long-only.
     data = make_series(2, drift=0.00035)
@@ -43,7 +43,7 @@ def test_high_cost_blocks_a_trade_and_reports_the_reason() -> None:
 
 
 def test_low_cost_keeps_the_ev_positive() -> None:
-    engine = StrategyEngine(Settings())
+    engine = StrategyEngine(Settings(news_sentiment_bias="0"))
     data = make_series(2, drift=0.00035)
 
     decisions = [engine.evaluate(window, "1h", cost_bps=0.5) for window in windows(data)]
@@ -56,9 +56,9 @@ def test_low_cost_keeps_the_ev_positive() -> None:
 
 
 def test_default_cost_comes_from_the_configured_fallback() -> None:
-    engine = StrategyEngine(Settings())
+    engine = StrategyEngine(Settings(news_sentiment_bias="0"))
 
-    expected = Settings().backtest_spread_bps + Settings().backtest_slippage_bps
+    expected = Settings(news_sentiment_bias="0").backtest_spread_bps + Settings(news_sentiment_bias="0").backtest_slippage_bps
 
     assert engine._effective_cost_bps(None) == expected
     assert engine._effective_cost_bps(12.5) == 12.5

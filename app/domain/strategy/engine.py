@@ -54,7 +54,7 @@ STRATEGY_PARAMETER_SPECS: dict[str, dict[str, dict[str, Any]]] = {
     "mean-reversion": {
         "z_threshold": {
             "type": "float",
-            "default": 2.0,
+            "default": 2.5,
             "min": 0.5,
             "max": 5.0,
             "description": "Smallest distance from the mean, in standard deviations.",
@@ -67,6 +67,15 @@ STRATEGY_PARAMETER_SPECS: dict[str, dict[str, dict[str, Any]]] = {
             "description": "Largest ADX value that still counts as a range.",
         },
     },
+    "momentum": {
+        "min_agree": {
+            "type": "int",
+            "default": 1,
+            "min": 1,
+            "max": 2,
+            "description": "How many of ROC and VWAP must agree before momentum fires.",
+        },
+    },
     "sentiment-bias": {
         "min_bias": {
             "type": "float",
@@ -74,6 +83,13 @@ STRATEGY_PARAMETER_SPECS: dict[str, dict[str, dict[str, Any]]] = {
             "min": 0.0,
             "max": 1.0,
             "description": "Smallest sentiment bias, in either direction, that fires.",
+        },
+        "bias": {
+            "type": "float",
+            "default": 0.0,
+            "min": -1.0,
+            "max": 1.0,
+            "description": "Manual sentiment bias. Positive buys, negative sells. Zero falls back to the settings value.",
         },
     },
 }
@@ -278,6 +294,7 @@ class StrategyEngine:
         macro_bias_allowed: bool = True,
         macro_bias_available: bool = False,
         htf_trend: str = "none",
+        tenant_id: str | None = None,
     ) -> StrategyDecision:
         # Closed candles only. MT5 and Binance return the still-forming
         # candle as the last row. A vote on that row would repaint every
@@ -341,6 +358,7 @@ class StrategyEngine:
             macro_bias=macro_bias,
             macro_bias_allowed=macro_bias_allowed,
             macro_bias_available=macro_bias_available,
+            tenant_id=tenant_id or "local",
         )
         eligible_names = [
             name for name in self.active_strategy_names if self.is_eligible(name, timeframe, regime, regime_state.trend_side)

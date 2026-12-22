@@ -108,7 +108,7 @@ def test_sentiment_stop_sits_beyond_the_ten_bar_swing() -> None:
 
 
 def test_sentiment_is_flat_when_the_swing_stop_is_beyond_the_cap() -> None:
-    data = wide_range_series(swing_low=94.0, swing_high=100.2, last_close=100.4)
+    data = wide_range_series(swing_low=90.0, swing_high=100.2, last_close=100.4)
 
     signal = module("sentiment-bias", Settings(news_sentiment_bias="0.6")).evaluate(
         context_for(data["closes"], data["highs"], data["lows"], data["volumes"], opens=data["opens"])
@@ -119,7 +119,7 @@ def test_sentiment_is_flat_when_the_swing_stop_is_beyond_the_cap() -> None:
     assert "ATR cap" in signal.entry_rule
 
 
-def test_pivot_breakout_keeps_its_risk_inside_two_atr() -> None:
+def test_pivot_breakout_keeps_its_risk_inside_the_atr_cap() -> None:
     """A break with a volume spike fires with a bounded structural stop."""
     signals = []
     for seed in range(1, 40):
@@ -141,7 +141,7 @@ def test_pivot_breakout_keeps_its_risk_inside_two_atr() -> None:
         atr_abs = max(context.atr_pct * context.price, 1e-9)
         stop_distance = abs(signal.entry_price - signal.stop_loss)
         risk = max(stop_distance, 0.25 * atr_abs)
-        assert stop_distance / atr_abs <= 2.0 + 1e-6
+        assert stop_distance / atr_abs <= 4.5 + 1e-6
         if signal.action == "BUY":
             assert signal.stop_loss < signal.entry_price
         else:

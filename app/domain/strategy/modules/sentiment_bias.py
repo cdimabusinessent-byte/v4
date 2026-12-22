@@ -6,7 +6,7 @@ bias gives the direction and the market must agree:
 - BUY needs price above the 50-bar EMA and the last bar closing up;
 - SELL needs price below it and the last bar closing down.
 
-The stop sits beyond the 10-bar swing, and the 2 ATR risk cap applies.
+The stop sits beyond the 10-bar swing, and the ATR risk cap applies.
 
 The audit's other option was a real timestamped sentiment feed. There is no such
 feed in this workspace, so the manual bias stays as a research input and is
@@ -26,6 +26,9 @@ MIN_BIAS = 0.25
 
 def create_module(settings: Settings, parameters: dict[str, float] | None = None) -> CallableStrategyModule:
     min_bias = float((parameters or {}).get("min_bias", MIN_BIAS))
+    # A bias stored in the config parameters overrides the global setting.
+    # Zero (or missing) falls back to the settings value.
+    configured_bias = (parameters or {}).get("bias", None)
 
     def evaluate(context: StrategyContext) -> StrategySignal:
         atr_pct = context.atr_pct
@@ -34,7 +37,19 @@ def create_module(settings: Settings, parameters: dict[str, float] | None = None
         bias = 0.0
         source = "manual"
         macro_enabled = bool(getattr(settings, "macro_bias_enabled", False))
-        if macro_enabled and getattr(context, "macro_bias_available", False):
+        try:
+            from app.services.news_bias import get_cached_bias
+
+            _cached = get_cached_bias(getattr(context, "tenant_id", None))
+        except Exception:
+            _cached = None
+        if _cached is not None:
+            try:
+                bias = float(_cached)
+                source = "ai-news"
+            except Exception:
+                pass
+        elif bool(getattr(settings, "macro_bias_enabled", False)) and getattr(context, "macro_bias_available", False):
             source = "macro"
             if not getattr(context, "macro_bias_allowed", True):
                 return _build_signal(
@@ -48,6 +63,17 @@ def create_module(settings: Settings, parameters: dict[str, float] | None = None
                 )
             weight = float(getattr(settings, "macro_bias_weight", 1.0) or 1.0)
             bias = float(getattr(context, "macro_bias", 0.0) or 0.0) * weight
+        elif configured_bias is not None:
+            try:
+                bias = float(configured_bias)
+                source = "config"
+            except (ValueError, TypeError):
+                bias = 0.0
+                if settings.news_sentiment_bias:
+                    try:
+                        bias = float(settings.news_sentiment_bias)
+                    except ValueError:
+                        bias = 0.0
         elif settings.news_sentiment_bias:
             try:
                 bias = float(settings.news_sentiment_bias)

@@ -51,6 +51,126 @@ def test_position_management_break_even_partial_trailing_and_close() -> None:
         assert state.stage == "CLOSED" and state.remaining_quantity == 0
 
 
+def test_signal_flip_exits_only_in_profit() -> None:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    service = PositionManagementService()
+    with Session(engine) as db:
+        trade = Trade(
+            symbol="EURUSD",
+            execution_symbol="EURUSD",
+            side="BUY",
+            quantity=1,
+            price=100,
+            quote_amount=100,
+            rsi_value=50,
+            signal="BUY",
+            status="FILLED",
+            entry_stop_loss=95,
+            entry_take_profit=115,
+            is_dry_run=True,
+            created_at=datetime.now(UTC),
+        )
+        db.add(trade)
+        db.commit()
+        db.refresh(trade)
+        state = service.register_entry(db, trade)
+
+        # In profit: flip exits.
+        action = service.plan(state, 105, signal_flipped=True)
+        assert action.action == "EXIT_ALL"
+        assert "Signal engine flipped" in action.reason
+
+        # Not in profit: flip does not exit.
+        state2 = service.register_entry(db, trade) if False else state
+        # fresh state at a loss price
+        trade2 = Trade(
+            symbol="EURUSD",
+            execution_symbol="EURUSD",
+            side="BUY",
+            quantity=1,
+            price=100,
+            quote_amount=100,
+            rsi_value=50,
+            signal="BUY",
+            status="FILLED",
+            entry_stop_loss=95,
+            entry_take_profit=115,
+            is_dry_run=True,
+            created_at=datetime.now(UTC),
+        )
+        db.add(trade2)
+        db.commit()
+        db.refresh(trade2)
+        state_loss = service.register_entry(db, trade2)
+        action_loss = service.plan(state_loss, 96, signal_flipped=True)
+        assert action_loss.action != "EXIT_ALL" or "Signal engine flipped" not in action_loss.reason
+
+
+def test_signal_flip_shadow_mode_does_not_exit(caplog) -> None:
+    import logging
+
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    settings = Settings(signal_engine_shadow_mode=True)
+    service = PositionManagementService(settings)
+    with Session(engine) as db:
+        trade = Trade(
+            symbol="EURUSD",
+            execution_symbol="EURUSD",
+            side="BUY",
+            quantity=1,
+            price=100,
+            quote_amount=100,
+            rsi_value=50,
+            signal="BUY",
+            status="FILLED",
+            entry_stop_loss=95,
+            entry_take_profit=115,
+            is_dry_run=True,
+            created_at=datetime.now(UTC),
+        )
+        db.add(trade)
+        db.commit()
+        db.refresh(trade)
+        state = service.register_entry(db, trade)
+        with caplog.at_level(logging.INFO, logger="signal_engine.shadow"):
+            action = service.plan(state, 105, signal_flipped=True)
+        assert action.action == "NONE"
+        assert "Shadow" in action.reason
+        assert any("Shadow flip-exit" in rec.message for rec in caplog.records)
+
+
+def test_signal_flip_real_mode_exits() -> None:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    settings = Settings(signal_engine_shadow_mode=False)
+    service = PositionManagementService(settings)
+    with Session(engine) as db:
+        trade = Trade(
+            symbol="EURUSD",
+            execution_symbol="EURUSD",
+            side="BUY",
+            quantity=1,
+            price=100,
+            quote_amount=100,
+            rsi_value=50,
+            signal="BUY",
+            status="FILLED",
+            entry_stop_loss=95,
+            entry_take_profit=115,
+            is_dry_run=True,
+            created_at=datetime.now(UTC),
+        )
+        db.add(trade)
+        db.commit()
+        db.refresh(trade)
+        state = service.register_entry(db, trade)
+        action = service.plan(state, 105, signal_flipped=True)
+        assert action.action == "EXIT_ALL"
+        assert "Signal engine flipped" in action.reason
+
+
 def _register_trade(db, *, created_at=None, status="FILLED") -> Trade:
     trade = Trade(
         symbol="EURUSD",

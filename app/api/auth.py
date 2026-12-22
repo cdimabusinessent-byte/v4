@@ -21,6 +21,7 @@ from app.database import get_db
 from app.models import TenantAuditEvent, TenantPrivacyRequest
 from app.schemas import MobileAuthLoginRequest, MobileAuthRegisterRequest
 from app.services import push as push_service
+from app.services.mfa import MfaService
 from app.services.entitlements import require_feature
 from app.services.tenancy import TenantScope, record_tenant_audit
 
@@ -126,6 +127,8 @@ def build_auth_router(
         # is opened yet. The real sign-in below creates exactly one.
         if getattr(payload, "workspaces_only", False):
             return JSONResponse({"workspaces": result.get("workspaces", [])})
+        if result.get("mfa_required"):
+            return JSONResponse({"mfa_required": True, "mfa_token": result["mfa_token"]})
         return _web_session_response(request, result)
 
     @router.post("/api/auth/logout")
@@ -302,5 +305,95 @@ def build_auth_router(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {"items": items, "processed": len(items)}
+
+    @router.post("/api/me/mfa/setup")
+    async def mfa_setup(
+        request: Request,
+        principal: Any = Depends(require_csrf),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        from app.models import AppUser
+
+        user = db.get(AppUser, principal.user_id)
+        if user is None:
+            raise HTTPException(status_code=404, detail="User not found.")
+        service = MfaService(settings=request.app.state.settings)
+        return service.setup(db, user)
+
+    @router.post("/api/me/mfa/verify-setup")
+    async def mfa_verify_setup(
+        request: Request,
+        principal: Any = Depends(require_csrf),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        payload = await request.json()
+        from app.models import AppUser
+
+        user = db.get(AppUser, principal.user_id)
+        if user is None:
+            raise HTTPException(status_code=404, detail="User not found.")
+        service = MfaService(settings=request.app.state.settings)
+        ok = service.verify_setup(db, user, str(payload.get("code") or ""))
+        if not ok:
+            raise HTTPException(status_code=400, detail="Invalid MFA code.")
+        return {"status": "mfa_enabled"}
+
+    @router.post("/api/me/mfa/disable")
+    async def mfa_disable(
+        request: Request,
+        principal: Any = Depends(require_csrf),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        payload = await request.json()
+        from app.models import AppUser
+
+        user = db.get(AppUser, principal.user_id)
+        if user is None:
+            raise HTTPException(status_code=404, detail="User not found.")
+        service = MfaService(settings=request.app.state.settings)
+        ok = service.disable(db, user, str(payload.get("code") or ""))
+        if not ok:
+            raise HTTPException(status_code=400, detail="Invalid MFA code.")
+        return {"status": "mfa_disabled"}
+
+    @router.post("/api/auth/mfa/verify")
+    async def mfa_verify(
+        request: Request,
+        db: Session = Depends(database_dependency),
+        auth: Any = Depends(get_mobile_auth_service),
+    ) -> JSONResponse:
+        payload = await request.json()
+        service = MfaService(settings=request.app.state.settings)
+        user = service.verify_challenge(db, str(payload.get("mfa_token") or ""), str(payload.get("code") or ""))
+        if user is None:
+            raise HTTPException(status_code=400, detail="Invalid or expired MFA challenge.")
+        # create session via auth service helper
+        session = auth._create_session(db, user=user, device_name=payload.get("device_name"))
+        return _web_session_response(request, {"user": auth._serialize_user(user), "session": session})
+
+    @router.post("/api/me/mfa/recovery-codes")
+    async def mfa_recovery_codes(
+        request: Request,
+        principal: Any = Depends(require_csrf),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        payload = await request.json()
+        from app.models import AppUser
+
+        user = db.get(AppUser, principal.user_id)
+        if user is None:
+            raise HTTPException(status_code=404, detail="User not found.")
+        service = MfaService(settings=request.app.state.settings)
+        if not service.verify_code(db, user.id, str(payload.get("code") or "")):
+            raise HTTPException(status_code=400, detail="Invalid MFA code.")
+        codes = service.regenerate_recovery_codes(db, user)
+        delivery = str(payload.get("delivery") or "download").lower()
+        if delivery == "email":
+            deliver = getattr(request.app.state, "mfa_recovery_deliver", None)
+            if not callable(deliver):
+                raise HTTPException(status_code=503, detail="Email delivery is not configured.")
+            deliver(user.email, codes)
+            return {"status": "sent"}
+        return {"recovery_codes": codes}
 
     return router

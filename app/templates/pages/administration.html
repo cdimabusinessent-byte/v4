@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% from "partials/locked_panel.html" import locked_panel %}
 {% set profiles_locked = 'profiles.multi' not in plan.features and mt5_profiles %}
+{% set ai_locked = 'ai.news' not in plan.features %}
 {% block title %}Administration · {{ settings.app_name }}{% endblock %}
-{% block head %}<script src="{{ static_url('js/administration.js') }}" defer></script>{% endblock %}
+{% block head %}<script src="{{ static_url('js/administration.js') }}" defer></script><script src="{{ static_url('js/ai_credentials.js') }}" defer></script>{% endblock %}
 {% block content %}
 {% from "macros.html" import freshness_chip, evidence_badge, direction_badge, empty_state %}
 <header class="page-heading">
@@ -29,5 +30,21 @@
     <aside class="panel"><header class="panel-header"><h2 class="panel-title">Profile actions</h2></header><div class="panel-body"><ul class="attention-list"><li class="attention-item" data-severity="INFO"><span class="badge badge--info">Test</span><span>Checks the connection. Nothing is saved.</span></li><li class="attention-item" data-severity="WARNING"><span class="badge badge--warning">Activate</span><span>Uses this profile for trading.</span></li><li class="attention-item" data-severity="CRITICAL"><span class="badge badge--critical">Delete</span><span>Only inactive profiles can be deleted.</span></li></ul></div></aside>
   </section>
   <section class="panel"><header class="panel-header"><div><h2 class="panel-title">Saved profiles</h2></div></header><div class="table-shell"><table class="data-table"><thead><tr><th>Label</th><th>Login</th><th>Server</th><th>Symbols</th><th>Status</th><th>Validation</th><th>Actions</th></tr></thead><tbody>{% for item in mt5_profiles %}<tr><td><strong>{{ item.label }}</strong></td><td class="mono">{{ item.login }}</td><td>{{ item.server }}</td><td>{{ item.symbols|join(', ') }}</td><td><span class="badge badge--{{ 'active' if item.is_active else 'info' }}">{{ 'Active' if item.is_active else 'Inactive' }}</span></td><td>{{ 'Passed' if item.last_connection_ok else item.last_connection_error or 'Not tested' }}</td><td><div class="button-row"><button class="btn" type="button" data-profile-test="{{ item.id }}">Test</button><button class="btn" type="button" data-profile-activate="{{ item.id }}" {% if item.is_active %}disabled{% endif %}>Activate</button><button class="btn btn--danger" type="button" data-profile-delete="{{ item.id }}" {% if item.is_active %}disabled{% endif %}>Delete</button></div></td></tr>{% else %}{{ empty_state(7, 'No saved MT5 profiles.', 'Add a profile to connect a broker account.', 'default') }}{% endfor %}</tbody></table></div></section>
+  <section class="panel">
+    <header class="panel-header"><div><h2 class="panel-title">AI news bias (your own key)</h2><div class="panel-subtitle">Enter your AI API key, model, and URL. Test the connection, then save. Enable or disable news bias at any time.</div></div></header>
+    <div class="panel-body">
+      {% if ai_locked %}{{ locked_panel("AI news bias", "Use your own AI key for news bias.", ['PAPER','TRADER','DESK','ENTERPRISE'], plan_names) }}
+      {% else %}
+      <form class="form-grid" id="ai-credentials-form">
+        <div class="field"><label for="ai-api-key">API key (write-only)</label><input class="input" id="ai-api-key" type="password" autocomplete="new-password" placeholder="sk-..."></div>
+        <div class="field"><label for="ai-model-id">Model</label><input class="input" id="ai-model-id" placeholder="gpt-4o-mini"></div>
+        <div class="field"><label for="ai-api-url">API URL</label><input class="input" id="ai-api-url" placeholder="https://api.openai.com/v1/chat/completions"></div>
+        <div class="field"><label><input type="checkbox" id="ai-enabled" checked> Enable news bias</label></div>
+      </form>
+      <div class="button-row"><button class="btn" id="ai-test" type="button">Test connection</button><button class="btn btn--primary" id="ai-save" type="button">Save</button><button class="btn" id="ai-refresh" type="button">Refresh news bias</button></div>
+      <div class="result-panel" id="ai-result" role="status"></div>
+      {% endif %}
+    </div>
+  </section>
 </div>
 {% endblock %}

@@ -47,6 +47,7 @@ def _vwap(highs: list[float], lows: list[float], closes: list[float], volumes: l
 
 
 def create_module(parameters: dict[str, float] | None = None) -> CallableStrategyModule:
+    min_agree = int((parameters or {}).get("min_agree", 1))
     def evaluate(context: StrategyContext) -> StrategySignal:
         closes = context.closes
         highs = context.highs
@@ -85,9 +86,9 @@ def create_module(parameters: dict[str, float] | None = None) -> CallableStrateg
         # and VWAP must agree at least once.
         buy_filters = int(roc > 0) + int(price > vwap)
         sell_filters = int(roc < 0) + int(price < vwap)
-        if rising and buy_filters >= 1:
+        if rising and buy_filters >= min_agree:
             action = "BUY"
-        elif falling and sell_filters >= 1:
+        elif falling and sell_filters >= min_agree:
             action = "SELL"
         else:
             # Histogram and price disagree, or momentum fights VWAP: stand aside.

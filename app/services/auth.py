@@ -13,18 +13,21 @@ from sqlalchemy.orm import Session
 from app.models import AppUser, MobileSession, PasswordResetToken, RegistrationInvite, Tenant, TenantMembership
 from app.schemas import MobileAuthLoginRequest, MobileAuthRegisterRequest
 from app.services.plans import provision_tenant_plan
+from app.services.mfa import MfaService
 from app.services.tenancy import CurrentPrincipal, require_active_membership, set_database_tenant
 
 
 class MobileAuthService:
     def __init__(
         self,
+        settings: Any = None,
         session_days: int = 30,
         max_active_sessions_per_user: int = 5,
         revoked_retention_days: int = 7,
         password_reset_hours: int = 24,
         invite_days: int = 14,
     ):
+        self.settings = settings
         self.session_days = max(1, int(session_days))
         self.max_active_sessions_per_user = max(1, int(max_active_sessions_per_user))
         self.revoked_retention_days = max(1, int(revoked_retention_days))
@@ -106,6 +109,16 @@ class MobileAuthService:
                 db.refresh(user)
         except Exception:
             db.rollback()
+
+        mfa_service = MfaService(settings=self.settings)
+        mfa_cred = mfa_service.get_credential(db, user.id)
+        if mfa_cred is not None and mfa_cred.enabled and not getattr(payload, "workspaces_only", False):
+            code = getattr(payload, "mfa_code", None)
+            if not code:
+                token = mfa_service.create_challenge(db, user.id)
+                return {"mfa_required": True, "mfa_token": token}
+            if not mfa_service.verify_code(db, user.id, code):
+                raise ValueError("Invalid MFA code.")
 
         # Probe call for the web sign-in picker: the password has passed,
         # so the workspace list may be shown. No session is created here;

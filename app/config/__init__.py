@@ -90,7 +90,7 @@ class Settings(BaseSettings):
     # A slow provider must not hold up the page.
     page_snapshot_timeout_seconds: float = 3.0
     fee_rate: float = 0.001
-    news_sentiment_bias: str = "0"
+    news_sentiment_bias: str = "-0.6"
 
     # Macro fundamental bias (plan point 1). Free sources: US Treasury real
     # yield XML (no key) and FRED series CSV/API (free key optional). When
@@ -248,6 +248,13 @@ class Settings(BaseSettings):
     risk_volatility_target_pct: float = 0.0
     risk_vol_lookback_candles: int = 30
 
+    # AI news bias settings (OpenAI-compatible endpoint).
+    ai_news_bias_enabled: bool = False
+    ai_api_key: str = ""
+    ai_model_id: str = ""
+    ai_api_url: str = ""
+    ai_http_timeout_seconds: float = 15.0
+
     # ML settings
     ml_enabled: bool = False
     ml_override_strategy: bool = False
@@ -261,6 +268,10 @@ class Settings(BaseSettings):
     ml_sell_probability_threshold: float = 0.42
     ml_confirmation_threshold: float = 0.55
     ml_model_path: str = "./artifacts/ml_model.json"
+    signal_model_path: str = "./artifacts/signal_model.pkl"
+    signal_engine_shadow_mode: bool = True
+    signal_model_max_age_days: int = 30
+    auto_trade_state_path: str = "./artifacts/auto_trade_disabled.json"
 
     # Pro Analysis settings
     pro_analysis_execution_enabled: bool = False

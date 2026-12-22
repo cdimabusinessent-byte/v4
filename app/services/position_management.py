@@ -176,6 +176,7 @@ class PositionManagementService:
         now: datetime | None = None,
         atr: float | None = None,
         trend_broken: bool = False,
+        signal_flipped: bool = False,
     ) -> ManagementAction:
         if state.stage in {"CLOSED", "EXIT_PENDING", "ENTRY_FAILED", "PENDING_ENTRY"}:
             return ManagementAction("NONE", state.id, state.version, reason=f"State is {state.stage}.")
@@ -219,6 +220,18 @@ class PositionManagementService:
         trend_break_enabled = bool(getattr(self.settings, "trend_break_exit_enabled", False))
         if trend_break_enabled and trend_broken:
             return ManagementAction("EXIT_ALL", state.id, state.version, exit_quantity=state.remaining_quantity, reason="Trend break exit.")
+        # Signal-engine flip exit (Phase 3): exit when the model flips direction.
+        if signal_flipped and r_multiple > 0:
+            if bool(getattr(self.settings, "signal_engine_shadow_mode", False)):
+                import logging
+
+                logging.getLogger("signal_engine.shadow").info(
+                    "Shadow flip-exit would close state %s (r=%.2f).", state.id, r_multiple
+                )
+                return ManagementAction(
+                    "NONE", state.id, state.version, reason="Shadow: signal engine flipped (not exited)."
+                )
+            return ManagementAction("EXIT_ALL", state.id, state.version, exit_quantity=state.remaining_quantity, reason="Signal engine flipped.")
         partial_target_r = float(policy["partial_target_r"])
         break_even_r = float(policy["break_even_r"])
         trailing_distance_r = float(policy["trailing_distance_r"])

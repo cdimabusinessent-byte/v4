@@ -34,7 +34,7 @@ def make_series(seed: int = 2, n: int = 280, drift: float = 0.00035):
 
 
 def buy_context() -> StrategyContext:
-    engine = StrategyEngine(Settings())
+    engine = StrategyEngine(Settings(news_sentiment_bias="0"))
     series = make_series()
     module = engine._strategy_modules["trend-following"]
     for index in range(60, 220):
@@ -60,7 +60,7 @@ def buy_context() -> StrategyContext:
 
 
 def test_opposite_higher_timeframe_blocks_the_buy() -> None:
-    module = StrategyEngine(Settings())._strategy_modules["trend-following"]
+    module = StrategyEngine(Settings(news_sentiment_bias="0"))._strategy_modules["trend-following"]
     context = replace(buy_context(), htf_trend="down")
 
     signal = module.evaluate(context)
@@ -70,7 +70,7 @@ def test_opposite_higher_timeframe_blocks_the_buy() -> None:
 
 
 def test_agreeing_and_neutral_higher_timeframe_allow_the_buy() -> None:
-    module = StrategyEngine(Settings())._strategy_modules["trend-following"]
+    module = StrategyEngine(Settings(news_sentiment_bias="0"))._strategy_modules["trend-following"]
     context = buy_context()
 
     assert module.evaluate(replace(context, htf_trend="up")).action == "BUY"
@@ -78,7 +78,7 @@ def test_agreeing_and_neutral_higher_timeframe_allow_the_buy() -> None:
 
 
 def test_choppy_labels_and_no_trend_side_are_skipped() -> None:
-    module = StrategyEngine(Settings())._strategy_modules["trend-following"]
+    module = StrategyEngine(Settings(news_sentiment_bias="0"))._strategy_modules["trend-following"]
     context = buy_context()
 
     for label in ("range", "transitional"):
@@ -92,7 +92,7 @@ def test_choppy_labels_and_no_trend_side_are_skipped() -> None:
 
 
 def test_balanced_regime_is_allowed_with_a_confirmed_trend_side() -> None:
-    module = StrategyEngine(Settings())._strategy_modules["trend-following"]
+    module = StrategyEngine(Settings(news_sentiment_bias="0"))._strategy_modules["trend-following"]
     context = buy_context()
 
     signal = module.evaluate(replace(context, regime_label="balanced", regime_trend_side="up"))
@@ -101,7 +101,7 @@ def test_balanced_regime_is_allowed_with_a_confirmed_trend_side() -> None:
 
 
 def test_drift_filter_handles_exactly_500_bars() -> None:
-    engine = StrategyEngine(Settings())
+    engine = StrategyEngine(Settings(news_sentiment_bias="0"))
     module = engine._strategy_modules["trend-following"]
     context = buy_context()
     trimmed = StrategyContext(
@@ -121,7 +121,7 @@ def test_drift_filter_handles_exactly_500_bars() -> None:
 
 
 def test_engine_passes_htf_trend_to_trend_following() -> None:
-    engine = PaperStrategyEngine(Settings(enabled_strategies="trend-following"))
+    engine = PaperStrategyEngine(Settings(enabled_strategies="trend-following", news_sentiment_bias="0"))
     series = make_series()
     window = {key: values[:153] for key, values in series.items()}
 
@@ -156,6 +156,6 @@ async def test_resolve_htf_trend_requires_both_4h_and_1d_to_agree() -> None:
             closes = up_closes if interval == "4h" else down_closes
             return [[i, c, c, c, c, 1.0] for i, c in enumerate(closes)]
 
-    service = TradingService(Settings())
+    service = TradingService(Settings(news_sentiment_bias="0"))
 
     assert await service._resolve_htf_trend(FakeClient(), "TEST") == "none"

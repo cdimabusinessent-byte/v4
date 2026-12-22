@@ -6,6 +6,7 @@ from .trading import Trade, PositionManagementState
 from .mt5 import Mt5Profile, Mt5ExecutionJob, Mt5WorkerLease
 from .users import AppUser, MobileSession, AuthRateLimitEntry
 from .identity import PasswordResetToken, RegistrationInvite
+from .mfa import MfaCredential, MfaChallenge
 from .risk import RiskControlState, RiskControlEvent, AccountRiskLedger, RiskDecisionRecord
 from .strategy import StrategyConfig, StrategyRegistry, StrategyScorecard, StrategyTradeAttribution, ResearchExperiment, TenantStrategyScorecard
 from .paper import PaperAccount, PaperLedgerEntry
@@ -16,6 +17,7 @@ from .notifications import TenantNotification
 from .operations import OperationalEvent, DeploymentEvidence, AlertDelivery, RestoreDrillRecord, SecretRotationRecord
 from .push import PushNotification, PushNotificationDelivery, PushSubscription
 from .macro import MacroSnapshot
+from .ai_credentials import AiCredential
 
 __all__ = [
     "Base",
@@ -47,6 +49,8 @@ __all__ = [
     "AuthRateLimitEntry",
     "PasswordResetToken",
     "RegistrationInvite",
+    "MfaCredential",
+    "MfaChallenge",
     # Risk
     "RiskControlState",
     "RiskControlEvent",
@@ -80,4 +84,5 @@ __all__ = [
     "PushSubscription",
     # Macro
     "MacroSnapshot",
+    "AiCredential",
 ]

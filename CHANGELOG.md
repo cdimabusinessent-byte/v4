@@ -1,3 +1,30 @@
+## 2026-12-21 — Signal engine feature pruning; LuxAlgo indicator test
+
+- Tested 23 causal LuxAlgo-style indicator features (SMC swing structure, liquidity sweeps, FVG age/distance, ADX/DI, Stochastic, CCI, SuperTrend, previous-day high/low distance, volume POC distance) on 30,000 live EURUSDz H1 bars with 4 walk-forward windows. None improved accuracy: old 75 features gave 2,401 signals / 39.7%; old + 23 Lux features gave 2,185 / 38.6%; Lux only gave 1,324 / 34.9%. Each single Lux feature lowered accuracy or raised it by at most 0.3pp with fewer signals.
+- Removed the 31 one-hot hour/day features (`hour_oh*`, `dow_oh*`) from `feature_engineering.py`; they are redundant with the cyclic time features and had near-zero importance. Feature count is now 44. Walk-forward with the production RF: 591 long, 2,327 short, 23,275 flat; 2,918 signals (+25%) and 1,154 accurate (39.5%, +0.2pp vs 2,334 / 39.3%). Windows: W1 37.3%, W2 40.5%, W3 39.2%, W4 43.5%.
+- Retrained `artifacts/signal_model.pkl` on the 44 features (`scratchpad/train_signal_model.py`). Evidence scripts: `scratchpad/lux_experiment.py`, `prune_experiment.py`, `prune2.py`, `prune_sweep.py`, `prune_final.py`. Tests: `tests/test_signal_engine.py`, `tests/test_signal_parity.py` 14 passed.
+
+## 2026-12-21 — Signal engine tuning on 3y live MT5 data
+
+- Evaluated every signal-engine setting on 30,000 live EURUSDz H1 bars with 4 walk-forward windows (5-bar horizon, 0.5 ATR): confidence thresholds 0.40-0.70, raw vs conditional probabilities, 3-class vs binary labels, label horizons 3-20 bars and thresholds 0.3-1.5 ATR, model types (GradientBoosting, HistGradientBoosting, RandomForest, ExtraTrees, LogisticRegression, MLP), feature subsets, per-direction thresholds and ATR gating.
+- Key finding: honest walk-forward accuracy tops out near 40-41% on this target; single features top out near 41%. The earlier 64.8% came from a model trained on overlapping earlier data. The old 0.55 threshold on the retrained causal model gave 1,266 signals at 35.8% OOS.
+- Chosen fix: RandomForest depth 10 / leaf 30 on causal features, `MIN_CONFIDENCE` 0.45, model retrained on all 30k live bars (`scratchpad/train_signal_model.py`). Walk-forward: 342 long, 1,992 short, 23,859 flat; 2,334 signals, 917 accurate (39.3%); windows 37.3%, 40.9%, 39.9%, 40.1%. Both signal count and accuracy rise against the fair walk-forward baseline.
+- Kept the two-contributor quorum and shadow-only veto/flip-exit. Files: `app/domain/strategy/signal_engine.py`, `artifacts/signal_model.pkl`. Tests: `tests/test_signal_engine.py`, `tests/test_signal_parity.py` 14 passed.
+
+## 2026-12-21 — Causal higher-timeframe features and 3-year signal-engine run
+
+- Fixed a look-ahead bug in `app/domain/strategy/feature_engineering.py`: `_htf_slope_series` used the final close of an unfinished 4h/1d bucket. It now uses the current bar close only, so the full-series feature matrix matches the live bar-by-bar prefix that `SignalEngine.evaluate` sees. Spot-check: 6/6 bars match `SignalEngine.evaluate`.
+- Ran `scratchpad/signal_engine_3y.py` on 30,000 live MT5 EURUSDz H1 bars (2022-02-25 to 2026-12-21), 4 walk-forward windows, 5-bar horizon, 0.5 ATR, min confidence 0.55. Total: 161 long, 239 short, 29,391 flat, 209 warmup. Directional signals scored 400, accurate 259 (64.8%). Windows: Win1 53.1%, Win2 62.2%, Win3 69.5%, Win4 67.5%. Last 1000 bars: 3 long, 10 short, 987 flat.
+- Note: `artifacts/signal_model.pkl` was trained before this feature fix (with leaky higher-timeframe slopes), so a retrain is needed before treating model scores as production-ready.
+- Tests: `tests/test_signal_engine.py` and `tests/test_signal_parity.py` 14 passed.
+
+## 2026-12-21 — Live MT5 Phase 0 and signal-engine checks
+
+- Fetched fresh MT5 EURUSDz H1 candles: 9,000 bars (2025-07-10 to 2026-12-21) into `data/recorded/eurusdz_live_h1_9000.json`, and 2,000 bars into `data/recorded/eurusdz_live_h1.json`.
+- Phase 0 live run (`scratchpad/phase0_live.py`): 8,460 evaluated bars gave 2 BUY and 2 SELL entries, 0.2 per 1,000 bars each. Target of 10 BUY and 10 SELL per 1,000 bars is not met. Contributors were always pairs. The 4 entries had +0.113% average 5-bar forward return and 50% win rate. No rule changed.
+- Live signal-engine check on the last 1,000 live bars: 2 long, 17 short, 772 flat, 209 warmup. Backtest baseline and signal-engine both gave 0 trades. Signal accuracy on 2,000 live bars (5-bar horizon, 0.5 ATR): train 73.5%, validation 66.7%, out-of-sample 66.7%.
+- Docs updated: `SIGNAL_ENGINE_INTEGRATION_PLAN.md`, `SIGNAL_ENGINE_PLAN.md`, `STRATEGY_TUNING_GUIDE.md`. Phase 1 hard veto and Phase 3 flip-exit stay paused (shadow-only).
+
 ## 2026-12-14 — Pricing extends the marketing base; push and Fly deploy
 
 - `pricing.html` now starts with `{% extends "marketing/base.html" %}`. The page no longer carries its own header, phone menu, footer, or script tag. The base gives all four. The plan cards, the number table, the note text, and the route did not change. The plan words and prices still come from the server data.
@@ -491,3 +518,20 @@
 - Added Command Center, market hierarchy, lifecycle registry/detail, portfolio risk evidence, exact-ticket execution blotters, research catalog, operations assurance, and separated MT5 profile administration workspaces.
 - Added audited exact-ticket position-management requests, server-side journal pagination/filtering, injection-safe CSV exports, typed confirmation/reason dialogs, and mobile restrictions for capital-impacting controls.
 - Added UI route/projection/static-asset tests and Playwright responsive/keyboard/dialog verification. Lighthouse scored accessibility `1.00` and performance `0.97`; the complete automated suite passes `145` tests.
+
+## 2026-12-20 — Signal engine integration: shadow-only, per-pair auto-trade toggle, backtest harness
+
+- Signal engine module (`app/domain/strategy/signal_engine.py`) with shared
+  feature engineering (`app/domain/strategy/feature_engineering.py`) and trained
+  model (`artifacts/signal_model.pkl`).
+- `TradingService` loads the model, caches the last signal per symbol, and
+  exposes a per-pair auto-trade toggle persisted to
+  `artifacts/auto_trade_disabled.json`.
+- Entry veto and flip-exit are implemented but shadow-only by default
+  (`signal_engine_shadow_mode` defaults to True): they log only.
+- Backtest comparison harness: `scratchpad/bt_compare.py`,
+  `scratchpad/bt_replay.py` (runs on recorded bars via `input_series`).
+- Tests: `test_signal_engine.py`, `test_auto_trade_toggle.py`,
+  `test_auto_trade_api.py`, and shadow-mode cases in both.
+- Docs reconciled: `SIGNAL_ENGINE_INTEGRATION_PLAN.md`,
+  `SIGNAL_ENGINE_PLAN.md`, `MEMORY.md`.

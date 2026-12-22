@@ -655,3 +655,14 @@ This is a real foundation, not a finished SaaS. Public registration and live tra
 ## Next implementation action
 
 Provision the managed staging stack next: Supabase PostgreSQL (`beacon_migrator`/`beacon_app`), a container host running the repo Dockerfile, Netlify front door, and a separate Windows MT5 worker host. Reproduce the migration up/down and the RLS/worker gates there, then start P3 (privacy/entitlements/token lifecycle). Do not enable public signup or live trading from CI/local evidence alone.
+
+## Signal Engine (2026-12-20)
+
+- Module: `app/domain/strategy/signal_engine.py` + shared `feature_engineering.py`.
+- Model: `artifacts/signal_model.pkl` (44 features, classes flat/long/short).
+- Integration: `TradingService` loads model, caches last signal per symbol, exposes
+  auto-trade toggle and shadow logging. Veto and flip-exit are shadow-only by default.
+- Backtest comparison: `scratchpad/bt_compare.py`, `scratchpad/bt_replay.py`.
+  Currently 0 trades on recorded bars (quorum engine does not fire). Phase 0
+  (strategy tuning) is next.
+- Phase 4 (per-pair auto-trade toggle): done and persisted.

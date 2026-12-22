@@ -30,6 +30,8 @@ class Trade(Base):
     slippage_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
     fee_amount: Mapped[float | None] = mapped_column(Float, nullable=True)
     entry_stop_loss: Mapped[float | None] = mapped_column(Float, nullable=True)
+    signal_engine_direction: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    signal_engine_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     entry_take_profit: Mapped[float | None] = mapped_column(Float, nullable=True)
     strategy_weights: Mapped[str | None] = mapped_column(Text, nullable=True)
     confidence: Mapped[float | None] = mapped_column(Float, nullable=True)

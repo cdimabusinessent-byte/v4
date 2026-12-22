@@ -80,7 +80,6 @@ class RiskService:
 
     def _mt5_live_order_toggle_block_reason(self, execution_symbol: str, action: str) -> str | None:
         return self._get_trading_service()._mt5_live_order_toggle_block_reason(execution_symbol, action)
-
     async def _build_portfolio_exposure_map(self, db: Session, snapshot: Any) -> dict[str, float]:
         return await self._get_trading_service()._build_portfolio_exposure_map(db, snapshot)
 
@@ -322,9 +321,6 @@ class RiskService:
     async def _reconciliation_block_reason(self, db: Session, snapshot: Any) -> str | None:
         return await self._get_trading_service()._reconciliation_block_reason(db, snapshot)
 
-    def _mt5_live_order_toggle_block_reason(self, execution_symbol: str, action: str) -> str | None:
-        return self._get_trading_service()._mt5_live_order_toggle_block_reason(execution_symbol, action)
-
     async def _portfolio_risk_block_reason(self, db: Session, snapshot: Any) -> str | None:
         corr_cap = float(self.settings.risk_correlation_cap)
         var_limit = float(self.settings.risk_portfolio_var_limit_pct)
@@ -375,9 +371,6 @@ class RiskService:
     async def _reconciliation_block_reason(self, db: Session, snapshot: Any) -> str | None:
         return await self._get_trading_service()._reconciliation_block_reason(db, snapshot)
 
-    def _mt5_live_order_toggle_block_reason(self, execution_symbol: str, action: str) -> str | None:
-        return self._get_trading_service()._mt5_live_order_toggle_block_reason(execution_symbol, action)
-
     async def _build_portfolio_exposure_map(self, db: Session, snapshot: Any) -> dict[str, float]:
         return await self._get_trading_service()._build_portfolio_exposure_map(db, snapshot)
 
@@ -412,9 +405,6 @@ class RiskService:
 
     async def _reconciliation_block_reason(self, db: Session, snapshot: Any) -> str | None:
         return await self._get_trading_service()._reconciliation_block_reason(db, snapshot)
-
-    def _mt5_live_order_toggle_block_reason(self, execution_symbol: str, action: str) -> str | None:
-        return self._get_trading_service()._mt5_live_order_toggle_block_reason(execution_symbol, action)
 
     async def _build_portfolio_exposure_map(self, db: Session, snapshot: Any) -> dict[str, float]:
         return await self._get_trading_service()._build_portfolio_exposure_map(db, snapshot)

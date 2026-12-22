@@ -31,6 +31,7 @@ from __future__ import annotations
 
 RLS_TENANT_TABLES: tuple[str, ...] = (
     "account_risk_ledger",
+    "ai_credentials",
     "billing_webhook_events",
     "alert_deliveries",
     "broker_fill_journal",

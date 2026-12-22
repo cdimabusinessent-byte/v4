@@ -34,6 +34,7 @@ depends_on = None
 
 PAPER_FEATURES = ["exec.paper", "research.backtest", "strategies.run"]
 TRADER_FEATURES = PAPER_FEATURES + [
+    "ai.news",
     "exec.live",
     "exec.auto",
     "profiles.multi",

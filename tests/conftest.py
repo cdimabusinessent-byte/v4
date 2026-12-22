@@ -179,6 +179,23 @@ def postgres_session(postgres_db):
     yield postgres_db
 
 
+@pytest.fixture(autouse=True)
+def _reset_news_bias_cache():
+    try:
+        from app.services.news_bias import _CACHED_BIAS, _CACHED_TAGS
+        _CACHED_BIAS.clear()
+        _CACHED_TAGS.clear()
+    except Exception:
+        pass
+    yield
+    try:
+        from app.services.news_bias import _CACHED_BIAS, _CACHED_TAGS
+        _CACHED_BIAS.clear()
+        _CACHED_TAGS.clear()
+    except Exception:
+        pass
+
+
 def pytest_configure(config):
     """Register custom markers."""
     config.addinivalue_line(

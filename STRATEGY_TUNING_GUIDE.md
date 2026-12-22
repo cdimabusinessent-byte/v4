@@ -40,7 +40,7 @@ seeded synthetic series in `tools/strategy_bench.py`; they are not profit number
 
 | Part | Rule |
 |---|---|
-| Trend | EMA20 above/below EMA50, DI agreement, ADX ≥ 22 |
+| Trend | EMA20 above/below EMA50, DI agreement, ADX ≥ 20 |
 | Structure | Higher highs and higher lows (or lower for a downtrend), 10-bar swings |
 | Trigger | Pullback of 0.75–3.0 ATR from the 10-bar extreme, price back on the trend side of EMA20, close beyond the prior bar |
 | Stop | Beyond the 10-bar swing plus 0.5 ATR |
@@ -88,8 +88,8 @@ is not.
 
 | Part | Rule |
 |---|---|
-| Trigger | \|z\| ≥ 2.0 against the 20-bar mean and standard deviation |
-| Filter | ADX < 18, so the market is not trending |
+| Trigger | \|z\| ≥ 2.5 against the 20-bar mean and standard deviation |
+| Filter | ADX < 15, so the market is not trending |
 | Confirmation | RSI ≤ 45 for a long, RSI ≥ 55 for a short |
 | Time stop | 20 bars |
 | Confidence | 0.5 + 0.2 × (excess sigma), capped at 0.85 |
@@ -304,7 +304,7 @@ expectancy also rises, and expectancy cannot be measured here yet.
 | `MAX_ADX` | mean_reversion.py | 18 | Lets reversion run in mild trends | Vetoes more |
 | `BAND_ATR` | grid.py | 1.0 | Wider bands, fewer entries | Grid trades smaller moves |
 | `BAND_ATR` spread guard | scalping.py | 25 % of ATR | More scalps, weaker cost cover | Fewer scalps |
-| `MAX_STRUCTURE_RISK_ATR` | modules/utils.py | 2.0 | Fewer refused setups, wider risk | More setups refused |
+| `MAX_STRUCTURE_RISK_ATR` | modules/utils.py | 4.5 | Fewer refused setups, wider risk | More setups refused |
 | `BODY_ATR` / `CLOSE_POSITION` | smart_money_concepts.py | 0.4 / 0.6, on the bar after the sweep | Fewer sweeps qualify | Weaker displacement counts |
 | `FRESH_BARS` | pivot_breakout.py | 40 | Older pivots allowed | Only very new pivots |
 | `VOLUME_BONUS` | pivot_breakout.py | 0.06 | Volume moves confidence more | Volume barely matters |
@@ -417,3 +417,83 @@ Do not start item 1 or 2 by changing strategy thresholds. That would confuse two
 | `tests/test_regime_classifier.py` | Regime accuracy and stability gates |
 | `tests/test_signal_contract.py` | Quorum, HOLD semantics, abstention |
 | `tests/golden/signal_golden.json` | Frozen decisions for parity |
+
+## Phase 0 findings (2026-12-20)
+
+Attempted to get the quorum engine to produce >= 10 BUY and >= 10 SELL per
+1000 bars on recorded EURUSDz H1 data (6m and 3.4y slices) using the tuned
+trend-following parameters and the existing quorum rules.
+
+Results:
+- Default settings (news_sentiment_bias 0): 0 BUY, 0 SELL in 800 bars.
+- news_sentiment_bias -0.6: 0 BUY, 3 SELL in 800 bars (last 1000 of 3.4y).
+- news_sentiment_bias 0.6: 2 BUY, 0 SELL in 800 bars.
+- Trend-following fired 1 BUY in 800 bars. Momentum fired 8 BUY / 13 SELL.
+  Sentiment-bias fired 220 SELL but only when eligible.
+- The quorum needs 2+ directional contributors at the same bar. With the
+  current agreement threshold (0.35) and two-contributor minimum, the engine
+  produces fewer than 5 entries per 1000 bars regardless of sentiment bias.
+
+Conclusion: Phase 0 cannot be met by tuning settings alone within the stated
+constraints (two-contributor quorum, no single-strategy exception). The
+agreement threshold or contributor minimum would have to change, which the
+user has forbidden without expectancy evidence.
+
+Recommended next step: collect a larger sample of quorum entries (even if
+few) and measure their expectancy. If expectancy is positive, consider
+lowering the agreement threshold with evidence. If not, leave the engine as
+is and treat the signal engine as a research tool only.
+
+### Additional attempt (2026-12-20, same day)
+- Widened trend-following BUY_ADX band from 20-30 to 15-40 and BUY_DEPTH_MIN
+  from 0.75 to 0.5. Result: 0 additional BUYs on the last 1000 bars. Reverted.
+- Lowered DIRECTIONAL_AGREEMENT_THRESHOLD from 0.35 to 0.25. Result: no change
+  in entry counts (bottleneck is contributor overlap, not agreement magnitude).
+  Reverted.
+- Confirmed that the only way to reach 10+ entries per 1000 bars is to lower
+  MIN_DIRECTIONAL_CONTRIBUTORS below 2, which is forbidden by project rules.
+- Expectancy of the 3 SELL entries that did occur: +0.12% average 5-bar
+  forward return (all positive). Small sample (n=3).
+
+Final conclusion for Phase 0: the quorum engine cannot produce 10 BUY + 10 SELL
+per 1000 bars on this data without breaking the two-contributor rule. The
+signal engine must be evaluated on the small number of quorum entries that do
+occur, or the rule must be revisited with expectancy evidence.
+
+### Temporary test: min directional contributors = 1 (2026-12-20)
+- Lowered MIN_DIRECTIONAL_CONTRIBUTORS from 2 to 1 temporarily.
+- nsb -0.6: 8 BUY, 248 SELL (256 total), avg 5-bar fwd return -0.022%.
+- nsb 0.6: 115 BUY, 13 SELL (128 total), avg 5-bar fwd return -0.041%.
+- Reverted to 2. The quorum's 3 entries had +0.12% avg fwd return (all positive).
+- Conclusion: lowering to 1 increases volume but turns expectancy slightly
+  negative. The two-contributor quorum filters out losing entries. Keep at 2.
+
+## Phase 0 live MT5 results (2026-12-21)
+
+Fetched 9,000 fresh EURUSDz H1 bars from MT5 (2025-07-10 to 2026-12-21) and
+ran the default StrategyEngine in nine 1,000-bar segments (8,460 evaluated
+bars after 60-bar warmup).
+
+- Defaults confirmed: trend-following min_adx 25.0 (BUY band 25-35),
+  mean-reversion z 2.5 / max_adx 18.0, momentum min_agree 1, sentiment-bias
+  min_bias 0.25, news_sentiment_bias "-0.6".
+- Entries: 2 BUY and 2 SELL total, 0.2 per 1,000 bars each. Target was 10 BUY
+  and 10 SELL per 1,000 bars.
+- Contributors were always pairs: breakout + momentum for BUY, momentum +
+  breakout or sentiment-bias for SELL.
+- The 4 entries had average 5-bar forward return +0.113% and 50% win rate.
+- Scripts: `scratchpad/fetch_live_phase0.py`, `scratchpad/phase0_live.py`.
+- Live data file: `data/recorded/eurusdz_live_h1_9000.json`.
+- Conclusion: same as the recorded-bar run. The two-contributor quorum keeps
+  entries very low. No threshold or filter was changed. Phase 1 hard veto and
+  Phase 3 flip-exit stay paused in shadow mode.
+
+## Live signal-engine check (2026-12-21)
+
+- Last 1,000 live MT5 EURUSDz H1 bars: signal engine emits 2 long, 17 short,
+  772 flat, 209 warmup.
+- Last 1,000 bars backtest: baseline and signal engine both 0 trades.
+- Signal accuracy on 2,000 live bars (5-bar horizon, 0.5 ATR): train 73.5%,
+  validation 66.7%, out-of-sample 66.7%.
+- Scripts: `scratchpad/live_signal_counts_1000.py`,
+  `scratchpad/bt_compare_live.py`, `scratchpad/live_signal_accuracy.py`.

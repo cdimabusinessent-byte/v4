@@ -28,6 +28,8 @@ class StrategyContext:
     regime_trend_side: str | None = None
     # Higher-timeframe trend read from the 4H and 1D EMA stacks (plan point 2).
     htf_trend: str = "none"
+    # Tenant id, used to scope the cached AI news bias. Defaults to "local".
+    tenant_id: str = "local"
     # Macro fundamental bias from the free Treasury/FRED feed (plan point 1).
     # Only used by sentiment-bias when settings.macro_bias_enabled is true.
     macro_bias: float = 0.0

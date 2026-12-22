@@ -28,6 +28,7 @@ from app.api.administration import build_administration_router
 from app.api.billing import build_billing_router
 from app.api.members import build_members_router
 from app.api.keys import build_keys_router
+from app.api.ai_credentials import build_ai_credentials_router
 from app.api.pages import build_pages_router
 from app.api.push import build_push_router
 from app.api.pwa import build_pwa_router
@@ -75,6 +76,7 @@ from app.services.dashboard import DashboardService
 from app.services.observability import ObservabilityStore
 from app.services.operations import OperationsService
 from app.services.mt5_profiles import Mt5ProfileService
+from app.services.ai_credentials import AiCredentialService
 from app.services.strategy_configs import StrategyConfigService
 from app.services.tenant_scorecards import TenantScorecardService
 from app.services.rate_limit import AuthRateLimiter
@@ -150,9 +152,15 @@ async def lifespan(app: FastAPI):
     app.state.operations = OperationsService()
     app.state.tenant_runtime = TenantRuntimeService()
     app.state.mt5_profile_service = Mt5ProfileService(settings)
+    app.state.ai_credential_service = AiCredentialService(settings)
     app.state.strategy_config_service = StrategyConfigService(settings)
     app.state.tenant_scorecard_service = TenantScorecardService(settings)
+    from app.services.email import build_password_reset_deliverer, build_mfa_recovery_deliverer
+
+    app.state.password_reset_deliver = build_password_reset_deliverer()
+    app.state.mfa_recovery_deliver = build_mfa_recovery_deliverer()
     app.state.mobile_auth_service = MobileAuthService(
+        settings=settings,
         session_days=settings.mobile_session_days,
         max_active_sessions_per_user=settings.mobile_max_active_sessions_per_user,
         revoked_retention_days=settings.mobile_session_retention_days,
@@ -425,6 +433,14 @@ def create_app() -> FastAPI:
             operator_dependency=require_current_principal,
             write_dependency=require_csrf,
             database_dependency=get_db,
+        )
+    )
+    app.include_router(
+        build_ai_credentials_router(
+            operator_dependency=require_current_principal,
+            write_dependency=require_csrf,
+            database_dependency=get_db,
+            settings=settings,
         )
     )
     app.include_router(

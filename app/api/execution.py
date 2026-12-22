@@ -236,4 +236,33 @@ def build_execution_router(
             "items": trading_service.get_mt5_live_order_toggle_states(),
         }
 
+    @router.get("/api/settings/auto-trade-symbols")
+    async def get_auto_trade_symbols(
+        _: None = Depends(require_platform_write),
+        trading_service: TradingService = Depends(trading_dependency),
+    ) -> dict[str, Any]:
+        return {"items": trading_service.get_auto_trade_toggle_states()}
+
+    @router.post("/api/settings/auto-trade-symbol")
+    async def set_auto_trade_symbol(
+        request: Request,
+        _: None = Depends(require_platform_write),
+        trading_service: TradingService = Depends(trading_dependency),
+    ) -> dict[str, Any]:
+        payload = await request.json()
+        symbol = str(payload.get("symbol", "")).strip()
+        if not symbol:
+            raise HTTPException(status_code=400, detail="'symbol' is required.")
+        enabled_raw = payload.get("enabled")
+        if not isinstance(enabled_raw, bool):
+            raise HTTPException(status_code=400, detail="'enabled' must be boolean.")
+        try:
+            updated = trading_service.set_auto_trade_symbol_enabled(symbol, enabled_raw)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {
+            "updated": updated,
+            "items": trading_service.get_auto_trade_toggle_states(),
+        }
+
     return router

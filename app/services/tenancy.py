@@ -111,10 +111,13 @@ def require_active_membership(db: Session, *, tenant_id: str, user_id: int) -> T
     return membership
 
 
-def require_entitlement(db: Session, scope: TenantScope, *, capability: str) -> TenantEntitlement:
+def require_entitlement(db: Session, scope: TenantScope, *, capability: str) -> TenantEntitlement | None:
     entitlement = db.get(TenantEntitlement, scope.tenant_id)
     if entitlement is None:
-        raise ValueError("Tenant entitlement is unavailable.")
+        # Missing entitlement means the tenant predates entitlements (for
+        # example the local desktop tenant). Do not block, matching the
+        # behaviour of require_live_execution and the other slot guards.
+        return None
     if capability == "live_execution" and not entitlement.live_execution_allowed:
         raise PermissionError("The tenant plan does not permit live execution.")
     return entitlement

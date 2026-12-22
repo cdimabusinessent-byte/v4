@@ -22,6 +22,7 @@ from app.services.execution_costs import ExecutionCostService
 from app.services.mt5_workers import Mt5WorkerLeaseService
 from app.services.tenancy import (
     TenantScope,
+    require_entitlement,
     require_live_execution,
     require_verified_demo_account,
     set_database_tenant,
@@ -397,6 +398,7 @@ class Mt5ExecutionService:
         if job.action in {"BUY", "SELL"}:
             try:
                 require_live_execution(db, scope.tenant_id)
+                require_entitlement(db, scope, capability="live_execution")
             except PermissionError as exc:
                 self.fail_job(db, job, str(exc))
                 return {"status": "FAILED", "error": str(exc), "client_order_id": job.client_order_id}

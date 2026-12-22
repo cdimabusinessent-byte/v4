@@ -185,6 +185,11 @@ async def _page_context(
             "strategy_catalog": trading_service.get_strategy_catalog() if hasattr(trading_service, "get_strategy_catalog") else [],
             "selected_execution_symbols": selected_symbols,
             "symbol_execution_volumes": trading_service.get_symbol_execution_volumes() if hasattr(trading_service, "get_symbol_execution_volumes") else {},
+            "auto_trade_toggle_states": trading_service.get_auto_trade_toggle_states() if hasattr(trading_service, "get_auto_trade_toggle_states") else [],
+            "signal_engine_states": [
+                {"symbol": sym, "direction": trading_service._last_signal_by_symbol.get(sym, "none"), "confidence": trading_service._last_signal_confidence.get(sym, 0.0)}
+                for sym in (selected_symbols or [])
+            ] if hasattr(trading_service, "_last_signal_by_symbol") else [],
             "dashboard_mt5_symbols": runtime_symbols,
             "dashboard_mt5_primary_symbol": runtime_symbol,
             "mt5_profiles": profiles,

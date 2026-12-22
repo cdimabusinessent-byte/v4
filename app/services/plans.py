@@ -40,6 +40,7 @@ class PlanSpec:
 
 _PAPER_FEATURES = ("exec.paper", "research.backtest", "strategies.run")
 _TRADER_FEATURES = _PAPER_FEATURES + (
+    "ai.news",
     "exec.live",
     "exec.auto",
     "profiles.multi",
