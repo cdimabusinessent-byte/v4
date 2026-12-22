@@ -51,7 +51,10 @@
     const responseBody = type.includes("application/json") ? await response.json() : await response.text();
     if (!response.ok) {
       const payload = typeof responseBody === "object" && responseBody ? responseBody : null;
-      const detail = payload ? payload.detail || payload.message || "The request failed." : responseBody;
+      const rawDetail = payload ? payload.detail || payload.message || "The request failed." : responseBody;
+      const detail = Array.isArray(rawDetail)
+        ? rawDetail.map((item) => (typeof item === "string" ? item : item?.msg || JSON.stringify(item))).join("; ")
+        : rawDetail;
       const error = new Error(detail || `Request failed (${response.status})`);
       error.status = response.status;
       error.requestId = response.headers.get("x-request-id") || "";
