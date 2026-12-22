@@ -268,7 +268,7 @@ class Settings(BaseSettings):
     ml_sell_probability_threshold: float = 0.42
     ml_confirmation_threshold: float = 0.55
     ml_model_path: str = "./artifacts/ml_model.json"
-    signal_model_path: str = "./artifacts/signal_model.pkl"
+    signal_model_path: str = "./artifacts/signal_model_v2.pkl"
     signal_engine_shadow_mode: bool = True
     signal_model_max_age_days: int = 30
     auto_trade_state_path: str = "./artifacts/auto_trade_disabled.json"
