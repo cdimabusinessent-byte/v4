@@ -60,6 +60,8 @@ def _row(item: PersonalApiKey) -> dict[str, Any]:
 def create_key(db: Session, principal: CurrentPrincipal, label: str | None = None) -> dict[str, Any]:
     """Create a key. Returns the plain key once, with the row summary."""
     scope: TenantScope = principal.scope
+    if str(principal.role or "").upper() not in {"OWNER", "ADMIN"}:
+        raise ApiKeyError("Only the owner or an admin can create API keys.")
     require_feature(db, scope, "api.access")
     raw = "beacon_" + secrets.token_urlsafe(32)
     label = (label or "My key").strip()[:120] or "My key"

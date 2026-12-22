@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 from typing import Any, Callable
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -83,7 +84,15 @@ def build_auth_router(
     ) -> dict[str, Any]:
         # The token is delivered out of band (email). The response is the same
         # whether or not the email exists, so it leaks nothing.
-        email = str(payload.get("email") or "")
+        email = str(payload.get("email") or "").strip().lower()
+        limiter: Any = request.app.state.auth_rate_limiter
+        # Limit by client IP only. A key that includes the email would let
+        # one client flood many mailboxes by changing the target address.
+        key = _build_auth_rate_limit_key(request, "password-reset")
+        retry_after = limiter.retry_after_seconds(db, key)
+        if retry_after is not None:
+            raise HTTPException(status_code=429, detail=f"Too many password reset requests. Retry in {retry_after} seconds.")
+        limiter.record_failure(db, key)
         token = auth.create_password_reset_token(db, email)
         deliver = getattr(request.app.state, "password_reset_deliver", None)
         if token is not None and callable(deliver):
@@ -92,14 +101,22 @@ def build_auth_router(
 
     @router.post("/api/auth/password-reset/confirm")
     async def confirm_password_reset(
+        request: Request,
         payload: dict[str, Any],
         db: Session = Depends(database_dependency),
         auth: Any = Depends(get_mobile_auth_service),
     ) -> dict[str, Any]:
+        limiter: Any = request.app.state.auth_rate_limiter
+        key = _build_auth_rate_limit_key(request, "password-reset-confirm")
+        retry_after = limiter.retry_after_seconds(db, key)
+        if retry_after is not None:
+            raise HTTPException(status_code=429, detail=f"Too many password reset attempts. Retry in {retry_after} seconds.")
         try:
             auth.reset_password(db, str(payload.get("token") or ""), str(payload.get("new_password") or ""))
         except ValueError as exc:
+            limiter.record_failure(db, key)
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        limiter.reset(db, key)
         return {"status": "password_changed"}
 
     @router.post("/api/auth/login")
@@ -363,10 +380,29 @@ def build_auth_router(
         auth: Any = Depends(get_mobile_auth_service),
     ) -> JSONResponse:
         payload = await request.json()
+        mfa_token = str(payload.get("mfa_token") or "")
+        limiter: Any = request.app.state.auth_rate_limiter
+        # One key follows the challenge (hashed token), so a single challenge
+        # locks after repeated failures. The second key limits one client IP.
+        token_key = "mfa-verify-token:" + hashlib.sha256(mfa_token.encode("utf-8")).hexdigest()[:24]
+        ip_key = _build_auth_rate_limit_key(request, "mfa-verify")
         service = MfaService(settings=request.app.state.settings)
-        user = service.verify_challenge(db, str(payload.get("mfa_token") or ""), str(payload.get("code") or ""))
+        for key in (token_key, ip_key):
+            retry_after = limiter.retry_after_seconds(db, key)
+            if retry_after is not None:
+                if key == token_key:
+                    # True lockout: the challenge is dead and cannot resume
+                    # after the rate-limit window ends.
+                    service.invalidate_challenge(db, mfa_token)
+                raise HTTPException(status_code=429, detail=f"Too many MFA attempts. Retry in {retry_after} seconds.")
+        user = service.verify_challenge(db, mfa_token, str(payload.get("code") or ""))
         if user is None:
+            limiter.record_failure(db, token_key)
+            limiter.record_failure(db, ip_key)
+            if limiter.retry_after_seconds(db, token_key) is not None:
+                service.invalidate_challenge(db, mfa_token)
             raise HTTPException(status_code=400, detail="Invalid or expired MFA challenge.")
+        limiter.reset(db, token_key)
         # create session via auth service helper
         session = auth._create_session(db, user=user, device_name=payload.get("device_name"))
         return _web_session_response(request, {"user": auth._serialize_user(user), "session": session})

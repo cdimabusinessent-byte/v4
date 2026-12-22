@@ -5,14 +5,61 @@ stores keys in logs or responses. A ``fetcher`` can be injected for tests.
 """
 from __future__ import annotations
 
-import json
+import ipaddress
+import socket
 from typing import Any, Awaitable, Callable
+from urllib.parse import urlparse
 
 import httpx
 
 
 class AIClientError(Exception):
     """Raised when the AI endpoint cannot be reached or returns an error."""
+
+
+class AIUrlError(ValueError):
+    """Raised when an AI endpoint URL is not a public http(s) address."""
+
+
+def validate_ai_url(url: str, *, resolve: bool = False) -> str:
+    """Allow only public http(s) URLs. Blocks SSRF targets.
+
+    ``resolve`` also checks the DNS result. Use it right before a real
+    network call. Without it, literal IP addresses and local names are
+    still blocked at save time.
+    """
+    raw = (url or "").strip()
+    if not raw:
+        raise AIUrlError("AI URL is required.")
+    parsed = urlparse(raw)
+    if parsed.scheme not in {"http", "https"}:
+        raise AIUrlError("AI URL must start with http:// or https://.")
+    if parsed.username or parsed.password:
+        raise AIUrlError("AI URL must not include a user name or password.")
+    host = (parsed.hostname or "").strip().lower()
+    if not host:
+        raise AIUrlError("AI URL must include a host name.")
+    if host in {"localhost", "localhost.localdomain"} or host.endswith((".localhost", ".local", ".internal")):
+        raise AIUrlError("AI URL must point to a public address.")
+    try:
+        literal = ipaddress.ip_address(host)
+    except ValueError:
+        literal = None
+    if literal is not None:
+        if not literal.is_global:
+            raise AIUrlError("AI URL must point to a public address.")
+        return raw
+    if resolve:
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        try:
+            infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        except socket.gaierror as exc:
+            raise AIUrlError("AI URL host could not be resolved.") from exc
+        for info in infos:
+            address = ipaddress.ip_address(info[4][0])
+            if not address.is_global:
+                raise AIUrlError("AI URL must point to a public address.")
+    return raw
 
 
 class AIClient:
@@ -36,6 +83,10 @@ class AIClient:
     async def chat(self, messages: list[dict[str, str]], *, temperature: float = 0.2, max_tokens: int = 256) -> str:
         if not self.is_configured():
             raise AIClientError("AI client is not configured (missing key, model, or url).")
+        try:
+            validate_ai_url(self.api_url, resolve=self._fetcher is None)
+        except AIUrlError as exc:
+            raise AIClientError(str(exc)) from exc
         payload = {
             "model": self.model_id,
             "messages": messages,
@@ -50,7 +101,11 @@ class AIClient:
             if self._fetcher is not None:
                 response = await self._fetcher(self.api_url, headers, payload)
             else:
-                async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
+                async with httpx.AsyncClient(
+                    timeout=self.timeout_seconds,
+                    follow_redirects=False,
+                    trust_env=False,
+                ) as client:
                     response = await client.post(self.api_url, headers=headers, json=payload)
             response.raise_for_status()
             data = response.json()

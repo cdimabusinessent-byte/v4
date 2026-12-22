@@ -49,6 +49,7 @@ from app.api.dependencies import (
     get_trading_service,
     require_csrf,
     require_current_principal,
+    require_write_role,
     require_legacy_dashboard_access,
     require_mobile_session,
     require_platform_access,
@@ -360,7 +361,7 @@ def create_app() -> FastAPI:
     app.include_router(
         build_research_router(
             operator_dependency=require_current_principal,
-            write_dependency=require_csrf,
+            write_dependency=require_write_role,
             database_dependency=get_db,
             trading_dependency=get_trading_service,
         )
@@ -394,7 +395,7 @@ def create_app() -> FastAPI:
     app.include_router(
         build_strategy_configs_router(
             operator_dependency=require_current_principal,
-            write_dependency=require_csrf,
+            write_dependency=require_write_role,
             database_dependency=get_db,
             service_dependency=get_strategy_config_service,
             scorecard_service_dependency=get_tenant_scorecard_service,
@@ -438,7 +439,7 @@ def create_app() -> FastAPI:
     app.include_router(
         build_ai_credentials_router(
             operator_dependency=require_current_principal,
-            write_dependency=require_csrf,
+            write_dependency=require_write_role,
             database_dependency=get_db,
             settings=settings,
         )
@@ -469,7 +470,7 @@ def create_app() -> FastAPI:
     app.include_router(
         build_trading_settings_router(
             operator_dependency=require_current_principal,
-            write_dependency=require_csrf,
+            write_dependency=require_write_role,
             database_dependency=get_db,
             trading_dependency=get_trading_service,
             profile_dependency=get_mt5_profile_service,

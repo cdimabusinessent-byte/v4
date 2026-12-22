@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.models import PositionManagementState, Trade
 from app.services.trading import TradingService
 from app.services.tenancy import CurrentPrincipal, TenantScope
-from app.api.dependencies import require_csrf
+from app.api.dependencies import require_write_role
 
 
 class PositionManagementRequest(BaseModel):
@@ -23,7 +23,7 @@ def build_positions_router(*, write_dependency: Callable[..., Any], database_dep
     async def manage_positions(
         payload: PositionManagementRequest, 
         request: Request, 
-        principal: CurrentPrincipal = Depends(require_csrf),
+        principal: CurrentPrincipal = Depends(require_write_role),
         db: Session = Depends(database_dependency), 
         trading_service: TradingService = Depends(trading_dependency)
     ) -> dict[str, object]:

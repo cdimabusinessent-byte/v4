@@ -23,6 +23,7 @@ from app.services.mt5_profiles import Mt5ProfileService
 from app.services.static_assets import static_url
 from app.services.trading import TradingService
 from app.services.tenancy import CurrentPrincipal
+from app.api.dependencies import require_write_role
 
 
 templates = Jinja2Templates(directory="app/templates")
@@ -328,12 +329,12 @@ def build_dashboard_router(
     async def update_profile_signal_settings(
         profile_id: int,
         request: Request,
-        _: None = Depends(operator_dependency),
+        principal: CurrentPrincipal = Depends(require_write_role),
         db: Session = Depends(database_dependency),
         profile_service: Mt5ProfileService = Depends(profile_dependency),
     ) -> dict[str, Any]:
         payload = await request.json()
-        scope = request.state.principal.scope
+        scope = principal.scope
         return profile_service.update_signal_settings(
             db,
             profile_id,
@@ -347,11 +348,11 @@ def build_dashboard_router(
     async def rollback_profile_signal_settings(
         profile_id: int,
         request: Request,
-        _: None = Depends(operator_dependency),
+        principal: CurrentPrincipal = Depends(require_write_role),
         db: Session = Depends(database_dependency),
         profile_service: Mt5ProfileService = Depends(profile_dependency),
     ) -> dict[str, Any]:
-        scope = request.state.principal.scope
+        scope = principal.scope
         return profile_service.rollback_signal_settings(db, profile_id, scope)
 
     @router.get("/api/ui/summary")

@@ -13,6 +13,7 @@ from app.api.dependencies import (
     require_csrf,
     require_platform_access,
     require_platform_write,
+    require_write_role,
 )
 from app.services.tenancy import CurrentPrincipal, PlatformScope
 
@@ -25,7 +26,7 @@ def build_operations_router(*, operator_dependency: Callable[..., Any], write_de
         return {"items": request.app.state.operations.list_events(db, principal.scope)}
 
     @router.post("/events")
-    async def create_event(payload: dict[str, Any], request: Request, principal: CurrentPrincipal = Depends(require_csrf), db: Session = Depends(database_dependency)) -> dict[str, Any]:
+    async def create_event(payload: dict[str, Any], request: Request, principal: CurrentPrincipal = Depends(require_write_role), db: Session = Depends(database_dependency)) -> dict[str, Any]:
         try:
             event = request.app.state.operations.record_event(db, principal.scope, category=str(payload.get("category", "GENERAL")), severity=str(payload.get("severity", "INFO")), message=str(payload.get("message", "")), details=payload.get("details") if isinstance(payload.get("details"), dict) else {}, actor=f"tenant-operator@{principal.user_public_id}")
             if event["severity"] in {"WARNING", "ERROR", "CRITICAL"}:
@@ -41,7 +42,7 @@ def build_operations_router(*, operator_dependency: Callable[..., Any], write_de
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @router.post("/events/{event_id}/resolve")
-    async def resolve_event(event_id: int, request: Request, principal: CurrentPrincipal = Depends(require_csrf), db: Session = Depends(database_dependency)) -> dict[str, Any]:
+    async def resolve_event(event_id: int, request: Request, principal: CurrentPrincipal = Depends(require_write_role), db: Session = Depends(database_dependency)) -> dict[str, Any]:
         try:
             return request.app.state.operations.resolve_event(db, principal.scope, event_id, f"tenant-operator@{principal.user_public_id}")
         except ValueError as exc:

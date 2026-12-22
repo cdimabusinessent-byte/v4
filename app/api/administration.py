@@ -13,12 +13,22 @@ from app.api.dependencies import (
     get_trading_service,
     require_csrf,
     require_current_principal,
+    require_write_role,
     require_mobile_session,
 )
 from app.database import get_db
 from app.services.entitlements import require_feature, require_write_allowed
 from app.schemas import MobileAuthLoginRequest, MobileAuthRegisterRequest, Mt5ProfileActivateRequest, Mt5ProfileCreateRequest, OwnerScopedRequest
 from app.services.trading import TradingService
+
+
+def _reject_mobile_viewer(session_context: Any) -> None:
+    principal = session_context.get("principal")
+    role = str(getattr(principal, "role", "") or "").upper()
+    if not role:
+        role = str((session_context.get("user") or {}).get("role") or "").upper()
+    if role == "VIEWER":
+        raise HTTPException(status_code=403, detail="Your role is read-only and cannot change this setting.")
 
 
 def build_administration_router(
@@ -49,7 +59,7 @@ def build_administration_router(
     async def create_mt5_profile(
         request: Request,
         payload: Mt5ProfileCreateRequest,
-        principal: Any = Depends(require_csrf),
+        principal: Any = Depends(require_write_role),
         db: Any = Depends(database_dependency),
         trading_service: TradingService = Depends(trading_dependency),
         mt5_profile_service: Any = Depends(profile_dependency),
@@ -84,7 +94,7 @@ def build_administration_router(
     @router.post("/api/mt5/profiles/test")
     async def test_mt5_profile(
         payload: Mt5ProfileCreateRequest,
-        principal: Any = Depends(require_csrf),
+        principal: Any = Depends(require_write_role),
         mt5_profile_service: Any = Depends(profile_dependency),
     ) -> dict[str, Any]:
         _reject_caller_ownership(payload)
@@ -93,7 +103,7 @@ def build_administration_router(
     @router.post("/api/mt5/profiles/preview")
     async def preview_mt5_profile_snapshot(
         payload: Mt5ProfileCreateRequest,
-        principal: Any = Depends(require_csrf),
+        principal: Any = Depends(require_write_role),
         db: Any = Depends(database_dependency),
         trading_service: TradingService = Depends(trading_dependency),
         mt5_profile_service: Any = Depends(profile_dependency),
@@ -109,7 +119,7 @@ def build_administration_router(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except Exception as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise HTTPException(status_code=400, detail="Could not build the MT5 profile preview. Check the server and connection.") from exc
         return {
             "preview_profile": {
                 "label": payload.label,
@@ -130,7 +140,7 @@ def build_administration_router(
     async def test_saved_mt5_profile(
         profile_id: int,
         payload: OwnerScopedRequest,
-        principal: Any = Depends(require_csrf),
+        principal: Any = Depends(require_write_role),
         db: Any = Depends(database_dependency),
         mt5_profile_service: Any = Depends(profile_dependency),
     ) -> dict[str, Any]:
@@ -144,7 +154,7 @@ def build_administration_router(
     async def preview_saved_mt5_profile(
         profile_id: int,
         payload: OwnerScopedRequest,
-        principal: Any = Depends(require_csrf),
+        principal: Any = Depends(require_write_role),
         db: Any = Depends(database_dependency),
         trading_service: TradingService = Depends(trading_dependency),
         mt5_profile_service: Any = Depends(profile_dependency),
@@ -160,7 +170,7 @@ def build_administration_router(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except Exception as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise HTTPException(status_code=400, detail="Could not build the MT5 profile preview. Check the server and connection.") from exc
         return {
             "profile": profile,
             "snapshot": {
@@ -177,7 +187,7 @@ def build_administration_router(
         request: Request,
         profile_id: int,
         payload: Mt5ProfileActivateRequest,
-        principal: Any = Depends(require_csrf),
+        principal: Any = Depends(require_write_role),
         db: Any = Depends(database_dependency),
         trading_service: TradingService = Depends(trading_dependency),
         mt5_profile_service: Any = Depends(profile_dependency),
@@ -200,7 +210,7 @@ def build_administration_router(
     async def delete_mt5_profile(
         profile_id: int,
         payload: OwnerScopedRequest,
-        principal: Any = Depends(require_csrf),
+        principal: Any = Depends(require_write_role),
         db: Any = Depends(database_dependency),
         mt5_profile_service: Any = Depends(profile_dependency),
     ) -> dict[str, Any]:
@@ -254,6 +264,7 @@ def build_administration_router(
         owner_id = session_context["owner_id"]
         scope = _mobile_scope(session_context)
         _reject_caller_ownership(payload)
+        _reject_mobile_viewer(session_context)
         create_payload = payload.model_copy(update={"set_active": False})
         profile = mt5_profile_service.create_profile(db, create_payload, scope)
         if payload.set_active:
@@ -279,6 +290,7 @@ def build_administration_router(
         owner_id = session_context["owner_id"]
         scope = _mobile_scope(session_context)
         _reject_caller_ownership(payload)
+        _reject_mobile_viewer(session_context)
         try:
             await mt5_profile_service.activate_runtime_profile(db, profile_id, scope=scope)
             request.app.state.tenant_runtime.select_profile(db, scope, profile_id)
@@ -323,7 +335,7 @@ def build_administration_router(
                     else preview_trading_service.build_snapshot(db)
                 )
         except Exception as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise HTTPException(status_code=400, detail="Could not load the MT5 snapshot.") from exc
 
         return {
             "auth": session_context,
@@ -440,7 +452,7 @@ def build_administration_router(
     @router.post("/api/tenant/commands")
     async def create_tenant_command(
         request: Request,
-        principal: Any = Depends(require_csrf),
+        principal: Any = Depends(require_write_role),
         db: Any = Depends(database_dependency),
         x_idempotency_key: str | None = Header(default=None, alias="X-Idempotency-Key"),
     ) -> dict[str, Any]:

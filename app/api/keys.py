@@ -31,6 +31,14 @@ def _session_only(request: Request) -> None:
         raise HTTPException(status_code=403, detail="API keys cannot manage API keys. Sign in to create or revoke a key.")
 
 
+def _require_key_manager(request: Request) -> None:
+    """Only the owner or an admin may create a personal API key."""
+    principal = getattr(request.state, "principal", None)
+    role = str(getattr(principal, "role", "") or "").upper()
+    if role not in {"OWNER", "ADMIN"}:
+        raise HTTPException(status_code=403, detail="Only the owner or an admin can create API keys.")
+
+
 def build_keys_router(
     *,
     operator_dependency: Callable[..., Any],
@@ -62,6 +70,7 @@ def build_keys_router(
         db: Session = Depends(database_dependency),
     ) -> dict[str, Any]:
         _session_only(request)
+        _require_key_manager(request)
         try:
             return {"schema_version": "1.0", **key_service.create_key(db, request.state.principal, body.label)}
         except PlanRequired:

@@ -25,6 +25,7 @@ from app.services.auth import MobileAuthService
 AUTH_DEPENDENCIES = {
     "require_current_principal",
     "require_csrf",
+    "require_write_role",
     "require_platform_access",
     "require_platform_write",
     "require_tenant_or_platform",
@@ -53,6 +54,10 @@ PUBLIC_ROUTES = {
     # endpoint needs a single-use token that goes only to the mailbox owner.
     ("/api/auth/password-reset/request", "POST"),
     ("/api/auth/password-reset/confirm", "POST"),
+    # MFA verify is public by design: the caller has no session yet. The
+    # single-use challenge token from the password step is the credential,
+    # and the route is rate-limited per challenge and per IP.
+    ("/api/auth/mfa/verify", "POST"),
     ("/api/mobile/auth/login", "POST"),
     ("/api/mobile/auth/register", "POST"),
     # The plan catalog and the pricing page are public by design: they carry

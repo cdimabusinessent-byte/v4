@@ -43,7 +43,9 @@ primary_region = "fra"
   # Production needs queued MT5 execution, so the web tier never trades.
   EXECUTION_PROVIDER = "mt5"
   MT5_EXECUTION_MODE = "queue"
-  LIVE_TRADING_ARMED = "true"
+  # Safe default: live trading is off. Arm it only as an explicit Fly
+  # secret after staging validation passes.
+  LIVE_TRADING_ARMED = "false"
   DRY_RUN = "false"
   # Fly ends TLS at its edge, so the app must not redirect again.
   HTTPS_REDIRECT_ENABLED = "false"

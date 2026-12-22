@@ -228,6 +228,15 @@ class MfaService:
         db.commit()
         return token
 
+    def invalidate_challenge(self, db: Session, token: str) -> None:
+        """Mark a challenge as used so it cannot be retried. Idempotent."""
+        hashed = self._hash_code(token)
+        challenge = db.scalar(select(MfaChallenge).where(MfaChallenge.token_hash == hashed))
+        if challenge is not None and challenge.used_at is None:
+            challenge.used_at = _now()
+            db.add(challenge)
+            db.commit()
+
     def verify_challenge(self, db: Session, token: str, code: str) -> AppUser | None:
         hashed = self._hash_code(token)
         challenge = db.scalar(select(MfaChallenge).where(MfaChallenge.token_hash == hashed))

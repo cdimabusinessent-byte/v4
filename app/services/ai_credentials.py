@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.models import AiCredential
+from app.services.ai_client import validate_ai_url
 from app.services.tenancy import TenantScope, set_database_tenant, record_tenant_audit
 
 
@@ -40,6 +41,9 @@ class AiCredentialService:
     def save(self, db: Session, scope: TenantScope, *, api_key: str, model_id: str, api_url: str, enabled: bool = True) -> dict[str, Any]:
         set_database_tenant(db, scope.tenant_id)
         fernet = self._fernet()
+        cleaned_url = (api_url or "").strip()
+        if cleaned_url:
+            validate_ai_url(cleaned_url)
         existing = self.get(db, scope)
         encrypted = fernet.encrypt(api_key.encode("utf-8")).decode("utf-8") if api_key else ""
         if existing is None:
@@ -47,7 +51,7 @@ class AiCredentialService:
                 tenant_id=scope.tenant_id,
                 api_key_encrypted=encrypted,
                 model_id=model_id.strip(),
-                api_url=api_url.strip(),
+                api_url=cleaned_url,
                 enabled=bool(enabled),
             )
             db.add(row)
@@ -55,7 +59,7 @@ class AiCredentialService:
             if api_key:
                 existing.api_key_encrypted = encrypted
             existing.model_id = model_id.strip() or existing.model_id
-            existing.api_url = api_url.strip() or existing.api_url
+            existing.api_url = cleaned_url or existing.api_url
             existing.enabled = bool(enabled)
             existing.updated_at = datetime.now(UTC)
             db.add(existing)

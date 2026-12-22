@@ -372,9 +372,9 @@ def require_csrf(
 ) -> CurrentPrincipal:
     settings: Settings = request.app.state.settings
     if getattr(principal, "auth_via_api_key", False):
-        # A key is an API credential, not a browser session. It must not
-        # ride a browser CSRF flow, and cookie writes still need the token.
-        return principal
+        # One rule for every API-key write: keys are read-only until they
+        # have real scopes. Key management and every write need a session.
+        raise HTTPException(status_code=403, detail="API keys have read-only access. Sign in to change this.")
     cookie_token = request.cookies.get(settings.saas_cookie_name, "").strip()
     if not cookie_token:
         # No cookie means a bearer/header session. The caller had to read
@@ -385,6 +385,21 @@ def require_csrf(
     expected = _csrf_token(settings, cookie_token)
     if not x_csrf_token or not hmac.compare_digest(expected, x_csrf_token.strip()):
         raise HTTPException(status_code=403, detail="CSRF validation failed.")
+    return principal
+
+
+WRITE_ROLES = {"OWNER", "ADMIN", "TRADER"}
+
+
+def require_write_role(principal: CurrentPrincipal = Depends(require_csrf)) -> CurrentPrincipal:
+    """Allow only roles that may change tenant operations.
+
+    VIEWER is read-only. API keys never reach this check on a write,
+    because require_csrf refuses them first.
+    """
+    role = str(principal.role or "").upper()
+    if role not in WRITE_ROLES and role != "PLATFORM_ADMIN":
+        raise HTTPException(status_code=403, detail="Your role is read-only and cannot change this setting.")
     return principal
 
 

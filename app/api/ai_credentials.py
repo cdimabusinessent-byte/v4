@@ -91,7 +91,7 @@ def build_ai_credentials_router(
             text = await service.client.chat([{"role": "user", "content": "Reply with OK."}])
             return {"schema_version": "1.0", "ok": True, "response": text[:200]}
         except Exception as exc:  # noqa: BLE001
-            return {"schema_version": "1.0", "ok": False, "error": str(exc)}
+            return {"schema_version": "1.0", "ok": False, "error": "AI request failed. Check the URL, key, and model."}
 
     @router.post("/api/me/ai-credentials/refresh")
     async def refresh_news_bias(

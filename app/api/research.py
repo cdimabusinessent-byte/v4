@@ -62,7 +62,7 @@ def build_research_router(
         except PermissionError:
             raise
         except Exception as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise HTTPException(status_code=400, detail="Backtest failed. Check the market data connection and try again.") from exc
 
     @router.post("/api/backtest/run-mt5-batch")
     async def run_mt5_batch(
@@ -94,7 +94,7 @@ def build_research_router(
                     kwargs["tenant_id"] = principal.scope.tenant_id
                 results.append(await trading_service.run_backtest(**kwargs))
             except Exception as exc:
-                errors[symbol] = str(exc)
+                errors[symbol] = "Backtest failed."
         if results:
             consume_quota(db, principal.scope, "research_runs_per_month", amount=len(results))
             db.commit()
@@ -123,7 +123,7 @@ def build_research_router(
         except PermissionError:
             raise
         except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise HTTPException(status_code=400, detail="Portfolio backtest failed. Check the symbols and try again.") from exc
 
     @router.get("/api/research/execution-cost-profiles")
     async def cost_profiles(principal: CurrentPrincipal = Depends(operator_dependency), db: Session = Depends(database_dependency)) -> list[dict[str, object]]:
