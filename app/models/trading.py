@@ -49,6 +49,27 @@ class Trade(Base):
     )
 
 
+class SignalJournal(Base):
+    __tablename__ = "signal_journals"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    tenant_id: Mapped[str] = mapped_column(String(36), index=True, default="local")
+    trade_id: Mapped[int | None] = mapped_column(ForeignKey("trades.id"), nullable=True, index=True)
+    symbol: Mapped[str] = mapped_column(String(20), index=True)
+    signal: Mapped[str] = mapped_column(String(12))
+    direction: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    candle_snapshot: Mapped[str | None] = mapped_column(Text, nullable=True)
+    news_context: Mapped[str | None] = mapped_column(Text, nullable=True)
+    strategy_config_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    strategy_config_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    model_version: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    outcome: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True
+    )
+
+
 class PositionManagementState(Base):
     __tablename__ = "position_management_state"
 

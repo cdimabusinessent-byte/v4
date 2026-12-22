@@ -27,6 +27,7 @@ from app.models import (
     PositionManagementState,
     TenantRuntimeState,
     Trade,
+    SignalJournal,
 )
 from app.services.binance import BinanceClient, SymbolRules, decimal_to_string, round_step_size
 from app.services.coinbase import CoinbaseMarketDataClient
@@ -336,6 +337,39 @@ class TradingService:
 
     def _strategy_weights_json(self, snapshot: MarketSnapshot) -> str:
         return json.dumps(snapshot.strategy_weights or {}, default=str)
+
+    def _candle_snapshot_json(self, snapshot: MarketSnapshot) -> str:
+        payload = {
+            "latest_price": snapshot.latest_price,
+            "rsi": snapshot.rsi,
+            "last_candle_open_time": snapshot.last_candle_open_time,
+            "regime": snapshot.regime,
+            "confidence": snapshot.confidence,
+            "signal_engine_direction": snapshot.signal_engine_direction,
+            "signal_engine_confidence": snapshot.signal_engine_confidence,
+            "strategy_session_allowed": snapshot.strategy_session_allowed,
+            "macro_bias": snapshot.macro_bias,
+            "macro_bias_available": snapshot.macro_bias_available,
+        }
+        return json.dumps(payload, default=str)
+
+    def _news_context_json(self, snapshot: MarketSnapshot) -> str:
+        payload = {
+            "news_stand_aside": snapshot.news_stand_aside,
+            "news_stand_aside_reason": snapshot.news_stand_aside_reason,
+        }
+        return json.dumps(payload, default=str)
+
+    def _strategy_config_version(self, db: Session, config_id: int | None) -> int | None:
+        if not config_id:
+            return None
+        try:
+            from app.models import StrategyConfig
+
+            config = db.get(StrategyConfig, int(config_id))
+            return int(config.version) if config is not None else None
+        except Exception:
+            return None
 
     def _is_mt5_readiness_na(self, payload: dict[str, Any]) -> bool:
         values = [payload.get("comment"), payload.get("reason"), payload.get("retcode")]
@@ -3033,6 +3067,8 @@ class TradingService:
                 entry_take_profit=snapshot.take_profit,
                 strategy_weights=self._strategy_weights_json(snapshot),
                 strategy_config_id=getattr(snapshot, "strategy_config_id", None) or getattr(self.settings, "strategy_config_id", None),
+                signal_engine_direction=snapshot.signal_engine_direction,
+                signal_engine_confidence=snapshot.signal_engine_confidence,
                 confidence=snapshot.confidence,
                 equity_before=equity_before,
                 equity_after=await self._estimate_equity(snapshot),
@@ -3046,6 +3082,24 @@ class TradingService:
             db.add(trade)
             db.commit()
             db.refresh(trade)
+            _config_id = getattr(snapshot, "strategy_config_id", None) or getattr(self.settings, "strategy_config_id", None)
+            db.add(
+                SignalJournal(
+                    tenant_id=tenant_id,
+                    trade_id=trade.id,
+                    symbol=snapshot.signal_symbol,
+                    signal="BUY",
+                    direction=snapshot.signal_engine_direction,
+                    confidence=snapshot.signal_engine_confidence,
+                    candle_snapshot=self._candle_snapshot_json(snapshot),
+                    news_context=self._news_context_json(snapshot),
+                    strategy_config_id=_config_id,
+                    strategy_config_version=self._strategy_config_version(db, _config_id),
+                    model_version=Path(self.settings.signal_model_path).name,
+                    outcome=trade.outcome,
+                )
+            )
+            db.commit()
             self.strategy_attribution.record_entry(
                 db,
                 trade=trade,
@@ -3273,6 +3327,8 @@ class TradingService:
                 entry_take_profit=snapshot.take_profit,
                 strategy_weights=self._strategy_weights_json(snapshot),
                 strategy_config_id=getattr(snapshot, "strategy_config_id", None) or getattr(self.settings, "strategy_config_id", None),
+                signal_engine_direction=snapshot.signal_engine_direction,
+                signal_engine_confidence=snapshot.signal_engine_confidence,
                 confidence=snapshot.confidence,
                 equity_before=equity_before,
                 equity_after=await self._estimate_equity(snapshot),
@@ -3286,6 +3342,24 @@ class TradingService:
             db.add(trade)
             db.commit()
             db.refresh(trade)
+            _config_id = getattr(snapshot, "strategy_config_id", None) or getattr(self.settings, "strategy_config_id", None)
+            db.add(
+                SignalJournal(
+                    tenant_id=tenant_id,
+                    trade_id=trade.id,
+                    symbol=snapshot.signal_symbol,
+                    signal="SELL",
+                    direction=snapshot.signal_engine_direction,
+                    confidence=snapshot.signal_engine_confidence,
+                    candle_snapshot=self._candle_snapshot_json(snapshot),
+                    news_context=self._news_context_json(snapshot),
+                    strategy_config_id=_config_id,
+                    strategy_config_version=self._strategy_config_version(db, _config_id),
+                    model_version=Path(self.settings.signal_model_path).name,
+                    outcome=trade.outcome,
+                )
+            )
+            db.commit()
             if status != "QUEUED":
                 self.strategy_attribution.close_open(db, exit_trade=trade)
                 self.position_management.close_symbol(db, snapshot.execution_symbol, tenant_id)

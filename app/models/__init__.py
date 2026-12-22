@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from .tenancy import Base, Tenant, TenantMembership, TenantAuditEvent, TenantPrivacyRequest, TenantEntitlement, TenantRuntimeState, TenantCommand
 from .billing import BillingWebhookEvent, Invoice, Plan, Subscription, UsageCounter
-from .trading import Trade, PositionManagementState
+from .trading import Trade, SignalJournal, PositionManagementState
 from .mt5 import Mt5Profile, Mt5ExecutionJob, Mt5WorkerLease
 from .users import AppUser, MobileSession, AuthRateLimitEntry
 from .identity import PasswordResetToken, RegistrationInvite
@@ -38,6 +38,7 @@ __all__ = [
     "UsageCounter",
     # Trading
     "Trade",
+    "SignalJournal",
     "PositionManagementState",
     # MT5
     "Mt5Profile",
