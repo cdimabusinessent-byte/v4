@@ -3362,6 +3362,19 @@ class TradingService:
             db.commit()
             if status != "QUEUED":
                 self.strategy_attribution.close_open(db, exit_trade=trade)
+                from app.models import PositionManagementState
+                _states = db.scalars(
+                    select(PositionManagementState).where(
+                        PositionManagementState.execution_symbol == snapshot.execution_symbol,
+                        PositionManagementState.tenant_id == tenant_id,
+                    )
+                ).all()
+                for _state in _states:
+                    _entry_journal = db.scalar(select(SignalJournal).where(SignalJournal.trade_id == _state.entry_trade_id))
+                    if _entry_journal is not None:
+                        _entry_journal.outcome = trade.outcome
+                        db.add(_entry_journal)
+                db.commit()
                 self.position_management.close_symbol(db, snapshot.execution_symbol, tenant_id)
             self._complete_execution_request(
                 db,

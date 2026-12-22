@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.database import tenant_transaction
-from app.models import ExecutionRequest, Mt5ExecutionJob, Mt5Profile, Mt5WorkerLease, Trade
+from app.models import ExecutionRequest, Mt5ExecutionJob, Mt5Profile, Mt5WorkerLease, Trade, SignalJournal
 from app.services.mt5 import Mt5TradingClient
 from app.services.mt5_profiles import Mt5ProfileService
 from app.services.risk_controls import EmergencyStopService
@@ -648,6 +648,10 @@ class Mt5ExecutionService:
             trade.reconciliation_status = "FAILED"
             trade.notes = f"{trade.notes or ''} | queue_failed={job.error}".strip(" |")
             db.add(trade)
+            _journal = db.scalar(select(SignalJournal).where(SignalJournal.trade_id == trade.id))
+            if _journal is not None:
+                _journal.outcome = "FAILED"
+                db.add(_journal)
             return
 
         fill_price = float((result or {}).get("price") or trade.intended_price or trade.price)
@@ -664,6 +668,10 @@ class Mt5ExecutionService:
         trade.broker_position_id = trade.exchange_order_id
         trade.reconciliation_status = "PENDING"
         db.add(trade)
+        _journal = db.scalar(select(SignalJournal).where(SignalJournal.trade_id == trade.id))
+        if _journal is not None:
+            _journal.outcome = trade.outcome
+            db.add(_journal)
         if trade.side == "BUY":
             self.position_management.activate(db, trade.id, tenant_id=job.tenant_id)
         elif trade.side == "SELL":
@@ -688,3 +696,19 @@ class Mt5ExecutionService:
             )
             self.strategy_attribution.close_open(db, exit_trade=trade)
             self.position_management.close_symbol(db, str(trade.execution_symbol or trade.symbol), job.tenant_id)
+            _sell_journal = db.scalar(select(SignalJournal).where(SignalJournal.trade_id == trade.id))
+            if _sell_journal is not None:
+                _sell_journal.outcome = trade.outcome
+                db.add(_sell_journal)
+            from app.models import PositionManagementState
+            _states = db.scalars(
+                select(PositionManagementState).where(
+                    PositionManagementState.execution_symbol == str(trade.execution_symbol or trade.symbol),
+                    PositionManagementState.tenant_id == job.tenant_id,
+                )
+            ).all()
+            for _state in _states:
+                _entry_journal = db.scalar(select(SignalJournal).where(SignalJournal.trade_id == _state.entry_trade_id))
+                if _entry_journal is not None:
+                    _entry_journal.outcome = trade.outcome
+                    db.add(_entry_journal)
