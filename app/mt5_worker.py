@@ -61,15 +61,23 @@ async def run_worker_loop(*, tenant_id: str, profile_id: int, worker_id: str | N
             try:
                 lease = lease_service.heartbeat(db, scope, profile_id, worker_id, lease.fencing_token)
                 await runtime_service.process_next(db, scope, trading_service)
-                await execution_service.process_next_job(
-                    db,
-                    runtime_settings=worker_settings,
-                    profile_service=profile_service,
-                    scope=scope,
-                    profile_id=profile_id,
-                    worker_id=worker_id,
-                    fencing_token=lease.fencing_token,
-                )
+                try:
+                    await execution_service.process_next_job(
+                        db,
+                        runtime_settings=worker_settings,
+                        profile_service=profile_service,
+                        scope=scope,
+                        profile_id=profile_id,
+                        worker_id=worker_id,
+                        fencing_token=lease.fencing_token,
+                    )
+                except Exception:
+                    logger.exception(
+                        "MT5 worker %s failed while processing a job for tenant %s profile %s",
+                        worker_id,
+                        tenant_id,
+                        profile_id,
+                    )
             finally:
                 db.close()
             await asyncio.sleep(poll_seconds)
