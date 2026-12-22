@@ -45,6 +45,9 @@
     result.replaceChildren();
     const heading = document.createElement("h3");
     heading.textContent = "Backtest result";
+    result.innerHTML = "";
+    result.classList.add("is-visible");
+    result.classList.remove("is-error");
     result.append(heading);
     const metrics = data.metrics || data.summary || data;
     const keys = ["net_profit", "total_return", "sharpe_ratio", "sortino_ratio", "max_drawdown", "profit_factor", "trade_count", "transaction_costs"];
@@ -72,6 +75,8 @@
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     result.textContent = "Running deterministic backtest…";
+    result.classList.add("is-visible");
+    result.classList.remove("is-error");
     const values = new FormData(form);
     const params = new URLSearchParams();
     const symbol = String(values.get("symbol") || "").trim();
@@ -84,6 +89,7 @@
     try {
       show(await window.BeaconApi.request(`/api/backtest/run?${params}`, { method: "POST", write: true }));
     } catch (error) {
+      result.classList.add("is-visible", "is-error");
       if (!window.BeaconPlanError || !window.BeaconPlanError.render(result, error)) result.textContent = error.message;
     }
   });

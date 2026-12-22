@@ -3,6 +3,7 @@
     const node = document.querySelector(id);
     if (!node) return;
     node.textContent = text;
+    node.classList.add("is-visible");
     node.classList.toggle("is-error", Boolean(isError));
     node.scrollIntoView({ block: "center", behavior: "smooth" });
   };

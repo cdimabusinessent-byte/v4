@@ -68,7 +68,7 @@
         <div class="nav-label">{{ group.label }}</div>
         <ul class="nav-list">
           {% for item in group.entries %}
-          <li><a class="nav-link" href="{{ item.href }}" {% if active_page == item.id %}aria-current="page"{% endif %}><span class="nav-dot" aria-hidden="true"></span><span>{{ item.label }}</span></a></li>
+          <li><a class="nav-link" href="{{ item.href }}" {% if active_page == item.id %}aria-current="page"{% endif %}>{{ nav_icon(item.id) }}<span>{{ item.label }}</span></a></li>
           {% endfor %}
         </ul>
         {% endfor %}

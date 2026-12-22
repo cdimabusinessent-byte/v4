@@ -1,7 +1,12 @@
 (() => {
   "use strict";
   const result = document.querySelector("#ai-result");
-  const show = (text) => { if (result) result.textContent = text; };
+  const show = (text, isError = false) => {
+    if (!result) return;
+    result.textContent = text;
+    result.classList.add("is-visible");
+    result.classList.toggle("is-error", Boolean(isError));
+  };
 
   const payload = () => ({
     api_key: document.querySelector("#ai-api-key")?.value.trim() || "",

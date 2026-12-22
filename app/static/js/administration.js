@@ -15,11 +15,14 @@
   const call = async (path, options, success) => {
     if (!result) return;
     result.textContent = "Working…";
+    result.classList.add("is-visible");
+    result.classList.remove("is-error");
     try {
       const response = await window.BeaconApi.request(path, { ...options, write: true });
       result.textContent = success(response);
       return response;
     } catch (error) {
+      result.classList.add("is-visible", "is-error");
       if (!window.BeaconPlanError || !window.BeaconPlanError.render(result, error)) result.textContent = error.message;
       return null;
     }
