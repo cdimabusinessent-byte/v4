@@ -413,6 +413,65 @@ def build_pages_router(
             ],
         }
 
+    @router.get("/api/journal/signals")
+    async def get_signal_journal(
+        limit: int = 100,
+        symbol: str | None = None,
+        since: str | None = None,
+        until: str | None = None,
+        scope: TenantScope | PlatformScope = Depends(require_tenant_or_platform),
+        db: Session = Depends(database_dependency),
+        trading_service: TradingService = Depends(trading_dependency),
+    ) -> dict[str, Any]:
+        parsed_since: datetime | None = None
+        parsed_until: datetime | None = None
+        if since:
+            try:
+                parsed_since = datetime.fromisoformat(since.replace("Z", "+00:00"))
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail="Invalid 'since' timestamp. Use ISO-8601 format.") from exc
+        if until:
+            try:
+                parsed_until = datetime.fromisoformat(until.replace("Z", "+00:00"))
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail="Invalid 'until' timestamp. Use ISO-8601 format.") from exc
+
+        items = trading_service.list_signal_journals(
+            db,
+            limit=limit,
+            symbol=symbol,
+            since=parsed_since,
+            until=parsed_until,
+            tenant_id=None if isinstance(scope, PlatformScope) else scope.tenant_id,
+        )
+        return {
+            "filters": {
+                "limit": max(1, min(limit, 500)),
+                "symbol": symbol,
+                "since": parsed_since.isoformat() if parsed_since else None,
+                "until": parsed_until.isoformat() if parsed_until else None,
+            },
+            "count": len(items),
+            "items": [
+                {
+                    "id": item.id,
+                    "symbol": item.symbol,
+                    "signal": item.signal,
+                    "direction": item.direction,
+                    "confidence": item.confidence,
+                    "candle_snapshot": item.candle_snapshot,
+                    "news_context": item.news_context,
+                    "strategy_config_id": item.strategy_config_id,
+                    "strategy_config_version": item.strategy_config_version,
+                    "model_version": item.model_version,
+                    "outcome": item.outcome,
+                    "trade_id": item.trade_id,
+                    "created_at": item.created_at.isoformat(),
+                }
+                for item in items
+            ],
+        }
+
     @router.get("/metrics", response_class=PlainTextResponse)
     async def metrics(request: Request, platform_scope: PlatformScope = Depends(require_platform_access)) -> PlainTextResponse:
         observability: ObservabilityStore = request.app.state.observability

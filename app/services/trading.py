@@ -3527,6 +3527,28 @@ class TradingService:
         statement = statement.order_by(desc(Trade.created_at)).limit(capped_limit)
         return list(db.scalars(statement))
 
+    def list_signal_journals(
+        self,
+        db: Session,
+        limit: int = 100,
+        symbol: str | None = None,
+        since: datetime | None = None,
+        until: datetime | None = None,
+        tenant_id: str | None = None,
+    ) -> list[SignalJournal]:
+        capped_limit = max(1, min(limit, 500))
+        statement = select(SignalJournal)
+        if tenant_id is not None:
+            statement = statement.where(SignalJournal.tenant_id == tenant_id)
+        if symbol:
+            statement = statement.where(SignalJournal.symbol == symbol.strip())
+        if since is not None:
+            statement = statement.where(SignalJournal.created_at >= since)
+        if until is not None:
+            statement = statement.where(SignalJournal.created_at <= until)
+        statement = statement.order_by(desc(SignalJournal.created_at)).limit(capped_limit)
+        return list(db.scalars(statement))
+
     async def reconcile_broker_state(self, db: Session) -> dict[str, Any]:
         if not self.settings.can_place_live_orders:
             return {

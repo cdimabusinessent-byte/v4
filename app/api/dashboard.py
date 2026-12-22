@@ -222,6 +222,7 @@ def build_dashboard_router(
         "/ui/strategies": ("strategies", "pages/strategies.html"),
         "/ui/portfolio-risk": ("portfolio-risk", "pages/portfolio_risk.html"),
         "/ui/positions-execution": ("positions-execution", "pages/positions_execution.html"),
+        "/ui/signal-journals": ("signal-journals", "pages/signal_journals.html"),
         "/ui/research-lab": ("research-lab", "pages/research_lab.html"),
         "/ui/operations": ("operations", "pages/operations.html"),
         "/ui/administration": ("administration", "pages/administration.html"),
@@ -289,6 +290,15 @@ def build_dashboard_router(
                         "strategy_catalog_names": strategy_catalog_names(),
                     }
                 )
+        if page_id == "signal-journals":
+            scope = context["current_principal"].scope
+            context.update(
+                {
+                    "signal_journals": trading_service.list_signal_journals(
+                        db, limit=200, tenant_id=scope.tenant_id
+                    ),
+                }
+            )
         if page_id == "members":
             scope = context["current_principal"].scope
             context.update(
