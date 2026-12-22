@@ -82,6 +82,10 @@ class Mt5ProfileService:
         signal_engine_key: str | None = None,
         strategy_execution_mode: str | None = None,
     ) -> dict[str, Any]:
+        if signal_engine_key and signal_engine_key.strip().lower() not in {"v2", "rsi", "ema"}:
+            raise ValueError(f"Unsupported signal engine key: {signal_engine_key!r}.")
+        if strategy_execution_mode and strategy_execution_mode.strip().lower() not in {"all", "single"}:
+            raise ValueError(f"Unsupported strategy execution mode: {strategy_execution_mode!r}.")
         profile = self.get_profile(db, profile_id, scope)
         if signal_engine_key:
             profile.signal_engine_key = signal_engine_key.strip().lower()

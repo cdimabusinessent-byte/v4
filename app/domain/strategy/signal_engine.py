@@ -243,6 +243,8 @@ class SignalEngine:
         if not 0.0 < min_confidence <= 1.0:
             raise ValueError("min_confidence must be in (0, 1].")
         self._engine_key = (engine_key or "v2").strip().lower()
+        if self._engine_key not in {"v2", "rsi", "ema"}:
+            raise ValueError(f"Unsupported signal engine key: {engine_key!r}.")
         if scorer is None and self._engine_key == "v2" and model_path is not None:
             scorer = load_signal_scorer(model_path)
         self._scorer = scorer

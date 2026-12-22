@@ -87,3 +87,85 @@ def test_engine_rejects_invalid_min_confidence() -> None:
         SignalEngine(min_confidence=1.5)
 
 
+def test_engine_rejects_invalid_engine_key() -> None:
+    with pytest.raises(ValueError):
+        SignalEngine(engine_key="bogus")
+
+
+def _signal_candles(closes: list[float]) -> SignalCandles:
+    n = len(closes)
+    highs = [c + 0.001 for c in closes]
+    lows = [c - 0.001 for c in closes]
+    opens = [closes[0]] + closes[:-1]
+    volumes = [100.0 for _ in closes]
+    times = [1_700_000_000 + i * 3600 for i in range(n)]
+    return SignalCandles(opens=opens, highs=highs, lows=lows, closes=closes, volumes=volumes, times=times)
+
+
+def test_rsi_branch_oversold_returns_long() -> None:
+    closes = [100.0] * (MIN_BARS - 14) + [100.0 - i for i in range(1, 15)]
+    candles = _signal_candles(closes)
+    engine = SignalEngine(engine_key="rsi", min_confidence=0.45)
+    result = engine.evaluate(candles)
+    assert result.direction == "long"
+    assert result.confidence >= 0.45
+    assert "oversold" in result.reason.lower()
+
+
+def test_rsi_branch_overbought_returns_short() -> None:
+    closes = [100.0] * (MIN_BARS - 14) + [100.0 + i for i in range(1, 15)]
+    candles = _signal_candles(closes)
+    engine = SignalEngine(engine_key="rsi", min_confidence=0.45)
+    result = engine.evaluate(candles)
+    assert result.direction == "short"
+    assert result.confidence >= 0.45
+    assert "overbought" in result.reason.lower()
+
+
+def test_rsi_branch_neutral_returns_flat() -> None:
+    closes = [100.0 + (0.01 if i % 2 == 0 else -0.01) for i in range(MIN_BARS)]
+    candles = _signal_candles(closes)
+    engine = SignalEngine(engine_key="rsi", min_confidence=0.45)
+    result = engine.evaluate(candles)
+    assert result.direction == "flat"
+    assert "neutral" in result.reason.lower()
+
+
+def test_ema_branch_fast_above_slow_returns_long() -> None:
+    closes = [100.0 + i * 0.1 for i in range(MIN_BARS)]
+    candles = _signal_candles(closes)
+    engine = SignalEngine(engine_key="ema", min_confidence=0.45)
+    result = engine.evaluate(candles)
+    assert result.direction == "long"
+    assert result.confidence >= 0.45
+    assert "above" in result.reason.lower()
+
+
+def test_ema_branch_fast_below_slow_returns_short() -> None:
+    closes = [200.0 - i * 0.1 for i in range(MIN_BARS)]
+    candles = _signal_candles(closes)
+    engine = SignalEngine(engine_key="ema", min_confidence=0.45)
+    result = engine.evaluate(candles)
+    assert result.direction == "short"
+    assert result.confidence >= 0.45
+    assert "below" in result.reason.lower()
+
+
+def test_ema_branch_flat_returns_flat() -> None:
+    closes = [100.0 for _ in range(MIN_BARS)]
+    candles = _signal_candles(closes)
+    engine = SignalEngine(engine_key="ema", min_confidence=0.45)
+    result = engine.evaluate(candles)
+    assert result.direction == "flat"
+    assert "flat" in result.reason.lower()
+
+
+def test_rsi_and_ema_abstain_on_short_history() -> None:
+    candles = _signal_candles([100.0] * (MIN_BARS - 1))
+    for key in ("rsi", "ema"):
+        engine = SignalEngine(engine_key=key, min_confidence=0.45)
+        result = engine.evaluate(candles)
+        assert result.direction == "flat"
+        assert result.confidence == 0.0
+
+
