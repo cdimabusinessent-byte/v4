@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.strategy.engine import strategy_catalog_names
 from app.services.billing import billing_context, provider_options
-from app.services.api_keys import list_keys
+from app.services.api_keys import API_KEY_SCOPES, list_keys
 from app.services.notifications import list_notifications
 from app.services.members import list_invites, list_members
 from app.services.dashboard import DashboardService
@@ -23,7 +23,7 @@ from app.services.mt5_profiles import Mt5ProfileService
 from app.services.static_assets import static_url
 from app.services.trading import TradingService
 from app.services.tenancy import CurrentPrincipal
-from app.api.dependencies import require_write_role
+from app.api.dependencies import require_scoped_write
 
 
 templates = Jinja2Templates(directory="app/templates")
@@ -264,7 +264,7 @@ def build_dashboard_router(
             except Exception:
                 keys = []
                 has_api_access = 'api.access' in context['plan'].get('features', [])
-            context.update({"api_keys": keys, "has_api_access": has_api_access, "notices": list_notifications(db, scope)})
+            context.update({"api_keys": keys, "has_api_access": has_api_access, "notices": list_notifications(db, scope), "api_key_scopes": sorted(API_KEY_SCOPES)})
         if page_id == "strategies":
             scope = context["current_principal"].scope
             config_service = getattr(request.app.state, "strategy_config_service", None)
@@ -329,7 +329,7 @@ def build_dashboard_router(
     async def update_profile_signal_settings(
         profile_id: int,
         request: Request,
-        principal: CurrentPrincipal = Depends(require_write_role),
+        principal: CurrentPrincipal = Depends(require_scoped_write("settings.write")),
         db: Session = Depends(database_dependency),
         profile_service: Mt5ProfileService = Depends(profile_dependency),
     ) -> dict[str, Any]:
@@ -348,7 +348,7 @@ def build_dashboard_router(
     async def rollback_profile_signal_settings(
         profile_id: int,
         request: Request,
-        principal: CurrentPrincipal = Depends(require_write_role),
+        principal: CurrentPrincipal = Depends(require_scoped_write("settings.write")),
         db: Session = Depends(database_dependency),
         profile_service: Mt5ProfileService = Depends(profile_dependency),
     ) -> dict[str, Any]:

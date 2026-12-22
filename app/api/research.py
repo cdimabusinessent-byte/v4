@@ -104,6 +104,7 @@ def build_research_router(
     async def portfolio_backtest(
         payload: PortfolioBacktestRequest,
         principal: CurrentPrincipal = Depends(operator_dependency),
+        _: None = Depends(write_dependency),
         trading_service: TradingService = Depends(trading_dependency),
         db: Session = Depends(database_dependency),
     ) -> dict[str, Any]:

@@ -54,6 +54,7 @@ from app.api.dependencies import (
     require_mobile_session,
     require_platform_access,
     require_platform_write,
+    require_scoped_write,
     require_tenant_or_platform,
 )
 from app.api.dashboard import build_dashboard_router
@@ -353,22 +354,19 @@ def create_app() -> FastAPI:
     )
     app.include_router(
         build_operations_router(
-            operator_dependency=enforce_operator_access,
-            write_dependency=enforce_write_access,
             database_dependency=get_db,
         )
     )
     app.include_router(
         build_research_router(
             operator_dependency=require_current_principal,
-            write_dependency=require_write_role,
+            write_dependency=require_scoped_write("research.write"),
             database_dependency=get_db,
             trading_dependency=get_trading_service,
         )
     )
     app.include_router(
         build_positions_router(
-            write_dependency=require_csrf,
             database_dependency=get_db,
             trading_dependency=get_trading_service,
         )
@@ -395,7 +393,7 @@ def create_app() -> FastAPI:
     app.include_router(
         build_strategy_configs_router(
             operator_dependency=require_current_principal,
-            write_dependency=require_write_role,
+            write_dependency=require_scoped_write("strategies.write"),
             database_dependency=get_db,
             service_dependency=get_strategy_config_service,
             scorecard_service_dependency=get_tenant_scorecard_service,
@@ -403,7 +401,6 @@ def create_app() -> FastAPI:
     )
     app.include_router(
         build_market_intelligence_router(
-            write_dependency=enforce_write_access,
             trading_dependency=get_trading_service,
         )
     )
@@ -470,7 +467,7 @@ def create_app() -> FastAPI:
     app.include_router(
         build_trading_settings_router(
             operator_dependency=require_current_principal,
-            write_dependency=require_write_role,
+            write_dependency=require_scoped_write("settings.write"),
             database_dependency=get_db,
             trading_dependency=get_trading_service,
             profile_dependency=get_mt5_profile_service,

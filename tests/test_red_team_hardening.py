@@ -228,15 +228,15 @@ def test_api_key_gets_403_on_write_routes_and_reads_still_work() -> None:
         assert client.get("/api/operations/events", headers=key_headers).status_code == 200
 
         writes = [
-            ("/api/operations/events", {"category": "SECURITY", "message": "probe"}),
-            ("/api/positions/manage", {"broker_tickets": ["X"], "reason": "probe"}),
-            ("/api/risk/emergency-stop", {"enabled": True, "reason": "probe"}),
-            ("/api/tenant/members/invites", {"email": "new@example.com", "role": "VIEWER"}),
+            ("/api/operations/events", {"category": "SECURITY", "message": "probe"}, "API key does not have the 'operations.write' scope."),
+            ("/api/positions/manage", {"broker_tickets": ["X"], "reason": "probe"}, "API key does not have the 'trading.write' scope."),
+            ("/api/risk/emergency-stop", {"enabled": True, "reason": "probe"}, "API key does not have the 'risk.write' scope."),
+            ("/api/tenant/members/invites", {"email": "new@example.com", "role": "VIEWER"}, API_KEY_READ_ONLY),
         ]
-        for path, payload in writes:
+        for path, payload, detail in writes:
             response = client.post(path, headers=key_headers, json=payload)
             assert response.status_code == 403, f"{path}: {response.status_code} {response.text}"
-            assert response.json()["detail"] == API_KEY_READ_ONLY, path
+            assert response.json()["detail"] == detail, path
     db.close()
 
 

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-from typing import Any
+from typing import Any, Callable
 
 from fastapi import Depends, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -12,7 +12,7 @@ from app.config import Settings
 from app.database import get_db
 from app.schemas import Mt5ProfileCreateRequest, OwnerScopedRequest
 from app.models import AppUser
-from app.services.api_keys import touch_key, verify_key_for_bearer
+from app.services.api_keys import API_KEY_SCOPES, parse_scopes, touch_key, verify_key_for_bearer
 from app.services.auth import MobileAuthService
 from app.services.entitlements import require_feature
 from app.services.tenancy import CurrentPrincipal, TenantScope, PlatformScope, require_active_membership, set_database_tenant
@@ -237,6 +237,7 @@ def _principal_from_api_key(request: Request, db: Session, raw_key: str) -> Curr
         display_name=user.display_name,
         request_id=request.headers.get("X-Request-Id"),
         auth_via_api_key=True,
+        api_key_scopes=parse_scopes(row.scopes),
     )
     require_feature(db, principal.scope, "api.access")
     touch_key(db, row)
@@ -365,30 +366,42 @@ def require_legacy_dashboard_access(
     return None
 
 
-def require_csrf(
-    request: Request,
-    principal: CurrentPrincipal = Depends(require_current_principal),
-    x_csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
-) -> CurrentPrincipal:
+WRITE_ROLES = {"OWNER", "ADMIN", "TRADER"}
+
+
+def _check_csrf(request: Request, x_csrf_token: str | None) -> None:
+    """Refuse a cookie session that does not send the right CSRF token."""
     settings: Settings = request.app.state.settings
-    if getattr(principal, "auth_via_api_key", False):
-        # One rule for every API-key write: keys are read-only until they
-        # have real scopes. Key management and every write need a session.
-        raise HTTPException(status_code=403, detail="API keys have read-only access. Sign in to change this.")
     cookie_token = request.cookies.get(settings.saas_cookie_name, "").strip()
     if not cookie_token:
         # No cookie means a bearer/header session. The caller had to read
         # the token out of band, so a cross-site form cannot replay it.
         # Cookie sessions must send the token. Tests that sign in by
         # cookie must send it too (CSRF is not skipped in production).
-        return principal
+        return
     expected = _csrf_token(settings, cookie_token)
     if not x_csrf_token or not hmac.compare_digest(expected, x_csrf_token.strip()):
         raise HTTPException(status_code=403, detail="CSRF validation failed.")
+
+
+def _check_write_role(principal: CurrentPrincipal) -> None:
+    role = str(principal.role or "").upper()
+    if role not in WRITE_ROLES and role != "PLATFORM_ADMIN":
+        raise HTTPException(status_code=403, detail="Your role is read-only and cannot change this setting.")
+
+
+def require_csrf(
+    request: Request,
+    principal: CurrentPrincipal = Depends(require_current_principal),
+    x_csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
+) -> CurrentPrincipal:
+    if principal.auth_via_api_key:
+        # One rule for every API-key write that has not opted in to a
+        # named scope: keys have read-only access. Key management and
+        # every other write need a session.
+        raise HTTPException(status_code=403, detail="API keys have read-only access. Sign in to change this.")
+    _check_csrf(request, x_csrf_token)
     return principal
-
-
-WRITE_ROLES = {"OWNER", "ADMIN", "TRADER"}
 
 
 def require_write_role(principal: CurrentPrincipal = Depends(require_csrf)) -> CurrentPrincipal:
@@ -397,10 +410,41 @@ def require_write_role(principal: CurrentPrincipal = Depends(require_csrf)) -> C
     VIEWER is read-only. API keys never reach this check on a write,
     because require_csrf refuses them first.
     """
-    role = str(principal.role or "").upper()
-    if role not in WRITE_ROLES and role != "PLATFORM_ADMIN":
-        raise HTTPException(status_code=403, detail="Your role is read-only and cannot change this setting.")
+    _check_write_role(principal)
     return principal
+
+
+def require_scoped_write(scope: str, *, role_required: bool = True) -> Callable[..., CurrentPrincipal]:
+    """Build the dependency for one write route that accepts a scoped API key.
+
+    A session caller keeps the CSRF check and the role check. An API-key
+    caller skips CSRF (a bearer key is not a cookie) and must hold the
+    named scope. The role check still applies unless ``role_required`` is
+    false. Routes that keep ``require_csrf`` stay read-only for keys.
+    """
+    normalized = (scope or "").strip()
+    if normalized not in API_KEY_SCOPES:
+        raise ValueError(f"Unknown API key scope: {scope!r}")
+
+    def dependency(
+        request: Request,
+        principal: CurrentPrincipal = Depends(require_current_principal),
+        x_csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
+    ) -> CurrentPrincipal:
+        if principal.auth_via_api_key:
+            scopes = principal.api_key_scopes
+            if normalized not in scopes:
+                raise HTTPException(status_code=403, detail=f"API key does not have the '{normalized}' scope.")
+            if role_required:
+                _check_write_role(principal)
+            return principal
+        _check_csrf(request, x_csrf_token)
+        if role_required:
+            _check_write_role(principal)
+        return principal
+
+    dependency.__name__ = "require_scoped_write"
+    return dependency
 
 
 def _reject_caller_ownership(payload: OwnerScopedRequest | Mt5ProfileCreateRequest) -> None:

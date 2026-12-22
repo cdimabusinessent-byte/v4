@@ -5,12 +5,18 @@ prefix for the list. Nobody can read the plain key back.
 
 Keys need the ``api.access`` plan feature (Desk and Enterprise). A key
 works only for its own tenant and user. Revoking a key stops it at once.
+
+Every key has a list of write scopes. No scopes means read-only. Reads
+stay open for every active key. A route must ask for one named scope to
+accept a key on a write; all other writes stay session-only.
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
 import secrets
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -22,6 +28,17 @@ from app.services.entitlements import require_feature
 from app.services.tenancy import CurrentPrincipal, TenantScope, record_tenant_audit
 
 KEY_PREFIX_LEN = 12
+
+API_KEY_SCOPES = frozenset(
+    {
+        "operations.write",
+        "trading.write",
+        "risk.write",
+        "research.write",
+        "strategies.write",
+        "settings.write",
+    }
+)
 
 
 class ApiKeyError(ValueError):
@@ -42,6 +59,32 @@ def _aware(value: datetime | None) -> datetime | None:
     return value if value.tzinfo else value.replace(tzinfo=UTC)
 
 
+def normalize_scopes(scopes: Iterable[str] | None) -> list[str]:
+    """Return a sorted, unique scope list. Refuse unknown scope names."""
+    if scopes is None:
+        return []
+    cleaned: set[str] = set()
+    for raw in scopes:
+        value = str(raw or "").strip()
+        if not value:
+            continue
+        if value not in API_KEY_SCOPES:
+            raise ApiKeyError(f"Unknown API key scope: {value}.")
+        cleaned.add(value)
+    return sorted(cleaned)
+
+
+def parse_scopes(stored: str | None) -> frozenset[str]:
+    """Read stored scopes JSON. A missing or corrupt value means no scopes."""
+    try:
+        data = json.loads(stored or "[]")
+    except (TypeError, ValueError):
+        return frozenset()
+    if not isinstance(data, list):
+        return frozenset()
+    return frozenset(item for item in data if isinstance(item, str) and item in API_KEY_SCOPES)
+
+
 def _row(item: PersonalApiKey) -> dict[str, Any]:
     created = _aware(item.created_at)
     used = _aware(item.last_used_at)
@@ -51,18 +94,25 @@ def _row(item: PersonalApiKey) -> dict[str, Any]:
         "label": item.label,
         "key_prefix": item.key_prefix,
         "status": item.status,
+        "scopes": sorted(parse_scopes(item.scopes)),
         "created_at": created.isoformat() if created else None,
         "last_used_at": used.isoformat() if used else None,
         "revoked_at": revoked.isoformat() if revoked else None,
     }
 
 
-def create_key(db: Session, principal: CurrentPrincipal, label: str | None = None) -> dict[str, Any]:
+def create_key(
+    db: Session,
+    principal: CurrentPrincipal,
+    label: str | None = None,
+    scopes: Iterable[str] | None = None,
+) -> dict[str, Any]:
     """Create a key. Returns the plain key once, with the row summary."""
     scope: TenantScope = principal.scope
     if str(principal.role or "").upper() not in {"OWNER", "ADMIN"}:
         raise ApiKeyError("Only the owner or an admin can create API keys.")
     require_feature(db, scope, "api.access")
+    clean_scopes = normalize_scopes(scopes)
     raw = "beacon_" + secrets.token_urlsafe(32)
     label = (label or "My key").strip()[:120] or "My key"
     row = PersonalApiKey(
@@ -72,10 +122,19 @@ def create_key(db: Session, principal: CurrentPrincipal, label: str | None = Non
         key_hash=_hash_key(raw),
         key_prefix=raw[:KEY_PREFIX_LEN],
         status="ACTIVE",
+        scopes=json.dumps(clean_scopes),
     )
     db.add(row)
     db.flush()
-    record_tenant_audit(db, scope, action="API_KEY_CREATED", resource_type="personal_api_key", resource_id=str(row.id), details={"label": label}, commit=False)
+    record_tenant_audit(
+        db,
+        scope,
+        action="API_KEY_CREATED",
+        resource_type="personal_api_key",
+        resource_id=str(row.id),
+        details={"label": label, "scopes": clean_scopes},
+        commit=False,
+    )
     db.commit()
     out = _row(row)
     out["key"] = raw

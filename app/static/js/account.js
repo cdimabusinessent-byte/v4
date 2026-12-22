@@ -14,9 +14,10 @@
     button.disabled = true;
     try {
       const label = document.querySelector("#api-key-label")?.value || "My key";
+      const scopes = Array.from(document.querySelectorAll("input[data-api-key-scope]:checked")).map((node) => node.value);
       const payload = await window.BeaconApi.request("/api/me/api-keys", {
         method: "POST",
-        body: JSON.stringify({ label }),
+        body: JSON.stringify({ label, scopes }),
       });
       show("#api-key-result", payload.key ? "Key created: " + payload.key + " — copy it now. It will not show again." : (payload.message || "Key created."), false);
       // No reload here: the plain key is shown once and must stay on the

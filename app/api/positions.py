@@ -7,8 +7,8 @@ from sqlalchemy.orm import Session
 
 from app.models import PositionManagementState, Trade
 from app.services.trading import TradingService
-from app.services.tenancy import CurrentPrincipal, TenantScope
-from app.api.dependencies import require_write_role
+from app.services.tenancy import CurrentPrincipal
+from app.api.dependencies import require_scoped_write
 
 
 class PositionManagementRequest(BaseModel):
@@ -16,14 +16,14 @@ class PositionManagementRequest(BaseModel):
     reason: str = Field(min_length=3, max_length=500)
 
 
-def build_positions_router(*, write_dependency: Callable[..., Any], database_dependency: Callable[..., Any], trading_dependency: Callable[..., Any]) -> APIRouter:
+def build_positions_router(*, database_dependency: Callable[..., Any], trading_dependency: Callable[..., Any]) -> APIRouter:
     router = APIRouter(prefix="/api/positions", tags=["positions"])
 
     @router.post("/manage")
     async def manage_positions(
         payload: PositionManagementRequest, 
         request: Request, 
-        principal: CurrentPrincipal = Depends(require_write_role),
+        principal: CurrentPrincipal = Depends(require_scoped_write("trading.write")),
         db: Session = Depends(database_dependency), 
         trading_service: TradingService = Depends(trading_dependency)
     ) -> dict[str, object]:

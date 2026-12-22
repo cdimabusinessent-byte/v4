@@ -50,6 +50,7 @@ class CurrentPrincipal:
     display_name: str
     request_id: str | None = None
     auth_via_api_key: bool = False
+    api_key_scopes: frozenset[str] = frozenset()
 
     @property
     def scope(self) -> TenantScope:

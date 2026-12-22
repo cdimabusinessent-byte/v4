@@ -3,32 +3,30 @@ from __future__ import annotations
 from typing import Any, Callable
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
 from app.services import api_keys as key_service
 from app.services import notifications as note_service
-from app.services.api_keys import ApiKeyError
+from app.services.api_keys import ApiKeyError, normalize_scopes
 from app.services.entitlements import PlanRequired
 
 
 class CreateKeyBody(BaseModel):
     label: str = Field(default="My key", max_length=120)
+    scopes: list[str] = Field(default_factory=list)
+
+    @field_validator("scopes")
+    @classmethod
+    def _check_scopes(cls, value: list[str]) -> list[str]:
+        try:
+            return normalize_scopes(value)
+        except ApiKeyError as exc:
+            raise ValueError(str(exc)) from exc
 
 
 class MarkReadBody(BaseModel):
     notification_id: int
-
-
-def _session_only(request: Request) -> None:
-    """Key management needs a browser session, never a key.
-
-    A key must not create or revoke keys. That keeps one leaked key from
-    making more keys. The 403 is a plain refusal with no secret.
-    """
-    principal = getattr(request.state, "principal", None)
-    if principal is not None and getattr(principal, "auth_via_api_key", False):
-        raise HTTPException(status_code=403, detail="API keys cannot manage API keys. Sign in to create or revoke a key.")
 
 
 def _require_key_manager(request: Request) -> None:
@@ -69,10 +67,12 @@ def build_keys_router(
         _: None = Depends(write_dependency),
         db: Session = Depends(database_dependency),
     ) -> dict[str, Any]:
-        _session_only(request)
         _require_key_manager(request)
         try:
-            return {"schema_version": "1.0", **key_service.create_key(db, request.state.principal, body.label)}
+            return {
+                "schema_version": "1.0",
+                **key_service.create_key(db, request.state.principal, body.label, body.scopes),
+            }
         except PlanRequired:
             raise
         except ApiKeyError as exc:
@@ -85,7 +85,6 @@ def build_keys_router(
         _: None = Depends(write_dependency),
         db: Session = Depends(database_dependency),
     ) -> dict[str, Any]:
-        _session_only(request)
         try:
             return {"schema_version": "1.0", **key_service.revoke_key(db, request.state.principal, key_id)}
         except PlanRequired:

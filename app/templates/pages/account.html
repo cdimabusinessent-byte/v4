@@ -12,10 +12,11 @@
 <div class="panel-body stack">
 {% if has_api_access %}
 <div class="button-row"><input class="input" id="api-key-label" placeholder="Key label, for example My laptop" maxlength="120"><button class="btn btn--primary" type="button" id="api-key-create">Create key</button></div>
+{% if has_api_access %}<div class="stack" style="margin-top:0.5rem"><p class="muted">Write scopes (leave empty for read-only):</p><div class="button-row">{% for scope in api_key_scopes %}<label class="badge"><input type="checkbox" data-api-key-scope value="{{ scope }}"> {{ scope }}</label>{% endfor %}</div></div>{% endif %}
 {% else %}<p class="muted">Personal API keys are in Desk and Enterprise. <a href="/pricing">Compare plans</a>.</p>{% endif %}
 <div class="result-panel" id="api-key-result" role="status" aria-live="polite"></div>
-{% if api_keys %}<div class="table-shell"><table class="data-table"><thead><tr><th>Label</th><th>Prefix</th><th>Status</th><th>Created</th><th>Last used</th><th></th></tr></thead><tbody>
-{% for item in api_keys %}<tr><td>{{ item.label }}</td><td class="mono">{{ item.key_prefix }}…</td><td><span class="badge badge--{{ 'healthy' if item.status == 'ACTIVE' else 'info' }}">{{ item.status|title }}</span></td><td>{{ item.created_at[:10] if item.created_at else '—' }}</td><td>{{ item.last_used_at[:10] if item.last_used_at else 'Never' }}</td><td>{% if item.status == 'ACTIVE' %}<button class="btn" type="button" data-api-key-revoke="{{ item.id }}">Revoke</button>{% endif %}</td></tr>{% endfor %}
+{% if api_keys %}<div class="table-shell"><table class="data-table"><thead><tr><th>Label</th><th>Prefix</th><th>Scopes</th><th>Status</th><th>Created</th><th>Last used</th><th></th></tr></thead><tbody>
+{% for item in api_keys %}<tr><td>{{ item.label }}</td><td class="mono">{{ item.key_prefix }}…</td><td>{{ item.scopes|join(', ') if item.scopes else 'Read-only' }}</td><td><span class="badge badge--{{ 'healthy' if item.status == 'ACTIVE' else 'info' }}">{{ item.status|title }}</span></td><td>{{ item.created_at[:10] if item.created_at else '—' }}</td><td>{{ item.last_used_at[:10] if item.last_used_at else 'Never' }}</td><td>{% if item.status == 'ACTIVE' %}<button class="btn" type="button" data-api-key-revoke="{{ item.id }}">Revoke</button>{% endif %}</td></tr>{% endfor %}
 </tbody></table></div>{% else %}<p class="muted">No keys yet.{% if has_api_access %} Create one above.{% endif %}</p>{% endif %}
 </div></section>
 <section class="panel"><header class="panel-header"><div><h2 class="panel-title">Notices</h2><div class="panel-subtitle">Payment problems and trial ends show here.</div></div><span class="badge badge--{{ 'warning' if notices.unread_count else 'info' }}">{{ notices.unread_count }} unread</span></header>

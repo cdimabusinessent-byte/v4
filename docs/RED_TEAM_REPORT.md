@@ -44,7 +44,8 @@ The review found 8 weaknesses. One is critical and needs an immediate operationa
   - Key creation now requires `OWNER` or `ADMIN`, in both the route and the service.
   - Revoking your own key stays open to every role, so a leaked key can be killed at once.
   - After review, the key rule moved to `require_csrf`, the one gate for every session write route. All API-key writes now get one 403, so keys are truly read-only. Reads still work.
-  - Remaining work: add explicit per-key scopes in a later migration if write access through keys is needed.
+  - Follow-up shipped on 2026-12-22: per-key scopes. Migration `20261222_000047_api_key_scopes` adds a `scopes` column (JSON list, default empty). Six scopes exist: `operations.write`, `trading.write`, `risk.write`, `research.write`, `strategies.write`, `settings.write`. Reads stay open for every active key. A key with a matching scope can call the opted-in write routes below; a key without it gets `403` with `API key does not have the '<scope>' scope.`. Existing keys get `[]` (read-only). Role and plan checks still apply. Key management stays session-only. Deny by default: routes not opted in stay session-only and reject all API keys. `risk.write` uses `role_required=False` to keep the emergency-stop any-member write rule.
+  - Opted-in write routes: operations events create/resolve (`operations.write`); positions manage and pro analysis execute (`trading.write`); emergency stop (`risk.write`); backtest run/run-mt5-batch/portfolio and execution-cost observations (`research.write`); all six strategy-config writes (`strategies.write`); trading settings and profile signal settings (`settings.write`).
 
 ### 7. Medium - Production config arms live trading by default
 - `fly.toml` had `LIVE_TRADING_ARMED = "true"` and `DRY_RUN = "false"` in the committed production config. Any deploy without extra checks starts armed for live trading.
@@ -73,7 +74,7 @@ The review found 8 weaknesses. One is critical and needs an immediate operationa
 3. SSRF protection (started).
 4. Rate limits for MFA and password reset (started).
 5. CSRF on signal settings (started).
-6. API key restriction (started; scopes remain as follow-up).
+6. API key restriction (started; per-key scopes shipped as follow-up).
 7. Live-trading arming default (started).
 8. Raw error text removal (started).
 

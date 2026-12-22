@@ -26,6 +26,7 @@ AUTH_DEPENDENCIES = {
     "require_current_principal",
     "require_csrf",
     "require_write_role",
+    "require_scoped_write",
     "require_platform_access",
     "require_platform_write",
     "require_tenant_or_platform",

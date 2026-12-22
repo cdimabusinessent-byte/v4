@@ -15,15 +15,15 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import (
-    require_csrf,
     require_current_principal,
     require_legacy_dashboard_access,
     require_platform_access,
     require_platform_write,
+    require_scoped_write,
     require_tenant_or_platform,
 )
 from app.config import Settings
-from app.database import get_db
+
 from app.schemas import EmergencyStopUpdateRequest, MLPredictRequest, MLTrainRequest
 from app.services.bot_runtime import (
     build_deferred_mt5_startup_state,
@@ -327,7 +327,7 @@ def build_pages_router(
     async def set_emergency_stop(
         payload: EmergencyStopUpdateRequest,
         request: Request,
-        principal: CurrentPrincipal = Depends(require_csrf),
+        principal: CurrentPrincipal = Depends(require_scoped_write("risk.write", role_required=False)),
         db: Session = Depends(database_dependency),
     ) -> dict[str, Any]:
         service: EmergencyStopService = request.app.state.emergency_stop

@@ -272,6 +272,7 @@ def test_scorecard_api_routes(db):
 
     from app.services.tenant_scorecards import TenantScorecardService as _Svc
     shared_app.state.tenant_scorecard_service = _Svc()
+    shared_app.state.settings = get_settings()
     shared_app.dependency_overrides[get_db] = override_db
     shared_app.dependency_overrides[require_current_principal] = override_principal
     shared_app.dependency_overrides[require_csrf] = override_principal

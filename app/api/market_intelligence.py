@@ -5,7 +5,7 @@ from typing import Any, Callable
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import enforce_write_access, get_db, get_trading_service, require_current_principal, require_csrf, require_write_role
+from app.api.dependencies import get_db, require_current_principal, require_scoped_write
 from app.schemas import ProAnalysisExecuteRequest, ProAnalysisRequest
 from app.domain.analysis import ProfessionalAnalysisService
 from app.services.macro_data import MacroDataService
@@ -14,7 +14,6 @@ from app.services.tenancy import CurrentPrincipal
 
 def build_market_intelligence_router(
     *,
-    write_dependency: Callable[..., Any],
     trading_dependency: Callable[..., Any],
 ) -> APIRouter:
     router = APIRouter(tags=["market_intelligence"])
@@ -46,7 +45,7 @@ def build_market_intelligence_router(
     async def execute_professional_analysis(
         payload: ProAnalysisExecuteRequest,
         request: Request,
-        principal: CurrentPrincipal = Depends(require_write_role),
+        principal: CurrentPrincipal = Depends(require_scoped_write("trading.write")),
         db: Session = Depends(get_db),
         trading_service: Any = Depends(trading_dependency),
     ) -> dict[str, Any]:
