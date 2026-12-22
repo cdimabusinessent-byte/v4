@@ -299,6 +299,16 @@ class Mt5ProfileService:
             active_positions = None
             if hasattr(client, "get_active_positions_count"):
                 active_positions = await client.get_active_positions_count()
+            symbols: list[str] | None = None
+            if hasattr(client, "get_symbols"):
+                try:
+                    fetched = await client.get_symbols()
+                    if isinstance(fetched, list):
+                        cleaned = [str(item).strip() for item in fetched if str(item).strip()]
+                        if cleaned:
+                            symbols = cleaned
+                except Exception:
+                    symbols = None
             return {
                 "ok": True,
                 "account": {
@@ -312,6 +322,7 @@ class Mt5ProfileService:
                     "server": account.get("server"),
                 },
                 "active_positions": active_positions,
+                "symbols": symbols,
                 "server": payload.server.strip(),
                 "login": int(payload.login),
             }
@@ -452,6 +463,19 @@ class Mt5ProfileService:
             active_positions = None
             if hasattr(client, "get_active_positions_count"):
                 active_positions = await client.get_active_positions_count()
+            # Fetch the broker's symbol list after a successful login. This
+            # lets a profile pick up broker pair symbols automatically; when
+            # MT5 is unavailable the caller keeps the manually entered symbols.
+            symbols: list[str] | None = None
+            if hasattr(client, "get_symbols"):
+                try:
+                    fetched = await client.get_symbols()
+                    if isinstance(fetched, list):
+                        cleaned = [str(item).strip() for item in fetched if str(item).strip()]
+                        if cleaned:
+                            symbols = cleaned
+                except Exception:
+                    symbols = None
             return {
                 "ok": True,
                 "account": {
@@ -470,6 +494,7 @@ class Mt5ProfileService:
                     "server": account.get("server"),
                 },
                 "active_positions": active_positions,
+                "symbols": symbols,
                 "error": None,
             }
         except Exception as exc:
@@ -509,6 +534,19 @@ class Mt5ProfileService:
                 profile.verified_login = None
             server = proven.get("server")
             profile.verified_server = str(server).strip()[:100] if server else None
+            # After a successful MT5 login, store the broker's symbol list so
+            # the operator does not have to type pair symbols by hand. Manual
+            # symbols remain in place when MT5 could not provide them.
+            fetched_symbols = validation.get("symbols")
+            if isinstance(fetched_symbols, list):
+                cleaned = [str(item).strip() for item in fetched_symbols if str(item).strip()]
+                if cleaned:
+                    # Keep the manually chosen primary symbol first when the
+                    # broker still lists it; otherwise use the first symbol.
+                    existing = [item.strip() for item in (profile.symbols_csv or "").split(",") if item.strip()]
+                    if existing and existing[0] in cleaned:
+                        cleaned = [existing[0], *[item for item in cleaned if item != existing[0]]]
+                    profile.symbols_csv = ",".join(cleaned)
         validated_at = datetime.now(UTC)
         profile.last_connection_ok = bool(validation["ok"])
         profile.last_connection_error = None if validation["ok"] else str(validation["error"] or "Connection test failed")[:255]

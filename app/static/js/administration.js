@@ -34,7 +34,15 @@
     window.setTimeout(() => window.location.reload(), 3000);
   };
 
-  document.querySelector("#profile-test")?.addEventListener("click", () => call("/api/mt5/profiles/test", { method: "POST", body: payload() }, (response) => response.message || "Connection test completed."));
+  document.querySelector("#profile-test")?.addEventListener("click", () => call("/api/mt5/profiles/test", { method: "POST", body: payload() }, (response) => {
+    if (Array.isArray(response.symbols) && response.symbols.length) {
+      const primary = document.querySelector("#profile-primary-symbol");
+      const symbols = document.querySelector("#profile-symbols");
+      if (primary) primary.value = response.symbols[0];
+      if (symbols) symbols.value = response.symbols.join(", ");
+    }
+    return response.message || "Connection test completed.";
+  }));
   document.querySelector("#profile-save")?.addEventListener("click", async () => {
     const response = await call("/api/mt5/profiles", { method: "POST", body: payload() }, (data) => `Profile ${data.item.label} saved without activation.`);
     if (response) reloadAfterMessage();

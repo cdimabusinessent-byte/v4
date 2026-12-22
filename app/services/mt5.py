@@ -190,6 +190,43 @@ class Mt5TradingClient:
             return info._asdict()
         return await self._run_operation("account info lookup", operation)
 
+    async def get_symbols(self) -> list[str]:
+        def operation(mt5_lib: Any) -> list[str]:
+            symbols = mt5_lib.symbols_get()
+            if symbols is None:
+                code, message = mt5_lib.last_error()
+                raise RuntimeError(f"MT5 symbol list failed ({code}): {message}")
+            names: list[str] = []
+            seen: set[str] = set()
+            for item in symbols:
+                name = getattr(item, "name", None)
+                if not name:
+                    continue
+                name = str(name).strip()
+                if not name or name in seen:
+                    continue
+                visible = bool(getattr(item, "visible", False))
+                selected = bool(getattr(item, "select", False))
+                trade_mode = getattr(item, "trade_mode", None)
+                disabled = trade_mode == 0
+                if not (visible or selected) and not disabled:
+                    # Some brokers report no visibility flag; keep the symbol.
+                    pass
+                if visible or selected or trade_mode is None:
+                    seen.add(name)
+                    names.append(name)
+            if not names:
+                for item in symbols:
+                    name = getattr(item, "name", None)
+                    if name:
+                        name = str(name).strip()
+                        if name and name not in seen:
+                            seen.add(name)
+                            names.append(name)
+            return sorted(names)
+
+        return await self._run_operation("broker symbol lookup", operation)
+
     async def get_open_position_volume(self, symbol: str) -> float:
         def operation(mt5_lib: Any) -> float:
             mt5_lib.symbol_select(symbol, True)
