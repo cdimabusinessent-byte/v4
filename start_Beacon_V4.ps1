@@ -13,7 +13,11 @@ $env:PYTHONPATH = $ProjectRoot
 
 $PythonExe = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
 if (-not (Test-Path $PythonExe)) {
-    throw "Python executable not found at $PythonExe. Create venv and install requirements first."
+    $PythonCmd = Get-Command python -ErrorAction SilentlyContinue
+    if ($null -eq $PythonCmd) {
+        throw "Python executable not found. Create venv or install Python on PATH first."
+    }
+    $PythonExe = $PythonCmd.Source
 }
 
 $UvicornArgs = @(

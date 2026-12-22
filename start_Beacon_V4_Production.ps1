@@ -13,12 +13,27 @@ $env:PYTHONPATH = $ProjectRoot
 
 $PythonExe = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
 if (-not (Test-Path $PythonExe)) {
-    throw "Python executable not found at $PythonExe. Create .venv and install requirements first."
+    $PythonCmd = Get-Command python -ErrorAction SilentlyContinue
+    if ($null -eq $PythonCmd) {
+        throw "Python executable not found. Create .venv or install Python on PATH first."
+    }
+    $PythonExe = $PythonCmd.Source
 }
 
 $EnvFile = Join-Path $ProjectRoot ".env"
 if (-not (Test-Path $EnvFile)) {
-    throw ".env not found at $EnvFile. Copy .env.example or .env.production.example first."
+    $EnvExample = Join-Path $ProjectRoot ".env.example"
+    if (Test-Path $EnvExample) {
+        Copy-Item $EnvExample $EnvFile
+        Write-Host "Created .env from .env.example (fill in secrets as needed)."
+    } else {
+        Write-Host ".env not found; using built-in defaults."
+    }
+    $EnvLocal = Join-Path $ProjectRoot ".env.local"
+    if (Test-Path $EnvLocal) {
+        Get-Content $EnvLocal | Add-Content $EnvFile
+        Write-Host "Merged .env.local into .env."
+    }
 }
 
 $Url = "http://{0}:{1}" -f $BindAddress, $Port
