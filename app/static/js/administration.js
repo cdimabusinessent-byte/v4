@@ -43,6 +43,13 @@
     const response = await call(`/api/mt5/profiles/${button.dataset.profileActivate}/activate`, { method: "POST", body: {} }, () => "Profile active. The isolated account worker will use it. Live trading remains governed separately.");
     if (response) reloadAfterMessage();
   }));
+  document.querySelectorAll("[data-signal-save]").forEach((button) => button.addEventListener("click", async () => {
+    const id = button.dataset.signalSave;
+    const engine = document.querySelector(`[data-signal-engine="${id}"]`)?.value;
+    const mode = document.querySelector(`[data-strategy-mode="${id}"]`)?.value;
+    const response = await call(`/api/mt5/profiles/${id}/signal-settings`, { method: "POST", body: { signal_engine_key: engine, strategy_execution_mode: mode } }, () => "Signal settings saved. Restart the worker to apply.");
+    if (response) reloadAfterMessage();
+  }));
   document.querySelectorAll("[data-profile-delete]").forEach((button) => button.addEventListener("click", async () => {
     const approved = await window.BeaconConfirm({ heading: "Delete inactive profile", detail: "This removes encrypted profile configuration and cannot be undone from this interface.", phrase: "DELETE", danger: true });
     if (!approved) return;

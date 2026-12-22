@@ -78,6 +78,8 @@ class Settings(BaseSettings):
     rsi_sell_threshold: float = 70.0
     trade_amount_usdt: float = 50.0
     dry_run: bool = True
+    signal_engine_key: str = "v2"
+    strategy_execution_mode: str = "all"
 
     auto_trading_enabled: bool = False
     poll_interval_seconds: int = 300

@@ -124,6 +124,10 @@ class TradingService:
         self.mt5 = mt5_client or Mt5TradingClient(settings)
         self.mt5_execution = mt5_execution_service or Mt5ExecutionService(settings, mt5_client=self.mt5)
         self.strategy_engine = StrategyEngine(settings)
+        if str(getattr(settings, "strategy_execution_mode", "all")).lower() == "single":
+            names = list(getattr(self.strategy_engine, "active_strategy_names", []) or [])
+            if names:
+                self.strategy_engine.apply_governance([names[0]])
         self.emergency_stop = EmergencyStopService()
         self.risk_ledger = RiskLedgerService()
         self.mt5_position_sizer = Mt5PositionSizer()
@@ -137,7 +141,7 @@ class TradingService:
         self._broker_positions: dict[str, float] = {}
         self._broker_open_orders: dict[str, list[dict[str, Any]]] = {}
         self.ml_service = MLSignalService(settings.ml_model_path)
-        self.signal_engine = SignalEngine(model_path=settings.signal_model_path)
+        self.signal_engine = SignalEngine(model_path=settings.signal_model_path, engine_key=settings.signal_engine_key)
         self._ml_last_retrain_ts: float | None = None
         self._last_signal_by_symbol: dict[str, str] = {}
         self._last_signal_confidence: dict[str, float] = {}

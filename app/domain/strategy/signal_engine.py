@@ -238,10 +238,12 @@ class SignalEngine:
         scorer: Scorer | None = None,
         min_confidence: float = MIN_CONFIDENCE,
         model_path: str | Path | None = None,
+        engine_key: str = "v2",
     ) -> None:
         if not 0.0 < min_confidence <= 1.0:
             raise ValueError("min_confidence must be in (0, 1].")
-        if scorer is None and model_path is not None:
+        self._engine_key = (engine_key or "v2").strip().lower()
+        if scorer is None and self._engine_key == "v2" and model_path is not None:
             scorer = load_signal_scorer(model_path)
         self._scorer = scorer
         self._min_confidence = min_confidence
@@ -257,7 +259,54 @@ class SignalEngine:
 
     @property
     def is_loaded(self) -> bool:
-        return self._scorer is not None
+        return self._scorer is not None or self._engine_key in {"rsi", "ema"}
+
+    def _eval_rsi(self, candles: SignalCandles) -> SignalResult:
+        closes = candles.closes
+        if len(closes) < MIN_BARS:
+            return SignalResult("flat", 0.0, f"Not enough history: need at least {MIN_BARS} bars.")
+        # Simple RSI over last 14 bars.
+        period = 14
+        gains = 0.0
+        losses = 0.0
+        for i in range(len(closes) - period, len(closes)):
+            diff = closes[i] - closes[i - 1]
+            if diff > 0:
+                gains += diff
+            else:
+                losses += abs(diff)
+        avg_gain = gains / period
+        avg_loss = losses / period
+        if avg_loss == 0:
+            rsi = 100.0
+        else:
+            rs = avg_gain / avg_loss
+            rsi = 100.0 - (100.0 / (1.0 + rs))
+        if rsi < 30:
+            conf = (30.0 - rsi) / 30.0
+            conf = max(self._min_confidence, min(0.95, conf))
+            return SignalResult("long", round(conf, 4), f"RSI oversold at {rsi:.2f}.")
+        if rsi > 70:
+            conf = (rsi - 70.0) / 30.0
+            conf = max(self._min_confidence, min(0.95, conf))
+            return SignalResult("short", round(conf, 4), f"RSI overbought at {rsi:.2f}.")
+        return SignalResult("flat", round(rsi / 100.0, 4), f"RSI neutral at {rsi:.2f}.")
+
+    def _eval_ema(self, candles: SignalCandles) -> SignalResult:
+        closes = candles.closes
+        if len(closes) < MIN_BARS:
+            return SignalResult("flat", 0.0, f"Not enough history: need at least {MIN_BARS} bars.")
+        fast = sum(closes[-9:]) / 9.0
+        slow = sum(closes[-21:]) / 21.0
+        if fast > slow:
+            conf = min(0.95, (fast - slow) / slow * 10.0 + self._min_confidence)
+            conf = max(self._min_confidence, conf)
+            return SignalResult("long", round(conf, 4), "EMA fast above slow.")
+        if fast < slow:
+            conf = min(0.95, (slow - fast) / slow * 10.0 + self._min_confidence)
+            conf = max(self._min_confidence, conf)
+            return SignalResult("short", round(conf, 4), "EMA fast below slow.")
+        return SignalResult("flat", self._min_confidence, "EMA flat.")
 
     @classmethod
     def from_model_file(
@@ -284,6 +333,10 @@ class SignalEngine:
             symbol = kwargs.get("symbol")
         if asset_class is None and symbol is not None:
             asset_class = infer_asset_class(symbol)
+        if self._engine_key == "rsi":
+            return self._eval_rsi(candles)
+        if self._engine_key == "ema":
+            return self._eval_ema(candles)
         features = extract_features(candles, asset_class=asset_class, symbol=symbol)
         if features is None:
             return SignalResult("flat", 0.0, f"Not enough history: need at least {MIN_BARS} bars.")

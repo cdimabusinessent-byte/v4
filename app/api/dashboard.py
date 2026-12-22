@@ -324,6 +324,24 @@ def build_dashboard_router(
 
         router.add_api_route(path, page, methods=["GET"], response_class=HTMLResponse, name=f"ui-{page_id}")
 
+    @router.post("/api/mt5/profiles/{profile_id}/signal-settings")
+    async def update_profile_signal_settings(
+        profile_id: int,
+        request: Request,
+        _: None = Depends(operator_dependency),
+        db: Session = Depends(database_dependency),
+        profile_service: Mt5ProfileService = Depends(profile_dependency),
+    ) -> dict[str, Any]:
+        payload = await request.json()
+        scope = request.state.principal.scope
+        return profile_service.update_signal_settings(
+            db,
+            profile_id,
+            scope,
+            signal_engine_key=payload.get("signal_engine_key"),
+            strategy_execution_mode=payload.get("strategy_execution_mode"),
+        )
+
     @router.get("/api/ui/summary")
     async def ui_summary(request: Request, _: None = Depends(operator_dependency), db: Session = Depends(database_dependency)) -> dict[str, Any]:
         return DashboardService.ui_context(db, request.app.state, request.state.principal.tenant_id)

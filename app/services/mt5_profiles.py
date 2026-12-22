@@ -74,6 +74,25 @@ class Mt5ProfileService:
             raise ValueError("MT5 profile not found.")
         return profile
 
+    def update_signal_settings(
+        self,
+        db: Session,
+        profile_id: int,
+        scope: TenantScope,
+        signal_engine_key: str | None = None,
+        strategy_execution_mode: str | None = None,
+    ) -> dict[str, Any]:
+        profile = self.get_profile(db, profile_id, scope)
+        if signal_engine_key:
+            profile.signal_engine_key = signal_engine_key.strip().lower()
+        if strategy_execution_mode:
+            profile.strategy_execution_mode = strategy_execution_mode.strip().lower()
+        profile.updated_at = datetime.now(UTC)
+        db.add(profile)
+        db.commit()
+        db.refresh(profile)
+        return self._serialize_profile(profile)
+
     def create_profile(self, db: Session, payload: Mt5ProfileCreateRequest, scope: TenantScope) -> dict[str, Any]:
         set_database_tenant(db, scope.tenant_id)
         fernet = self._get_fernet()
@@ -558,6 +577,8 @@ class Mt5ProfileService:
             "mt5_symbols": ",".join(normalized_symbols),
             "market_data_symbol": market_data_symbol,
             "mt5_volume_lots": float(profile.volume_lots),
+            "signal_engine_key": profile.signal_engine_key,
+            "strategy_execution_mode": profile.strategy_execution_mode,
         }
 
     def _serialize_profile(self, profile: Mt5Profile) -> dict[str, Any]:
@@ -571,6 +592,8 @@ class Mt5ProfileService:
             "primary_symbol": primary_symbol,
             "symbols": normalized_symbols,
             "volume_lots": float(profile.volume_lots),
+            "signal_engine_key": profile.signal_engine_key,
+            "strategy_execution_mode": profile.strategy_execution_mode,
             "is_active": bool(profile.is_active),
             "strategy_config_id": profile.strategy_config_id,
             "password_configured": bool(profile.password_encrypted),
