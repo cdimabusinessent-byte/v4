@@ -77,6 +77,8 @@ async def run_worker_loop(*, tenant_id: str, profile_id: int, worker_id: str | N
                     current_settings = refreshed
                     trading_service.settings = refreshed
                     trading_service.position_management.settings = refreshed
+                    execution_service.settings = refreshed
+                    execution_service.position_management.settings = refreshed
                     _engine_key = str(getattr(refreshed, "signal_engine_key", "v2") or "v2").strip().lower()
                     _min_conf = 0.45
                     if _engine_key == "rsi":
