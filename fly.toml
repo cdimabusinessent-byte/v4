@@ -43,8 +43,8 @@ primary_region = "fra"
   # Production needs queued MT5 execution, so the web tier never trades.
   EXECUTION_PROVIDER = "mt5"
   MT5_EXECUTION_MODE = "queue"
-  LIVE_TRADING_ARMED = "false"
-  DRY_RUN = "true"
+  LIVE_TRADING_ARMED = "true"
+  DRY_RUN = "false"
   # Fly ends TLS at its edge, so the app must not redirect again.
   HTTPS_REDIRECT_ENABLED = "false"
   # The Netlify proxy forwards the browser Host, so list the public domain and
