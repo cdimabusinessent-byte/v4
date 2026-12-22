@@ -52,6 +52,8 @@
         if (model) model.value = data.model_id || "";
         if (url) url.value = data.api_url || "";
         if (enabled) enabled.checked = !!data.enabled;
+      } else {
+        show("No AI credentials configured. Enter your API key, model, and URL above, then save.");
       }
     } catch (e) {
       // ignore load errors
