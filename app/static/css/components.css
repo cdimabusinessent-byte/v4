@@ -25,9 +25,9 @@
 /* Safety banner */
 .safety-banner { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); min-height: 42px; padding: 9px clamp(16px, 2.4vw, 32px); border-bottom: 1px solid; font-size: 13px; font-weight: 600; }
 .safety-banner strong { font-size: 10.5px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
-.safety-banner--critical { color: #ffd8d8; background: linear-gradient(90deg, #431b24, #2b141a); border-color: #73323f; }
-.safety-banner--warning { color: #ffe7bd; background: linear-gradient(90deg, #3f2e16, #261d10); border-color: #6f5327; }
-.safety-banner--safe { color: #bbf4dc; background: linear-gradient(90deg, #10362d, #0b241e); border-color: #215b4c; }
+.safety-banner--critical { color: var(--safety-critical-color); background: var(--safety-critical-bg); border-color: var(--safety-critical-border); }
+.safety-banner--warning { color: var(--safety-warning-color); background: var(--safety-warning-bg); border-color: var(--safety-warning-border); }
+.safety-banner--safe { color: var(--safety-safe-color); background: var(--safety-safe-bg); border-color: var(--safety-safe-border); }
 
 /* Panels */
 .panel {
@@ -142,7 +142,7 @@
 .form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .result-panel { display: none; margin-top: 12px; padding: 12px; color: var(--text-muted); background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius-sm); font-family: var(--font-mono); font-size: 12px; white-space: pre-wrap; }
 .result-panel.is-visible { display: block; }
-.result-panel.is-error { color: #ffd7d7; border-color: #71313c; background: #351820; }
+.result-panel.is-error { color: var(--result-error-color); border-color: var(--result-error-border); background: var(--result-error-bg); }
 
 /* Tabs and progress */
 .tabs { display: flex; gap: 3px; overflow-x: auto; padding: 4px; background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); }
@@ -351,6 +351,6 @@ html.dialog-open, html.dialog-open body { overflow: hidden; }
 }
 
 .favorite-star.is-favorite {
-  color: #f5a623;
+  color: var(--favorite-star-color);
   font-weight: 700;
 }
