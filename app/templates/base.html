@@ -41,6 +41,7 @@
   <link rel="stylesheet" href="{{ static_url('css/components.css') }}">
   <link rel="stylesheet" href="{{ static_url('css/pages.css') }}">
   <link rel="stylesheet" href="{{ static_url('css/mobile-screens.css') }}">
+  <link rel="stylesheet" href="{{ static_url('css/command-palette.css') }}">
   <script src="{{ static_url('js/api-client.js') }}" defer></script>
   <script src="{{ static_url('js/plan-error.js') }}" defer></script>
   <script src="{{ static_url('js/dialogs.js') }}" defer></script>
@@ -97,6 +98,7 @@
             <select class="select" id="workspace-picker" aria-label="Switch workspace"></select>
           </label>
           <span class="muted">{{ current_principal.display_name }}</span><span class="badge badge--info">{{ current_principal.role }}</span>
+          <button class="btn btn--ghost btn--sm" type="button" id="command-palette-trigger" aria-label="Open command palette">⌘K</button>
           <button class="btn btn--ghost btn--sm" type="button" id="theme-toggle" aria-label="Toggle light and dark theme">Light</button>
           <span class="account-menu">
             <button class="btn" type="button" id="account-menu-button" aria-haspopup="menu" aria-expanded="false">Account</button>
@@ -165,6 +167,7 @@
   </div>
   <script src="{{ static_url('js/mobile-nav.js') }}" defer></script>
   <script src="{{ static_url('js/sparkline.js') }}" defer></script>
+  <script src="{{ static_url('js/command-palette.js') }}" defer></script>
   <script>
   (function () {
     var root = document.documentElement;
@@ -185,6 +188,9 @@
     });
   })();
   </script>
+  {% if navigation is defined %}
+  <script>window.BEACON_NAV = {{ navigation|tojson }};</script>
+  {% endif %}
   {% include "partials/confirmation_dialog.html" %}
   <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
   {# UI-2: 401 re-auth sheet is built by reauth.js only when a 401 happens. #}
