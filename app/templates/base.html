@@ -97,7 +97,7 @@
             <select class="select" id="workspace-picker" aria-label="Switch workspace"></select>
           </label>
           <span class="muted">{{ current_principal.display_name }}</span><span class="badge badge--info">{{ current_principal.role }}</span>
-          <button class="btn btn--ghost btn--sm" type="button" id="theme-toggle" aria-label="Toggle light and dark theme">Theme</button>
+          <button class="btn btn--ghost btn--sm" type="button" id="theme-toggle" aria-label="Toggle light and dark theme">Light</button>
           <span class="account-menu">
             <button class="btn" type="button" id="account-menu-button" aria-haspopup="menu" aria-expanded="false">Account</button>
             <span class="account-menu__dropdown" id="account-menu-dropdown" role="menu" hidden>
@@ -168,21 +168,21 @@
   <script>
   (function () {
     var root = document.documentElement;
-    var stored = null;
-    try { stored = localStorage.getItem('beacon-theme'); } catch (e) {}
-    if (stored === 'light' || stored === 'dark') root.setAttribute('data-theme', stored);
+    try {
+      if (localStorage.getItem('beacon-theme') === 'light') root.setAttribute('data-theme', 'light');
+    } catch (e) {}
     var btn = document.getElementById('theme-toggle');
-    if (btn) {
-      btn.addEventListener('click', function () {
-        var current = root.getAttribute('data-theme') || 'dark';
-        var next = current === 'light' ? 'dark' : 'light';
-        if (next === 'dark') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', 'light');
-        try { localStorage.setItem('beacon-theme', next); } catch (e) {}
-        btn.textContent = next === 'light' ? 'Dark' : 'Light';
-      });
-      var cur = root.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
-      btn.textContent = cur === 'light' ? 'Dark' : 'Light';
-    }
+    if (!btn) return;
+    var syncLabel = function () {
+      btn.textContent = root.getAttribute('data-theme') === 'light' ? 'Dark' : 'Light';
+    };
+    syncLabel();
+    btn.addEventListener('click', function () {
+      var light = root.getAttribute('data-theme') !== 'light';
+      if (light) root.setAttribute('data-theme', 'light'); else root.removeAttribute('data-theme');
+      try { localStorage.setItem('beacon-theme', light ? 'light' : 'dark'); } catch (e) {}
+      syncLabel();
+    });
   })();
   </script>
   {% include "partials/confirmation_dialog.html" %}

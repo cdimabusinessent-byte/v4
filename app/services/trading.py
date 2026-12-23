@@ -1015,7 +1015,7 @@ class TradingService:
                         continue
                     ts = int(row[0])
                     if ts > 10_000_000_000:
-                        ts = int(ts / 1000)
+                        ts = ts // 1000
                     if provider == "coinbase":
                         open_p = float(row[3])
                         high_p = float(row[2])
