@@ -1,10 +1,8 @@
 (function () {
   "use strict";
 
-  function render(el) {
-    var raw = el.getAttribute("data-values") || el.getAttribute("data-sparkline") || "";
-    var values = raw.split(/[,\s]+/).map(function (v) { return parseFloat(v); }).filter(function (n) { return !isNaN(n); });
-    if (!values.length) return;
+  function draw(el, values) {
+    if (!values || !values.length) return;
     var w = 64, h = 20, pad = 2;
     var min = Math.min.apply(null, values);
     var max = Math.max.apply(null, values);
@@ -21,9 +19,28 @@
     el.innerHTML = svg;
   }
 
+  function renderInline(el) {
+    var raw = el.getAttribute("data-values") || "";
+    var values = raw.split(/[,\s]+/).map(function (v) { return parseFloat(v); }).filter(function (n) { return !isNaN(n); });
+    draw(el, values);
+  }
+
+  function fetchSeries(el, symbol) {
+    fetch("/api/market/candles?symbol=" + encodeURIComponent(symbol) + "&limit=24", { credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (!data || !Array.isArray(data.candles)) return;
+        var closes = data.candles.map(function (c) { return parseFloat(c.close); }).filter(function (n) { return !isNaN(n); });
+        draw(el, closes);
+      })
+      .catch(function () { /* leave empty on failure */ });
+  }
+
   function init() {
-    var nodes = document.querySelectorAll(".sparkline[data-values], .sparkline[data-sparkline]");
-    nodes.forEach(render);
+    document.querySelectorAll(".sparkline[data-values]").forEach(renderInline);
+    document.querySelectorAll(".sparkline[data-symbol]").forEach(function (el) {
+      fetchSeries(el, el.getAttribute("data-symbol"));
+    });
   }
 
   if (document.readyState === "loading") {

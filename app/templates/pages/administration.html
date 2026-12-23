@@ -23,7 +23,7 @@
         {% for symbol in dashboard_mt5_symbols %}
         <div class="symbol-row" data-symbol-row="{{ symbol }}">
           <label class="badge"><input type="checkbox" data-pair-checkbox value="{{ symbol }}" {% if symbol in selected_execution_symbols %}checked{% endif %}>{{ symbol }}</label>
-          <span class="sparkline" data-values="3,4,5,4,6,5"></span>
+          <span class="sparkline" data-symbol="{{ symbol }}"></span>
           <button class="btn btn--sm favorite-star" type="button" data-favorite-toggle="{{ symbol }}" aria-label="Toggle favorite for {{ symbol }}" aria-pressed="{{ 'true' if symbol in favorite_symbols else 'false' }}">{{ '★' if symbol in favorite_symbols else '☆' }}</button>
           <button class="btn" type="button" data-volume-adjust="down" data-symbol="{{ symbol }}">−</button>
           <span class="number" data-volume-value="{{ symbol }}">{{ "%.2f"|format(symbol_execution_volumes.get(symbol, settings.mt5_volume_lots)) }}</span>

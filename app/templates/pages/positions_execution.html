@@ -6,9 +6,9 @@
 <header class="page-heading"><div><h1>Positions and execution</h1></div><button class="btn btn--danger desktop-restricted" data-action="manage-positions" data-tickets="{{ positions|map(attribute='broker_position_id')|join(',') }}" data-result="#management-result" {% if not positions %}disabled{% endif %}>Evaluate management actions</button></header>
 <div class="result-panel" id="management-result" role="status"></div>
 <section class="grid grid--metrics" aria-label="Execution summary" data-mobile-title="Summary">
-  <article class="metric-card"><div class="metric-label">Open positions</div><div class="metric-value" data-recheck="open-positions">{{ positions|length }} <span class="sparkline" data-values="2,3,2,4,3,5"></span></div></article>
-  <article class="metric-card"><div class="metric-label">Recent orders</div><div class="metric-value" data-recheck="journal-events">{{ executions|length }} <span class="sparkline" data-values="4,5,3,6,5,7"></span></div></article>
-  <article class="metric-card metric-card--accent"><div class="metric-label">Execution mode</div><div class="metric-value metric-value--text" data-recheck="execution-mode">{{ system_health.execution_mode|replace('_', ' ') }} <span class="sparkline" data-values="3,4,4,5,5,6"></span></div><div class="metric-meta">{{ system_health.execution_provider|upper }}</div></article>
+  <article class="metric-card"><div class="metric-label">Open positions</div><div class="metric-value" data-recheck="open-positions">{{ positions|length }}</div></article>
+  <article class="metric-card"><div class="metric-label">Recent orders</div><div class="metric-value" data-recheck="journal-events">{{ executions|length }}</div></article>
+  <article class="metric-card metric-card--accent"><div class="metric-label">Execution mode</div><div class="metric-value metric-value--text" data-recheck="execution-mode">{{ system_health.execution_mode|replace('_', ' ') }}</div><div class="metric-meta">{{ system_health.execution_provider|upper }}</div></article>
   <article class="metric-card metric-card--warn"><div class="metric-label">Reconciliation</div><div class="metric-value metric-value--text" data-recheck="reconciliation">{{ system_health.reconciliation_status }}</div></article>
 </section>
 {% if 'data.export' not in plan.features %}
