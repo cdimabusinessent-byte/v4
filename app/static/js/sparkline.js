@@ -44,9 +44,16 @@
       .catch(function () { /* leave sparklines empty on failure */ });
   }
 
+  function schedule() {
+    if (typeof window.requestIdleCallback === "function") {
+      window.requestIdleCallback(init, { timeout: 2000 });
+    } else {
+      setTimeout(init, 0);
+    }
+  }
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init);
+    document.addEventListener("DOMContentLoaded", schedule);
   } else {
-    init();
+    schedule();
   }
 })();

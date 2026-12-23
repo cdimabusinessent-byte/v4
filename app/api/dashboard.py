@@ -4,6 +4,7 @@ import asyncio
 import csv
 import io
 import json
+import time
 from typing import Any, Callable
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -28,6 +29,34 @@ from app.api.dependencies import require_scoped_write
 
 templates = Jinja2Templates(directory="app/templates")
 templates.env.globals["static_url"] = static_url
+
+# Short-lived in-memory cache for market candles so watchlist sparklines and
+# charts do not re-hit providers on every page load. Stored per app instance
+# (app.state) so tests with separate apps stay isolated.
+_CANDLE_CACHE_TTL_SECONDS = 60.0
+
+
+def _candle_cache_get(app_state: Any, key: tuple[str, str, int]) -> list[Any] | None:
+    cache = getattr(app_state, "candle_cache", None)
+    if not isinstance(cache, dict):
+        return None
+    entry = cache.get(key)
+    if entry is None:
+        return None
+    if (time.monotonic() - entry[0]) > _CANDLE_CACHE_TTL_SECONDS:
+        cache.pop(key, None)
+        return None
+    return entry[1]
+
+
+def _candle_cache_set(app_state: Any, key: tuple[str, str, int], value: list[Any]) -> None:
+    cache = getattr(app_state, "candle_cache", None)
+    if not isinstance(cache, dict):
+        cache = {}
+        setattr(app_state, "candle_cache", cache)
+    if len(cache) > 500:
+        cache.clear()
+    cache[key] = (time.monotonic(), value)
 
 # Only these two pages show live market snapshots. Other signed-in pages do
 # not wait on the market-data request. The snapshot has a short time limit
@@ -416,23 +445,29 @@ def build_dashboard_router(
     ) -> dict[str, Any]:
         settings = request.app.state.settings
         chosen_interval = (interval or "").strip().lower() or settings.effective_strategy_candle_interval
-        try:
-            candles = await asyncio.wait_for(
-                trading_service.get_market_candles(
-                    symbol.strip(), chosen_interval, limit
-                ),
-                timeout=8.0,
-            )
-        except asyncio.TimeoutError:
-            raise HTTPException(
-                status_code=504,
-                detail="Market data provider did not respond in time.",
-            )
-        except Exception as exc:
-            raise HTTPException(
-                status_code=502,
-                detail=str(exc).strip() or "Could not fetch market candles.",
-            )
+        cache_key = (symbol.strip(), chosen_interval, limit)
+        cached = _candle_cache_get(request.app.state, cache_key)
+        if cached is not None:
+            candles = cached
+        else:
+            try:
+                candles = await asyncio.wait_for(
+                    trading_service.get_market_candles(
+                        symbol.strip(), chosen_interval, limit
+                    ),
+                    timeout=8.0,
+                )
+                _candle_cache_set(request.app.state, cache_key, candles)
+            except asyncio.TimeoutError:
+                raise HTTPException(
+                    status_code=504,
+                    detail="Market data provider did not respond in time.",
+                )
+            except Exception as exc:
+                raise HTTPException(
+                    status_code=502,
+                    detail=str(exc).strip() or "Could not fetch market candles.",
+                )
         return {
             "symbol": symbol.strip(),
             "interval": chosen_interval,
@@ -452,11 +487,17 @@ def build_dashboard_router(
         chosen_interval = (interval or "").strip().lower() or settings.effective_strategy_candle_interval
         results: dict[str, list[dict[str, Any]]] = {}
         for symbol in [s.strip() for s in symbols.split(",") if s.strip()]:
+            cache_key = (symbol, chosen_interval, limit)
+            cached = _candle_cache_get(request.app.state, cache_key)
+            if cached is not None:
+                results[symbol] = cached
+                continue
             try:
                 candles = await asyncio.wait_for(
                     trading_service.get_market_candles(symbol, chosen_interval, limit),
                     timeout=8.0,
                 )
+                _candle_cache_set(request.app.state, cache_key, candles)
                 results[symbol] = candles
             except Exception:
                 results[symbol] = []
