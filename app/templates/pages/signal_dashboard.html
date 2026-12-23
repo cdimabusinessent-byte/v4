@@ -121,15 +121,20 @@
   };
   const symbol = {{ selected_symbol|tojson }};
   const interval = {{ selected_timeframe|tojson }};
+  let lastCandles = null;
+  let currentChart = null;
   const render = (candles) => {
     if (!window.LightweightCharts) { status.textContent = 'Chart library failed to load.'; return; }
     if (!candles || !candles.length) { status.textContent = 'No candle data available.'; return; }
+    if (currentChart) { try { currentChart.remove(); } catch (e) {} currentChart = null; }
+    container.innerHTML = '';
     const chart = window.LightweightCharts.createChart(container, {
       layout: { background: { color: 'transparent' }, textColor: css('--chart-text') || '#9db0c8' },
       grid: { vertLines: { color: css('--chart-grid') }, horzLines: { color: css('--chart-grid') } },
       rightPriceScale: { borderColor: css('--chart-border') },
       timeScale: { borderColor: css('--chart-border') },
     });
+    currentChart = chart;
     const up = css('--chart-up') || '#4fdaa2';
     const down = css('--chart-down') || '#ff8080';
     const series = chart.addCandlestickSeries({ upColor: up, downColor: down, borderVisible: false, wickUpColor: up, wickDownColor: down });
@@ -142,9 +147,11 @@
   };
   const run = () => fetch('/api/market/candles?symbol=' + encodeURIComponent(symbol) + '&interval=' + encodeURIComponent(interval) + '&limit=200')
     .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-    .then((data) => render(data.candles || []))
+    .then((data) => { lastCandles = data.candles || []; render(lastCandles); })
     .catch((e) => { status.textContent = 'Could not load chart: ' + e.message; });
   if (document.readyState === 'complete') run(); else window.addEventListener('load', run, { once: true });
+  const observer = new MutationObserver(() => { if (lastCandles && lastCandles.length) render(lastCandles); });
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 })();
 </script>
 {% endblock %}
