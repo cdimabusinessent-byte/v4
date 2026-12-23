@@ -412,7 +412,6 @@ def build_dashboard_router(
         interval: str | None = Query(default=None, max_length=10),
         limit: int = Query(default=200, ge=1, le=500),
         _: None = Depends(operator_dependency),
-        db: Session = Depends(database_dependency),
         trading_service: TradingService = Depends(trading_dependency),
     ) -> dict[str, Any]:
         settings = request.app.state.settings

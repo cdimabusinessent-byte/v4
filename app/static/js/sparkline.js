@@ -19,14 +19,8 @@
     el.innerHTML = svg;
   }
 
-  function renderInline(el) {
-    var raw = el.getAttribute("data-values") || "";
-    var values = raw.split(/[,\s]+/).map(function (v) { return parseFloat(v); }).filter(function (n) { return !isNaN(n); });
-    draw(el, values);
-  }
-
   function fetchSeries(el, symbol) {
-    fetch("/api/market/candles?symbol=" + encodeURIComponent(symbol) + "&limit=24", { credentials: "same-origin" })
+    fetch("/api/market/candles?symbol=" + encodeURIComponent(symbol) + "&limit=12", { credentials: "same-origin" })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (data) {
         if (!data || !Array.isArray(data.candles)) return;
@@ -37,7 +31,6 @@
   }
 
   function init() {
-    document.querySelectorAll(".sparkline[data-values]").forEach(renderInline);
     document.querySelectorAll(".sparkline[data-symbol]").forEach(function (el) {
       fetchSeries(el, el.getAttribute("data-symbol"));
     });
