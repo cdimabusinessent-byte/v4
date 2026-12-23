@@ -418,8 +418,16 @@ def build_dashboard_router(
         settings = request.app.state.settings
         chosen_interval = (interval or "").strip().lower() or settings.effective_strategy_candle_interval
         try:
-            candles = await trading_service.get_market_candles(
-                symbol.strip(), chosen_interval, limit
+            candles = await asyncio.wait_for(
+                trading_service.get_market_candles(
+                    symbol.strip(), chosen_interval, limit
+                ),
+                timeout=8.0,
+            )
+        except asyncio.TimeoutError:
+            raise HTTPException(
+                status_code=504,
+                detail="Market data provider did not respond in time.",
             )
         except Exception as exc:
             raise HTTPException(
