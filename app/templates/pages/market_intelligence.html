@@ -46,6 +46,14 @@
   const status = document.getElementById('price-chart-status');
   if (!container) return;
   const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const toRgba = (hex, alpha) => {
+    const h = (hex || '').replace('#', '');
+    if (h.length !== 6) return hex;
+    const r = parseInt(h.slice(0, 2), 16);
+    const g = parseInt(h.slice(2, 4), 16);
+    const b = parseInt(h.slice(4, 6), 16);
+    return 'rgba(' + r + ',' + g + ',' + b + ',' + alpha + ')';
+  };
   const symbol = {{ dashboard_mt5_primary_symbol|tojson }};
   const render = (candles) => {
     if (!window.LightweightCharts) { status.textContent = 'Chart library failed to load.'; return; }
@@ -62,7 +70,7 @@
     series.setData(candles.map((c) => ({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close })));
     const vol = chart.addHistogramSeries({ priceFormat: { type: 'volume' }, priceScaleId: '' });
     vol.priceScale().applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
-    vol.setData(candles.map((c) => ({ time: c.time, value: c.volume, color: c.close >= c.open ? up + '66' : down + '66' })));
+    vol.setData(candles.map((c) => ({ time: c.time, value: c.volume, color: c.close >= c.open ? toRgba(up, 0.4) : toRgba(down, 0.4) })));
     chart.timeScale().fitContent();
     status.textContent = candles.length + ' candles loaded.';
   };
