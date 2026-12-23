@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.config import _to_coinbase_product_id, _to_dash_symbol, _to_kraken_symbol
+from app.services.exness import ExnessMarketDataClient
 from app.models import (
     BrokerFillJournal,
     BrokerPositionJournal,
@@ -1174,6 +1175,8 @@ class TradingService:
     def _get_market_data_client(self, provider: str) -> Any:
         if provider == "binance":
             return self.binance
+        if provider == "exness":
+            return ExnessMarketDataClient(self.settings)
         if provider in self._market_data_clients:
             return self._market_data_clients[provider]
         if self._market_data_client and self.settings.effective_market_data_provider == provider:

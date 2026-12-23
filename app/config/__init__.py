@@ -66,6 +66,11 @@ class Settings(BaseSettings):
     okx_http_trust_env: bool = True
     market_data_provider: str = "auto"
     market_data_symbol: str = ""
+    # Exness Trader API (market data)
+    exness_account_id: str = ""
+    exness_api_key: str = ""
+    exness_private_key: str = ""
+    exness_gateway_host: str = ""
     execution_provider: str = "binance"
 
     # Trading settings
@@ -366,6 +371,8 @@ class Settings(BaseSettings):
             return self.market_data_symbol
         if self.effective_market_data_provider == "mt5":
             return self.mt5_symbol
+        if self.effective_market_data_provider == "exness":
+            return self.trading_symbol
         if self.effective_market_data_provider == "coinbase":
             return _to_coinbase_product_id(self.trading_symbol)
         if self.effective_market_data_provider == "okx":
@@ -376,7 +383,12 @@ class Settings(BaseSettings):
 
     @property
     def auto_market_data_priority(self) -> list[str]:
-        return ["okx", "kraken", "coinbase", "binance"]
+        priority = []
+        if getattr(self, "exness_account_id", "") and getattr(self, "exness_api_key", "") and getattr(self, "exness_private_key", "") and getattr(self, "exness_gateway_host", ""):
+            priority.append("exness")
+        priority.append("mt5")
+        priority.extend(["okx", "kraken", "coinbase", "binance"])
+        return priority
 
     @property
     def effective_mt5_symbols(self) -> list[str]:
