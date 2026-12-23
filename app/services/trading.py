@@ -997,6 +997,55 @@ class TradingService:
                 errors.append(f"{provider}: {detail}")
         raise RuntimeError(" | ".join(errors) or f"Unable to fetch latest price for {symbol}")
 
+    async def get_market_candles(
+        self, symbol: str, interval: str, limit: int = 200
+    ) -> list[dict[str, Any]]:
+        """Fetch OHLC candles for a symbol from the first working market-data provider."""
+        errors: list[str] = []
+        for provider, candidate_symbol, client in self._market_data_candidates(
+            symbol_override=symbol
+        ):
+            try:
+                klines = await client.get_klines(
+                    symbol=candidate_symbol, interval=interval, limit=limit
+                )
+                out: list[dict[str, Any]] = []
+                for row in klines:
+                    if not isinstance(row, (list, tuple)) or len(row) < 6:
+                        continue
+                    ts = int(row[0])
+                    if ts > 10_000_000_000:
+                        ts = int(ts / 1000)
+                    if provider == "coinbase":
+                        open_p = float(row[3])
+                        high_p = float(row[2])
+                        low_p = float(row[1])
+                        close_p = float(row[4])
+                        volume = float(row[5])
+                    else:
+                        open_p = float(row[1])
+                        high_p = float(row[2])
+                        low_p = float(row[3])
+                        close_p = float(row[4])
+                        volume = float(row[5])
+                    out.append(
+                        {
+                            "time": ts,
+                            "open": open_p,
+                            "high": high_p,
+                            "low": low_p,
+                            "close": close_p,
+                            "volume": volume,
+                        }
+                    )
+                if out:
+                    return out
+            except Exception as exc:
+                errors.append(
+                    f"{provider}: {str(exc).strip() or exc.__class__.__name__}"
+                )
+        raise RuntimeError(" | ".join(errors) or f"Unable to fetch candles for {symbol}")
+
     async def _build_symbol_returns_map(self, symbols: list[str], lookback: int) -> dict[str, list[float]]:
         returns_map: dict[str, list[float]] = {}
         for symbol in symbols:

@@ -405,6 +405,33 @@ def build_dashboard_router(
             items = [item for item in items if needle in json.dumps(item, default=str).casefold()]
         return {"schema_version": projection["schema_version"], "dataset": dataset, "total": len(items), "limit": limit, "offset": offset, "items": items[offset:offset + limit]}
 
+    @router.get("/api/market/candles")
+    async def market_candles(
+        request: Request,
+        symbol: str = Query(..., min_length=1, max_length=40),
+        interval: str | None = Query(default=None, max_length=10),
+        limit: int = Query(default=200, ge=1, le=500),
+        _: None = Depends(operator_dependency),
+        db: Session = Depends(database_dependency),
+        trading_service: TradingService = Depends(trading_dependency),
+    ) -> dict[str, Any]:
+        settings = request.app.state.settings
+        chosen_interval = (interval or "").strip().lower() or settings.effective_strategy_candle_interval
+        try:
+            candles = await trading_service.get_market_candles(
+                symbol.strip(), chosen_interval, limit
+            )
+        except Exception as exc:
+            raise HTTPException(
+                status_code=502,
+                detail=str(exc).strip() or "Could not fetch market candles.",
+            )
+        return {
+            "symbol": symbol.strip(),
+            "interval": chosen_interval,
+            "candles": candles,
+        }
+
     @router.get("/api/ui/export/{dataset}.csv")
     async def export_journal(dataset: str, request: Request, _: None = Depends(operator_dependency), db: Session = Depends(database_dependency)) -> Response:
         require_feature(db, request.state.principal.scope, "data.export")
