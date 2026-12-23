@@ -41,11 +41,19 @@ class ExnessMarketDataClient:
 
     def _load_private_key(self) -> Ed25519PrivateKey:
         raw = (self.settings.exness_private_key or "").strip()
-        # Support base64-encoded raw 32-byte seed.
+        # Hex-encoded seed (32 bytes) or full key (use first 32 bytes).
+        try:
+            if all(c in "0123456789abcdefABCDEF" for c in raw) and len(raw) in (64, 128):
+                data = bytes.fromhex(raw)
+                seed = data[:32]
+                return Ed25519PrivateKey.from_private_bytes(seed)
+        except Exception:
+            pass
+        # Support base64-encoded raw seed (32 bytes).
         try:
             seed = base64.b64decode(raw, validate=False)
-            if len(seed) == 32:
-                return Ed25519PrivateKey.from_private_bytes(seed)
+            if len(seed) >= 32:
+                return Ed25519PrivateKey.from_private_bytes(seed[:32])
         except Exception:
             pass
         # Support PEM.
@@ -89,7 +97,9 @@ class ExnessMarketDataClient:
         if self._access_point:
             return self._access_point
         account_id = self.settings.exness_account_id
-        host = self.settings.exness_gateway_host.rstrip("/")
+        host = self.settings.exness_gateway_host.strip().rstrip("/")
+        if host and not host.startswith("http"):
+            host = "https://" + host
         path = f"/v1/trading/access-point?account_id={account_id}"
         headers = self._sign("GET", path)
         headers["User-Agent"] = "Beacon/1.0"
