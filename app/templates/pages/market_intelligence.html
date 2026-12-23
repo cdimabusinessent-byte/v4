@@ -24,9 +24,9 @@
     </dl>
   </aside>
 </section>
-{% if snapshot_error %}<section class="safety-banner safety-banner--warning" role="alert" style="border-radius: var(--radius-md); border: 1px solid #6f5327;"><strong>Market data error</strong><span>{{ snapshot_error }}</span></section>{% endif %}
+{% if snapshot_error %}<section class="safety-banner safety-banner--warning" role="alert"><strong>Market data error</strong><span>{{ snapshot_error }}</span></section>{% endif %}
 {% if snapshot and (snapshot.news_stand_aside or not snapshot.strategy_session_allowed) %}
-<section class="safety-banner safety-banner--warning" role="status" style="border-radius: var(--radius-md); border: 1px solid #6f5327;"><strong>No new entries</strong><span>{% if snapshot.news_stand_aside %}{{ snapshot.news_stand_aside_reason or 'High-impact news window.' }}{% else %}Outside the allowed trading session.{% endif %}</span></section>
+<section class="safety-banner safety-banner--warning" role="status"><strong>No new entries</strong><span>{% if snapshot.news_stand_aside %}{{ snapshot.news_stand_aside_reason or 'High-impact news window.' }}{% else %}Outside the allowed trading session.{% endif %}</span></section>
 {% endif %}
 <section class="panel" data-price-chart>
   <header class="panel-header"><div><h2 class="panel-title">Price chart</h2><div class="panel-subtitle">{{ dashboard_mt5_primary_symbol }} · live candles</div></div><span class="badge-row">{{ freshness_chip(system_health) }}</span></header>
@@ -40,36 +40,37 @@
 <section class="panel"><header class="panel-header"><div><h2 class="panel-title">Instruments</h2></div><span class="badge-row">{{ freshness_chip(system_health) }}</span><input class="input" data-table-filter="#market-table" aria-label="Filter instruments" placeholder="Filter instruments"></header><div class="table-shell"><table class="data-table" id="market-table"><thead><tr><th>Instrument</th><th>Action</th><th>Regime</th><th>Confidence</th><th>Price</th><th>Stop</th><th>Target</th><th>Session</th></tr></thead><tbody>{% for item in symbol_indications %}<tr><td class="sticky-cell"><strong>{{ item.symbol }}</strong></td><td>{{ direction_badge(item.suggested_action) }}</td><td>{{ item.regime or 'Unavailable' }}</td><td class="number">{% if item.confidence is defined %}{{ "%.1f"|format(item.confidence * 100) }}%{% else %}â€”{% endif %}</td><td class="number">{{ item.latest_price if item.latest_price is defined else 'â€”' }}</td><td class="number">{{ item.stop_loss if item.stop_loss is defined and item.stop_loss is not none else 'â€”' }}</td><td class="number">{{ item.take_profit if item.take_profit is defined and item.take_profit is not none else 'â€”' }}</td><td>{{ item.pro_analysis_session_name if item.pro_analysis_session_name is defined and item.pro_analysis_session_name else 'â€”' }}</td></tr>{% else %}{{ empty_state(8, 'No market data yet.', 'New data appears here when it arrives.', 'error' if snapshot_error else 'default') }}{% endfor %}</tbody></table></div></section>
 {% endblock %}
 {% block scripts %}
-<script>
+<script defer>
 (() => {
   const container = document.getElementById('price-chart');
   const status = document.getElementById('price-chart-status');
   if (!container) return;
+  const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   const symbol = {{ dashboard_mt5_primary_symbol|tojson }};
   const render = (candles) => {
     if (!window.LightweightCharts) { status.textContent = 'Chart library failed to load.'; return; }
     if (!candles || !candles.length) { status.textContent = 'No candle data available.'; return; }
     const chart = window.LightweightCharts.createChart(container, {
-      layout: { background: { color: 'transparent' }, textColor: '#9db0c8' },
-      grid: { vertLines: { color: 'rgba(30,44,64,.4)' }, horzLines: { color: 'rgba(30,44,64,.4)' } },
-      rightPriceScale: { borderColor: '#1e2c40' },
-      timeScale: { borderColor: '#1e2c40' },
+      layout: { background: { color: 'transparent' }, textColor: css('--chart-text') || '#9db0c8' },
+      grid: { vertLines: { color: css('--chart-grid') }, horzLines: { color: css('--chart-grid') } },
+      rightPriceScale: { borderColor: css('--chart-border') },
+      timeScale: { borderColor: css('--chart-border') },
     });
-    const series = chart.addCandlestickSeries({
-      upColor: '#4fdaa2', downColor: '#ff8080', borderVisible: false,
-      wickUpColor: '#4fdaa2', wickDownColor: '#ff8080',
-    });
+    const up = css('--chart-up') || '#4fdaa2';
+    const down = css('--chart-down') || '#ff8080';
+    const series = chart.addCandlestickSeries({ upColor: up, downColor: down, borderVisible: false, wickUpColor: up, wickDownColor: down });
     series.setData(candles.map((c) => ({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close })));
     const vol = chart.addHistogramSeries({ priceFormat: { type: 'volume' }, priceScaleId: '' });
     vol.priceScale().applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
-    vol.setData(candles.map((c) => ({ time: c.time, value: c.volume, color: c.close >= c.open ? 'rgba(79,218,162,.4)' : 'rgba(255,128,128,.4)' })));
+    vol.setData(candles.map((c) => ({ time: c.time, value: c.volume, color: c.close >= c.open ? up + '66' : down + '66' })));
     chart.timeScale().fitContent();
     status.textContent = candles.length + ' candles loaded.';
   };
-  fetch('/api/market/candles?symbol=' + encodeURIComponent(symbol) + '&limit=200')
+  const run = () => fetch('/api/market/candles?symbol=' + encodeURIComponent(symbol) + '&limit=200')
     .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
     .then((data) => render(data.candles || []))
     .catch((e) => { status.textContent = 'Could not load chart: ' + e.message; });
+  if (document.readyState === 'complete') run(); else window.addEventListener('load', run, { once: true });
 })();
 </script>
 {% endblock %}

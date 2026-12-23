@@ -63,6 +63,12 @@
   --result-error-border: #71313c;
   /* Favorite star */
   --favorite-star-color: #f5a623;
+  /* Chart (dark) */
+  --chart-text: #9db0c8;
+  --chart-grid: #1e2c40;
+  --chart-border: #1e2c40;
+  --chart-up: #4fdaa2;
+  --chart-down: #ff8080;
   /* Theme-sensitive UI (dark) */
   --row-hover-bg: #101a29;
   --btn-hover-bg: #1b2a40;
@@ -126,6 +132,12 @@
   --result-error-border: #fca5a5;
   /* Favorite star */
   --favorite-star-color: #d97706;
+  /* Chart (light) */
+  --chart-text: #475569;
+  --chart-grid: #e1e4e8;
+  --chart-border: #c9ced6;
+  --chart-up: #16a34a;
+  --chart-down: #dc2626;
   /* Theme-sensitive UI (light) */
   --row-hover-bg: #f0f4fa;
   --btn-hover-bg: #eef2f7;
