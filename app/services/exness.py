@@ -11,6 +11,9 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from app.config import Settings
 
+# Cache discovered access points per (gateway host, account) to avoid repeated discovery.
+_ACCESS_POINT_CACHE: dict[tuple[str, str], str] = {}
+
 EXNESS_TIMEFRAME_MAP = {
     "1m": "M1",
     "3m": "M3",
@@ -28,41 +31,26 @@ EXNESS_TIMEFRAME_MAP = {
 class ExnessMarketDataClient:
     def __init__(self, settings: Settings):
         self.settings = settings
-        self._access_point: str | None = None
 
     @property
     def configured(self) -> bool:
         return bool(
-            getattr(self.settings, "exness_account_id", "")
-            and getattr(self.settings, "exness_api_key", "")
-            and getattr(self.settings, "exness_private_key", "")
-            and getattr(self.settings, "exness_gateway_host", "")
+            self.settings.exness_account_id
+            and self.settings.exness_api_key
+            and self.settings.exness_private_key
+            and self.settings.exness_gateway_host
         )
 
     def _load_private_key(self) -> Ed25519PrivateKey:
         raw = (self.settings.exness_private_key or "").strip()
         # Hex-encoded seed (32 bytes) or full key (use first 32 bytes).
-        try:
-            if all(c in "0123456789abcdefABCDEF" for c in raw) and len(raw) in (64, 128):
-                data = bytes.fromhex(raw)
-                seed = data[:32]
-                return Ed25519PrivateKey.from_private_bytes(seed)
-        except Exception:
-            pass
-        # Support base64-encoded raw seed (32 bytes).
-        try:
-            seed = base64.b64decode(raw, validate=False)
-            if len(seed) >= 32:
-                return Ed25519PrivateKey.from_private_bytes(seed[:32])
-        except Exception:
-            pass
-        # Support PEM.
-        from cryptography.hazmat.primitives import serialization
-
-        key = serialization.load_pem_private_key(raw.encode(), password=None)
-        if not isinstance(key, Ed25519PrivateKey):
-            raise RuntimeError("Exness private key is not Ed25519.")
-        return key
+        if all(c in "0123456789abcdefABCDEF" for c in raw) and len(raw) in (64, 128):
+            return Ed25519PrivateKey.from_private_bytes(bytes.fromhex(raw)[:32])
+        # Base64-encoded raw seed.
+        seed = base64.b64decode(raw, validate=False)
+        if len(seed) >= 32:
+            return Ed25519PrivateKey.from_private_bytes(seed[:32])
+        raise RuntimeError("Exness private key is not a valid Ed25519 seed.")
 
     def _b64url(self, data: bytes) -> str:
         return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
@@ -94,12 +82,14 @@ class ExnessMarketDataClient:
         }
 
     async def _discover_access_point(self, client: httpx.AsyncClient) -> str:
-        if self._access_point:
-            return self._access_point
         account_id = self.settings.exness_account_id
         host = self.settings.exness_gateway_host.strip().rstrip("/")
         if host and not host.startswith("http"):
             host = "https://" + host
+        cache_key = (host, account_id)
+        cached = _ACCESS_POINT_CACHE.get(cache_key)
+        if cached:
+            return cached
         path = f"/v1/trading/access-point?account_id={account_id}"
         headers = self._sign("GET", path)
         headers["User-Agent"] = "Beacon/1.0"
@@ -111,8 +101,9 @@ class ExnessMarketDataClient:
             raise RuntimeError("Exness access point not found in response.")
         if not ap.startswith("http"):
             ap = "https://" + ap
-        self._access_point = ap.rstrip("/")
-        return self._access_point
+        ap = ap.rstrip("/")
+        _ACCESS_POINT_CACHE[cache_key] = ap
+        return ap
 
     async def get_klines(self, symbol: str, interval: str, limit: int) -> list[list[Any]]:
         if not self.configured:
