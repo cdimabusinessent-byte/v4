@@ -59,6 +59,7 @@
 
 /* Workspace */
 .workspace-grid { display: grid; align-items: start; grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); gap: var(--space-4); }
+.widget-grid { display: grid; align-items: start; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-4); }
 
 /* Risk limits */
 .risk-limit-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }

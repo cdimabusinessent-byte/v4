@@ -354,3 +354,13 @@ html.dialog-open, html.dialog-open body { overflow: hidden; }
   color: var(--favorite-star-color);
   font-weight: 700;
 }
+
+.sparkline {
+  display: inline-block;
+  width: 64px;
+  height: 20px;
+  vertical-align: middle;
+  color: var(--accent);
+  opacity: .85;
+}
+.sparkline svg { width: 100%; height: 100%; display: block; }
