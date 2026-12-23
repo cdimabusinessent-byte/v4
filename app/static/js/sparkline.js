@@ -19,21 +19,29 @@
     el.innerHTML = svg;
   }
 
-  function fetchSeries(el, symbol) {
-    fetch("/api/market/candles?symbol=" + encodeURIComponent(symbol) + "&limit=12", { credentials: "same-origin" })
+  function init() {
+    var nodes = Array.prototype.slice.call(document.querySelectorAll(".sparkline[data-symbol]"));
+    if (!nodes.length) return;
+    var symbols = [];
+    var seen = {};
+    nodes.forEach(function (el) {
+      var s = el.getAttribute("data-symbol");
+      if (s && !seen[s]) { seen[s] = true; symbols.push(s); }
+    });
+    if (!symbols.length) return;
+    fetch("/api/market/candles-batch?symbols=" + encodeURIComponent(symbols.join(",")) + "&limit=12", { credentials: "same-origin" })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (data) {
-        if (!data || !Array.isArray(data.candles)) return;
-        var closes = data.candles.map(function (c) { return parseFloat(c.close); }).filter(function (n) { return !isNaN(n); });
-        draw(el, closes);
+        if (!data || !data.results) return;
+        nodes.forEach(function (el) {
+          var s = el.getAttribute("data-symbol");
+          var candles = data.results[s];
+          if (!Array.isArray(candles)) return;
+          var closes = candles.map(function (c) { return parseFloat(c.close); }).filter(function (n) { return !isNaN(n); });
+          draw(el, closes);
+        });
       })
-      .catch(function () { /* leave empty on failure */ });
-  }
-
-  function init() {
-    document.querySelectorAll(".sparkline[data-symbol]").forEach(function (el) {
-      fetchSeries(el, el.getAttribute("data-symbol"));
-    });
+      .catch(function () { /* leave sparklines empty on failure */ });
   }
 
   if (document.readyState === "loading") {

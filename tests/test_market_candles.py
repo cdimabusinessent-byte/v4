@@ -88,6 +88,27 @@ def test_candles_empty() -> None:
         db.close()
 
 
+def test_candles_batch() -> None:
+    db, _ = _database()
+    canned = {"EURUSDz": [{"time": 1, "open": 1.0, "high": 1.1, "low": 0.9, "close": 1.05, "volume": 10.0}]}
+
+    class FakeBatchService:
+        async def get_market_candles(self, symbol, interval, limit):
+            return canned.get(symbol, [])
+
+    client = _signed_in_client(db, FakeBatchService())
+    try:
+        response = client.get("/api/market/candles-batch", params={"symbols": "EURUSDz,NOPE"})
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert "EURUSDz" in body["results"]
+        assert body["results"]["EURUSDz"] == canned["EURUSDz"]
+        assert body["results"]["NOPE"] == []
+    finally:
+        client.__exit__(None, None, None)
+        db.close()
+
+
 def test_candles_error_returns_502() -> None:
     db, _ = _database()
     client = _signed_in_client(db, FakeTradingService(error=RuntimeError("boom")))

@@ -439,6 +439,29 @@ def build_dashboard_router(
             "candles": candles,
         }
 
+    @router.get("/api/market/candles-batch")
+    async def market_candles_batch(
+        request: Request,
+        symbols: str = Query(..., min_length=1, max_length=500),
+        interval: str | None = Query(default=None, max_length=10),
+        limit: int = Query(default=12, ge=1, le=100),
+        _: None = Depends(operator_dependency),
+        trading_service: TradingService = Depends(trading_dependency),
+    ) -> dict[str, Any]:
+        settings = request.app.state.settings
+        chosen_interval = (interval or "").strip().lower() or settings.effective_strategy_candle_interval
+        results: dict[str, list[dict[str, Any]]] = {}
+        for symbol in [s.strip() for s in symbols.split(",") if s.strip()]:
+            try:
+                candles = await asyncio.wait_for(
+                    trading_service.get_market_candles(symbol, chosen_interval, limit),
+                    timeout=8.0,
+                )
+                results[symbol] = candles
+            except Exception:
+                results[symbol] = []
+        return {"interval": chosen_interval, "results": results}
+
     @router.get("/api/ui/export/{dataset}.csv")
     async def export_journal(dataset: str, request: Request, _: None = Depends(operator_dependency), db: Session = Depends(database_dependency)) -> Response:
         require_feature(db, request.state.principal.scope, "data.export")
