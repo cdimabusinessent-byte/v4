@@ -63,6 +63,18 @@
   --result-error-border: #71313c;
   /* Favorite star */
   --favorite-star-color: #f5a623;
+  /* Theme-sensitive UI (dark) */
+  --row-hover-bg: #101a29;
+  --btn-hover-bg: #1b2a40;
+  --btn-hover-border: #3a5071;
+  --input-hover-border: #3a5071;
+  --freshness-stale-border: #705024;
+  --config-warning-color: #ffe7bd;
+  --config-warning-border: #705024;
+  --dialog-notice-color: #ffe2b5;
+  --net-banner-color: #ffe2b5;
+  --session-banner-color: #d7e9ff;
+  --price-card-featured-border: #28527f;
 }
 
 /* Light theme overrides */
@@ -114,4 +126,16 @@
   --result-error-border: #fca5a5;
   /* Favorite star */
   --favorite-star-color: #d97706;
+  /* Theme-sensitive UI (light) */
+  --row-hover-bg: #f0f4fa;
+  --btn-hover-bg: #eef2f7;
+  --btn-hover-border: #c9ced6;
+  --input-hover-border: #9ca3af;
+  --freshness-stale-border: #fcd34d;
+  --config-warning-color: #78350f;
+  --config-warning-border: #fcd34d;
+  --dialog-notice-color: #78350f;
+  --net-banner-color: #78350f;
+  --session-banner-color: #1e3a8a;
+  --price-card-featured-border: #93c5fd;
 }
