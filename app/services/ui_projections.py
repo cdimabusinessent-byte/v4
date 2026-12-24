@@ -9,6 +9,7 @@ from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
 from app.models import (
+    AccountRiskLedger,
     DeploymentEvidence,
     Mt5ExecutionJob,
     Mt5Profile,
@@ -155,6 +156,7 @@ class UiProjectionService:
         ("signal-dashboard", "Signal Dashboard", "/ui/signal-dashboard"),
         ("strategies", "Strategies", "/ui/strategies"),
         ("trading-settings", "Trade management", "/ui/trading-settings"),
+        ("paper-ledger", "Paper Ledger", "/ui/paper-ledger"),
         ("portfolio-risk", "Portfolio & Risk", "/ui/portfolio-risk"),
         ("positions-execution", "Positions & Execution", "/ui/positions-execution"),
         ("research-lab", "Research Lab", "/ui/research-lab"),
@@ -167,7 +169,7 @@ class UiProjectionService:
     NAVIGATION_GROUPS = (
         (
             "Monitor",
-            ("command-center", "market-intelligence", "signal-dashboard", "strategies", "trading-settings"),
+            ("command-center", "market-intelligence", "signal-dashboard", "strategies", "trading-settings", "paper-ledger"),
         ),
         (
             "Operate",
@@ -190,6 +192,26 @@ class UiProjectionService:
         {"timeframe": "5M", "role": "Entry execution", "layer": "EXECUTION"},
         {"timeframe": "1M", "role": "Optional execution refinement", "layer": "REFINEMENT"},
     )
+
+    @staticmethod
+    def _account_metrics(db: Session, tenant_id: str) -> dict[str, Any]:
+        """Latest durable equity anchor for the tenant. Missing data stays None."""
+        row = db.scalar(
+            select(AccountRiskLedger)
+            .where(AccountRiskLedger.tenant_id == tenant_id)
+            .order_by(desc(AccountRiskLedger.updated_at))
+            .limit(1)
+        )
+        if row is None:
+            return {"equity": None, "day_start_equity": None, "day_pnl": None, "day_pnl_pct": None}
+        day_pnl = float(row.current_equity) - float(row.day_start_equity)
+        day_pnl_pct = (day_pnl / float(row.day_start_equity) * 100.0) if row.day_start_equity else None
+        return {
+            "equity": float(row.current_equity),
+            "day_start_equity": float(row.day_start_equity),
+            "day_pnl": day_pnl,
+            "day_pnl_pct": round(day_pnl_pct, 2) if day_pnl_pct is not None else None,
+        }
 
     def build(self, db: Session, app_state: Any, scope: TenantScope | PlatformScope) -> dict[str, Any]:
         """Build tenant-scoped projection. Platform evidence is excluded."""
@@ -308,6 +330,7 @@ class UiProjectionService:
             "live_workers": self._live_workers(db, tenant_id),
             "execution_cost_profiles": cost_profiles,
             "timeframe_hierarchy": list(self.TIMEFRAME_HIERARCHY),
+            "account_metrics": self._account_metrics(db, tenant_id),
         }
 
     def build_platform(self, db: Session, app_state: Any, platform_scope: PlatformScope) -> dict[str, Any]:
@@ -423,6 +446,7 @@ class UiProjectionService:
             "live_workers": self._live_workers(db, None),
             "execution_cost_profiles": cost_profiles,
             "timeframe_hierarchy": list(self.TIMEFRAME_HIERARCHY),
+            "account_metrics": self._account_metrics(db, tenant_id),
         }
 
     @staticmethod

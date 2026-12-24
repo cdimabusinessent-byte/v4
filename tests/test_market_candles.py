@@ -91,9 +91,11 @@ def test_candles_empty() -> None:
 def test_candles_batch() -> None:
     db, _ = _database()
     canned = {"EURUSDz": [{"time": 1, "open": 1.0, "high": 1.1, "low": 0.9, "close": 1.05, "volume": 10.0}]}
+    calls: list[dict] = []
 
     class FakeBatchService:
         async def get_market_candles(self, symbol, interval, limit, **kwargs):
+            calls.append({"symbol": symbol, "provider_aware": kwargs.get("provider_aware", False)})
             return canned.get(symbol, [])
 
     client = _signed_in_client(db, FakeBatchService())
@@ -104,6 +106,15 @@ def test_candles_batch() -> None:
         assert "EURUSDz" in body["results"]
         assert body["results"]["EURUSDz"] == canned["EURUSDz"]
         assert body["results"]["NOPE"] == []
+        assert all(call["provider_aware"] is False for call in calls)
+
+        calls.clear()
+        aware = client.get(
+            "/api/market/candles-batch",
+            params={"symbols": "EURUSDz", "interval": "1h", "limit": "16", "provider_aware": "1"},
+        )
+        assert aware.status_code == 200, aware.text
+        assert calls == [{"symbol": "EURUSDz", "provider_aware": True}]
     finally:
         client.__exit__(None, None, None)
         db.close()

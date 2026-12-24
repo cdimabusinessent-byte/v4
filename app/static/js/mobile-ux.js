@@ -7,6 +7,25 @@
   // 2. A watchlist table becomes a swipeable card carousel.
   // 3. Any element marked data-sticky-actions stays within thumb reach.
   const phone = window.matchMedia("(max-width: 767px)");
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const scrollBehavior = () => (reduceMotion.matches ? "auto" : "smooth");
+
+  // Keep Tab focus inside an open sheet or drawer.
+  const trapTab = (container, event) => {
+    if (event.key !== "Tab") return;
+    const focusable = [...container.querySelectorAll("a, button, [tabindex]:not([tabindex='-1'])")]
+      .filter((node) => node.offsetParent !== null);
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
 
   // --- Bottom-sheet details ------------------------------------------------
   const sheet = document.getElementById("detail-sheet");
@@ -229,7 +248,7 @@
       const card = cards[index];
       if (!card) return;
       const left = card.getBoundingClientRect().left - track.getBoundingClientRect().left + track.scrollLeft;
-      track.scrollTo({ left, behavior: "smooth" });
+      track.scrollTo({ left, behavior: scrollBehavior() });
     }
 
     function updateControls() {
@@ -245,8 +264,8 @@
     if (typeof ResizeObserver !== "undefined") {
       new ResizeObserver(() => updateControls()).observe(track);
     }
-    prev.addEventListener("click", () => track.scrollBy({ left: -step(), behavior: "smooth" }));
-    next.addEventListener("click", () => track.scrollBy({ left: step(), behavior: "smooth" }));
+    prev.addEventListener("click", () => track.scrollBy({ left: -step(), behavior: scrollBehavior() }));
+    next.addEventListener("click", () => track.scrollBy({ left: step(), behavior: scrollBehavior() }));
     track.addEventListener("scroll", () => window.requestAnimationFrame(updateControls), { passive: true });
     track.addEventListener("keydown", (event) => {
       if (event.target !== track) return;
@@ -285,13 +304,162 @@
   // at the end of the page so the bar never covers the last control.
   if (document.querySelector("[data-sticky-actions]")) {
     document.body.classList.add("has-sticky-actions");
-    const syncTabbarHeight = () => {
-      const tabbar = document.querySelector(".tabbar");
-      if (tabbar) {
-        document.documentElement.style.setProperty("--tabbar-height", tabbar.offsetHeight + "px");
+  }
+  const syncTabbarHeight = () => {
+    const tabbar = document.querySelector(".tabbar");
+    if (tabbar) {
+      document.documentElement.style.setProperty("--tabbar-height", tabbar.offsetHeight + "px");
+    }
+  };
+  syncTabbarHeight();
+  window.addEventListener("resize", syncTabbarHeight);
+
+  // --- Mobile status sheet ------------------------------------------------
+  // Phase 3: the compact phone header opens mode and account details in a
+  // bottom sheet instead of stacking status chips in the top bar.
+  const statusButton = document.getElementById("mobile-status-button");
+  const statusSheet = document.getElementById("status-sheet");
+  if (statusButton && statusSheet) {
+    const panel = statusSheet.querySelector("[data-status-panel]");
+    const closeButton = statusSheet.querySelector("[data-status-close]");
+    const closeStatus = (restoreFocus = true) => {
+      if (statusSheet.hidden) return;
+      statusSheet.hidden = true;
+      statusButton.setAttribute("aria-expanded", "false");
+      document.body.classList.remove("sheet-open");
+      document.removeEventListener("keydown", onStatusKeydown);
+      if (restoreFocus) statusButton.focus();
+    };
+    function onStatusKeydown(event) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeStatus();
+        return;
+      }
+      trapTab(statusSheet, event);
+    }
+    statusButton.addEventListener("click", () => {
+      statusSheet.hidden = false;
+      statusButton.setAttribute("aria-expanded", "true");
+      document.body.classList.add("sheet-open");
+      document.addEventListener("keydown", onStatusKeydown);
+      closeButton?.focus();
+    });
+    closeButton?.addEventListener("click", () => closeStatus());
+    statusSheet.addEventListener("click", (event) => {
+      if (panel && panel.contains(event.target)) return;
+      closeStatus();
+    });
+  }
+
+  // --- Slim safety banner --------------------------------------------------
+  // On phones each safety banner stays on one line with a More/Less control.
+  document.querySelectorAll(".safety-banner").forEach((banner) => {
+    const text = banner.querySelector(":scope > span");
+    if (!text) return;
+    text.classList.add("safety-banner__text");
+    if (banner.querySelector("[data-safety-toggle]")) return;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "safety-toggle";
+    button.dataset.safetyToggle = "";
+    button.setAttribute("aria-expanded", "false");
+    button.textContent = "More";
+    banner.append(button);
+  });
+  document.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const toggle = target.closest("[data-safety-toggle]");
+    if (!toggle) return;
+    const banner = toggle.closest(".safety-banner");
+    if (!banner) return;
+    const expanded = banner.classList.toggle("is-expanded");
+    toggle.setAttribute("aria-expanded", String(expanded));
+    toggle.textContent = expanded ? "Less" : "More";
+  });
+
+  // --- Sticky Buy/Sell bar and read-only ticket sheet ---------------------
+  // The ticket stays read-only. The bar opens the existing trade plan or
+  // signal card in a bottom sheet so a phone thumb can reach it.
+  const tradeBar = document.querySelector("[data-trade-bar]");
+  const orderSheet = document.getElementById("order-sheet");
+  const ticket = document.querySelector(".order-ticket");
+  if (tradeBar && orderSheet && ticket) {
+    const panel = orderSheet.querySelector("[data-order-panel]");
+    const slot = orderSheet.querySelector("[data-order-slot]");
+    const note = orderSheet.querySelector("[data-order-note]");
+    const sideButtons = [...orderSheet.querySelectorAll("[data-order-side]")];
+    const closeButton = orderSheet.querySelector("[data-order-close]");
+    let ticketHome = null;
+    let returnFocus = null;
+
+    const moveTicketIntoSheet = () => {
+      if (ticket.parentElement === slot) return;
+      ticketHome = { parent: ticket.parentElement, next: ticket.nextSibling };
+      ticket.classList.add("order-ticket--sheet");
+      slot.append(ticket);
+    };
+    const moveTicketHome = () => {
+      if (!ticketHome || ticket.parentElement !== slot) return;
+      ticketHome.parent.insertBefore(ticket, ticketHome.next);
+      ticket.classList.remove("order-ticket--sheet");
+      ticketHome = null;
+    };
+    const closeOrder = (restoreFocus = true) => {
+      if (orderSheet.hidden) return;
+      orderSheet.hidden = true;
+      document.body.classList.remove("sheet-open");
+      document.removeEventListener("keydown", onOrderKeydown);
+      moveTicketHome();
+      if (restoreFocus && returnFocus && typeof returnFocus.focus === "function") returnFocus.focus();
+      returnFocus = null;
+    };
+    function onOrderKeydown(event) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeOrder();
+        return;
+      }
+      trapTab(orderSheet, event);
+    }
+    const setSide = (side) => {
+      sideButtons.forEach((button) => {
+        button.setAttribute("aria-pressed", String(button.dataset.orderSide === side));
+      });
+      if (note) {
+        note.textContent = `Read-only ${side.toLowerCase()} side view. This sheet does not place an order. Manual entry stays on Positions & Execution.`;
       }
     };
-    syncTabbarHeight();
-    window.addEventListener("resize", syncTabbarHeight);
+    const openOrder = (side, origin) => {
+      returnFocus = origin || document.activeElement;
+      moveTicketIntoSheet();
+      setSide(side);
+      orderSheet.hidden = false;
+      document.body.classList.add("sheet-open");
+      document.addEventListener("keydown", onOrderKeydown);
+      closeButton?.focus();
+    };
+    const syncBar = () => {
+      const show = phone.matches;
+      tradeBar.hidden = !show;
+      document.body.classList.toggle("has-trade-bar", show);
+      if (!show) closeOrder(false);
+    };
+    tradeBar.addEventListener("click", (event) => {
+      const button = event.target instanceof Element ? event.target.closest("[data-trade-ticket]") : null;
+      if (!button) return;
+      openOrder(button.dataset.tradeTicket, button);
+    });
+    sideButtons.forEach((button) => button.addEventListener("click", () => setSide(button.dataset.orderSide)));
+    closeButton?.addEventListener("click", () => closeOrder());
+    orderSheet.addEventListener("click", (event) => {
+      if (panel && panel.contains(event.target)) return;
+      closeOrder();
+    });
+    if (phone.addEventListener) phone.addEventListener("change", syncBar);
+    else if (phone.addListener) phone.addListener(syncBar);
+    window.addEventListener("resize", syncBar);
+    syncBar();
   }
 })();

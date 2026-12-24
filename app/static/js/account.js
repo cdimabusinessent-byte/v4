@@ -5,7 +5,7 @@
     node.textContent = text;
     node.classList.add("is-visible");
     node.classList.toggle("is-error", Boolean(isError));
-    node.scrollIntoView({ block: "center", behavior: "smooth" });
+    node.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   };
   const reloadLater = () => window.setTimeout(() => window.location.reload(), 3000);
 

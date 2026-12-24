@@ -1049,7 +1049,9 @@ class TradingService:
         trade_symbol = str(open_trade.symbol or symbol or "").strip()
         # Fetch current price.
         try:
-            candles = await self.get_market_candles(trade_symbol, self.settings.effective_strategy_candle_interval, limit=2)
+            candles = await self.get_market_candles(
+                trade_symbol, self.settings.effective_strategy_candle_interval, limit=2, provider_aware=True
+            )
         except Exception as exc:
             return {"closed": False, "reason": f"Could not fetch price: {exc}"}
         if not candles:
@@ -1328,6 +1330,12 @@ class TradingService:
             or self.settings.trading_symbol
             or PUBLIC_FALLBACK_SYMBOL
         )
+        if provider != "mt5" and len(base) > 1 and base[-1] in "zZ":
+            # Brokers such as MT5 add a suffix to the pair name (EURUSDz).
+            # Public data providers use the plain pair name (EURUSD).
+            plain = base[:-1]
+            if plain.endswith(("USDT", "USDC", "USD", "EUR", "GBP", "JPY", "AUD", "NZD", "CAD", "CHF")):
+                base = plain
         if provider == "coinbase":
             return _to_coinbase_product_id(base)
         if provider == "kraken":

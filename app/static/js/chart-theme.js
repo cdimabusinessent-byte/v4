@@ -246,11 +246,13 @@
   }
 
   let currentHandle = null;
+  let chartObserver = null;
   function autoInit() {
     const container = document.getElementById("price-chart");
     const status = document.getElementById("price-chart-status");
     if (!container || !status) return;
     if (currentHandle && currentHandle.stop) { currentHandle.stop(); currentHandle = null; }
+    if (chartObserver) { chartObserver.disconnect(); chartObserver = null; }
     const symbol = container.getAttribute("data-symbol");
     const interval = container.getAttribute("data-interval") || null;
     const providerAware = container.getAttribute("data-provider-aware") === "true";
@@ -258,7 +260,18 @@
       setChartState(status, "empty", "No market data symbol configured for this account.");
       return;
     }
-    currentHandle = mount(container, status, { symbol: symbol, interval: interval, limit: 200, providerAware: providerAware });
+    setChartState(status, "loading", "Loading chart…");
+    const startMount = () => {
+      currentHandle = mount(container, status, { symbol: symbol, interval: interval, limit: 200, providerAware: providerAware });
+    };
+    // Phase 4: do not fetch candles or build the chart until it is near the viewport.
+    if (typeof IntersectionObserver === "undefined") { startMount(); return; }
+    chartObserver = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      if (chartObserver) { chartObserver.disconnect(); chartObserver = null; }
+      startMount();
+    }, { rootMargin: "200px 0px" });
+    chartObserver.observe(container);
   }
 
   // Accessible pair combobox: filters the listbox as the user types and works

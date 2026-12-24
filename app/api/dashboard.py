@@ -524,6 +524,7 @@ def build_dashboard_router(
         symbols: str = Query(..., min_length=1, max_length=500),
         interval: str | None = Query(default=None, max_length=10),
         limit: int = Query(default=12, ge=1, le=100),
+        provider_aware: bool = Query(default=False),
         _: None = Depends(operator_dependency),
         trading_service: TradingService = Depends(trading_dependency),
     ) -> dict[str, Any]:
@@ -531,14 +532,17 @@ def build_dashboard_router(
         chosen_interval = (interval or "").strip().lower() or settings.effective_strategy_candle_interval
         results: dict[str, list[dict[str, Any]]] = {}
         for symbol in [s.strip() for s in symbols.split(",") if s.strip()]:
-            cache_key = (symbol, chosen_interval, limit)
+            cache_key = (symbol, chosen_interval, limit, provider_aware)
             cached = _candle_cache_get(request.app.state, cache_key)
             if cached is not None:
                 results[symbol] = cached
                 continue
             try:
                 candles = await asyncio.wait_for(
-                    trading_service.get_market_candles(symbol, chosen_interval, limit),
+                    trading_service.get_market_candles(
+                        symbol, chosen_interval, limit,
+                        provider_aware=provider_aware,
+                    ),
                     timeout=8.0,
                 )
                 _candle_cache_set(request.app.state, cache_key, candles)

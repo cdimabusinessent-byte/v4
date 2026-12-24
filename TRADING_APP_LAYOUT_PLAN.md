@@ -1,6 +1,13 @@
 # Trading App Layout Plan — Memory File
 
-Status: Phase 0 and Phase 1 are done. Phase 2 (chart workspace) is next.
+Status: Phase 0, Phase 1, Phase 2, Phase 3, the page-level items and Phase 4 (polish) are done.
+
+Progress notes (2026-12-24):
+- Phase 1 gaps closed: desktop dock now has Positions, Orders, History, Alerts and Logs tabs; the top strip shows Equity and Day PnL (with the existing exposure, positions and incident counts).
+- Phase 2 done: Market Intelligence and Signal Dashboard now use the chart workspace (watchlist, chart, read-only trade plan or signal column). Market Intelligence moves Macro bias, Timeframes and Instruments into tabs. A shared `workspace.js` fills the watchlist from the existing batch candles endpoint on Command Center, Market Intelligence and Signal Dashboard. The batch endpoint accepts `provider_aware` so rows match the chart for fallback symbols. No auth, CSRF or API contract changed.
+- Phase 4 done: watchlist rows show loading, empty ("No data") and error ("Load failed" with Retry) states, with a live status line and an empty-filter message. The price chart loads only when it nears the viewport. Keyboard shortcuts: / focuses symbol search, ? opens the shortcut list (also in the account menu), G then C/M/T/S/L/R/P/O/A/B moves to that page. The command palette has shortcut and focus-search entries, combobox roles and focus return. Administration tabs and both dock tablists support arrow keys; the strategy drawer, status sheet and order sheet keep focus inside. Phone targets are 44 px for the new controls and smooth scrolling follows reduced-motion. No auth, CSRF or API contract changed.
+- Page-level items done: Paper Ledger is in the navigation under Trade management (desktop rail and mobile More sheet). Administration has four tabs: Pairs, Profiles, Risk and Integrations. Strategies has column sort and a side drawer for details. Portfolio & Risk has risk gauges at the top, exposure bars, a correlation matrix panel and VaR/ES evidence. Operations has an incident timeline with filters and search. No auth, CSRF or API contract changed.
+- Phase 3 done: on phones the top bar is one compact row (brand, active symbol and quote, status button). Mode and account details open in a Status sheet. The safety banner shows one line with a More/Less control. The ticket note moved into the Status sheet. Market Intelligence and Signal Dashboard get a sticky Buy/Sell bar that opens the read-only trade plan or signal card in a bottom sheet. The mobile toolbar reads Home, Markets, Trade, Positions, More; Risk moved into More. No order placement was added.
 Owner: coding agent.
 
 This report is the exact plan produced after reviewing the running app with browser screenshots at desktop (1440 px) and mobile (390 px). Follow it without regressing existing auth, CSRF, API, tests, or safety behavior.

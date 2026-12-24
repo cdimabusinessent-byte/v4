@@ -157,19 +157,33 @@
   loadFavorites();
 
   // Administration tabs
-  const adminTabs = document.querySelectorAll("[data-admin-tab]");
+  const adminTabs = [...document.querySelectorAll("[data-admin-tab]")];
   const adminPanels = document.querySelectorAll("[data-admin-panel]");
   if (adminTabs.length) {
-    const showPanel = (name) => {
+    const showPanel = (name, focus = false) => {
       adminPanels.forEach((p) => { p.hidden = p.getAttribute("data-admin-panel") !== name; });
       adminTabs.forEach((t) => {
         const active = t.getAttribute("data-admin-tab") === name;
         t.classList.toggle("is-active", active);
         t.setAttribute("aria-selected", active ? "true" : "false");
+        t.setAttribute("tabindex", active ? "0" : "-1");
+        if (active && focus) t.focus();
       });
     };
-    adminTabs.forEach((t) => t.addEventListener("click", () => showPanel(t.getAttribute("data-admin-tab"))));
-    showPanel("execution");
+    adminTabs.forEach((t, index) => {
+      t.addEventListener("click", () => showPanel(t.getAttribute("data-admin-tab")));
+      t.addEventListener("keydown", (event) => {
+        let next = null;
+        if (event.key === "ArrowRight") next = adminTabs[(index + 1) % adminTabs.length];
+        else if (event.key === "ArrowLeft") next = adminTabs[(index - 1 + adminTabs.length) % adminTabs.length];
+        else if (event.key === "Home") next = adminTabs[0];
+        else if (event.key === "End") next = adminTabs[adminTabs.length - 1];
+        if (!next) return;
+        event.preventDefault();
+        showPanel(next.getAttribute("data-admin-tab"), true);
+      });
+    });
+    showPanel(adminTabs[0].getAttribute("data-admin-tab"));
   }
 
   // Auto-load account details for the active profile on page open.

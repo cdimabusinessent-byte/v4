@@ -4,6 +4,8 @@
   <rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/>
   {%- elif id == 'market-intelligence' -%}
   <path d="M3 17.5 8 11l4 3.5 4.5-6.5L21 12"/><path d="M3 21h18"/>
+  {%- elif id == 'signal-dashboard' -%}
+  <path d="M13 3 5 13.5h5L10 21l8-10.5h-5L13 3Z"/>
   {%- elif id == 'strategies' -%}
   <path d="m12 3 8.5 4.5L12 12 3.5 7.5 12 3Z"/><path d="m3.5 12 8.5 4.5 8.5-4.5"/><path d="m3.5 16.5 8.5 4.5 8.5-4.5"/>
   {%- elif id == 'portfolio-risk' -%}
@@ -14,6 +16,8 @@
   <path d="M9.5 3h5"/><path d="M10 3v5.2L5.2 17a2.6 2.6 0 0 0 2.2 4h9.2a2.6 2.6 0 0 0 2.2-4L14 8.2V3"/><path d="M7.2 14.5h9.6"/>
   {%- elif id == 'operations' -%}
   <path d="M3 12h3.5l2.2-6 3.1 12 2.4-7.5 1.6 4h5.2"/>
+  {%- elif id == 'paper-ledger' -%}
+  <path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4Z"/><path d="M5 17a3 3 0 0 1 3-3h11"/><path d="M9 8h6"/><path d="M9 11h4"/>
   {%- elif id == 'administration' -%}
   <path d="M4 6h10"/><path d="M18 6h2"/><circle cx="16" cy="6" r="2"/><path d="M4 12h4"/><path d="M12 12h8"/><circle cx="10" cy="12" r="2"/><path d="M4 18h10"/><path d="M18 18h2"/><circle cx="16" cy="18" r="2"/>
   {%- else -%}
@@ -21,7 +25,7 @@
   {%- endif -%}
 </svg>
 {%- endmacro %}
-{%- set mobile_labels = {'command-center': 'Home', 'market-intelligence': 'Markets', 'strategies': 'Strategies', 'portfolio-risk': 'Risk', 'positions-execution': 'Positions', 'research-lab': 'Research', 'operations': 'Ops', 'administration': 'Admin'} %}
+{%- set mobile_labels = {'command-center': 'Home', 'market-intelligence': 'Markets', 'signal-dashboard': 'Trade', 'strategies': 'Strategies', 'portfolio-risk': 'Risk', 'positions-execution': 'Positions', 'research-lab': 'Research', 'operations': 'Ops', 'administration': 'Admin'} %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -54,6 +58,7 @@
   <script src="{{ static_url('js/workspace-picker.js') }}" defer></script>
   <script src="{{ static_url('js/shell.js') }}" defer></script>
   <script src="{{ static_url('js/shell-terminal.js') }}" defer></script>
+  <script src="{{ static_url('js/shortcuts.js') }}" defer></script>
   <script src="{{ static_url('js/mobile-screens.js') }}" defer></script>
   <script src="{{ static_url('js/mobile-ux.js') }}" defer></script>
   {% block head %}{% endblock %}
@@ -89,6 +94,19 @@
     </aside>
     <div class="app-body">
       <header class="topbar" aria-label="System status">
+        {% set mobile_symbol = dashboard_mt5_primary_symbol if (dashboard_mt5_primary_symbol is defined and dashboard_mt5_primary_symbol) else (selected_symbol if (selected_symbol is defined and selected_symbol) else '') %}
+        <a class="mobile-brand" href="/ui/command-center" aria-label="Beacon home">
+          <img class="brand-mark" src="/static/icons/beacon-mark.png" alt="" width="30" height="30">
+        </a>
+        <span class="mobile-quote" data-mobile-quote>
+          <b class="mobile-quote__symbol" data-mobile-quote-symbol>{{ mobile_symbol or settings.app_name }}</b>
+          {% if mobile_symbol %}<span class="mobile-quote__price" data-mobile-quote-price>—</span><span class="mobile-quote__change" data-mobile-quote-change>—</span>{% endif %}
+        </span>
+        <button class="mobile-status-button" id="mobile-status-button" type="button" aria-haspopup="dialog" aria-controls="status-sheet" aria-label="Open status and account">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10.3 21a2 2 0 0 0 3.4 0"/></svg>
+          {% set mobile_alert_count = ((operations_summary.critical_incidents|default(0)) + (operations_summary.failed_alerts|default(0))) if operations_summary is defined else 0 %}
+          {% if mobile_alert_count %}<span class="mobile-status-button__badge">{{ mobile_alert_count }}</span>{% endif %}
+        </button>
         <div class="topbar-status" data-recheck="status-badges">
           <span class="badge badge--{{ 'critical' if system_health.live_armed else 'info' }}">{{ system_health.environment }}</span>
           <span class="badge badge--{{ 'critical' if system_health.execution_mode == 'LIVE_ARMED' else 'healthy' }}">{{ system_health.execution_mode|replace('_', ' ') }}</span>
@@ -104,6 +122,10 @@
         </form>
         {% if portfolio_risk is defined and operations_summary is defined %}
         <div class="topbar-metrics" aria-label="Account metrics">
+          {% if account_metrics is defined %}
+          <div class="topbar-metric"><span>Equity</span><b>{{ account_metrics.equity|fmt_money }}</b></div>
+          <div class="topbar-metric"><span>Day PnL</span><b>{% if account_metrics.day_pnl is none %}—{% else %}{{ '%+.2f'|format(account_metrics.day_pnl) }}{% endif %}</b></div>
+          {% endif %}
           <div class="topbar-metric"><span>Exposure</span><b>{{ portfolio_risk.gross_open_notional|fmt_money }}</b></div>
           <div class="topbar-metric"><span>Positions</span><b>{{ portfolio_risk.open_managed_positions }}</b></div>
           <div class="topbar-metric"><span>Incidents</span><b>{{ operations_summary.open_incidents }}</b></div>
@@ -128,6 +150,7 @@
               <a class="account-menu__item" role="menuitem" href="/ui/billing">Plan &amp; usage</a>
               <a class="account-menu__item" role="menuitem" href="/ui/members">Members &amp; seats</a>
               <a class="account-menu__item" role="menuitem" href="/ui/account">Account, keys &amp; notices</a>
+              <button class="account-menu__item" type="button" role="menuitem" data-shortcuts-open>Keyboard shortcuts</button>
               <button class="account-menu__item" type="button" role="menuitem" id="sign-out-button">Sign out</button>
             </span>
           </span>
@@ -137,22 +160,43 @@
           </dialog>
         </div>
       </header>
+      <dialog id="shortcuts-dialog" class="dialog shortcuts-dialog" aria-labelledby="shortcuts-title">
+        <form method="dialog"><header class="panel-header"><h2 class="panel-title" id="shortcuts-title">Keyboard shortcuts</h2><button class="btn" value="close">Close</button></header></form>
+        <div class="panel-body stack">
+          <dl class="shortcut-list">
+            <div><dt><kbd>/</kbd></dt><dd>Focus symbol search</dd></div>
+            <div><dt><kbd>Ctrl</kbd> + <kbd>K</kbd></dt><dd>Open the command palette</dd></div>
+            <div><dt><kbd>?</kbd></dt><dd>Show this list</dd></div>
+            <div><dt><kbd>G</kbd> then <kbd>C</kbd></dt><dd>Command Center</dd></div>
+            <div><dt><kbd>G</kbd> then <kbd>M</kbd></dt><dd>Market Intelligence</dd></div>
+            <div><dt><kbd>G</kbd> then <kbd>T</kbd></dt><dd>Signal Dashboard</dd></div>
+            <div><dt><kbd>G</kbd> then <kbd>S</kbd></dt><dd>Strategies</dd></div>
+            <div><dt><kbd>G</kbd> then <kbd>L</kbd></dt><dd>Paper Ledger</dd></div>
+            <div><dt><kbd>G</kbd> then <kbd>R</kbd></dt><dd>Portfolio &amp; Risk</dd></div>
+            <div><dt><kbd>G</kbd> then <kbd>P</kbd></dt><dd>Positions &amp; Execution</dd></div>
+            <div><dt><kbd>G</kbd> then <kbd>O</kbd></dt><dd>Operations</dd></div>
+            <div><dt><kbd>G</kbd> then <kbd>A</kbd></dt><dd>Administration</dd></div>
+            <div><dt><kbd>G</kbd> then <kbd>B</kbd></dt><dd>Plan &amp; usage</dd></div>
+            <div><dt><kbd>Esc</kbd></dt><dd>Close a sheet, drawer or dialog</dd></div>
+          </dl>
+          <p class="muted">Shortcuts are off while you type in a field.</p>
+        </div>
+      </dialog>
       <div class="net-banner" id="net-banner" role="status" hidden><strong>No connection</strong><span>Live data is unavailable right now.</span><button class="btn btn--ghost btn--sm" type="button" data-net-retry>Retry</button></div>
       <div class="data-freshness" id="data-freshness" data-freshness role="status" hidden></div>
       <div class="session-banner" id="session-banner" role="alert" hidden><strong>Session expired</strong><span>Sign in again to continue.</span><a class="btn btn--primary btn--sm" href="/login" data-session-signin>Sign in</a></div>
       <div data-recheck="safety-banner">
       {% if system_health.live_armed %}
-      <div class="safety-banner safety-banner--critical" role="alert"><strong>LIVE EXECUTION ARMED</strong><span>Live orders may reach your broker. Check your account and limits first.</span></div>
+      <div class="safety-banner safety-banner--critical" role="alert"><strong>LIVE EXECUTION ARMED</strong><span class="safety-banner__text">Live orders may reach your broker. Check your account and limits first.</span><button class="safety-toggle" type="button" data-safety-toggle aria-expanded="false">More</button></div>
       {% elif system_health.emergency_halt %}
-      <div class="safety-banner safety-banner--warning" role="alert"><strong>ENTRY HALT ACTIVE</strong><span>New exposure is blocked; protective exits remain available.</span></div>
+      <div class="safety-banner safety-banner--warning" role="alert"><strong>ENTRY HALT ACTIVE</strong><span class="safety-banner__text">New exposure is blocked; protective exits remain available.</span><button class="safety-toggle" type="button" data-safety-toggle aria-expanded="false">More</button></div>
       {% elif system_health.critical_messages %}
-      <div class="safety-banner safety-banner--warning" role="status"><strong>ATTENTION</strong><span>{{ system_health.critical_messages[0] }}</span></div>
+      <div class="safety-banner safety-banner--warning" role="status"><strong>ATTENTION</strong><span class="safety-banner__text">{{ system_health.critical_messages[0] }}</span><button class="safety-toggle" type="button" data-safety-toggle aria-expanded="false">More</button></div>
       {% else %}
-      <div class="safety-banner safety-banner--safe" role="status"><strong>Paper mode</strong><span>Live trading is off.</span></div>
+      <div class="safety-banner safety-banner--safe" role="status"><strong>Paper mode</strong><span class="safety-banner__text">Live trading is off.</span><button class="safety-toggle" type="button" data-safety-toggle aria-expanded="false">More</button></div>
       {% endif %}
       </div>
       <main class="page" id="main-content" tabindex="-1">
-        <div class="mobile-restriction" role="note">Some controls need a desktop. High-impact controls stay on desktop so a mis-tap cannot place a trade.</div>
         {% block content %}{% endblock %}
         <div class="result-panel" id="global-result" role="status" aria-live="polite"></div>
       </main>
@@ -161,7 +205,10 @@
         <div class="shell-dock__bar" role="tablist" aria-label="Activity panels">
           <button class="shell-dock__tab" type="button" role="tab" data-shell-dock-tab="positions" aria-selected="false" aria-controls="shell-dock-positions">Positions <span class="shell-dock__count">{{ positions|length if positions is defined else 0 }}</span></button>
           <button class="shell-dock__tab" type="button" role="tab" data-shell-dock-tab="orders" aria-selected="false" aria-controls="shell-dock-orders">Orders <span class="shell-dock__count">{{ executions|length if executions is defined else 0 }}</span></button>
+          {% set closed_positions = positions|selectattr('stage', 'equalto', 'CLOSED')|list if positions is defined else [] %}
+          <button class="shell-dock__tab" type="button" role="tab" data-shell-dock-tab="history" aria-selected="false" aria-controls="shell-dock-history">History <span class="shell-dock__count">{{ closed_positions|length }}</span></button>
           <button class="shell-dock__tab" type="button" role="tab" data-shell-dock-tab="alerts" aria-selected="false" aria-controls="shell-dock-alerts">Alerts <span class="shell-dock__count">{{ command_center.attention_items|length if command_center is defined else 0 }}</span></button>
+          <button class="shell-dock__tab" type="button" role="tab" data-shell-dock-tab="logs" aria-selected="false" aria-controls="shell-dock-logs">Logs <span class="shell-dock__count">{{ incidents|length if incidents is defined else 0 }}</span></button>
           <button class="shell-dock__close" type="button" data-shell-dock-close aria-label="Close activity dock">×</button>
         </div>
         <div class="shell-dock__panel" id="shell-dock-positions" role="tabpanel" data-shell-dock-panel="positions" hidden>
@@ -170,19 +217,31 @@
         <div class="shell-dock__panel" id="shell-dock-orders" role="tabpanel" data-shell-dock-panel="orders" hidden>
           <div class="table-shell"><table class="data-table"><thead><tr><th>Time</th><th>Symbol</th><th>Side</th><th>Status</th></tr></thead><tbody>{% if executions is defined %}{% for item in executions[:6] %}<tr><td><time datetime="{{ item.created_at }}">{{ item.created_at[:19]|replace('T',' ') }}</time></td><td><strong>{{ item.symbol }}</strong></td><td>{{ item.side }}</td><td><span class="badge badge--{{ 'confirmed' if item.status in ['FILLED','SIMULATED'] else 'pending' }}">{{ item.status }}</span></td></tr>{% else %}<tr><td colspan="4" class="muted">No recent orders.</td></tr>{% endfor %}{% else %}<tr><td colspan="4" class="muted">No recent orders.</td></tr>{% endif %}</tbody></table></div>
         </div>
+        <div class="shell-dock__panel" id="shell-dock-history" role="tabpanel" data-shell-dock-panel="history" hidden>
+          <div class="table-shell"><table class="data-table"><thead><tr><th>Symbol</th><th>Stage</th><th>Entry</th><th>Remaining</th><th>Updated</th></tr></thead><tbody>{% for item in closed_positions[:6] %}<tr><td class="sticky-cell"><strong>{{ item.execution_symbol }}</strong></td><td><span class="badge">{{ item.stage }}</span></td><td class="number">{{ item.entry_price }}</td><td class="number">{{ item.remaining_quantity }}</td><td><time datetime="{{ item.updated_at }}">{{ item.updated_at[:19]|replace('T',' ') if item.updated_at else '—' }}</time></td></tr>{% else %}<tr><td colspan="5" class="muted">No closed positions yet.</td></tr>{% endfor %}</tbody></table></div>
+        </div>
         <div class="shell-dock__panel" id="shell-dock-alerts" role="tabpanel" data-shell-dock-panel="alerts" hidden>
           <div class="panel-body">{% if command_center is defined %}<ul class="attention-list">{% for item in command_center.attention_items[:6] %}<li class="attention-item" data-severity="{{ item.severity }}"><span class="badge badge--{{ 'critical' if item.severity in ['CRITICAL','ERROR'] else 'warning' if item.severity == 'WARNING' else 'info' }}">{{ item.severity }}</span><span>{{ item.message }}</span></li>{% else %}<li class="muted">No active alerts.</li>{% endfor %}</ul>{% else %}<p class="muted">No active alerts.</p>{% endif %}</div>
+        </div>
+        <div class="shell-dock__panel" id="shell-dock-logs" role="tabpanel" data-shell-dock-panel="logs" hidden>
+          <div class="table-shell"><table class="data-table"><thead><tr><th>Time</th><th>Severity</th><th>Message</th></tr></thead><tbody>{% if incidents is defined %}{% for item in incidents[:6] %}<tr><td><time datetime="{{ item.created_at }}">{{ item.created_at[:19]|replace('T',' ') }}</time></td><td><span class="badge badge--{{ 'critical' if item.severity in ['CRITICAL','ERROR'] else 'warning' if item.severity == 'WARNING' else 'info' }}">{{ item.severity }}</span></td><td>{{ item.message }}</td></tr>{% else %}<tr><td colspan="3" class="muted">No log entries yet.</td></tr>{% endfor %}{% else %}<tr><td colspan="3" class="muted">No log entries yet.</td></tr>{% endif %}</tbody></table></div>
         </div>
       </section>
       {% endblock %}
     </div>
   </div>
-  {% set more_pages = ['strategies', 'research-lab', 'operations', 'administration'] %}
+  {% set more_pages = ['portfolio-risk', 'strategies', 'paper-ledger', 'research-lab', 'operations', 'administration'] %}
+  {% if active_page in ['market-intelligence', 'signal-dashboard'] %}
+  <div class="trade-bar" data-trade-bar role="group" aria-label="Trade plan" hidden>
+    <button class="btn trade-bar__sell" type="button" data-trade-ticket="sell">Sell</button>
+    <button class="btn btn--primary trade-bar__buy" type="button" data-trade-ticket="buy">Buy</button>
+  </div>
+  {% endif %}
   <nav class="tabbar" aria-label="Mobile navigation">
     <a class="tab" href="/" {% if active_page == 'command-center' %}aria-current="page"{% endif %}>{{ nav_icon('command-center') }}<span>Home</span></a>
     <a class="tab" href="/ui/market-intelligence" {% if active_page == 'market-intelligence' %}aria-current="page"{% endif %}>{{ nav_icon('market-intelligence') }}<span>Markets</span></a>
+    <a class="tab" href="/ui/signal-dashboard" {% if active_page == 'signal-dashboard' %}aria-current="page"{% endif %}>{{ nav_icon('signal-dashboard') }}<span>Trade</span></a>
     <a class="tab" href="/ui/positions-execution" {% if active_page == 'positions-execution' %}aria-current="page"{% endif %}>{{ nav_icon('positions-execution') }}<span>Positions</span></a>
-    <a class="tab" href="/ui/portfolio-risk" {% if active_page == 'portfolio-risk' %}aria-current="page"{% endif %}>{{ nav_icon('portfolio-risk') }}<span>Risk</span></a>
     <button class="tab" type="button" id="more-tab" aria-haspopup="dialog" aria-controls="more-sheet" {% if active_page in more_pages %}aria-current="page"{% endif %}>{{ nav_icon('administration') }}<span>More</span></button>
   </nav>
   <div class="more-sheet" id="more-sheet" role="dialog" aria-modal="true" aria-labelledby="more-sheet-title" hidden>
@@ -212,6 +271,53 @@
         <button class="more-sheet-close" type="button" data-detail-close aria-label="Close details">×</button>
       </header>
       <div class="detail-sheet-body" id="detail-sheet-body"></div>
+    </div>
+  </div>
+  <div class="more-sheet status-sheet" id="status-sheet" role="dialog" aria-modal="true" aria-labelledby="status-sheet-title" hidden>
+    <div class="more-sheet-panel" data-status-panel>
+      <header class="more-sheet-head">
+        <h2 id="status-sheet-title">Status</h2>
+        <button class="more-sheet-close" type="button" data-status-close aria-label="Close status">×</button>
+      </header>
+      <div class="status-sheet-body">
+        <div class="topbar-status status-sheet__badges" data-recheck="status-badges" aria-label="System status">
+          <span class="badge badge--{{ 'critical' if system_health.live_armed else 'info' }}">{{ system_health.environment }}</span>
+          <span class="badge badge--{{ 'critical' if system_health.execution_mode == 'LIVE_ARMED' else 'healthy' }}">{{ system_health.execution_mode|replace('_', ' ') }}</span>
+          <span class="badge badge--{{ 'critical' if system_health.emergency_halt else 'healthy' }}">{{ 'Entry halted' if system_health.emergency_halt else 'Risk controls normal' }}</span>
+          {% if operations_summary is defined and operations_summary.critical_incidents %}<span class="badge badge--critical">{{ operations_summary.critical_incidents }} critical incident{% if operations_summary.critical_incidents != 1 %}s{% endif %}</span>{% endif %}
+          {% if operations_summary is defined and operations_summary.failed_alerts %}<span class="badge badge--critical">{{ operations_summary.failed_alerts }} failed alert{% if operations_summary.failed_alerts != 1 %}s{% endif %}</span>{% endif %}
+        </div>
+        <section class="status-sheet__account" aria-label="Account">
+          <h3>Account</h3>
+          <p class="status-sheet__who">{{ current_principal.display_name }} · {{ current_principal.email }} · {{ current_principal.role|replace('_', ' ') }}</p>
+          <div class="button-row">
+            <a class="btn btn--sm" href="/ui/billing">Plan &amp; usage</a>
+            <a class="btn btn--sm" href="/ui/members">Members &amp; seats</a>
+            <a class="btn btn--sm" href="/ui/account">Account, keys &amp; notices</a>
+          </div>
+          <div class="button-row">
+            <button class="btn btn--sm" type="button" data-theme-toggle>Toggle theme</button>
+            <button class="btn btn--sm btn--ghost" type="button" data-sign-out>Sign out</button>
+          </div>
+        </section>
+        <p class="status-sheet__note">Some controls need a desktop. High-impact controls stay on desktop so a mis-tap cannot place a trade.</p>
+      </div>
+    </div>
+  </div>
+  <div class="more-sheet order-sheet" id="order-sheet" role="dialog" aria-modal="true" aria-labelledby="order-sheet-title" hidden>
+    <div class="more-sheet-panel" data-order-panel>
+      <header class="more-sheet-head">
+        <h2 id="order-sheet-title">Trade ticket</h2>
+        <button class="more-sheet-close" type="button" data-order-close aria-label="Close trade ticket">×</button>
+      </header>
+      <div class="order-sheet-body">
+        <div class="order-side" role="group" aria-label="Plan side">
+          <button class="order-side__btn order-side__btn--buy" type="button" data-order-side="buy" aria-pressed="false">Buy</button>
+          <button class="order-side__btn order-side__btn--sell" type="button" data-order-side="sell" aria-pressed="false">Sell</button>
+        </div>
+        <p class="order-sheet__note" data-order-note>Read-only plan. This sheet does not place an order.</p>
+        <div class="order-sheet__slot" data-order-slot></div>
+      </div>
     </div>
   </div>
   <script src="{{ static_url('js/mobile-nav.js') }}" defer></script>

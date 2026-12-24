@@ -65,7 +65,7 @@
       tabs.forEach((tab) => tab.setAttribute("aria-selected", String(tab.dataset.shellDockTab === name)));
       panels.forEach((panel) => { panel.hidden = panel.dataset.shellDockPanel !== name; });
     };
-    tabs.forEach((tab) => {
+    tabs.forEach((tab, index) => {
       tab.addEventListener("click", () => {
         const name = tab.dataset.shellDockTab;
         if (dock.dataset.open === "true" && tab.getAttribute("aria-selected") === "true") {
@@ -73,6 +73,17 @@
         } else {
           open(name);
         }
+      });
+      tab.addEventListener("keydown", (event) => {
+        let next = null;
+        if (event.key === "ArrowRight") next = tabs[(index + 1) % tabs.length];
+        else if (event.key === "ArrowLeft") next = tabs[(index - 1 + tabs.length) % tabs.length];
+        else if (event.key === "Home") next = tabs[0];
+        else if (event.key === "End") next = tabs[tabs.length - 1];
+        if (!next) return;
+        event.preventDefault();
+        open(next.dataset.shellDockTab);
+        next.focus();
       });
     });
     const close = dock.querySelector("[data-shell-dock-close]");

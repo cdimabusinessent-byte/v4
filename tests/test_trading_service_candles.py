@@ -89,6 +89,9 @@ def test_provider_aware_maps_requested_pair_not_mt5_symbol():
 
     # The chart pair keeps its broker name on MT5.
     assert service._get_market_data_symbol_for_provider("mt5", "EURUSDz", True) == "EURUSDz"
+    # Other providers get the plain pair name without the broker suffix.
+    assert service._get_market_data_symbol_for_provider("kraken", "EURUSDz", True) == "EURUSD"
+    assert service._get_market_data_symbol_for_provider("coinbase", "EURUSDz", True) == "EUR-USD"
 
 
 def test_non_provider_aware_keeps_requested_name():

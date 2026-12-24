@@ -149,4 +149,148 @@
     cancel.addEventListener("click", () => resetForm());
   }
 
+  // --- Strategy table sort and side drawer -------------------------------
+  const strategyTable = document.getElementById("strategy-table");
+  if (strategyTable) {
+    const tbody = strategyTable.querySelector("tbody");
+    const sortButtons = [...strategyTable.querySelectorAll("th [data-sort-column]")];
+    let sortState = { column: null, direction: 1 };
+    const cellValue = (row, column, type) => {
+      const cell = row.children[column];
+      if (!cell) return null;
+      const raw = cell.textContent.trim();
+      if (type === "number") {
+        const match = raw.replace(/,/g, "").match(/-?\d+(\.\d+)?/);
+        return match ? Number(match[0]) : null;
+      }
+      return raw.toLowerCase();
+    };
+    const sortRows = (column, type, direction) => {
+      const rows = [...tbody.querySelectorAll("tr")].filter((row) => row.querySelector("td:not([colspan])"));
+      rows.sort((a, b) => {
+        const left = cellValue(a, column, type);
+        const right = cellValue(b, column, type);
+        if (left === null && right === null) return 0;
+        if (left === null) return 1;
+        if (right === null) return -1;
+        if (left < right) return -1 * direction;
+        if (left > right) return 1 * direction;
+        return 0;
+      });
+      rows.forEach((row) => tbody.appendChild(row));
+    };
+    sortButtons.forEach((button) => {
+      button.addEventListener("click", () => {
+        const column = Number(button.dataset.sortColumn);
+        const type = button.dataset.sortType || "text";
+        const direction = sortState.column === column ? -sortState.direction : (type === "number" ? -1 : 1);
+        sortState = { column, direction };
+        sortButtons.forEach((other) => {
+          const th = other.closest("th");
+          if (th) th.removeAttribute("aria-sort");
+        });
+        const th = button.closest("th");
+        if (th) th.setAttribute("aria-sort", direction === 1 ? "ascending" : "descending");
+        sortRows(column, type, direction);
+        if (window.BeaconTables && window.BeaconTables.refresh) window.BeaconTables.refresh();
+      });
+    });
+
+    const drawer = document.getElementById("strategy-drawer");
+    const drawerBody = document.getElementById("strategy-drawer-body");
+    const drawerTitle = document.getElementById("strategy-drawer-title");
+    let strategies = [];
+    try {
+      const data = document.getElementById("beacon-strategy-data");
+      strategies = data && data.textContent ? JSON.parse(data.textContent) : [];
+    } catch (error) {
+      strategies = [];
+    }
+    let lastFocus = null;
+    const closeDrawer = () => {
+      if (!drawer) return;
+      drawer.hidden = true;
+      if (lastFocus && typeof lastFocus.focus === "function") lastFocus.focus();
+    };
+    const fact = (label, value) => {
+      const wrap = document.createElement("div");
+      wrap.className = "side-drawer__fact";
+      const name = document.createElement("span");
+      name.textContent = label;
+      const text = document.createElement("strong");
+      text.textContent = value === null || value === undefined || value === "" ? "—" : String(value);
+      wrap.append(name, text);
+      return wrap;
+    };
+    const openDrawer = (id, trigger) => {
+      const item = strategies.find((entry) => entry.strategy_id === id);
+      if (!item || !drawer || !drawerBody) return;
+      const score = item.latest_scorecard || {};
+      lastFocus = trigger || null;
+      if (drawerTitle) drawerTitle.textContent = item.display_name || id;
+      drawerBody.replaceChildren();
+      if (item.hypothesis) {
+        const text = document.createElement("p");
+        text.textContent = item.hypothesis;
+        drawerBody.append(text);
+      }
+      const facts = document.createElement("div");
+      facts.className = "side-drawer__facts";
+      facts.append(
+        fact("Lifecycle", String(item.lifecycle_stage || "").replace(/_/g, " ")),
+        fact("Signals", item.enabled_for_signals ? "Enabled" : "Disabled"),
+        fact("Evidence", score.evaluation_stage || (score.status ? String(score.status).replace(/_/g, " ") : "—")),
+        fact("Sample", score.sample_size),
+        fact("Expectancy", score.expectancy),
+        fact("Drawdown", score.max_drawdown_pct === undefined || score.max_drawdown_pct === null ? "—" : `${score.max_drawdown_pct}%`),
+        fact("Portfolio impact", score.improves_portfolio === undefined || score.improves_portfolio === null ? "Not evaluated" : (score.improves_portfolio ? "Improves" : "Harms")),
+        fact("Timeframes", (item.supported_timeframes || []).join(", ") || "Not declared")
+      );
+      drawerBody.append(facts);
+      if (Array.isArray(item.suitable_regimes) && item.suitable_regimes.length) {
+        const regimes = document.createElement("p");
+        regimes.textContent = `Market conditions: ${item.suitable_regimes.join(", ")}.`;
+        drawerBody.append(regimes);
+      }
+      if (item.status_reason) {
+        const reason = document.createElement("p");
+        reason.textContent = item.status_reason;
+        drawerBody.append(reason);
+      }
+      const link = document.createElement("a");
+      link.className = "btn btn--primary btn--sm";
+      link.href = `/ui/strategies/${encodeURIComponent(id)}`;
+      link.textContent = "Open full page";
+      drawerBody.append(link);
+      drawer.hidden = false;
+      const closeButton = drawer.querySelector("[data-drawer-close]");
+      if (closeButton) closeButton.focus();
+    };
+    document.querySelectorAll("[data-strategy-open]").forEach((button) => {
+      button.addEventListener("click", () => openDrawer(button.dataset.strategyOpen, button));
+    });
+    if (drawer) {
+      drawer.querySelectorAll("[data-drawer-close]").forEach((node) => node.addEventListener("click", closeDrawer));
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && !drawer.hidden) closeDrawer();
+      });
+      // Keep keyboard focus inside the open drawer.
+      drawer.addEventListener("keydown", (event) => {
+        if (event.key !== "Tab") return;
+        const focusable = [...drawer.querySelectorAll("a, button, [tabindex]:not([tabindex='-1'])")]
+          .filter((node) => node.offsetParent !== null);
+        if (!focusable.length) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      });
+    }
+  }
+
 })();

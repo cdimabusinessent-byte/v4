@@ -9,6 +9,8 @@
   if (!page) return;
 
   const phone = window.matchMedia("(max-width: 767px)");
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const scrollBehavior = () => (reduceMotion.matches ? "auto" : "smooth");
   const IGNORE_TAGS = new Set(["SCRIPT", "STYLE", "TEMPLATE", "LINK", "NOSCRIPT"]);
   const SKIP = ".page-heading, .mobile-restriction, #global-result, .screen-tabs";
 
@@ -63,7 +65,7 @@
     });
     const button = groups[index].button;
     if (nav.scrollWidth > nav.clientWidth + 1) {
-      nav.scrollTo({ left: Math.max(0, button.offsetLeft - 18), behavior: "smooth" });
+      nav.scrollTo({ left: Math.max(0, button.offsetLeft - 18), behavior: scrollBehavior() });
     }
   }
 
@@ -75,7 +77,7 @@
     button.setAttribute("aria-pressed", "false");
     button.addEventListener("click", () => {
       select(index);
-      if (window.scrollY > 70) window.scrollTo({ top: 0, behavior: "smooth" });
+      if (window.scrollY > 70) window.scrollTo({ top: 0, behavior: scrollBehavior() });
     });
     nav.appendChild(button);
     group.button = button;

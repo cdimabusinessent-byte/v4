@@ -4,7 +4,6 @@
   // --- Account menu and sign-out (UI-5) -----------------------------------
   const menuButton = document.querySelector("#account-menu-button");
   const dropdown = document.querySelector("#account-menu-dropdown");
-  const signOut = document.querySelector("#sign-out-button");
 
   const closeMenu = () => {
     if (!dropdown || !menuButton) return;
@@ -27,9 +26,9 @@
     });
   }
 
-  if (signOut) {
-    signOut.addEventListener("click", async () => {
-      signOut.disabled = true;
+  document.querySelectorAll("#sign-out-button, [data-sign-out]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      button.disabled = true;
       try {
         await window.BeaconApi.request("/api/auth/logout", { method: "POST", write: true });
       } catch (_error) {
@@ -41,7 +40,7 @@
         window.location.assign("/login");
       }
     });
-  }
+  });
 
   // --- System health sheet (UI-5) -----------------------------------------
   const healthButton = document.querySelector("#system-health-button");

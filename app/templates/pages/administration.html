@@ -12,12 +12,13 @@
 </header>
 {% if not mt5_profile_encryption_ready %}<div class="config-warning" role="alert">Configure profile encryption outside the browser before storing credentials.</div>{% endif %}
 <div class="desktop-restricted">
-  <div class="button-row button-row--tabs" role="tablist" aria-label="Administration tabs">
-    <button class="btn btn--sm is-active" type="button" data-admin-tab="execution" role="tab" aria-selected="true">Execution</button>
-    <button class="btn btn--sm" type="button" data-admin-tab="profiles" role="tab" aria-selected="false">MT5 profiles</button>
-    <button class="btn btn--sm" type="button" data-admin-tab="ai" role="tab" aria-selected="false">AI news bias</button>
+  <div class="button-row button-row--tabs" role="tablist" aria-label="Administration tabs" aria-orientation="horizontal">
+    <button class="btn btn--sm is-active" type="button" id="admin-tab-pairs" data-admin-tab="pairs" role="tab" aria-selected="true" aria-controls="admin-panel-pairs">Pairs</button>
+    <button class="btn btn--sm" type="button" id="admin-tab-profiles" data-admin-tab="profiles" role="tab" aria-selected="false" aria-controls="admin-panel-profiles">Profiles</button>
+    <button class="btn btn--sm" type="button" id="admin-tab-risk" data-admin-tab="risk" role="tab" aria-selected="false" aria-controls="admin-panel-risk">Risk</button>
+    <button class="btn btn--sm" type="button" id="admin-tab-integrations" data-admin-tab="integrations" role="tab" aria-selected="false" aria-controls="admin-panel-integrations">Integrations</button>
   </div>
-  <section class="panel" data-admin-panel="execution">
+  <section class="panel" id="admin-panel-pairs" data-admin-panel="pairs" role="tabpanel" aria-labelledby="admin-tab-pairs">
     <header class="panel-header"><div><h2 class="panel-title">Execution pair permissions</h2></div></header>
     <div class="panel-body stack">
       <div class="button-row">
@@ -41,7 +42,7 @@
       <div class="result-panel" id="pairs-result" role="status"></div>
     </div>
   </section>
-  <div data-admin-panel="profiles" hidden>
+  <div id="admin-panel-profiles" data-admin-panel="profiles" role="tabpanel" aria-labelledby="admin-tab-profiles" hidden>
   <p class="muted">An MT5 profile connects to your broker to read market data and run signal previews. It does not place trades unless your plan includes live broker execution.</p>
   {% if profiles_locked %}{{ locked_panel("A second MT5 profile", "Connect one more broker account. Your current profile keeps working on this plan.", ['TRADER','DESK','ENTERPRISE'], plan_names) }}{% endif %}
   <section class="workspace-grid">
@@ -59,7 +60,26 @@
   <section class="panel"><header class="panel-header"><div><h2 class="panel-title">MT5 account status</h2><div class="panel-subtitle">Live balance, equity and connection state for the active profile. Refreshes on test.</div></div></header><div class="panel-body"><div class="result-panel is-visible" id="account-status-result" role="status">No active profile tested yet. Click Test on a saved profile to load account details.</div></div></section>
   <section class="panel"><header class="panel-header"><div><h2 class="panel-title">Saved profiles</h2></div></header><div class="table-shell"><table class="data-table"><thead><tr><th>Label</th><th>Login</th><th>Server</th><th>Symbols</th><th>Status</th><th>Validation</th><th>Actions</th></tr></thead><tbody>{% for item in mt5_profiles %}<tr><td><strong>{{ item.label }}</strong></td><td class="mono">{{ item.login }}</td><td>{{ item.server }}</td><td>{{ item.symbols|join(', ') }}</td><td><span class="badge badge--{{ 'active' if item.is_active else 'info' }}">{{ 'Active' if item.is_active else 'Inactive' }}</span></td><td>{{ 'Passed' if item.last_connection_ok else item.last_connection_error or 'Not tested' }}</td><td><div class="button-row"><button class="btn" type="button" data-profile-test="{{ item.id }}" {% if item.is_active %}data-profile-active="true"{% endif %}>Test</button><button class="btn" type="button" data-profile-activate="{{ item.id }}" {% if item.is_active %}disabled{% endif %}>Activate</button><button class="btn btn--danger" type="button" data-profile-delete="{{ item.id }}" {% if item.is_active %}disabled{% endif %}>Delete</button></div><div class="button-row button-row--stacked"><select data-signal-engine="{{ item.id }}"><option value="v2" {% if item.signal_engine_key == 'v2' %}selected{% endif %}>v2</option><option value="rsi" {% if item.signal_engine_key == 'rsi' %}selected{% endif %}>RSI</option><option value="ema" {% if item.signal_engine_key == 'ema' %}selected{% endif %}>EMA</option><option value="beacon_v3" {% if item.signal_engine_key == 'beacon_v3' %}selected{% endif %}>Beacon v3</option></select><select data-strategy-mode="{{ item.id }}"><option value="all" {% if item.strategy_execution_mode == 'all' %}selected{% endif %}>All 11 strategies</option><option value="single" {% if item.strategy_execution_mode == 'single' %}selected{% endif %}>Single strategy (signal engine)</option></select><select data-single-strategy="{{ item.id }}"><option value="" {% if not item.single_strategy_name %}selected{% endif %}>First active</option>{% for name in strategy_catalog_names %}<option value="{{ name }}" {% if item.single_strategy_name == name %}selected{% endif %}>{{ name }}</option>{% endfor %}</select><button class="btn btn--sm" type="button" data-signal-save="{{ item.id }}">Save engine</button><button class="btn btn--sm" type="button" data-signal-rollback="{{ item.id }}" {% if not item.previous_signal_engine_key and not item.previous_strategy_execution_mode %}disabled{% endif %}>Rollback</button></div></td></tr>{% else %}{{ empty_state(7, 'No MT5 profiles yet.', 'Add a profile above to start.', 'default') }}{% endfor %}</tbody></table></div></section>
   </div>
-  <section class="panel" data-admin-panel="ai" hidden>
+  <section class="panel" id="admin-panel-risk" data-admin-panel="risk" role="tabpanel" aria-labelledby="admin-tab-risk" hidden>
+    <header class="panel-header"><div><h2 class="panel-title">Risk limits</h2><div class="panel-subtitle">Read-only limits from the server. Risk changes stay on desktop.</div></div></header>
+    <div class="panel-body stack">
+      <section class="risk-limit-grid" aria-label="Configured risk limits">
+        <article class="risk-limit"><span class="muted">Daily loss</span><strong>{{ portfolio_risk.daily_loss_limit_pct }}%</strong></article>
+        <article class="risk-limit"><span class="muted">Weekly loss</span><strong>{{ portfolio_risk.weekly_loss_limit_pct }}%</strong></article>
+        <article class="risk-limit"><span class="muted">Total drawdown</span><strong>{{ portfolio_risk.drawdown_limit_pct }}%</strong></article>
+        <article class="risk-limit"><span class="muted">Losses in a row</span><strong>{{ portfolio_risk.consecutive_loss_limit }}</strong></article>
+        <article class="risk-limit"><span class="muted">Correlation cap</span><strong>{{ portfolio_risk.correlation_cap }}</strong></article>
+        <article class="risk-limit"><span class="muted">Value at risk limit</span><strong>{{ portfolio_risk.var_limit_pct }}%</strong></article>
+        <article class="risk-limit"><span class="muted">Worst-case loss estimate</span><strong>{{ portfolio_risk.es_limit_pct }}%</strong></article>
+        <article class="risk-limit"><span class="muted">Added risk limit</span><strong>{{ portfolio_risk.marginal_var_limit_pct }}%</strong></article>
+      </section>
+      <div class="button-row">
+        <a class="btn btn--sm" href="/ui/portfolio-risk">Portfolio &amp; Risk</a>
+        <a class="btn btn--sm" href="/ui/trading-settings">Trade management</a>
+      </div>
+    </div>
+  </section>
+  <section class="panel" id="admin-panel-integrations" data-admin-panel="integrations" role="tabpanel" aria-labelledby="admin-tab-integrations" hidden>
     <header class="panel-header"><div><h2 class="panel-title">AI news bias (your own key)</h2><div class="panel-subtitle">Enter your AI API key, model, and URL. Test the connection, then save. Enable or disable news bias at any time.</div></div></header>
     <div class="panel-body">
       {% if ai_locked %}{{ locked_panel("AI news bias", "Use your own AI key for news bias.", ['PAPER','TRADER','DESK','ENTERPRISE'], plan_names) }}
@@ -73,6 +93,10 @@
       <div class="button-row"><button class="btn" id="ai-test" type="button">Test connection</button><button class="btn btn--primary" id="ai-save" type="button">Save</button><button class="btn" id="ai-refresh" type="button">Refresh news bias</button></div>
       <div class="result-panel is-visible" id="ai-result" role="status">No AI credentials configured. Enter your API key, model, and URL above, then save.</div>
       {% endif %}
+      <div class="button-row">
+        <a class="btn btn--sm" href="/ui/account">API keys &amp; notices</a>
+        <a class="btn btn--sm" href="/ui/billing">Plan &amp; usage</a>
+      </div>
     </div>
   </section>
 </div>

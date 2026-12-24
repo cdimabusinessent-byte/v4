@@ -28,6 +28,8 @@
       }
     } catch (e) { /* ignore malformed symbol data */ }
     cmds.push({ label: "Toggle theme", hint: "Light / dark", action: "toggle-theme" });
+    cmds.push({ label: "Keyboard shortcuts", hint: "?", action: "open-shortcuts" });
+    cmds.push({ label: "Focus symbol search", hint: "/", action: "focus-search" });
     cmds.push({ label: "Sign out", hint: "End session", action: "sign-out" });
     cachedCommands = cmds;
     return cmds;
@@ -38,6 +40,7 @@
   let list = null;
   let activeIndex = 0;
   let filtered = [];
+  let lastFocus = null;
 
   function ensureDom() {
     if (overlay) return;
@@ -46,8 +49,8 @@
     overlay.hidden = true;
     overlay.innerHTML =
       '<div class="command-palette__dialog" role="dialog" aria-modal="true" aria-label="Command palette">' +
-      '<input class="command-palette__input" type="text" placeholder="Type a command or page…" autocomplete="off" />' +
-      '<ul class="command-palette__list"></ul>' +
+      '<input class="command-palette__input" type="text" role="combobox" aria-expanded="true" aria-controls="command-palette-list" aria-autocomplete="list" aria-label="Type a command or page" placeholder="Type a command or page…" autocomplete="off" />' +
+      '<ul class="command-palette__list" id="command-palette-list" role="listbox"></ul>' +
       '</div>';
     document.body.appendChild(overlay);
     input = overlay.querySelector(".command-palette__input");
@@ -67,6 +70,7 @@
 
   function open() {
     ensureDom();
+    lastFocus = document.activeElement;
     overlay.hidden = false;
     input.value = "";
     activeIndex = 0;
@@ -75,7 +79,10 @@
   }
 
   function close() {
-    if (overlay) overlay.hidden = true;
+    if (!overlay || overlay.hidden) return;
+    overlay.hidden = true;
+    if (lastFocus && typeof lastFocus.focus === "function") lastFocus.focus();
+    lastFocus = null;
   }
 
   function runActive() {
@@ -86,6 +93,14 @@
     if (cmd.action === "toggle-theme") {
       const btn = document.getElementById("theme-toggle");
       if (btn) btn.click();
+      return;
+    }
+    if (cmd.action === "open-shortcuts") {
+      if (window.BeaconShortcuts) window.BeaconShortcuts.open();
+      return;
+    }
+    if (cmd.action === "focus-search") {
+      if (window.BeaconShortcuts && window.BeaconShortcuts.focusSearch) window.BeaconShortcuts.focusSearch();
       return;
     }
     if (cmd.action === "sign-out") {
@@ -119,7 +134,11 @@
     }
     filtered.forEach(function (cmd, i) {
       const li = document.createElement("li");
-      li.className = "command-palette__item" + (i === activeIndex ? " is-active" : "");
+      const active = i === activeIndex;
+      li.className = "command-palette__item" + (active ? " is-active" : "");
+      li.id = "command-palette-item-" + i;
+      li.setAttribute("role", "option");
+      li.setAttribute("aria-selected", active ? "true" : "false");
       li.innerHTML =
         '<span class="command-palette__item-label"></span>' +
         '<span class="command-palette__item-hint"></span>';
@@ -129,6 +148,8 @@
       li.addEventListener("mouseenter", function () { activeIndex = i; paint(); });
       list.appendChild(li);
     });
+    if (input && filtered.length) input.setAttribute("aria-activedescendant", "command-palette-item-" + activeIndex);
+    else if (input) input.removeAttribute("aria-activedescendant");
   }
 
   document.addEventListener("keydown", function (e) {
