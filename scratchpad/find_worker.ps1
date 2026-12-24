@@ -1,1 +1,0 @@
-Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Select-Object ProcessId, CommandLine | Where-Object { $_.CommandLine -match 'mt5_worker' }
