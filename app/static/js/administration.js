@@ -12,6 +12,21 @@
     volume_lots: Number(document.querySelector("#profile-volume").value),
     set_active: false,
   });
+  const formatAccount = (response) => {
+    if (!response || response.ok === false) {
+      return `Connection failed: ${response?.error || "unknown error"}`;
+    }
+    const a = response.account || {};
+    const parts = [];
+    if (a.login != null) parts.push(`Login ${a.login}`);
+    if (a.server) parts.push(`on ${a.server}`);
+    if (a.balance != null) parts.push(`Balance ${Number(a.balance).toFixed(2)}`);
+    if (a.equity != null) parts.push(`Equity ${Number(a.equity).toFixed(2)}`);
+    if (a.trade_mode_label || a.trade_mode != null) parts.push(`Trade mode ${a.trade_mode_label || a.trade_mode}`);
+    if (response.active_positions != null) parts.push(`Active positions ${response.active_positions}`);
+    if (Array.isArray(response.symbols) && response.symbols.length) parts.push(`${response.symbols.length} symbols`);
+    return (response.ok === false ? "Connection failed" : "Connection OK") + (parts.length ? " — " + parts.join(", ") : "");
+  };
   const call = async (path, options, success) => {
     if (!result) return;
     result.textContent = "Working…";
@@ -19,7 +34,9 @@
     result.classList.remove("is-error");
     try {
       const response = await window.BeaconApi.request(path, { ...options, write: true });
-      result.textContent = success(response);
+      const message = typeof success === "function" ? success(response) : success;
+      result.textContent = message || formatAccount(response);
+      if (response && response.ok === false) result.classList.add("is-error");
       return response;
     } catch (error) {
       result.classList.add("is-visible", "is-error");
@@ -41,13 +58,13 @@
       if (primary) primary.value = response.symbols[0];
       if (symbols) symbols.value = response.symbols.join(", ");
     }
-    return response.message || "Connection test completed.";
+    return formatAccount(response);
   }));
   document.querySelector("#profile-save")?.addEventListener("click", async () => {
     const response = await call("/api/mt5/profiles", { method: "POST", body: payload() }, (data) => `Profile ${data.item.label} saved without activation.`);
     if (response) reloadAfterMessage();
   });
-  document.querySelectorAll("[data-profile-test]").forEach((button) => button.addEventListener("click", () => call(`/api/mt5/profiles/${button.dataset.profileTest}/test`, { method: "POST", body: {} }, () => "Saved profile connection test completed.")));
+  document.querySelectorAll("[data-profile-test]").forEach((button) => button.addEventListener("click", () => call(`/api/mt5/profiles/${button.dataset.profileTest}/test`, { method: "POST", body: {} }, (response) => formatAccount(response))));
   document.querySelectorAll("[data-profile-activate]").forEach((button) => button.addEventListener("click", async () => {
     const approved = await window.BeaconConfirm({ heading: "Activate runtime profile", detail: "This changes the runtime data/execution profile. It does not arm live trading.", phrase: "ACTIVATE" });
     if (!approved) return;
@@ -58,11 +75,12 @@
     const id = button.dataset.signalSave;
     const engine = document.querySelector(`[data-signal-engine="${id}"]`)?.value;
     const mode = document.querySelector(`[data-strategy-mode="${id}"]`)?.value;
+    const singleStrategy = document.querySelector(`[data-single-strategy="${id}"]`)?.value;
     if (engine && engine !== "v2") {
       const approved = await window.BeaconConfirm({ heading: "Switch signal engine", detail: "Switching to a non-default engine on an active profile needs confirmation. Backtest it first.", phrase: "SWITCH" });
       if (!approved) return;
     }
-    const response = await call(`/api/mt5/profiles/${id}/signal-settings`, { method: "POST", body: { signal_engine_key: engine, strategy_execution_mode: mode, confirmed: true } }, () => "Signal settings saved. They apply on the next worker poll.");
+    const response = await call(`/api/mt5/profiles/${id}/signal-settings`, { method: "POST", body: { signal_engine_key: engine, strategy_execution_mode: mode, single_strategy_name: singleStrategy, confirmed: true } }, () => "Signal settings saved. They apply on the next worker poll.");
     if (response) reloadAfterMessage();
   }));
   document.querySelectorAll("[data-signal-rollback]").forEach((button) => button.addEventListener("click", async () => {
@@ -137,4 +155,37 @@
     });
   });
   loadFavorites();
+
+  // Administration tabs
+  const adminTabs = document.querySelectorAll("[data-admin-tab]");
+  const adminPanels = document.querySelectorAll("[data-admin-panel]");
+  if (adminTabs.length) {
+    const showPanel = (name) => {
+      adminPanels.forEach((p) => { p.hidden = p.getAttribute("data-admin-panel") !== name; });
+      adminTabs.forEach((t) => {
+        const active = t.getAttribute("data-admin-tab") === name;
+        t.classList.toggle("is-active", active);
+        t.setAttribute("aria-selected", active ? "true" : "false");
+      });
+    };
+    adminTabs.forEach((t) => t.addEventListener("click", () => showPanel(t.getAttribute("data-admin-tab"))));
+    showPanel("execution");
+  }
+
+  // Auto-load account details for the active profile on page open.
+  const statusResult = document.querySelector("#account-status-result");
+  const activeBtn = document.querySelector("[data-profile-active='true']");
+  if (statusResult && activeBtn) {
+    (async () => {
+      statusResult.innerHTML = '<span class="skeleton skeleton--text" aria-hidden="true"></span>';
+      try {
+        const response = await window.BeaconApi.request(`/api/mt5/profiles/${activeBtn.dataset.profileTest}/test`, { method: "POST", body: {} });
+        statusResult.textContent = formatAccount(response);
+        if (response && response.ok === false) statusResult.classList.add("is-error");
+      } catch (error) {
+        statusResult.classList.add("is-error");
+        statusResult.textContent = error.message;
+      }
+    })();
+  }
 })();

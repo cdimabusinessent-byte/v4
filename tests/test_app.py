@@ -573,7 +573,7 @@ def test_dashboard_and_run_endpoint() -> None:
             assert "Beacon" in dashboard_response.text
             assert "Run Strategy Now" in dashboard_response.text
             assert "next-check-label" in dashboard_response.text
-            assert "void refreshStatus();" in dashboard_response.text
+            assert "void refreshStatus();" not in dashboard_response.text
 
             # The MT5 profile intake form lives on Administration now.
             # The command center only links to it and shows the symbol.

@@ -247,3 +247,21 @@ def test_paper_ledger_never_calls_a_broker_client(monkeypatch):
     finally:
         db.close()
         engine.dispose()
+
+
+def test_reset_account_restores_balance_and_replaces_entries(db):
+    _tenant(db, "paper-reset")
+    config = _config(db, "paper-reset", "Reset me")
+    service = PaperLedgerService()
+    scope = _scope("paper-reset")
+    account = service.create_account(db, scope, strategy_config_id=config.id, initial_balance=1000.0)
+    service.post_entry(db, scope, account["id"], kind="ADJUSTMENT", amount=50.0, note="boost")
+    assert service.get_account(db, scope, account["id"]).balance == pytest.approx(1050.0)
+
+    reset = service.reset_account(db, scope, account["id"], initial_balance=2000.0)
+    assert reset["balance"] == 2000.0
+    assert reset["initial_balance"] == 2000.0
+    entries = service.list_entries(db, scope, account["id"])
+    assert len(entries) == 1
+    assert entries[0]["kind"] == "DEPOSIT"
+    assert entries[0]["amount"] == 2000.0

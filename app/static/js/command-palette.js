@@ -1,14 +1,35 @@
 (function () {
   "use strict";
 
+  let cachedCommands = null;
   function buildCommands() {
+    if (cachedCommands) return cachedCommands;
     const cmds = [];
-    const nav = (window.BEACON_NAV && Array.isArray(window.BEACON_NAV)) ? window.BEACON_NAV : [];
+    let nav = (window.BEACON_NAV && Array.isArray(window.BEACON_NAV)) ? window.BEACON_NAV : [];
+    if (!nav.length) {
+      try {
+        const el = document.getElementById("beacon-nav-data");
+        if (el && el.textContent) nav = JSON.parse(el.textContent);
+        if (!Array.isArray(nav)) nav = [];
+      } catch (e) { nav = []; }
+    }
     nav.forEach(function (item) {
       cmds.push({ label: item.label, hint: item.href, href: item.href, id: item.id });
     });
+    // Symbol quick actions from the current symbol list.
+    try {
+      const symEl = document.getElementById("beacon-symbol-data");
+      const symbols = symEl && symEl.textContent ? JSON.parse(symEl.textContent) : [];
+      if (Array.isArray(symbols)) {
+        symbols.forEach(function (sym) {
+          cmds.push({ label: "Chart: " + sym, hint: "Open on Market Intelligence", href: "/ui/market-intelligence?symbol=" + encodeURIComponent(sym), id: "symbol-chart" });
+          cmds.push({ label: "Signal: " + sym, hint: "Open on Signal Dashboard", href: "/ui/signal-dashboard?symbol=" + encodeURIComponent(sym), id: "symbol-signal" });
+        });
+      }
+    } catch (e) { /* ignore malformed symbol data */ }
     cmds.push({ label: "Toggle theme", hint: "Light / dark", action: "toggle-theme" });
     cmds.push({ label: "Sign out", hint: "End session", action: "sign-out" });
+    cachedCommands = cmds;
     return cmds;
   }
 

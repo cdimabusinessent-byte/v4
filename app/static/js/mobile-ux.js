@@ -1,0 +1,297 @@
+(() => {
+  "use strict";
+
+  // Phone-only interactions:
+  // 1. Table rows (and watchlist cards) open their labelled values in a
+  //    bottom sheet instead of forcing sideways scrolling.
+  // 2. A watchlist table becomes a swipeable card carousel.
+  // 3. Any element marked data-sticky-actions stays within thumb reach.
+  const phone = window.matchMedia("(max-width: 767px)");
+
+  // --- Bottom-sheet details ------------------------------------------------
+  const sheet = document.getElementById("detail-sheet");
+  const sheetBody = document.getElementById("detail-sheet-body");
+  const sheetTitle = document.getElementById("detail-sheet-title");
+  const sheetPanel = sheet ? sheet.querySelector("[data-detail-panel]") : null;
+  const sheetClose = sheet ? sheet.querySelector("[data-detail-close]") : null;
+  let returnFocusTo = null;
+
+  function closeDetails() {
+    if (!sheet || sheet.hidden) return;
+    sheet.hidden = true;
+    document.body.classList.remove("sheet-open");
+    document.removeEventListener("keydown", onSheetKeydown);
+    if (returnFocusTo && typeof returnFocusTo.focus === "function") returnFocusTo.focus();
+    returnFocusTo = null;
+  }
+
+  function onSheetKeydown(event) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeDetails();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const focusable = [...sheet.querySelectorAll("a, button, [tabindex]:not([tabindex='-1'])")]
+      .filter((node) => node.offsetParent !== null);
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  function openDetails(title, rows) {
+    if (!sheet || !sheetBody) return;
+    returnFocusTo = document.activeElement;
+    if (sheetTitle) sheetTitle.textContent = title || "Details";
+    sheetBody.replaceChildren();
+    if (!rows.length) {
+      const empty = document.createElement("p");
+      empty.className = "muted";
+      empty.textContent = "No details to show.";
+      sheetBody.append(empty);
+    } else {
+      const list = document.createElement("dl");
+      list.className = "detail-list";
+      rows.forEach(([label, value]) => {
+        const term = document.createElement("dt");
+        term.textContent = label;
+        const detail = document.createElement("dd");
+        detail.textContent = value;
+        list.append(term, detail);
+      });
+      sheetBody.append(list);
+    }
+    sheet.hidden = false;
+    document.body.classList.add("sheet-open");
+    document.addEventListener("keydown", onSheetKeydown);
+    if (sheetClose) sheetClose.focus();
+  }
+
+  if (sheet) {
+    sheetClose?.addEventListener("click", () => closeDetails());
+    sheet.addEventListener("click", (event) => {
+      if (sheetPanel && sheetPanel.contains(event.target)) return;
+      closeDetails();
+    });
+  }
+
+  function rowDetails(row) {
+    return [...row.querySelectorAll("td[data-label]")]
+      .filter((cell) => !cell.classList.contains("empty-state"))
+      .map((cell) => [cell.getAttribute("data-label"), cell.textContent.replace(/\s+/g, " ").trim() || "—"])
+      .filter(([label]) => Boolean(label));
+  }
+
+  function rowTitle(row, rows) {
+    const first = row.querySelector("td");
+    const strong = first ? first.querySelector("strong") : null;
+    const firstText = (strong ? strong.textContent : first ? first.textContent : "").replace(/\s+/g, " ").trim();
+    if (firstText && firstText.length <= 60) return firstText;
+    return rows.length ? rows[0][0] + " details" : "Details";
+  }
+
+  // Tapping a labelled table row on a phone opens the details sheet. Links,
+  // buttons and form fields inside a row keep their own behaviour.
+  document.addEventListener("click", (event) => {
+    if (!phone.matches || !sheet) return;
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest("a, button, input, select, textarea, label, [data-detail-card]")) return;
+    const row = target.closest("table.data-table tbody tr");
+    if (!row || row.hidden) return;
+    const rows = rowDetails(row);
+    if (!rows.length) return;
+    openDetails(rowTitle(row, rows), rows);
+  });
+
+  // --- Swipeable watchlist ------------------------------------------------
+  function makeButton(className, text, label) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = className;
+    if (text) button.textContent = text;
+    if (label) button.setAttribute("aria-label", label);
+    return button;
+  }
+
+  function buildWatchCard(row) {
+    const cells = [...row.querySelectorAll("td")];
+    const symbolCell = cells[0];
+    const symbol = symbolCell ? symbolCell.textContent.replace(/\s+/g, " ").trim() : "";
+    if (!symbol) return null;
+    const card = document.createElement("article");
+    card.className = "watch-card";
+    card.setAttribute("aria-label", symbol);
+
+    const head = document.createElement("header");
+    head.className = "watch-card__head";
+    const name = document.createElement("strong");
+    name.textContent = symbol;
+    head.append(name);
+    const badge = cells[1] ? cells[1].querySelector(".badge") : null;
+    if (badge) head.append(badge.cloneNode(true));
+    card.append(head);
+
+    const labelled = cells
+      .filter((cell) => cell !== symbolCell && cell.getAttribute("data-label"))
+      .map((cell) => ({ label: cell.getAttribute("data-label"), value: cell.textContent.replace(/\s+/g, " ").trim() || "—" }));
+    const preferred = labelled.filter((item) => /price|regime|confidence/i.test(item.label));
+    const facts = preferred.length ? preferred : labelled.slice(0, 3);
+    if (facts.length) {
+      const list = document.createElement("dl");
+      list.className = "watch-card__facts";
+      facts.forEach((item) => {
+        const term = document.createElement("dt");
+        term.textContent = item.label;
+        const value = document.createElement("dd");
+        value.textContent = item.value;
+        list.append(term, value);
+      });
+      card.append(list);
+    }
+
+    const actions = document.createElement("div");
+    actions.className = "watch-card__actions";
+    const details = makeButton("btn btn--sm", "Details", "Show details for " + symbol);
+    details.setAttribute("data-detail-card", symbol);
+    details.addEventListener("click", () => {
+      const rows = rowDetails(row);
+      if (rows.length) openDetails(symbol, rows);
+    });
+    actions.append(details);
+    card.append(actions);
+    return card;
+  }
+
+  function initWatchlist(table) {
+    if (table.dataset.watchlistReady) return;
+    const shell = table.closest(".table-shell");
+    const section = table.closest("section, article");
+    if (!shell || !section) return;
+    const rows = [...table.querySelectorAll("tbody tr")].filter((row) => !row.querySelector("td.empty-state"));
+    const cards = rows.map(buildWatchCard).filter(Boolean);
+    if (!cards.length) return;
+    table.dataset.watchlistReady = "true";
+    shell.classList.add("watchlist-source-hidden");
+
+    const wrap = document.createElement("div");
+    wrap.className = "watchlist-swipe";
+
+    const track = document.createElement("div");
+    track.className = "watchlist-track";
+    track.tabIndex = 0;
+    track.setAttribute("role", "group");
+    track.setAttribute("aria-roledescription", "carousel");
+    track.setAttribute("aria-label", "Watchlist. Swipe or use the arrow keys to move between pairs.");
+    cards.forEach((card) => track.append(card));
+
+    const controls = document.createElement("div");
+    controls.className = "watchlist-controls";
+    const dots = document.createElement("div");
+    dots.className = "watchlist-dots";
+    const prev = makeButton("btn btn--sm watchlist-arrow", "Previous", "Previous pair");
+    prev.textContent = "‹";
+    const next = makeButton("btn btn--sm watchlist-arrow", "Next", "Next pair");
+    next.textContent = "›";
+    const nav = document.createElement("div");
+    nav.className = "watchlist-nav";
+    nav.append(prev, next);
+
+    const dotButtons = cards.map((card, index) => {
+      const dot = document.createElement("button");
+      dot.type = "button";
+      dot.className = "watchlist-dot";
+      dot.setAttribute("aria-label", "Show " + card.getAttribute("aria-label"));
+      dot.setAttribute("aria-current", index === 0 ? "true" : "false");
+      dot.addEventListener("click", () => scrollToCard(index));
+      dots.append(dot);
+      return dot;
+    });
+
+    controls.append(dots, nav);
+    wrap.append(track, controls);
+    shell.parentNode.insertBefore(wrap, shell);
+
+    const step = () => {
+      const first = cards[0];
+      const gap = parseFloat(getComputedStyle(track).columnGap || "0") || 0;
+      return first.getBoundingClientRect().width + gap;
+    };
+
+    function scrollToCard(index) {
+      const card = cards[index];
+      if (!card) return;
+      const left = card.getBoundingClientRect().left - track.getBoundingClientRect().left + track.scrollLeft;
+      track.scrollTo({ left, behavior: "smooth" });
+    }
+
+    function updateControls() {
+      // Hidden screens measure as zero. Wait until the carousel is visible.
+      if (track.clientWidth === 0) return;
+      const max = track.scrollWidth - track.clientWidth;
+      prev.disabled = track.scrollLeft <= 2;
+      next.disabled = track.scrollLeft >= max - 2;
+      const current = Math.max(0, Math.min(cards.length - 1, Math.round(track.scrollLeft / Math.max(1, step()))));
+      dotButtons.forEach((dot, index) => dot.setAttribute("aria-current", index === current ? "true" : "false"));
+    }
+
+    if (typeof ResizeObserver !== "undefined") {
+      new ResizeObserver(() => updateControls()).observe(track);
+    }
+    prev.addEventListener("click", () => track.scrollBy({ left: -step(), behavior: "smooth" }));
+    next.addEventListener("click", () => track.scrollBy({ left: step(), behavior: "smooth" }));
+    track.addEventListener("scroll", () => window.requestAnimationFrame(updateControls), { passive: true });
+    track.addEventListener("keydown", (event) => {
+      if (event.target !== track) return;
+      if (event.key === "ArrowRight") {
+        event.preventDefault();
+        next.click();
+      } else if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        prev.click();
+      }
+    });
+
+    const filterInput = [...section.querySelectorAll("[data-table-filter]")]
+      .find((input) => input.dataset.tableFilter === "#" + table.id);
+    if (filterInput) {
+      filterInput.addEventListener("input", () => {
+        const query = filterInput.value.trim().toLowerCase();
+        cards.forEach((card) => {
+          card.hidden = Boolean(query) && !card.textContent.toLowerCase().includes(query);
+        });
+        updateControls();
+      });
+    }
+
+    updateControls();
+  }
+
+  function initWatchlists() {
+    document.querySelectorAll("table[data-watchlist-swipe]").forEach(initWatchlist);
+  }
+  initWatchlists();
+  window.BeaconMobileUx = { refresh: initWatchlists };
+
+  // --- Sticky action bar ---------------------------------------------------
+  // CSS pins these bars above the tab bar on phones. The body class adds room
+  // at the end of the page so the bar never covers the last control.
+  if (document.querySelector("[data-sticky-actions]")) {
+    document.body.classList.add("has-sticky-actions");
+    const syncTabbarHeight = () => {
+      const tabbar = document.querySelector(".tabbar");
+      if (tabbar) {
+        document.documentElement.style.setProperty("--tabbar-height", tabbar.offsetHeight + "px");
+      }
+    };
+    syncTabbarHeight();
+    window.addEventListener("resize", syncTabbarHeight);
+  }
+})();

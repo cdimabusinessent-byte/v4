@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import logging
 import os
 import socket
@@ -14,7 +15,7 @@ from app.services.mt5_profiles import Mt5ProfileService, validate_mt5_terminal_p
 from app.services.mt5_workers import Mt5WorkerLeaseService
 from app.services.tenancy import TenantScope
 from app.services.tenant_runtime import TenantRuntimeService
-from app.domain.strategy.engine import StrategyEngine
+from app.domain.strategy.engine import SingleStrategyEngine, StrategyEngine
 from app.domain.strategy.signal_engine import SignalEngine
 from app.services.trading import TradingService
 
@@ -85,18 +86,42 @@ async def run_worker_loop(*, tenant_id: str, profile_id: int, worker_id: str | N
                         _min_conf = float(getattr(refreshed, "signal_min_confidence_rsi", 0.45) or 0.45)
                     elif _engine_key == "ema":
                         _min_conf = float(getattr(refreshed, "signal_min_confidence_ema", 0.45) or 0.45)
+                    elif _engine_key == "beacon_v3":
+                        _min_conf = float(getattr(refreshed, "signal_min_confidence_rsi", 0.45) or 0.45)
                     else:
                         _min_conf = float(getattr(refreshed, "signal_min_confidence_v2", 0.45) or 0.45)
                     trading_service.signal_engine = SignalEngine(
                         model_path=refreshed.signal_model_path, engine_key=_engine_key, min_confidence=_min_conf
                     )
-                    trading_service.strategy_engine = StrategyEngine(refreshed)
-                    if str(getattr(refreshed, "strategy_execution_mode", "all")).lower() == "single":
+                    _mode = str(getattr(refreshed, "strategy_execution_mode", "all")).lower()
+                    if _mode == "single":
+                        trading_service.strategy_engine = SingleStrategyEngine(refreshed)
+                    else:
+                        trading_service.strategy_engine = StrategyEngine(refreshed)
+                    if _mode == "single":
+                        chosen = str(getattr(refreshed, "single_strategy_name", "") or "").strip()
                         names = list(getattr(trading_service.strategy_engine, "active_strategy_names", []) or [])
-                        if names:
-                            trading_service.strategy_engine.apply_governance([names[0]])
+                        if not chosen and names:
+                            chosen = names[0]
+                        if chosen:
+                            trading_service.strategy_engine.apply_governance([chosen])
                     logger.info("Hot-reloaded worker signal settings: engine=%s mode=%s", _engine_key, getattr(refreshed, "strategy_execution_mode", None))
                 worker_settings = current_settings
+                # Sync saved pair selection from the tenant runtime state so
+                # SET_PAIRS commands take effect without a worker restart.
+                try:
+                    from app.models import TenantRuntimeState as _TRS
+
+                    _state = db.get(_TRS, scope.tenant_id)
+                    if _state is not None:
+                        _symbols = json.loads(_state.selected_symbols_json or "[]")
+                        if _symbols and hasattr(trading_service, "set_selected_execution_symbols"):
+                            try:
+                                trading_service.set_selected_execution_symbols(_symbols)
+                            except Exception:
+                                logger.exception("Failed to sync selected execution symbols")
+                except Exception:
+                    logger.exception("Failed to read tenant runtime state for symbol sync")
                 await runtime_service.process_next(db, scope, trading_service)
                 try:
                     await execution_service.process_next_job(

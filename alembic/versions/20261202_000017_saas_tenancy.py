@@ -195,7 +195,7 @@ def upgrade() -> None:
             sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
         )
         op.create_index("ix_tenant_entitlements_plan_code", "tenant_entitlements", ["plan_code"])
-        bind.execute(sa.text("INSERT INTO tenant_entitlements (tenant_id, plan_code, max_profiles, max_active_workers, live_execution_allowed, updated_at) SELECT id, 'PAPER', 3, 1, false, :now FROM tenants"), {"now": now})
+        bind.execute(sa.text("INSERT INTO tenant_entitlements (tenant_id, plan_code, max_profiles, max_active_workers, live_execution_allowed, updated_at) SELECT id, 'PAPER', 1, 1, false, :now FROM tenants"), {"now": now})
 
     if "tenant_runtime_state" not in tables:
         op.create_table(

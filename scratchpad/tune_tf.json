@@ -1,0 +1,222 @@
+[
+  {
+    "wr": 0.6,
+    "n": 5,
+    "exp": 0.0006689959006466761,
+    "params": {
+      "min_adx": 20,
+      "buy_adx_min": 20,
+      "buy_adx_max": 30,
+      "buy_depth_min": 0.75
+    }
+  },
+  {
+    "wr": 0.6,
+    "n": 5,
+    "exp": 0.0006689959006466761,
+    "params": {
+      "min_adx": 20,
+      "buy_adx_min": 20,
+      "buy_adx_max": 35,
+      "buy_depth_min": 0.75
+    }
+  },
+  {
+    "wr": 0.6,
+    "n": 5,
+    "exp": 0.0006689959006466761,
+    "params": {
+      "min_adx": 20,
+      "buy_adx_min": 25,
+      "buy_adx_max": 30,
+      "buy_depth_min": 0.75
+    }
+  },
+  {
+    "wr": 0.6,
+    "n": 5,
+    "exp": 0.0006689959006466761,
+    "params": {
+      "min_adx": 20,
+      "buy_adx_min": 25,
+      "buy_adx_max": 35,
+      "buy_depth_min": 0.75
+    }
+  },
+  {
+    "wr": 0.6,
+    "n": 5,
+    "exp": 0.0006689959006466761,
+    "params": {
+      "min_adx": 25,
+      "buy_adx_min": 20,
+      "buy_adx_max": 30,
+      "buy_depth_min": 0.75
+    }
+  },
+  {
+    "wr": 0.6,
+    "n": 5,
+    "exp": 0.0006689959006466761,
+    "params": {
+      "min_adx": 25,
+      "buy_adx_min": 20,
+      "buy_adx_max": 35,
+      "buy_depth_min": 0.75
+    }
+  },
+  {
+    "wr": 0.6,
+    "n": 5,
+    "exp": 0.0006689959006466761,
+    "params": {
+      "min_adx": 25,
+      "buy_adx_min": 25,
+      "buy_adx_max": 30,
+      "buy_depth_min": 0.75
+    }
+  },
+  {
+    "wr": 0.6,
+    "n": 5,
+    "exp": 0.0006689959006466761,
+    "params": {
+      "min_adx": 25,
+      "buy_adx_min": 25,
+      "buy_adx_max": 35,
+      "buy_depth_min": 0.75
+    }
+  },
+  {
+    "wr": 0.5,
+    "n": 6,
+    "exp": -0.00032826282288416164,
+    "params": {
+      "min_adx": 20,
+      "buy_adx_min": 20,
+      "buy_adx_max": 30,
+      "buy_depth_min": 0.5
+    }
+  },
+  {
+    "wr": 0.5,
+    "n": 6,
+    "exp": 0.00011636956767910827,
+    "params": {
+      "min_adx": 20,
+      "buy_adx_min": 20,
+      "buy_adx_max": 40,
+      "buy_depth_min": 0.75
+    }
+  },
+  {
+    "wr": 0.5,
+    "n": 6,
+    "exp": -0.00032826282288416164,
+    "params": {
+      "min_adx": 20,
+      "buy_adx_min": 25,
+      "buy_adx_max": 30,
+      "buy_depth_min": 0.5
+    }
+  },
+  {
+    "wr": 0.5,
+    "n": 6,
+    "exp": 0.00011636956767910827,
+    "params": {
+      "min_adx": 20,
+      "buy_adx_min": 25,
+      "buy_adx_max": 40,
+      "buy_depth_min": 0.75
+    }
+  },
+  {
+    "wr": 0.5,
+    "n": 6,
+    "exp": -0.00032826282288416164,
+    "params": {
+      "min_adx": 25,
+      "buy_adx_min": 20,
+      "buy_adx_max": 30,
+      "buy_depth_min": 0.5
+    }
+  },
+  {
+    "wr": 0.5,
+    "n": 6,
+    "exp": 0.00011636956767910827,
+    "params": {
+      "min_adx": 25,
+      "buy_adx_min": 20,
+      "buy_adx_max": 40,
+      "buy_depth_min": 0.75
+    }
+  },
+  {
+    "wr": 0.5,
+    "n": 6,
+    "exp": -0.00032826282288416164,
+    "params": {
+      "min_adx": 25,
+      "buy_adx_min": 25,
+      "buy_adx_max": 30,
+      "buy_depth_min": 0.5
+    }
+  },
+  {
+    "wr": 0.5,
+    "n": 6,
+    "exp": 0.00011636956767910827,
+    "params": {
+      "min_adx": 25,
+      "buy_adx_min": 25,
+      "buy_adx_max": 40,
+      "buy_depth_min": 0.75
+    }
+  },
+  {
+    "wr": 0.5,
+    "n": 4,
+    "exp": 0.0009826702411621954,
+    "params": {
+      "min_adx": 20,
+      "buy_adx_min": 20,
+      "buy_adx_max": 30,
+      "buy_depth_min": 1.0
+    }
+  },
+  {
+    "wr": 0.5,
+    "n": 4,
+    "exp": 0.0009826702411621954,
+    "params": {
+      "min_adx": 20,
+      "buy_adx_min": 20,
+      "buy_adx_max": 35,
+      "buy_depth_min": 1.0
+    }
+  },
+  {
+    "wr": 0.5,
+    "n": 4,
+    "exp": 0.0009826702411621954,
+    "params": {
+      "min_adx": 20,
+      "buy_adx_min": 25,
+      "buy_adx_max": 30,
+      "buy_depth_min": 1.0
+    }
+  },
+  {
+    "wr": 0.5,
+    "n": 4,
+    "exp": 0.0009826702411621954,
+    "params": {
+      "min_adx": 20,
+      "buy_adx_min": 25,
+      "buy_adx_max": 35,
+      "buy_depth_min": 1.0
+    }
+  }
+]

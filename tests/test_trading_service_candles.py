@@ -24,7 +24,7 @@ class FakeClient:
 def _service_with_candidate(provider, client):
     settings = Settings()
     service = TradingService(settings)
-    service._market_data_candidates = lambda symbol_override=None: [
+    service._market_data_candidates = lambda symbol_override=None, provider_aware=False: [
         (provider, "SYM", client)
     ]
     return service
@@ -72,3 +72,30 @@ def test_provider_error_raises():
     with pytest.raises(RuntimeError) as exc:
         asyncio.run(service.get_market_candles("SYM", "1h", 10))
     assert "boom" in str(exc.value)
+
+
+def test_provider_aware_maps_requested_pair_not_mt5_symbol():
+    settings = Settings()
+    settings.mt5_symbol = "EURUSDz"
+    settings.trading_symbol = "BTCUSDT"
+    service = TradingService(settings)
+
+    # The requested pair stays BTCUSDT on each provider.
+    assert service._get_market_data_symbol_for_provider("mt5", "BTCUSDT", True) == "BTCUSDT"
+    assert service._get_market_data_symbol_for_provider("binance", "BTCUSDT", True) == "BTCUSDT"
+    assert service._get_market_data_symbol_for_provider("coinbase", "BTCUSDT", True) == "BTC-USDT"
+    assert service._get_market_data_symbol_for_provider("kraken", "BTCUSDT", True) == "XBTUSDT"
+    assert service._get_market_data_symbol_for_provider("okx", "BTCUSDT", True) == "BTC-USDT"
+
+    # The chart pair keeps its broker name on MT5.
+    assert service._get_market_data_symbol_for_provider("mt5", "EURUSDz", True) == "EURUSDz"
+
+
+def test_non_provider_aware_keeps_requested_name():
+    settings = Settings()
+    settings.mt5_symbol = "EURUSDz"
+    settings.trading_symbol = "BTCUSDT"
+    service = TradingService(settings)
+
+    assert service._get_market_data_symbol_for_provider("coinbase", "BTCUSDT", False) == "BTCUSDT"
+    assert service._get_market_data_symbol_for_provider("mt5", "BTCUSDT", False) == "BTCUSDT"

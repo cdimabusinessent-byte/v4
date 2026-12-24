@@ -211,6 +211,45 @@ class PaperLedgerService:
             "entries": [self.serialize_entry(entry) for entry in entries],
         }
 
+    def reset_account(self, db: Session, scope: TenantScope, account_id: int, *, initial_balance: float | None = None) -> dict[str, Any]:
+        """Reset the paper account balance back to the starting balance."""
+        account = self.get_account(db, scope, account_id)
+        new_balance = float(initial_balance if initial_balance is not None else account.initial_balance)
+        if new_balance < 0:
+            raise PaperLedgerError("The opening balance cannot be negative.")
+        account.initial_balance = new_balance
+        account.balance = new_balance
+        account.equity = new_balance
+        account.updated_at = datetime.now(UTC)
+        db.add(account)
+        # remove old entries
+        db.query(PaperLedgerEntry).filter(
+            PaperLedgerEntry.tenant_id == scope.tenant_id,
+            PaperLedgerEntry.account_id == account_id,
+        ).delete()
+        db.add(
+            PaperLedgerEntry(
+                tenant_id=scope.tenant_id,
+                account_id=account.id,
+                kind="DEPOSIT",
+                amount=new_balance,
+                balance_after=new_balance,
+                note="Reset to opening balance",
+                created_at=datetime.now(UTC),
+            )
+        )
+        db.commit()
+        db.refresh(account)
+        record_tenant_audit(
+            db,
+            scope,
+            action="PAPER_ACCOUNT_RESET",
+            resource_type="PAPER_ACCOUNT",
+            resource_id=account.id,
+            details={"initial_balance": new_balance},
+        )
+        return self.serialize_account(account)
+
     def update_equity(self, db: Session, scope: TenantScope, account_id: int, *, equity: float) -> dict[str, Any]:
         """Set the mark-to-market equity. The cash balance does not change."""
         account = self.get_account(db, scope, account_id)

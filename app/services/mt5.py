@@ -113,18 +113,43 @@ class Mt5TradingClient:
         )
         return any(marker in text for marker in transient_markers)
 
+    def _select_klines_symbol(self, mt5_lib: Any, symbol: str) -> str:
+        """Select the broker name for a requested pair.
+
+        Brokers often add a suffix to public names, for example BTCUSDTz for
+        BTCUSDT. Use the exact name when it works; otherwise use the shortest
+        available name that starts with the requested pair and has a short
+        suffix. This only changes the market data read, not execution.
+        """
+        if mt5_lib.symbol_select(symbol, True):
+            return symbol
+        code, message = mt5_lib.last_error()
+        target = symbol.strip().upper()
+        names = [
+            str(item.name).strip()
+            for item in (mt5_lib.symbols_get() or [])
+            if getattr(item, "name", None)
+        ]
+        matches = [
+            name
+            for name in names
+            if name.upper().startswith(target) and 0 < len(name) - len(target) <= 3
+        ]
+        matches.sort(key=lambda name: (len(name), name))
+        for name in matches:
+            if mt5_lib.symbol_select(name, True):
+                return name
+        raise RuntimeError(f"MT5 symbol selection failed for {symbol} ({code}): {message}")
+
     async def get_klines(self, symbol: str, interval: str, limit: int) -> list[list[Any]]:
         def operation(mt5_lib: Any) -> list[list[Any]]:
-            selected = mt5_lib.symbol_select(symbol, True)
-            if not selected:
-                code, message = mt5_lib.last_error()
-                raise RuntimeError(f"MT5 symbol selection failed for {symbol} ({code}): {message}")
+            resolved_symbol = self._select_klines_symbol(mt5_lib, symbol)
             timeframe_name = MT5_TIMEFRAME_MAP.get(interval)
             if timeframe_name is None:
                 supported = ", ".join(sorted(MT5_TIMEFRAME_MAP))
                 raise ValueError(f"Unsupported MT5 interval '{interval}'. Supported values: {supported}.")
             timeframe = getattr(mt5_lib, timeframe_name)
-            rates = mt5_lib.copy_rates_from_pos(symbol, timeframe, 0, limit)
+            rates = mt5_lib.copy_rates_from_pos(resolved_symbol, timeframe, 0, limit)
             if rates is None:
                 code, message = mt5_lib.last_error()
                 raise RuntimeError(f"MT5 rates request failed ({code}): {message}")

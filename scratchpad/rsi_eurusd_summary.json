@@ -1,0 +1,11 @@
+{
+  "total_bars": 3000,
+  "signals": 791,
+  "longs": 480,
+  "long_acc": 0.49583333333333335,
+  "shorts": 311,
+  "short_acc": 0.572347266881029,
+  "overall_acc": 0.5259165613147914,
+  "trend_aligned_n": 0,
+  "trend_aligned_acc": 0
+}

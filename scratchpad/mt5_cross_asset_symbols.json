@@ -1,0 +1,92 @@
+[
+ {
+  "name": "BTCXAGz",
+  "description": "Bitcoin vs Silver",
+  "path": "Zero\\CryptoCross\\BTCXAGz"
+ },
+ {
+  "name": "BTCXAUz",
+  "description": "Bitcoin vs Gold",
+  "path": "Zero\\CryptoCross\\BTCXAUz"
+ },
+ {
+  "name": "USOILz",
+  "description": "Crude Oil",
+  "path": "Zero\\Energies\\USOILz"
+ },
+ {
+  "name": "DXYz",
+  "description": "US Dollar Index",
+  "path": "Zero\\Forex\\DXYz"
+ },
+ {
+  "name": "XAGAUDz",
+  "description": "Silver vs Australian Dollar",
+  "path": "Zero\\Forex\\XAGAUDz"
+ },
+ {
+  "name": "XAGEURz",
+  "description": "Silver vs Euro",
+  "path": "Zero\\Forex\\XAGEURz"
+ },
+ {
+  "name": "XAGGBPz",
+  "description": "Silver vs Great Britain Pound",
+  "path": "Zero\\Forex\\XAGGBPz"
+ },
+ {
+  "name": "XAGUSDz",
+  "description": "Silver vs US Dollar",
+  "path": "Zero\\Forex\\XAGUSDz"
+ },
+ {
+  "name": "XAUAUDz",
+  "description": "Gold vs Australian Dollar",
+  "path": "Zero\\Forex\\XAUAUDz"
+ },
+ {
+  "name": "XAUEURz",
+  "description": "Gold vs Euro",
+  "path": "Zero\\Forex\\XAUEURz"
+ },
+ {
+  "name": "XAUGBPz",
+  "description": "Gold vs Great Britain Pound",
+  "path": "Zero\\Forex\\XAUGBPz"
+ },
+ {
+  "name": "XAUUSDz",
+  "description": "Gold vs US Dollar",
+  "path": "Zero\\Forex\\XAUUSDz"
+ },
+ {
+  "name": "XAUUSD247z",
+  "description": "Gold vs US Dollar 24/7",
+  "path": "Zero\\Forex\\XAUUSD247z"
+ },
+ {
+  "name": "USDXOFz",
+  "description": "US Dollar vs West African CFA",
+  "path": "Zero\\Forex_Indicator\\USDXOFz"
+ },
+ {
+  "name": "US500_x100z",
+  "description": "US SPX 500 Index",
+  "path": "Zero\\Idx_Enlarge\\US500_x100z"
+ },
+ {
+  "name": "USTEC_x100z",
+  "description": "US Tech 100 Index",
+  "path": "Zero\\Idx_Enlarge\\USTEC_x100z"
+ },
+ {
+  "name": "US500z",
+  "description": "US SPX 500 Index",
+  "path": "Zero\\Indices\\US500z"
+ },
+ {
+  "name": "USTECz",
+  "description": "US Tech 100 Index",
+  "path": "Zero\\Indices\\USTECz"
+ }
+]

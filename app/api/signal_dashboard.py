@@ -18,13 +18,19 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.dashboard import _page_context, _snapshot_dict, templates
-from app.config import STRATEGY_TIMEFRAMES
+from app.config import PUBLIC_FALLBACK_SYMBOL, STRATEGY_TIMEFRAMES
 from app.database import SessionLocal
 from app.services import push as push_service
 from app.services.tenancy import CurrentPrincipal
+from app.services.plans import tenant_plan_payload
 from app.services.trading import TradingService
 
 _SYMBOL_RE = re.compile(r"^[A-Za-z0-9._-]{1,40}$")
+
+
+def _is_metals_pair(symbol: str) -> bool:
+    value = (symbol or "").upper()
+    return any(token in value for token in ("XAU", "XAG", "GOLD", "SILVER"))
 SIGNAL_TIMEFRAMES = STRATEGY_TIMEFRAMES
 
 
@@ -46,16 +52,30 @@ def _clean_timeframe(requested: str | None) -> str | None:
     return value if value in SIGNAL_TIMEFRAMES else None
 
 
-def _signal_symbols(settings: Any, trading_service: TradingService) -> list[str]:
-    available = list(trading_service.get_available_execution_symbols() or [])
+def _signal_symbols(settings: Any, db: Any = None) -> list[str]:
+    # Read from the same source the chart uses: the active MT5 profile's full
+    # symbol list when one exists, otherwise the configured MT5 symbols plus
+    # the public fallback symbol. This keeps the dashboard in sync with the
+    # chart without requiring the user to pick a pair manually.
+    profile_symbols: list[str] = []
+    if db is not None:
+        try:
+            from app.models import Mt5Profile
+            from sqlalchemy import select
+            rows = db.scalars(select(Mt5Profile).where(Mt5Profile.is_active.is_(True))).all()
+            for row in rows:
+                for sym in (row.symbols_csv or "").split(","):
+                    value = sym.strip()
+                    if value:
+                        profile_symbols.append(value)
+        except Exception:
+            profile_symbols = []
     configured = list(getattr(settings, "effective_mt5_symbols", []) or [])
-    symbols = list(dict.fromkeys([*available, *configured]))
-    if not symbols:
-        primary = getattr(settings, "effective_market_data_symbol", "") or getattr(
-            settings, "mt5_symbol", ""
-        )
-        if primary:
-            symbols.append(str(primary))
+    symbols = [
+        str(item).strip()
+        for item in dict.fromkeys([*profile_symbols, *configured, PUBLIC_FALLBACK_SYMBOL])
+        if str(item or "").strip()
+    ]
     return symbols
 
 
@@ -101,7 +121,7 @@ def build_signal_dashboard_router(
         request: Request,
         symbol: str | None = Query(default=None, max_length=40),
         timeframe: str | None = Query(default=None, max_length=10),
-        _: Any = Depends(operator_dependency),
+        principal: CurrentPrincipal = Depends(operator_dependency),
         db: Session = Depends(database_dependency),
         trading_service: TradingService = Depends(trading_dependency),
         profile_service: Any = Depends(profile_dependency),
@@ -110,14 +130,51 @@ def build_signal_dashboard_router(
             request, db, trading_service, profile_service, "signal-dashboard"
         )
         settings = request.app.state.settings
-        symbols = _signal_symbols(settings, trading_service)
+        plan_payload = tenant_plan_payload(db, principal.tenant_id)
+        plan_code = str((plan_payload.get("plan") or {}).get("code") or "PAPER").upper()
+        is_paper = plan_code == "PAPER"
+
+        # Paper accounts get a 14-day signal trial. Start it on first visit.
+        from datetime import UTC, datetime, timedelta
+        from app.models import Subscription
+        subscription = db.get(Subscription, principal.tenant_id)
+        signal_trial_active = True
+        signal_trial_expired = False
+        signal_trial_days_left = None
+        if is_paper:
+            if subscription is not None and subscription.trial_ends_at is None:
+                subscription.trial_ends_at = datetime.now(UTC) + timedelta(days=14)
+                subscription.trial_used = True
+                db.add(subscription)
+                db.commit()
+            if subscription is not None and subscription.trial_ends_at is not None:
+                ends_at = subscription.trial_ends_at
+                if ends_at.tzinfo is None:
+                    ends_at = ends_at.replace(tzinfo=UTC)
+                remaining = ends_at - datetime.now(UTC)
+                signal_trial_days_left = max(0, remaining.days)
+                if remaining.total_seconds() <= 0:
+                    signal_trial_active = False
+                    signal_trial_expired = True
+
+        symbols = _signal_symbols(settings, db)
+        # Exclude gold and silver pairs from the Paper signal trial.
+        if is_paper:
+            symbols = [s for s in symbols if not _is_metals_pair(s)]
+        # No configured/available symbols means we fall back to the default
+        # trading symbol, which must be mapped per provider to load.
+        provider_aware = not bool(symbols)
         chosen = (symbol or "").strip()
         if chosen not in symbols:
-            chosen = symbols[0] if symbols else str(getattr(settings, "mt5_symbol", "") or "")
+            chosen = symbols[0] if symbols else (getattr(settings, "effective_market_data_symbol", "") or PUBLIC_FALLBACK_SYMBOL)
         chosen_timeframe = _clean_timeframe(timeframe) or _default_timeframe(settings)
         snapshot = None
         snapshot_error = None
-        if chosen:
+        # Block signal loading for expired Paper trials.
+        if is_paper and signal_trial_expired:
+            snapshot = None
+            snapshot_error = "Your 14-day signal trial has ended. Upgrade to Trader to keep viewing signals."
+        elif chosen:
             snapshot, snapshot_error = await _symbol_snapshot(
                 settings, trading_service, db, chosen, chosen_timeframe
             )
@@ -127,8 +184,13 @@ def build_signal_dashboard_router(
                 "signal_timeframes": list(SIGNAL_TIMEFRAMES),
                 "selected_symbol": chosen,
                 "selected_timeframe": chosen_timeframe,
+                "signal_chart_provider_aware": provider_aware,
                 "snapshot": snapshot,
                 "snapshot_error": snapshot_error,
+                "signal_trial_active": signal_trial_active,
+                "signal_trial_expired": signal_trial_expired,
+                "signal_trial_days_left": signal_trial_days_left,
+                "signal_trial_is_paper": is_paper,
             }
         )
         return templates.TemplateResponse(
@@ -146,7 +208,7 @@ def build_signal_dashboard_router(
     ) -> dict[str, Any]:
         settings = request.app.state.settings
         chosen = symbol.strip()
-        if chosen not in _signal_symbols(settings, trading_service):
+        if chosen not in _signal_symbols(settings, db):
             raise HTTPException(status_code=404, detail="Unknown pair.")
         chosen_timeframe = _default_timeframe(settings)
         if timeframe is not None and timeframe.strip():
@@ -173,7 +235,7 @@ def build_signal_dashboard_router(
     ) -> dict[str, Any]:
         settings = request.app.state.settings
         symbol = payload.symbol.strip()
-        if not _SYMBOL_RE.match(symbol) or symbol not in _signal_symbols(settings, trading_service):
+        if not _SYMBOL_RE.match(symbol) or symbol not in _signal_symbols(settings):
             raise HTTPException(status_code=404, detail="Unknown pair.")
         chosen_timeframe = _default_timeframe(settings)
         if payload.timeframe is not None and payload.timeframe.strip():

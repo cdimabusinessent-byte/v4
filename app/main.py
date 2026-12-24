@@ -68,6 +68,7 @@ from app.api.strategies import build_strategies_router
 from app.api.signal_dashboard import build_signal_dashboard_router
 from app.api.trading_settings import build_trading_settings_router
 from app.api.strategy_configs import build_strategy_configs_router
+from app.api.paper_ledger import build_paper_ledger_router
 from app.config import Settings, get_settings
 from app.database import SessionLocal, ensure_database_schema, get_db
 from app.models import TenantAuditEvent, TenantPrivacyRequest
@@ -78,6 +79,8 @@ from app.services.dashboard import DashboardService
 from app.services.observability import ObservabilityStore
 from app.services.operations import OperationsService
 from app.services.mt5_profiles import Mt5ProfileService
+from app.services.paper_ledger import PaperLedgerService
+from app.services.paper_ledger import PaperLedgerService
 from app.services.ai_credentials import AiCredentialService
 from app.services.strategy_configs import StrategyConfigService
 from app.services.tenant_scorecards import TenantScorecardService
@@ -94,6 +97,7 @@ from app.services.bot_runtime import (
     _BILLING_MAINTENANCE_LOCK_KEY,
     NoStoreMiddleware,
     _background_billing_maintenance_loop,
+    _background_macro_refresh_loop,
     _background_reconciliation_loop,
     _background_trading_loop,
     _billing_maintenance_run_lock,
@@ -101,6 +105,7 @@ from app.services.bot_runtime import (
     _log_event,
     _skipped_billing_result,
     billing_maintenance_enabled,
+    macro_refresh_enabled,
     build_bot_state,
     build_deferred_mt5_startup_state,
     build_mt5_position_fallback,
@@ -146,9 +151,16 @@ async def lifespan(app: FastAPI):
     app.state.bot_state = build_bot_state(settings)
     if hasattr(app.state.trading_service, "get_selected_execution_symbols"):
         app.state.bot_state["selected_execution_symbols"] = app.state.trading_service.get_selected_execution_symbols()
+    try:
+        from app.services.bot_runtime import load_fvg_execution_state
+
+        app.state.bot_state["fvg_execution_enabled"] = load_fvg_execution_state(settings)
+    except Exception:
+        pass
     app.state.bot_task = None
     app.state.reconcile_task = None
     app.state.billing_task = None
+    app.state.macro_task = None
     app.state.telegram_notifier = TelegramNotifier(settings)
     app.state.observability = ObservabilityStore()
     app.state.operations = OperationsService()
@@ -156,6 +168,7 @@ async def lifespan(app: FastAPI):
     app.state.mt5_profile_service = Mt5ProfileService(settings)
     app.state.ai_credential_service = AiCredentialService(settings)
     app.state.strategy_config_service = StrategyConfigService(settings)
+    app.state.paper_ledger_service = PaperLedgerService()
     app.state.tenant_scorecard_service = TenantScorecardService(settings)
     from app.services.email import build_password_reset_deliverer, build_mfa_recovery_deliverer
 
@@ -244,6 +257,10 @@ async def lifespan(app: FastAPI):
     if billing_maintenance_enabled(settings):
         app.state.billing_task = asyncio.create_task(_background_billing_maintenance_loop(app))
 
+    # Refresh the macro bias snapshot on a schedule so the page is never stale.
+    if macro_refresh_enabled(settings):
+        app.state.macro_task = asyncio.create_task(_background_macro_refresh_loop(app))
+
     try:
         yield
     finally:
@@ -262,6 +279,11 @@ async def lifespan(app: FastAPI):
             billing_task.cancel()
             with suppress(asyncio.CancelledError):
                 await billing_task
+        macro_task = getattr(app.state, "macro_task", None)
+        if macro_task:
+            macro_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await macro_task
 
 
 
@@ -275,6 +297,10 @@ def get_mt5_profile_service(request: Request) -> Mt5ProfileService:
 
 def get_strategy_config_service(request: Request) -> StrategyConfigService:
     return request.app.state.strategy_config_service
+
+
+def get_paper_ledger_service(request: Request) -> PaperLedgerService:
+    return request.app.state.paper_ledger_service
 
 
 def get_tenant_scorecard_service(request: Request) -> TenantScorecardService:
@@ -344,6 +370,43 @@ def create_app() -> FastAPI:
     app = FastAPI(title=settings.app_name, lifespan=lifespan)
     _configure_plan_error_handlers(app)
     app.mount("/static", StaticFiles(directory="app/static"), name="static")
+
+    @app.get("/api/fvg-sell-setup/check")
+    async def fvg_sell_setup_check(
+        symbol: str = "EURUSDz",
+        _: CurrentPrincipal = Depends(require_current_principal),
+    ):
+        trading = app.state.trading_service
+        result = await trading.check_fvg_sell_setup(symbol)
+        return {"symbol": symbol, "setup": result}
+
+    @app.get("/api/fvg-sell-setup/execution")
+    async def fvg_sell_setup_execution_status(
+        request: Request,
+        _: CurrentPrincipal = Depends(require_current_principal),
+    ):
+        state = getattr(request.app.state, "bot_state", {})
+        return {"enabled": bool(state.get("fvg_execution_enabled", False))}
+
+    @app.post("/api/fvg-sell-setup/execution")
+    async def fvg_sell_setup_execution_toggle(
+        request: Request,
+        _: CurrentPrincipal = Depends(require_write_role),
+    ):
+        payload = await request.json()
+        enabled = bool(payload.get("enabled", False))
+        state = getattr(request.app.state, "bot_state", None)
+        if isinstance(state, dict):
+            state["fvg_execution_enabled"] = enabled
+        settings = getattr(request.app.state, "settings", None)
+        if settings is not None:
+            try:
+                from app.services.bot_runtime import save_fvg_execution_state
+
+                save_fvg_execution_state(settings, enabled)
+            except Exception:
+                pass
+        return {"enabled": enabled}
     app.include_router(
         build_dashboard_router(
             operator_dependency=require_current_principal,
@@ -397,6 +460,15 @@ def create_app() -> FastAPI:
             database_dependency=get_db,
             service_dependency=get_strategy_config_service,
             scorecard_service_dependency=get_tenant_scorecard_service,
+        )
+    )
+    app.include_router(
+        build_paper_ledger_router(
+            operator_dependency=require_current_principal,
+            write_dependency=require_scoped_write("strategies.write"),
+            database_dependency=get_db,
+            service_dependency=get_paper_ledger_service,
+            trading_dependency=get_trading_service,
         )
     )
     app.include_router(

@@ -137,7 +137,7 @@ def test_repair_migration_replaces_legacy_sqlite_cost_constraint(tmp_path: Path)
             )
         )
 
-    command.upgrade(config, "head")
+    command.upgrade(config, "20261202_000023")
     constraints = inspect(engine).get_unique_constraints("execution_cost_profiles")
     assert {
         tuple(item["column_names"]) for item in constraints

@@ -1,0 +1,18 @@
+breakout                     evals=1940 BUY=   0 SELL=   1 HOLD=1939 rate=0.1%
+momentum                     evals=1940 BUY=  14 SELL=  29 HOLD=1897 rate=2.2%
+         1 EV 2.0 bp is below the 2.0 bp gate after 8.0 bp of cost.
+         1 EV 0.5 bp is below the 2.0 bp gate after 8.0 bp of cost.
+smart-money-concepts         evals=1940 BUY=   0 SELL=   0 HOLD=1940 rate=0.0%
+mean-reversion               evals=1940 BUY=  23 SELL=  14 HOLD=1903 rate=1.9%
+         3 EV 0.8 bp is below the 2.0 bp gate after 8.0 bp of cost.
+         3 EV 0.2 bp is below the 2.0 bp gate after 8.0 bp of cost.
+grid                         evals=1940 BUY=   3 SELL=   3 HOLD=1934 rate=0.3%
+         2 EV -4.1 bp is below the 2.0 bp gate after 8.0 bp of cost.
+         2 EV -4.8 bp is below the 2.0 bp gate after 8.0 bp of cost.
+trend-following              evals=1940 BUY=   9 SELL=   0 HOLD=1931 rate=0.5%
+         1 EV -0.3 bp is below the 2.0 bp gate after 8.0 bp of cost.
+         1 EV 0.1 bp is below the 2.0 bp gate after 8.0 bp of cost.
+pivot-breakout               evals=1940 BUY=   0 SELL=   3 HOLD=1937 rate=0.2%
+Traceback (most recent call last):
+  File "C:\Users\21\.config\freebuff-desktop\local-projects\340e5fb3-7c7a-4f10-aaa6-8a492015581c\v4\scratchpad\scan_strategies.py", line 58, in <module>
+NameError: name 'PY' is not defined

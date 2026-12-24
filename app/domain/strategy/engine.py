@@ -613,6 +613,18 @@ class StrategyEngine:
         return _build_signal(name, action, confidence, price, atr_pct, entry_rule, exit_rule)
 
 
+class SingleStrategyEngine(StrategyEngine):
+    """Live engine for one selected strategy, gated by the signal engine.
+
+    Unlike the quorum engine (which needs two agreeing strategies), this
+    engine lets a single strategy vote. It is used when an operator picks
+    one strategy to run on its own. The signal engine still acts as a veto
+    on entries, so a single strategy never trades against the signal.
+    """
+
+    MIN_CONTRIBUTORS: int = 1
+
+
 class PaperStrategyEngine(StrategyEngine):
     """Paper-only engine for a one-strategy user paper config.
 

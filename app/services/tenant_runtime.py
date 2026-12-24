@@ -79,6 +79,26 @@ class TenantRuntimeService:
         db.commit()
         db.refresh(command)
         record_tenant_audit(db, scope, action=f"TENANT_COMMAND_{command_type}", resource_type="TENANT_COMMAND", resource_id=command.id)
+        # SET_PAIRS only changes durable tenant state, so apply it now instead
+        # of waiting for the isolated worker. The worker still re-syncs on its
+        # next poll, which keeps both paths consistent.
+        if command_type == "SET_PAIRS":
+            state = db.get(TenantRuntimeState, scope.tenant_id)
+            if state is None:
+                self.get_state(db, scope)
+                state = db.get(TenantRuntimeState, scope.tenant_id)
+            symbols = [str(item).strip() for item in payload.get("symbols", []) if str(item).strip()]
+            state.selected_symbols_json = json.dumps(symbols)
+            state.version += 1
+            state.updated_at = datetime.now(UTC)
+            db.add(state)
+            command.status = "COMPLETED"
+            command.result_json = json.dumps(self._state(state), sort_keys=True, default=str)
+            command.completed_at = datetime.now(UTC)
+            db.add(command)
+            db.commit()
+            db.refresh(command)
+            db.refresh(state)
         return self._command(command)
 
     def list_commands(self, db: Session, scope: TenantScope, limit: int = 100) -> list[dict[str, Any]]:

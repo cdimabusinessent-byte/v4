@@ -25,9 +25,12 @@
     return heading.textContent.replace(/\s+/g, " ").trim();
   };
 
+  // A page may group its sections inside one root (for a desktop grid shell).
+  // Fall back to the page itself when no root is present.
+  const root = page.querySelector("[data-mobile-screens-root]") || page;
   const groups = [];
   let current = null;
-  Array.from(page.children).forEach((el) => {
+  Array.from(root.children).forEach((el) => {
     if (IGNORE_TAGS.has(el.tagName)) return;
     if (el.matches(SKIP)) return;
     if (!isShown(el)) return;

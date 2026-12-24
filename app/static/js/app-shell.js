@@ -201,6 +201,7 @@
     const line = commandReceipt(payload, "Pair selection queued");
     showText(button.dataset.result, line ? `${line} · ${symbols.length} pair${symbols.length === 1 ? "" : "s"} selected` : `Pair selection queued · ${symbols.length} selected.`);
     await refreshReceipts();
+    reloadAfterMessage(button.dataset.result);
   });
 
   bindGuarded("[data-volume-adjust]", async (button) => {

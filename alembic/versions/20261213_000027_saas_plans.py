@@ -56,7 +56,7 @@ PLAN_ROWS = (
         "features_json": json.dumps(PAPER_FEATURES),
         "limits_json": json.dumps(
             {
-                "max_profiles": 3,
+                "max_profiles": 1,
                 "max_active_workers": 1,
                 "max_members": 1,
                 "research_runs_per_month": 50,

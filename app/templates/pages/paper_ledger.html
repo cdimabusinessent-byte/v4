@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% block title %}Paper Ledger · {{ settings.app_name }}{% endblock %}
+{% block content %}
+<section class="hero">
+  <div class="hero-copy">
+    <h1>Paper Ledger</h1>
+    <p class="muted">Simulated results. Not real trading results.</p>
+  </div>
+</section>
+<section class="panel">
+  <header class="panel-header"><div><h2 class="panel-title">Accounts</h2></div></header>
+  <div class="panel-body stack">
+    <div id="accounts-list" class="muted">Loading…</div>
+  </div>
+</section>
+<section class="panel">
+  <header class="panel-header"><div><h2 class="panel-title">Compare accounts</h2></div></header>
+  <div class="panel-body stack">
+    <div id="compare-list" class="muted">Loading…</div>
+  </div>
+</section>
+<section class="panel">
+  <header class="panel-header"><div><h2 class="panel-title">Create account</h2></div></header>
+  <div class="panel-body stack">
+    <div class="field"><label for="cfg-id">Strategy config id</label><input class="input" id="cfg-id" type="number" value="1"></div>
+    <div class="field"><label for="init-bal">Starting balance</label><input class="input" id="init-bal" type="number" value="10000"></div>
+    <button class="btn btn--primary" id="create-account">Create</button>
+    <div class="result-panel" id="create-result" role="status"></div>
+  </div>
+</section>
+<section class="panel">
+  <header class="panel-header"><div><h2 class="panel-title">Post entry</h2></div></header>
+  <div class="panel-body stack">
+    <div class="field"><label for="entry-account">Account id</label><input class="input" id="entry-account" type="number" value="1"></div>
+    <div class="field"><label for="entry-kind">Kind</label><select class="input" id="entry-kind"><option>DEPOSIT</option><option>WITHDRAWAL</option><option>ADJUSTMENT</option></select></div>
+    <div class="field"><label for="entry-amount">Amount</label><input class="input" id="entry-amount" type="number" value="100"></div>
+    <div class="field"><label for="entry-note">Note</label><input class="input" id="entry-note" type="text" value=""></div>
+    <button class="btn btn--primary" id="post-entry">Post</button>
+    <div class="result-panel" id="entry-result" role="status"></div>
+  </div>
+</section>
+<section class="panel">
+  <header class="panel-header"><div><h2 class="panel-title">Ledger history</h2></div></header>
+  <div class="panel-body stack">
+    <div class="field"><label for="hist-account">Account id</label><input class="input" id="hist-account" type="number" value="1"></div>
+    <button class="btn" id="load-history">Load</button>
+    <div id="history-list" class="muted">No history loaded.</div>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+  async function loadAccounts() {
+    try {
+      const data = await window.BeaconApi.request('/api/paper-ledger/accounts');
+      const list = document.getElementById('accounts-list');
+      const accounts = data.accounts || [];
+      if (!accounts.length) { list.textContent = 'No paper accounts yet.'; return; }
+      list.innerHTML = accounts.map(a =>
+        `<div class="panel"><strong>${a.label}</strong> (id ${a.id}) · Balance ${a.balance} ${a.currency} · Equity ${a.equity} <button class="btn btn--sm" onclick="closePos(${a.id})">Close open position</button> <button class="btn btn--sm" onclick="resetAcc(${a.id})">Reset</button></div>`
+      ).join('');
+      const cmp = document.getElementById('compare-list');
+      cmp.innerHTML = '<table class="data-table"><thead><tr><th>Account</th><th>Balance</th><th>Equity</th><th>PnL</th></tr></thead><tbody>' +
+        accounts.map(a => `<tr><td>${a.label} (${a.id})</td><td>${a.balance}</td><td>${a.equity}</td><td>${(a.balance - a.initial_balance).toFixed(2)}</td></tr>`).join('') +
+        '</tbody></table>';
+    } catch (e) {
+      document.getElementById('accounts-list').textContent = e.message || 'Error';
+    }
+  }
+  async function closePos(id) {
+    const sym = prompt('Symbol to close?', 'EURUSDz');
+    if (!sym) return;
+    try {
+      const data = await window.BeaconApi.request('/api/paper-ledger/accounts/' + id + '/close?symbol=' + encodeURIComponent(sym), {method:'POST'});
+      alert(JSON.stringify(data.result));
+    } catch (e) {
+      alert(e.message || 'Error');
+    }
+    loadAccounts();
+  }
+  async function resetAcc(id) {
+    try {
+      const data = await window.BeaconApi.request('/api/paper-ledger/accounts/' + id + '/reset', {method:'POST', body:{}});
+      alert('Reset to ' + data.account.balance);
+    } catch (e) {
+      alert(e.message || 'Error');
+    }
+    loadAccounts();
+  }
+  document.getElementById('create-account').addEventListener('click', async () => {
+    const body = {
+      strategy_config_id: parseInt(document.getElementById('cfg-id').value, 10),
+      initial_balance: parseFloat(document.getElementById('init-bal').value),
+    };
+    try {
+      const data = await window.BeaconApi.request('/api/paper-ledger/accounts', {method:'POST', body});
+      document.getElementById('create-result').textContent = 'Created account ' + data.account.id;
+    } catch (e) {
+      document.getElementById('create-result').textContent = e.message || 'Error';
+    }
+    loadAccounts();
+  });
+  document.getElementById('post-entry').addEventListener('click', async () => {
+    const id = document.getElementById('entry-account').value;
+    const body = {
+      kind: document.getElementById('entry-kind').value,
+      amount: parseFloat(document.getElementById('entry-amount').value),
+      note: document.getElementById('entry-note').value || null,
+    };
+    try {
+      const data = await window.BeaconApi.request('/api/paper-ledger/accounts/' + id + '/entries', {method:'POST', body});
+      document.getElementById('entry-result').textContent = 'Posted ' + data.entry.kind;
+    } catch (e) {
+      document.getElementById('entry-result').textContent = e.message || 'Error';
+    }
+    loadAccounts();
+  });
+  document.getElementById('load-history').addEventListener('click', async () => {
+    const id = document.getElementById('hist-account').value;
+    try {
+      const data = await window.BeaconApi.request('/api/paper-ledger/accounts/' + id + '/entries');
+      const list = document.getElementById('history-list');
+      const entries = data.entries || [];
+      if (!entries.length) { list.textContent = 'No entries.'; return; }
+      list.innerHTML = '<table class="data-table"><thead><tr><th>Time</th><th>Kind</th><th>Amount</th><th>Balance after</th></tr></thead><tbody>' +
+        entries.map(e => `<tr><td>${e.created_at}</td><td>${e.kind}</td><td>${e.amount}</td><td>${e.balance_after}</td></tr>`).join('') +
+        '</tbody></table>';
+    } catch (e) {
+      document.getElementById('history-list').textContent = e.message || 'Error';
+    }
+  });
+  loadAccounts();
+</script>
+{% endblock %}

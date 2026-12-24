@@ -44,13 +44,28 @@ class ExnessMarketDataClient:
     def _load_private_key(self) -> Ed25519PrivateKey:
         raw = (self.settings.exness_private_key or "").strip()
         # Hex-encoded seed (32 bytes) or full key (use first 32 bytes).
-        if all(c in "0123456789abcdefABCDEF" for c in raw) and len(raw) in (64, 128):
-            return Ed25519PrivateKey.from_private_bytes(bytes.fromhex(raw)[:32])
+        try:
+            if len(raw) in (64, 128):
+                return Ed25519PrivateKey.from_private_bytes(bytes.fromhex(raw)[:32])
+        except ValueError:
+            pass
         # Base64-encoded raw seed.
-        seed = base64.b64decode(raw, validate=False)
-        if len(seed) >= 32:
-            return Ed25519PrivateKey.from_private_bytes(seed[:32])
+        try:
+            seed = base64.b64decode(raw, validate=True)
+            if len(seed) >= 32:
+                return Ed25519PrivateKey.from_private_bytes(seed[:32])
+        except Exception:
+            pass
         raise RuntimeError("Exness private key is not a valid Ed25519 seed.")
+
+    @staticmethod
+    def _raise_if_forbidden(resp: Any, account_id: str) -> None:
+        if resp.status_code == 403:
+            raise RuntimeError(
+                "Exness API key lacks the required 'Trading' scope "
+                "(AUTH_PERMISSION_DENIED). Grant Trading scope to the key and "
+                f"link account {account_id} in the Exness API portal."
+            )
 
     def _b64url(self, data: bytes) -> str:
         return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
@@ -94,6 +109,7 @@ class ExnessMarketDataClient:
         headers = self._sign("GET", path)
         headers["User-Agent"] = "Beacon/1.0"
         resp = await client.get(host + path, headers=headers, timeout=10.0)
+        self._raise_if_forbidden(resp, account_id)
         resp.raise_for_status()
         data = resp.json()
         ap = data.get("access_point") or data.get("accessPoint") or data.get("host")
@@ -127,6 +143,7 @@ class ExnessMarketDataClient:
             headers = self._sign("GET", path)
             headers["User-Agent"] = "Beacon/1.0"
             resp = await client.get(access_point + path, headers=headers, timeout=10.0)
+            self._raise_if_forbidden(resp, account_id)
             resp.raise_for_status()
             data = resp.json()
         candles = data.get("candles") or data.get("data") or data.get("result") or []

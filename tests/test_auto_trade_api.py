@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
+from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -56,6 +57,13 @@ def _signed_in_client(db, states):
     client = TestClient(app)
     client.__enter__()
     app.state.mobile_auth_service = auth
+    # Auto-trade toggles are a platform-admin (global) setting.
+    from app.models import TenantMembership
+    membership = db.query(TenantMembership).first()
+    if membership is not None:
+        membership.role = "PLATFORM_ADMIN"
+        db.commit()
+    app.state.settings.saas_platform_admin_enabled = True
     signed_in = client.post("/api/auth/login", json={"email": EMAIL, "password": PASSWORD, "device_name": "Beacon Web"})
     assert signed_in.status_code == 200, signed_in.text
     return client, signed_in.json()["csrf_token"], app

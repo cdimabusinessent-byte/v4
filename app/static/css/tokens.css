@@ -39,8 +39,17 @@
   --space-5: 24px;
   --space-6: 32px;
   --space-7: 48px;
-  --rail-width: 264px;
+  --rail-width: 64px;
+  --rail-expanded: 248px;
   --topbar-height: 68px;
+  /* Density ladder (Phase 0). A 4 px grid keeps compact trading screens even. */
+  --density-unit: 4px;
+  --density-gap: calc(var(--density-unit) * 3);
+  --density-gap-lg: calc(var(--density-unit) * 4);
+  --control-height-sm: 30px;
+  --row-height: 40px;
+  --terminal-watchlist: 248px;
+  --terminal-ticket: 300px;
   --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Code", "SFMono-Regular", Consolas, monospace;
   --ease: cubic-bezier(.22, .61, .36, 1);
@@ -69,6 +78,12 @@
   --chart-border: #1e2c40;
   --chart-up: #4fdaa2;
   --chart-down: #ff8080;
+  /* Primary action button + progress bar */
+  --btn-primary-text: #04121f;
+  --btn-primary-from: #8ec3ff;
+  --btn-primary-to: #5aa4f5;
+  --progress-from: #5aa4f5;
+  --progress-to: #8ec3ff;
   /* Theme-sensitive UI (dark) */
   --row-hover-bg: #101a29;
   --btn-hover-bg: #1b2a40;
@@ -138,6 +153,12 @@
   --chart-border: #c9ced6;
   --chart-up: #16a34a;
   --chart-down: #dc2626;
+  /* Primary action button + progress bar */
+  --btn-primary-text: #ffffff;
+  --btn-primary-from: #3b82f6;
+  --btn-primary-to: #2563eb;
+  --progress-from: #2563eb;
+  --progress-to: #60a5fa;
   /* Theme-sensitive UI (light) */
   --row-hover-bg: #f0f4fa;
   --btn-hover-bg: #eef2f7;

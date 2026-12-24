@@ -181,7 +181,7 @@ def test_shell_actions_keep_success_visible_before_reload():
     headers = login_headers(db, "ui2-reload@example.com")
     shell = client.get("/static/js/app-shell.js").text
     # Automation, emergency halt, and overlap save show their line first.
-    assert shell.count("reloadAfterMessage(button.dataset.result)") == 3
+    assert shell.count("reloadAfterMessage(button.dataset.result)") == 4
     assert shell.count("window.setTimeout(() => window.location.reload(), 3000)") == 1
     assert shell.count("window.location.reload()") == 1
     assert "scrollIntoView" in shell

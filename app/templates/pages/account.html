@@ -12,7 +12,7 @@
 <div class="panel-body stack">
 {% if has_api_access %}
 <div class="button-row"><input class="input" id="api-key-label" placeholder="Key label, for example My laptop" maxlength="120"><button class="btn btn--primary" type="button" id="api-key-create">Create key</button></div>
-{% if has_api_access %}<div class="stack" style="margin-top:0.5rem"><p class="muted">Write scopes (leave empty for read-only):</p><div class="button-row">{% for scope in api_key_scopes %}<label class="badge"><input type="checkbox" data-api-key-scope value="{{ scope }}"> {{ scope }}</label>{% endfor %}</div></div>{% endif %}
+{% if has_api_access %}<div class="stack stack--inset"><p class="muted">Write scopes (leave empty for read-only):</p><div class="button-row">{% for scope in api_key_scopes %}<label class="badge"><input type="checkbox" data-api-key-scope value="{{ scope }}"> {{ scope }}</label>{% endfor %}</div></div>{% endif %}
 {% else %}<p class="muted">Personal API keys are in Desk and Enterprise. <a href="/pricing">Compare plans</a>.</p>{% endif %}
 <div class="result-panel" id="api-key-result" role="status" aria-live="polite"></div>
 {% if api_keys %}<div class="table-shell"><table class="data-table"><thead><tr><th>Label</th><th>Prefix</th><th>Scopes</th><th>Status</th><th>Created</th><th>Last used</th><th></th></tr></thead><tbody>

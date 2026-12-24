@@ -51,7 +51,7 @@ _connector_session_factory = None
 
 def _load_env_file() -> None:
     root = Path(__file__).resolve().parents[1]
-    for name in (".env", ".env.deploy"):
+    for name in (".env", ".env.local", ".env.deploy"):
         path = root / name
         if not path.exists():
             continue

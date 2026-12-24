@@ -1,0 +1,146 @@
+{
+  "RF": {
+    "1bp": {
+      "n": 479,
+      "wins": 158,
+      "losses": 321,
+      "win_rate": 0.3298538622129436,
+      "expectancy_atr": -0.08679420440233425,
+      "expectancy_pips": -1.2896242596280394,
+      "profit_factor": 0.7867209148168658,
+      "max_drawdown_price": -0.07699869510744665,
+      "total_pnl_price": -0.06177300203618309
+    },
+    "8bp": {
+      "n": 479,
+      "wins": 141,
+      "losses": 338,
+      "win_rate": 0.29436325678496866,
+      "expectancy_atr": -0.6578191884546196,
+      "expectancy_pips": -8.903400919335764,
+      "profit_factor": 0.20229743614083312,
+      "max_drawdown_price": -0.42478004466139146,
+      "total_pnl_price": -0.4264729040361831
+    }
+  },
+  "HGB": {
+    "1bp": {
+      "n": 344,
+      "wins": 122,
+      "losses": 222,
+      "win_rate": 0.3546511627906977,
+      "expectancy_atr": -0.042143671537294085,
+      "expectancy_pips": -0.5648755917894263,
+      "profit_factor": 0.9090562088534612,
+      "max_drawdown_price": -0.04525272877749532,
+      "total_pnl_price": -0.019431720357556262
+    },
+    "8bp": {
+      "n": 344,
+      "wins": 116,
+      "losses": 228,
+      "win_rate": 0.3372093023255814,
+      "expectancy_atr": -0.5609865816006745,
+      "expectancy_pips": -8.113146522021983,
+      "profit_factor": 0.26907510717100314,
+      "max_drawdown_price": -0.2797932642670595,
+      "total_pnl_price": -0.2790922403575563
+    }
+  },
+  "SVM": {
+    "1bp": {
+      "n": 264,
+      "wins": 94,
+      "losses": 170,
+      "win_rate": 0.3560606060606061,
+      "expectancy_atr": -0.0344525858603013,
+      "expectancy_pips": -0.12117662086420714,
+      "profit_factor": 0.981365602872452,
+      "max_drawdown_price": -0.040471998321471137,
+      "total_pnl_price": -0.003199062790815062
+    },
+    "8bp": {
+      "n": 264,
+      "wins": 89,
+      "losses": 175,
+      "win_rate": 0.3371212121212121,
+      "expectancy_atr": -0.514257050518797,
+      "expectancy_pips": -7.6379420754096605,
+      "profit_factor": 0.32650805944818634,
+      "max_drawdown_price": -0.20589545932147107,
+      "total_pnl_price": -0.20164167079081508
+    }
+  },
+  "MLP": {
+    "1bp": {
+      "n": 195,
+      "wins": 61,
+      "losses": 134,
+      "win_rate": 0.3128205128205128,
+      "expectancy_atr": -0.11211494427476094,
+      "expectancy_pips": -1.0514753000865964,
+      "profit_factor": 0.8289019179203245,
+      "max_drawdown_price": -0.025667382943681417,
+      "total_pnl_price": -0.020503768351688628
+    },
+    "8bp": {
+      "n": 195,
+      "wins": 57,
+      "losses": 138,
+      "win_rate": 0.2923076923076923,
+      "expectancy_atr": -0.6815349388134502,
+      "expectancy_pips": -8.685051761625058,
+      "profit_factor": 0.23881025161864886,
+      "max_drawdown_price": -0.16716371356356516,
+      "total_pnl_price": -0.1693585093516886
+    }
+  },
+  "LR": {
+    "1bp": {
+      "n": 319,
+      "wins": 113,
+      "losses": 206,
+      "win_rate": 0.3542319749216301,
+      "expectancy_atr": -0.03372114124238969,
+      "expectancy_pips": -0.6960128860492443,
+      "profit_factor": 0.9117144188825306,
+      "max_drawdown_price": -0.07653724347838523,
+      "total_pnl_price": -0.022202811064970903
+    },
+    "8bp": {
+      "n": 319,
+      "wins": 108,
+      "losses": 211,
+      "win_rate": 0.3385579937304075,
+      "expectancy_atr": -0.4892048666162259,
+      "expectancy_pips": -8.292368779466173,
+      "profit_factor": 0.3513865868020623,
+      "max_drawdown_price": -0.266714953075395,
+      "total_pnl_price": -0.2645265640649709
+    }
+  },
+  "EMA_session": {
+    "1bp": {
+      "n": 12407,
+      "wins": 3837,
+      "losses": 8570,
+      "win_rate": 0.30926090110421534,
+      "expectancy_atr": -0.12273680789891253,
+      "expectancy_pips": -1.6033570992721662,
+      "profit_factor": 0.7180673266214296,
+      "max_drawdown_price": -2.0054169219267135,
+      "total_pnl_price": -1.9892851530669766
+    },
+    "8bp": {
+      "n": 12407,
+      "wins": 3439,
+      "losses": 8968,
+      "win_rate": 0.2771822358346095,
+      "expectancy_atr": -0.7291339247855692,
+      "expectancy_pips": -9.287141574165371,
+      "profit_factor": 0.15768800754993975,
+      "max_drawdown_price": -11.523363074004394,
+      "total_pnl_price": -11.522556551066977
+    }
+  }
+}

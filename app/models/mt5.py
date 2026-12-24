@@ -43,6 +43,8 @@ class Mt5Profile(Base):
     strategy_config_id: Mapped[int | None] = mapped_column(ForeignKey("strategy_configs.id"), nullable=True, index=True)
     signal_engine_key: Mapped[str] = mapped_column(String(32), default="v2")
     strategy_execution_mode: Mapped[str] = mapped_column(String(16), default="all")
+    single_strategy_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    previous_single_strategy_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
     previous_signal_engine_key: Mapped[str | None] = mapped_column(String(32), nullable=True)
     previous_strategy_execution_mode: Mapped[str | None] = mapped_column(String(16), nullable=True)
     symbols_csv: Mapped[str] = mapped_column(Text, default="")

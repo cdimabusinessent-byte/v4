@@ -21,7 +21,7 @@ class FakeTradingService:
         self._candles = candles if candles is not None else []
         self._error = error
 
-    async def get_market_candles(self, symbol, interval, limit):
+    async def get_market_candles(self, symbol, interval, limit, **kwargs):
         if self._error is not None:
             raise self._error
         return self._candles
@@ -93,7 +93,7 @@ def test_candles_batch() -> None:
     canned = {"EURUSDz": [{"time": 1, "open": 1.0, "high": 1.1, "low": 0.9, "close": 1.05, "volume": 10.0}]}
 
     class FakeBatchService:
-        async def get_market_candles(self, symbol, interval, limit):
+        async def get_market_candles(self, symbol, interval, limit, **kwargs):
             return canned.get(symbol, [])
 
     client = _signed_in_client(db, FakeBatchService())

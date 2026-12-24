@@ -152,6 +152,25 @@ async def test_connection_returns_broker_symbols(db):
     assert result["symbols"] == ["GBPUSD", "EURUSD"]
 
 
+def test_klines_symbol_uses_broker_suffix():
+    class _FakeMt5:
+        def symbol_select(self, name, enable):
+            return name == "BTCUSDTz"
+
+        def last_error(self):
+            return (-1, "not found")
+
+        def symbols_get(self):
+            return [
+                SimpleNamespace(name="EURUSDz"),
+                SimpleNamespace(name="BTCUSDTz"),
+                SimpleNamespace(name="BTCUSDT"),
+            ]
+
+    client = Mt5TradingClient(_settings())
+    assert client._select_klines_symbol(_FakeMt5(), "BTCUSDT") == "BTCUSDTz"
+
+
 @pytest.mark.asyncio
 async def test_mt5_client_get_symbols_filters_visible_and_selected(monkeypatch):
     class _FakeMt5:

@@ -2,6 +2,7 @@
 {% block title %}Signal Dashboard · {{ settings.app_name }}{% endblock %}
 {% block head %}
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js" defer></script>
+<script src="{{ static_url('js/chart-theme.js') }}" defer></script>
 {% endblock %}
 {% block content %}
 {% from "macros.html" import direction_badge, empty_state %}
@@ -11,7 +12,7 @@
   </div>
   <aside class="hero-status" aria-label="Signal status">
     <div class="hero-status-head">
-      <span class="status-orb" aria-hidden="true" style="{{ '' if snapshot else 'background: var(--red); box-shadow: 0 0 16px rgba(255,128,128,.7);' }}"></span>
+      <span class="status-orb {{ '' if snapshot else 'status-orb--down' }}" aria-hidden="true"></span>
       <div>
         <div class="hero-status-label">Chosen pair</div>
         <div class="hero-status-value">{{ selected_symbol or 'None' }}</div>
@@ -28,10 +29,14 @@
   <header class="panel-header"><div><h2 class="panel-title">Choose a pair</h2><div class="panel-subtitle">Pick a pair to see its current signal.</div></div></header>
   <div class="panel-body stack">
     <form id="signal-pair-form" method="get" action="/ui/signal-dashboard" class="row-actions">
-      <label for="signal-pair">Pair</label>
-      <select id="signal-pair" name="symbol" class="select" aria-label="Pair">
-        {% for item in signal_symbols %}<option value="{{ item }}" {% if item == selected_symbol %}selected{% endif %}>{{ item }}</option>{% endfor %}
-      </select>
+      <label for="signal-pair-input">Pair</label>
+      <div class="combobox" data-combobox>
+        <input type="hidden" id="signal-pair" name="symbol" value="{{ selected_symbol }}">
+        <input class="input combobox__input" id="signal-pair-input" type="text" role="combobox" aria-expanded="false" aria-controls="signal-pair-listbox" aria-autocomplete="list" autocomplete="off" value="{{ selected_symbol }}" placeholder="Search pairs">
+        <ul class="combobox__list" id="signal-pair-listbox" role="listbox" aria-label="Pairs" hidden>
+          {% for item in signal_symbols %}<li class="combobox__option" role="option" id="signal-pair-opt-{{ loop.index }}" data-value="{{ item }}" aria-selected="{{ 'true' if item == selected_symbol else 'false' }}">{{ item }}</li>{% endfor %}
+        </ul>
+      </div>
       <label for="signal-timeframe">Timeframe</label>
       <select id="signal-timeframe" name="timeframe" class="select" aria-label="Timeframe">
         {% for item in signal_timeframes %}<option value="{{ item }}" {% if item == selected_timeframe %}selected{% endif %}>{{ item|upper }}</option>{% endfor %}
@@ -41,12 +46,16 @@
     <p class="muted">Signals come from the same strategy engine as the trading cycle. They are not a profit promise.</p>
   </div>
 </section>
+{% if signal_trial_is_paper and signal_trial_expired %}
+<section class="safety-banner safety-banner--warning" role="alert"><strong>Signal trial ended</strong><span>Your 14-day signal trial has ended. <a href="/ui/billing">Upgrade to Trader</a> to keep viewing signals.</span></section>
+{% endif %}
 {% if snapshot %}
 <section class="panel" data-price-chart>
   <header class="panel-header"><div><h2 class="panel-title">Price chart</h2><div class="panel-subtitle">{{ selected_symbol }} · {{ selected_timeframe|upper }} candles</div></div></header>
   <div class="panel-body">
-    <div id="price-chart" style="width:100%;height:320px;"></div>
-    <p class="muted" id="price-chart-status" role="status" aria-live="polite">Loading chart…</p>
+    <div class="ticker-strip" id="chart-ticker" hidden></div>
+    <div id="price-chart" class="price-chart price-chart--sm" data-symbol="{{ selected_symbol }}" data-interval="{{ selected_timeframe }}" data-provider-aware="{{ 'true' if signal_chart_provider_aware else 'false' }}"></div>
+    <div class="chart-state chart-state--loading" id="price-chart-status" role="status" aria-live="polite"><span class="chart-state__spinner" aria-hidden="true"></span><span class="chart-state__text">Loading chart…</span></div>
   </div>
 </section>
 <section class="panel" data-signal-card>
@@ -68,6 +77,17 @@
       <button type="button" class="btn btn--primary" data-signal-remind data-symbol="{{ selected_symbol }}" data-timeframe="{{ selected_timeframe }}">Remind me</button>
     </div>
     <p class="result-panel" id="signal-result" role="status" aria-live="polite"></p>
+  </div>
+</section>
+<section class="panel" data-fvg-setup>
+  <header class="panel-header"><div><h2 class="panel-title">FVG sell setup</h2><div class="panel-subtitle">4H/15m fair value gap sell setup for {{ selected_symbol }}</div></div></header>
+  <div class="panel-body stack">
+    <p class="muted" id="fvg-status">Not checked yet.</p>
+    <div class="button-row">
+      <button type="button" class="btn" id="fvg-check" data-symbol="{{ selected_symbol }}">Check setup</button>
+      <button type="button" class="btn btn--primary" id="fvg-toggle">FVG execution: Off</button>
+    </div>
+    <p class="result-panel" id="fvg-result" role="status" aria-live="polite"></p>
   </div>
 </section>
 <section class="panel">
@@ -105,53 +125,5 @@
 {% endblock %}
 {% block scripts %}
 <script src="{{ static_url('js/signal_dashboard.js') }}" defer></script>
-<script defer>
-(() => {
-  const container = document.getElementById('price-chart');
-  const status = document.getElementById('price-chart-status');
-  if (!container) return;
-  const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  const toRgba = (hex, alpha) => {
-    const h = (hex || '').replace('#', '');
-    if (h.length !== 6) return hex;
-    const r = parseInt(h.slice(0, 2), 16);
-    const g = parseInt(h.slice(2, 4), 16);
-    const b = parseInt(h.slice(4, 6), 16);
-    return 'rgba(' + r + ',' + g + ',' + b + ',' + alpha + ')';
-  };
-  const symbol = {{ selected_symbol|tojson }};
-  const interval = {{ selected_timeframe|tojson }};
-  let lastCandles = null;
-  let currentChart = null;
-  const render = (candles) => {
-    if (!window.LightweightCharts) { status.textContent = 'Chart library failed to load.'; return; }
-    if (!candles || !candles.length) { status.textContent = 'No candle data available.'; return; }
-    if (currentChart) { try { currentChart.remove(); } catch (e) {} currentChart = null; }
-    container.innerHTML = '';
-    const chart = window.LightweightCharts.createChart(container, {
-      layout: { background: { color: 'transparent' }, textColor: css('--chart-text') || '#9db0c8' },
-      grid: { vertLines: { color: css('--chart-grid') }, horzLines: { color: css('--chart-grid') } },
-      rightPriceScale: { borderColor: css('--chart-border') },
-      timeScale: { borderColor: css('--chart-border') },
-    });
-    currentChart = chart;
-    const up = css('--chart-up') || '#4fdaa2';
-    const down = css('--chart-down') || '#ff8080';
-    const series = chart.addCandlestickSeries({ upColor: up, downColor: down, borderVisible: false, wickUpColor: up, wickDownColor: down });
-    series.setData(candles.map((c) => ({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close })));
-    const vol = chart.addHistogramSeries({ priceFormat: { type: 'volume' }, priceScaleId: '' });
-    vol.priceScale().applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
-    vol.setData(candles.map((c) => ({ time: c.time, value: c.volume, color: c.close >= c.open ? toRgba(up, 0.4) : toRgba(down, 0.4) })));
-    chart.timeScale().fitContent();
-    status.textContent = candles.length + ' candles loaded.';
-  };
-  const run = () => fetch('/api/market/candles?symbol=' + encodeURIComponent(symbol) + '&interval=' + encodeURIComponent(interval) + '&limit=200')
-    .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-    .then((data) => { lastCandles = data.candles || []; render(lastCandles); })
-    .catch((e) => { status.textContent = 'Could not load chart: ' + e.message; });
-  if (document.readyState === 'complete') run(); else window.addEventListener('load', run, { once: true });
-  const observer = new MutationObserver(() => { if (lastCandles && lastCandles.length) render(lastCandles); });
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-})();
-</script>
+
 {% endblock %}

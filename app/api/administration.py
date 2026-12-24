@@ -81,7 +81,7 @@ def build_administration_router(
                 )
                 profile = active_profile
                 request.app.state.tenant_runtime.select_profile(db, principal.scope, profile["id"])
-        except ValueError as exc:
+        except (ValueError, PermissionError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {
             "item": profile,
@@ -116,7 +116,7 @@ def build_administration_router(
                 preview_settings,
                 market_data_symbol=preview_settings.mt5_symbol,
             )
-        except ValueError as exc:
+        except (ValueError, PermissionError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except Exception as exc:
             raise HTTPException(status_code=400, detail="Could not build the MT5 profile preview. Check the server and connection.") from exc
@@ -167,7 +167,7 @@ def build_administration_router(
                 preview_settings,
                 market_data_symbol=preview_settings.mt5_symbol,
             )
-        except ValueError as exc:
+        except (ValueError, PermissionError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except Exception as exc:
             raise HTTPException(status_code=400, detail="Could not build the MT5 profile preview. Check the server and connection.") from exc
@@ -271,7 +271,7 @@ def build_administration_router(
             try:
                 await mt5_profile_service.activate_runtime_profile(db, profile["id"], scope=scope)
                 request.app.state.tenant_runtime.select_profile(db, scope, profile["id"])
-            except ValueError as exc:
+            except (ValueError, PermissionError) as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {
             "auth": session_context,
@@ -294,7 +294,7 @@ def build_administration_router(
         try:
             await mt5_profile_service.activate_runtime_profile(db, profile_id, scope=scope)
             request.app.state.tenant_runtime.select_profile(db, scope, profile_id)
-        except ValueError as exc:
+        except (ValueError, PermissionError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {
             "auth": session_context,

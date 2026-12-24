@@ -10,9 +10,13 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 ENV_FILE_PATH = PROJECT_ROOT / ".env"
+ENV_LOCAL_PATH = PROJECT_ROOT / ".env.local"
 
 # Candle timeframes the strategy engine and market data feeds support.
 STRATEGY_TIMEFRAMES: tuple[str, ...] = ("1m", "5m", "15m", "1h", "4h", "1d")
+
+# Public symbol used when no trading symbol is configured (e.g. paper charts).
+PUBLIC_FALLBACK_SYMBOL = "BTCUSDT"
 
 
 class Settings(BaseSettings):
@@ -66,7 +70,9 @@ class Settings(BaseSettings):
     okx_http_trust_env: bool = True
     market_data_provider: str = "auto"
     market_data_symbol: str = ""
-    # Exness Trader API (market data)
+    # Exness Trader API (market data). The API key must have the "Trading"
+    # scope and the account must be linked to it, otherwise requests fail
+    # with 403 AUTH_PERMISSION_DENIED.
     exness_account_id: str = ""
     exness_api_key: str = ""
     exness_private_key: str = ""
@@ -85,6 +91,7 @@ class Settings(BaseSettings):
     dry_run: bool = True
     signal_engine_key: str = "v2"
     strategy_execution_mode: str = "all"
+    single_strategy_name: str = ""
     signal_min_confidence_v2: float = 0.45
     signal_min_confidence_rsi: float = 0.45
     signal_min_confidence_ema: float = 0.45
@@ -101,12 +108,13 @@ class Settings(BaseSettings):
     # A slow provider must not hold up the page.
     page_snapshot_timeout_seconds: float = 3.0
     fee_rate: float = 0.001
-    news_sentiment_bias: str = "-0.6"
+    news_sentiment_bias: str = "0"
 
     # Macro fundamental bias (plan point 1). Free sources: US Treasury real
     # yield XML (no key) and FRED series CSV/API (free key optional). When
     # macro_bias_enabled is false, sentiment-bias keeps the manual input.
     macro_bias_enabled: bool = False
+    macro_refresh_interval_seconds: int = 21600
     fred_api_key: str = ""
     macro_data_ttl_minutes: int = 360
     macro_http_timeout_seconds: float = 10.0
@@ -133,6 +141,9 @@ class Settings(BaseSettings):
     # File that keeps values saved from the trade management settings page.
     # Empty means the project root trading_settings.json file.
     trading_settings_path: str = ""
+    # File that keeps the FVG execution toggle. Empty means data/fvg_execution.json
+    # under the project root.
+    fvg_execution_state_path: str = ""
 
     backtest_spread_bps: float = 5.0
     backtest_slippage_bps: float = 3.0
@@ -319,7 +330,7 @@ class Settings(BaseSettings):
     telegram_send_hold: bool = True
 
     model_config = SettingsConfigDict(
-        env_file=str(ENV_FILE_PATH),
+        env_file=[str(ENV_FILE_PATH), str(ENV_LOCAL_PATH)],
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
@@ -384,9 +395,12 @@ class Settings(BaseSettings):
     @property
     def auto_market_data_priority(self) -> list[str]:
         priority = []
-        if getattr(self, "exness_account_id", "") and getattr(self, "exness_api_key", "") and getattr(self, "exness_private_key", "") and getattr(self, "exness_gateway_host", ""):
+        # Prefer MT5 (the Exness terminal API) over the Exness REST gateway,
+        # which currently returns 403 (insufficient scope) for this account.
+        if self.has_mt5_credentials:
+            priority.append("mt5")
+        if self.exness_account_id and self.exness_api_key and self.exness_private_key and self.exness_gateway_host:
             priority.append("exness")
-        priority.append("mt5")
         priority.extend(["okx", "kraken", "coinbase", "binance"])
         return priority
 

@@ -1,6 +1,7 @@
 /* Phone layout: each page section becomes one app-style screen behind a
    horizontal tab strip. Without JavaScript every section shows as before. */
 .screen-tabs { display: none; }
+.watchlist-swipe { display: none; }
 
 @media (max-width: 767px) {
   .mobile-screens-ready .screen-tabs {
@@ -37,4 +38,87 @@
     border-color: transparent;
   }
   .mobile-screens-ready .page-heading { margin-bottom: 10px; }
+
+  /* Swipeable watchlist: the table becomes a horizontal card carousel. */
+  .watchlist-source-hidden { display: none !important; }
+  .watchlist-swipe { display: grid; gap: 10px; padding: 12px 14px 6px; }
+  .watchlist-track {
+    display: flex;
+    gap: 12px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 2px 0 6px;
+  }
+  .watchlist-track::-webkit-scrollbar { display: none; }
+  .watchlist-track:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: var(--radius-md); }
+  .watch-card {
+    flex: 0 0 84%;
+    scroll-snap-align: start;
+    display: grid;
+    gap: 10px;
+    padding: 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+  }
+  .watch-card[hidden] { display: none; }
+  .watch-card__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .watch-card__head strong { font-size: 16px; font-weight: 700; }
+  .watch-card__facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin: 0; }
+  .watch-card__facts dt { color: var(--text-dim); font-size: 10px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
+  .watch-card__facts dd { margin: 2px 0 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .watch-card__actions { display: flex; justify-content: flex-end; }
+  .watchlist-controls { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .watchlist-dots { display: flex; align-items: center; flex-wrap: wrap; }
+  .watchlist-dot {
+    position: relative;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+  }
+  .watchlist-dot::before {
+    content: "";
+    position: absolute;
+    inset: 10px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border-strong);
+    border-radius: 50%;
+  }
+  .watchlist-dot[aria-current="true"]::before { background: var(--blue); border-color: var(--blue); }
+  .watchlist-dot:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+  .watchlist-nav { display: flex; gap: 6px; }
+  .watchlist-nav .btn { min-width: 44px; min-height: 40px; justify-content: center; }
+
+  /* Sticky action bar: primary page actions stay above the tab bar. */
+  .has-sticky-actions .app-body { padding-bottom: calc(156px + env(safe-area-inset-bottom)); }
+  [data-sticky-actions] {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: var(--tabbar-height, 64px);
+    z-index: 44;
+    display: flex;
+    gap: 8px;
+    margin: 0;
+    padding: 10px 14px;
+    background: rgba(8, 13, 22, .97);
+    border-top: 1px solid var(--border);
+    backdrop-filter: blur(14px);
+  }
+  [data-sticky-actions] .btn,
+  [data-sticky-actions] .button { flex: 1 1 auto; min-height: 44px; justify-content: center; }
+  /* Keep the install prompt above the sticky bar when both are present. */
+  .has-sticky-actions .pwa-banner { bottom: calc(var(--tabbar-height, 64px) + 82px); }
 }
+
+/* Bottom-sheet details (built by mobile-ux.js on phones). */
+.detail-sheet-body { padding: 4px 18px 18px; }
+.detail-list { display: grid; grid-template-columns: minmax(90px, 38%) minmax(0, 1fr); gap: 10px 14px; margin: 0; }
+.detail-list dt { color: var(--text-dim); font-size: 10.5px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
+.detail-list dd { margin: 0; font-size: 13px; overflow-wrap: anywhere; }

@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
+from app.domain.strategy.engine import SingleStrategyEngine, StrategyEngine, strategy_catalog_names
 from app.models import Mt5Profile, TenantEntitlement
 from app.schemas import Mt5ProfileCreateRequest
 from app.services.mt5 import Mt5TradingClient
@@ -81,15 +82,21 @@ class Mt5ProfileService:
         scope: TenantScope,
         signal_engine_key: str | None = None,
         strategy_execution_mode: str | None = None,
+        single_strategy_name: str | None = None,
         confirmed: bool = False,
     ) -> dict[str, Any]:
-        if signal_engine_key and signal_engine_key.strip().lower() not in {"v2", "rsi", "ema"}:
+        if signal_engine_key and signal_engine_key.strip().lower() not in {"v2", "rsi", "ema", "beacon_v3"}:
             raise ValueError(f"Unsupported signal engine key: {signal_engine_key!r}.")
         if strategy_execution_mode and strategy_execution_mode.strip().lower() not in {"all", "single"}:
             raise ValueError(f"Unsupported strategy execution mode: {strategy_execution_mode!r}.")
+        if single_strategy_name:
+            name = single_strategy_name.strip()
+            if name not in set(strategy_catalog_names()):
+                raise ValueError(f"Unsupported single strategy name: {single_strategy_name!r}.")
         profile = self.get_profile(db, profile_id, scope)
         new_engine = signal_engine_key.strip().lower() if signal_engine_key else None
         new_mode = strategy_execution_mode.strip().lower() if strategy_execution_mode else None
+        new_single = single_strategy_name.strip() if single_strategy_name else None
         # Safety gate: switching an active profile to a non-default engine
         # needs explicit confirmation from the operator.
         if profile.is_active and new_engine and new_engine != "v2" and new_engine != profile.signal_engine_key:
@@ -102,10 +109,14 @@ class Mt5ProfileService:
             profile.previous_signal_engine_key = profile.signal_engine_key
         if new_mode and new_mode != profile.strategy_execution_mode:
             profile.previous_strategy_execution_mode = profile.strategy_execution_mode
+        if new_single and new_single != profile.single_strategy_name:
+            profile.previous_single_strategy_name = profile.single_strategy_name if profile.single_strategy_name is not None else ""
         if new_engine:
             profile.signal_engine_key = new_engine
         if new_mode:
             profile.strategy_execution_mode = new_mode
+        if new_single:
+            profile.single_strategy_name = new_single
         profile.updated_at = datetime.now(UTC)
         db.add(profile)
         db.commit()
@@ -122,6 +133,10 @@ class Mt5ProfileService:
         if profile.previous_strategy_execution_mode is not None:
             profile.strategy_execution_mode = profile.previous_strategy_execution_mode
             profile.previous_strategy_execution_mode = None
+        if profile.previous_single_strategy_name is not None:
+            prev = profile.previous_single_strategy_name
+            profile.single_strategy_name = None if prev == "" else prev
+            profile.previous_single_strategy_name = None
         profile.updated_at = datetime.now(UTC)
         db.add(profile)
         db.commit()
@@ -560,9 +575,26 @@ class Mt5ProfileService:
 
         trading_service.settings = target_settings
         trading_service.mt5 = self.mt5_client_factory(target_settings)
-        engine = getattr(trading_service, "strategy_engine", None)
-        if engine is not None:
-            engine.settings = target_settings
+        mode = str(getattr(target_settings, "strategy_execution_mode", "all")).lower()
+        # Recreate the engine so single/all mode switches match worker hot reload.
+        if mode == "single":
+            new_engine = SingleStrategyEngine(target_settings)
+        else:
+            new_engine = StrategyEngine(target_settings)
+        trading_service.strategy_engine = new_engine
+        engine = new_engine
+        engine.settings = target_settings
+        # Governance: in single mode only the chosen strategy votes.
+        if mode == "single":
+            chosen = str(getattr(target_settings, "single_strategy_name", "") or "").strip()
+            names = list(getattr(engine, "active_strategy_names", []) or [])
+            if not chosen and names:
+                chosen = names[0]
+            if chosen:
+                try:
+                    engine.apply_governance([chosen])
+                except ValueError:
+                    pass
             # Re-apply the resolved config parameters so a runtime switch
             # does not keep the old engine's strategy modules. The strategy
             # list itself comes from enabled_strategies, which the update
@@ -642,6 +674,7 @@ class Mt5ProfileService:
             "mt5_volume_lots": float(profile.volume_lots),
             "signal_engine_key": profile.signal_engine_key,
             "strategy_execution_mode": profile.strategy_execution_mode,
+            "single_strategy_name": profile.single_strategy_name,
         }
 
     def _serialize_profile(self, profile: Mt5Profile) -> dict[str, Any]:
@@ -657,6 +690,7 @@ class Mt5ProfileService:
             "volume_lots": float(profile.volume_lots),
             "signal_engine_key": profile.signal_engine_key,
             "strategy_execution_mode": profile.strategy_execution_mode,
+            "single_strategy_name": profile.single_strategy_name,
             "previous_signal_engine_key": profile.previous_signal_engine_key,
             "previous_strategy_execution_mode": profile.previous_strategy_execution_mode,
             "is_active": bool(profile.is_active),

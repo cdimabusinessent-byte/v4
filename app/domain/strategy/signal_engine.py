@@ -243,7 +243,7 @@ class SignalEngine:
         if not 0.0 < min_confidence <= 1.0:
             raise ValueError("min_confidence must be in (0, 1].")
         self._engine_key = (engine_key or "v2").strip().lower()
-        if self._engine_key not in {"v2", "rsi", "ema"}:
+        if self._engine_key not in {"v2", "rsi", "ema", "beacon_v3"}:
             raise ValueError(f"Unsupported signal engine key: {engine_key!r}.")
         if scorer is None and self._engine_key == "v2" and model_path is not None:
             scorer = load_signal_scorer(model_path)
@@ -261,7 +261,7 @@ class SignalEngine:
 
     @property
     def is_loaded(self) -> bool:
-        return self._scorer is not None or self._engine_key in {"rsi", "ema"}
+        return self._scorer is not None or self._engine_key in {"rsi", "ema", "beacon_v3"}
 
     def _eval_rsi(self, candles: SignalCandles) -> SignalResult:
         closes = candles.closes
@@ -310,6 +310,40 @@ class SignalEngine:
             return SignalResult("short", round(conf, 4), "EMA fast below slow.")
         return SignalResult("flat", self._min_confidence, "EMA flat.")
 
+    def _eval_beacon_v3(self, candles: SignalCandles) -> SignalResult:
+        # Beacon v3: short-biased RSI rule derived from measured accuracy on
+        # EURUSD H1. Overbought (RSI>70) shorts were the accurate subset, so
+        # shorts fire at the standard threshold. Longs only fire at extreme
+        # oversold (RSI<25) to avoid the coin-flip oversold bucket.
+        closes = candles.closes
+        if len(closes) < MIN_BARS:
+            return SignalResult("flat", 0.0, f"Not enough history: need at least {MIN_BARS} bars.")
+        period = 14
+        gains = 0.0
+        losses = 0.0
+        for i in range(len(closes) - period, len(closes)):
+            diff = closes[i] - closes[i - 1]
+            if diff > 0:
+                gains += diff
+            else:
+                losses += abs(diff)
+        avg_gain = gains / period
+        avg_loss = losses / period
+        if avg_loss == 0:
+            rsi = 100.0
+        else:
+            rs = avg_gain / avg_loss
+            rsi = 100.0 - (100.0 / (1.0 + rs))
+        if rsi > 70:
+            conf = (rsi - 70.0) / 30.0
+            conf = max(self._min_confidence, min(0.95, conf))
+            return SignalResult("short", round(conf, 4), f"Beacon v3 short: RSI overbought at {rsi:.2f}.")
+        if rsi < 25:
+            conf = (25.0 - rsi) / 25.0
+            conf = max(self._min_confidence, min(0.95, conf))
+            return SignalResult("long", round(conf, 4), f"Beacon v3 long: RSI extreme oversold at {rsi:.2f}.")
+        return SignalResult("flat", round(rsi / 100.0, 4), f"Beacon v3 neutral at {rsi:.2f}.")
+
     @classmethod
     def from_model_file(
         cls,
@@ -339,6 +373,8 @@ class SignalEngine:
             return self._eval_rsi(candles)
         if self._engine_key == "ema":
             return self._eval_ema(candles)
+        if self._engine_key == "beacon_v3":
+            return self._eval_beacon_v3(candles)
         features = extract_features(candles, asset_class=asset_class, symbol=symbol)
         if features is None:
             return SignalResult("flat", 0.0, f"Not enough history: need at least {MIN_BARS} bars.")

@@ -45,7 +45,7 @@
       <div class="metric-value">{{ usage.used }} <span class="muted">of</span> {{ usage.limit if usage.limit else 'no limit' }}</div>
       {% if usage.limit %}
       <div class="meter" role="img" aria-label="{{ usage.used }} of {{ usage.limit }} research runs used">
-        <span style="width: {{ [100, (usage.used / usage.limit * 100)|round(0, 'floor')|int]|min }}%"></span>
+        <span style="--meter-value: {{ [100, (usage.used / usage.limit * 100)|round(0, 'floor')|int]|min }}%"></span>
       </div>
       <div class="muted">Resets {{ usage.resets_at[:10] }}</div>
       {% endif %}

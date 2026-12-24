@@ -11,6 +11,7 @@ from app.api.dependencies import (
     require_platform_write,
     require_scoped_write,
 )
+from app.services.entitlements import require_feature
 from app.services.tenancy import CurrentPrincipal, PlatformScope
 
 
@@ -73,5 +74,20 @@ def build_operations_router(*, database_dependency: Callable[..., Any]) -> APIRo
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @router.get("/plan-features/ops-evidence")
+    async def ops_evidence_feature(principal: CurrentPrincipal = Depends(require_current_principal), db: Session = Depends(database_dependency)) -> dict[str, Any]:
+        require_feature(db, principal.scope, "ops.evidence")
+        return {"feature": "ops.evidence", "allowed": True}
+
+    @router.get("/plan-features/support-priority")
+    async def support_priority_feature(principal: CurrentPrincipal = Depends(require_current_principal), db: Session = Depends(database_dependency)) -> dict[str, Any]:
+        require_feature(db, principal.scope, "support.priority")
+        return {"feature": "support.priority", "allowed": True}
+
+    @router.get("/plan-features/branding")
+    async def branding_feature(principal: CurrentPrincipal = Depends(require_current_principal), db: Session = Depends(database_dependency)) -> dict[str, Any]:
+        require_feature(db, principal.scope, "branding")
+        return {"feature": "branding", "allowed": True}
 
     return router

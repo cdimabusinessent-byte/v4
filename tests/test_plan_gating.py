@@ -221,3 +221,61 @@ def test_gate_helpers_raise_for_a_locked_feature() -> None:
             raise AssertionError("a suspended membership must refuse a write")
     finally:
         db.close()
+
+
+def test_free_plan_refuses_ops_evidence_with_402() -> None:
+    db, _ = make_db()
+    client, headers, _ = signed_in_client(db)
+    try:
+        response = client.get("/api/operations/plan-features/ops-evidence", headers=headers)
+        assert response.status_code == 402, response.text
+        assert response.json()["feature"] == "ops.evidence"
+    finally:
+        close(client, db)
+
+
+def test_free_plan_refuses_support_priority_with_402() -> None:
+    db, _ = make_db()
+    client, headers, _ = signed_in_client(db)
+    try:
+        response = client.get("/api/operations/plan-features/support-priority", headers=headers)
+        assert response.status_code == 402, response.text
+        assert response.json()["feature"] == "support.priority"
+    finally:
+        close(client, db)
+
+
+def test_free_plan_refuses_branding_with_402() -> None:
+    db, _ = make_db()
+    client, headers, _ = signed_in_client(db)
+    try:
+        response = client.get("/api/operations/plan-features/branding", headers=headers)
+        assert response.status_code == 402, response.text
+        assert response.json()["feature"] == "branding"
+    finally:
+        close(client, db)
+
+
+def test_desk_plan_passes_ops_evidence_and_support_priority() -> None:
+    db, _ = make_db()
+    client, headers, tenant_id = signed_in_client(db)
+    try:
+        apply_plan(db, tenant_id, "DESK")
+        db.commit()
+        for path in ("/api/operations/plan-features/ops-evidence", "/api/operations/plan-features/support-priority"):
+            response = client.get(path, headers=headers)
+            assert response.status_code != 402, response.text
+    finally:
+        close(client, db)
+
+
+def test_enterprise_plan_passes_branding() -> None:
+    db, _ = make_db()
+    client, headers, tenant_id = signed_in_client(db)
+    try:
+        apply_plan(db, tenant_id, "ENTERPRISE")
+        db.commit()
+        response = client.get("/api/operations/plan-features/branding", headers=headers)
+        assert response.status_code != 402, response.text
+    finally:
+        close(client, db)

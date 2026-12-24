@@ -12,6 +12,7 @@ from fastapi.responses import HTMLResponse, Response
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
+from app.config import PUBLIC_FALLBACK_SYMBOL, STRATEGY_TIMEFRAMES
 from app.domain.strategy.engine import strategy_catalog_names
 from app.services.billing import billing_context, provider_options
 from app.services.api_keys import API_KEY_SCOPES, list_keys
@@ -61,7 +62,7 @@ def _candle_cache_set(app_state: Any, key: tuple[str, str, int], value: list[Any
 # Only these two pages show live market snapshots. Other signed-in pages do
 # not wait on the market-data request. The snapshot has a short time limit
 # here so a slow provider never holds up the page.
-_SNAPSHOT_PAGES = {"command-center", "market-intelligence"}
+_SNAPSHOT_PAGES = {"command-center", "market-intelligence", "today"}
 
 
 # UI-1 number and time helpers. One place, used everywhere. A missing
@@ -178,11 +179,32 @@ async def _page_context(
             snapshot_error = f"Could not load live market data: {str(exc).strip() or exc.__class__.__name__}"
             request.app.state.bot_state["last_error"] = snapshot_error
 
-    selected_symbols = (
-        trading_service.get_selected_execution_symbols()
-        if hasattr(trading_service, "get_selected_execution_symbols")
-        else list(settings.effective_mt5_symbols)
-    )
+    selected_symbols = None
+    try:
+        from app.models import TenantRuntimeState
+
+        runtime_state = db.get(TenantRuntimeState, principal.tenant_id)
+        if runtime_state is not None:
+            import json as _json
+
+            parsed = _json.loads(runtime_state.selected_symbols_json or "[]")
+            if isinstance(parsed, list) and parsed:
+                selected_symbols = [str(item).strip() for item in parsed if str(item).strip()]
+    except Exception:
+        selected_symbols = None
+    if not selected_symbols:
+        selected_symbols = (
+            trading_service.get_selected_execution_symbols()
+            if hasattr(trading_service, "get_selected_execution_symbols")
+            else list(settings.effective_mt5_symbols)
+        )
+    # Keep the in-memory service and bot_state in sync with the saved choice.
+    try:
+        if hasattr(trading_service, "set_selected_execution_symbols") and selected_symbols:
+            trading_service.set_selected_execution_symbols(selected_symbols)
+    except Exception:
+        pass
+    request.app.state.bot_state["selected_execution_symbols"] = selected_symbols
     if snapshot_error is None and settings.effective_market_data_provider == "mt5" and hasattr(trading_service, "build_snapshot_for_symbol"):
         for symbol in settings.effective_mt5_symbols:
             try:
@@ -201,8 +223,14 @@ async def _page_context(
 
     profiles = profile_service.list_profiles(db, principal.scope)
     active_profile = next((item for item in profiles if item.get("is_active")), None)
-    runtime_symbols = (active_profile or {}).get("symbols") or settings.effective_mt5_symbols
-    runtime_symbol = (active_profile or {}).get("primary_symbol") or (runtime_symbols[0] if runtime_symbols else settings.mt5_symbol)
+    if active_profile:
+        runtime_symbols = active_profile.get("symbols") or settings.effective_mt5_symbols
+        runtime_symbol = active_profile.get("primary_symbol") or (runtime_symbols[0] if runtime_symbols else settings.mt5_symbol)
+    else:
+        # Paper/default accounts keep the configured MT5 symbols and also offer
+        # a public fallback symbol so the chart can load without a profile.
+        runtime_symbols = list(dict.fromkeys([*settings.effective_mt5_symbols, PUBLIC_FALLBACK_SYMBOL]))
+        runtime_symbol = settings.effective_market_data_symbol or runtime_symbols[0]
     context.update(
         {
             "request": request,
@@ -222,6 +250,9 @@ async def _page_context(
             ] if hasattr(trading_service, "_last_signal_by_symbol") else [],
             "dashboard_mt5_symbols": runtime_symbols,
             "dashboard_mt5_primary_symbol": runtime_symbol,
+            "dashboard_mt5_chart_provider_aware": active_profile is None and runtime_symbol in {PUBLIC_FALLBACK_SYMBOL, (settings.trading_symbol or PUBLIC_FALLBACK_SYMBOL)},
+            "dashboard_chart_fallback_symbol": PUBLIC_FALLBACK_SYMBOL,
+            "dashboard_chart_timeframes": list(STRATEGY_TIMEFRAMES),
             "mt5_profiles": profiles,
             "mt5_profile_encryption_ready": profile_service.encryption_ready,
             "current_principal": principal,
@@ -247,6 +278,7 @@ def build_dashboard_router(
     router = APIRouter(tags=["institutional-ui"])
 
     pages = {
+        "/ui/paper-ledger": ("paper-ledger", "pages/paper_ledger.html"),
         "/ui/command-center": ("command-center", "pages/command_center.html"),
         "/ui/market-intelligence": ("market-intelligence", "pages/market_intelligence.html"),
         "/ui/strategies": ("strategies", "pages/strategies.html"),
@@ -344,6 +376,15 @@ def build_dashboard_router(
             context["favorite_symbols"] = (
                 tenant_runtime.get_favorite_symbols(db, scope) if tenant_runtime is not None else []
             )
+            context["strategy_catalog_names"] = strategy_catalog_names()
+        if page_id == "market-intelligence":
+            selected_symbol = (request.query_params.get("symbol") or "").strip()
+            selected_timeframe = (request.query_params.get("timeframe") or "").strip().lower()
+            symbols = context.get("dashboard_mt5_symbols") or []
+            if selected_symbol and selected_symbol in symbols:
+                context["dashboard_mt5_primary_symbol"] = selected_symbol
+            if selected_timeframe in STRATEGY_TIMEFRAMES:
+                context["selected_chart_timeframe"] = selected_timeframe
         return templates.TemplateResponse(request=request, name=template_name, context=context)
 
     for path, (page_id, template_name) in pages.items():
@@ -376,6 +417,7 @@ def build_dashboard_router(
             scope,
             signal_engine_key=payload.get("signal_engine_key"),
             strategy_execution_mode=payload.get("strategy_execution_mode"),
+            single_strategy_name=payload.get("single_strategy_name"),
             confirmed=bool(payload.get("confirmed", False)),
         )
 
@@ -440,12 +482,13 @@ def build_dashboard_router(
         symbol: str = Query(..., min_length=1, max_length=40),
         interval: str | None = Query(default=None, max_length=10),
         limit: int = Query(default=200, ge=1, le=500),
+        provider_aware: bool = Query(default=False),
         _: None = Depends(operator_dependency),
         trading_service: TradingService = Depends(trading_dependency),
     ) -> dict[str, Any]:
         settings = request.app.state.settings
         chosen_interval = (interval or "").strip().lower() or settings.effective_strategy_candle_interval
-        cache_key = (symbol.strip(), chosen_interval, limit)
+        cache_key = (symbol.strip(), chosen_interval, limit, provider_aware)
         cached = _candle_cache_get(request.app.state, cache_key)
         if cached is not None:
             candles = cached
@@ -453,7 +496,8 @@ def build_dashboard_router(
             try:
                 candles = await asyncio.wait_for(
                     trading_service.get_market_candles(
-                        symbol.strip(), chosen_interval, limit
+                        symbol.strip(), chosen_interval, limit,
+                        provider_aware=provider_aware,
                     ),
                     timeout=8.0,
                 )

@@ -54,6 +54,8 @@ beacon_v4.db
 pytest-cache-files-*/
 trading_settings.json
 trading_settings.json.tmp
+data/fvg_execution.json
+data/fvg_execution.json.tmp
 
 # Live testing credentials (never commit)
 *credentials*.md

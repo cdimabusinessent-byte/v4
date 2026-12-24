@@ -18,7 +18,7 @@ from sqlalchemy import desc, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.config import Settings
+from app.config import PUBLIC_FALLBACK_SYMBOL, Settings
 from app.config import _to_coinbase_product_id, _to_dash_symbol, _to_kraken_symbol
 from app.services.exness import ExnessMarketDataClient
 from app.models import (
@@ -66,7 +66,7 @@ from app.domain.trading.reconciliation import ReconciliationService
 from app.domain.trading.symbols import SymbolService
 from app.domain.trading.backtesting import BacktestingService
 
-from app.domain.strategy.engine import PaperStrategyEngine, StrategyEngine
+from app.domain.strategy.engine import PaperStrategyEngine, SingleStrategyEngine, StrategyEngine
 from app.domain.strategy.modules.utils import _atr_pct, _ema
 from app.domain.strategy.types import StrategyDecision
 
@@ -124,11 +124,18 @@ class TradingService:
         self.binance = binance_client or BinanceClient(settings)
         self.mt5 = mt5_client or Mt5TradingClient(settings)
         self.mt5_execution = mt5_execution_service or Mt5ExecutionService(settings, mt5_client=self.mt5)
-        self.strategy_engine = StrategyEngine(settings)
-        if str(getattr(settings, "strategy_execution_mode", "all")).lower() == "single":
+        _mode = str(getattr(settings, "strategy_execution_mode", "all")).lower()
+        if _mode == "single":
+            self.strategy_engine = SingleStrategyEngine(settings)
+        else:
+            self.strategy_engine = StrategyEngine(settings)
+        if _mode == "single":
+            chosen = str(getattr(settings, "single_strategy_name", "") or "").strip()
             names = list(getattr(self.strategy_engine, "active_strategy_names", []) or [])
-            if names:
-                self.strategy_engine.apply_governance([names[0]])
+            if not chosen and names:
+                chosen = names[0]
+            if chosen:
+                self.strategy_engine.apply_governance([chosen])
         self.emergency_stop = EmergencyStopService()
         self.risk_ledger = RiskLedgerService()
         self.mt5_position_sizer = Mt5PositionSizer()
@@ -148,6 +155,8 @@ class TradingService:
             _min_conf = float(getattr(settings, "signal_min_confidence_rsi", 0.45) or 0.45)
         elif _engine_key == "ema":
             _min_conf = float(getattr(settings, "signal_min_confidence_ema", 0.45) or 0.45)
+        elif _engine_key == "beacon_v3":
+            _min_conf = float(getattr(settings, "signal_min_confidence_rsi", 0.45) or 0.45)
         else:
             _min_conf = float(getattr(settings, "signal_min_confidence_v2", 0.45) or 0.45)
         self.signal_engine = SignalEngine(model_path=settings.signal_model_path, engine_key=_engine_key, min_confidence=_min_conf)
@@ -998,13 +1007,110 @@ class TradingService:
                 errors.append(f"{provider}: {detail}")
         raise RuntimeError(" | ".join(errors) or f"Unable to fetch latest price for {symbol}")
 
+    async def run_fvg_sell_setup_cycle(self, symbols: list[str] | None = None) -> list[dict[str, Any]]:
+        """Check all pairs for the FVG sell setup and return matches."""
+        if symbols is None:
+            symbols = list(self.settings.effective_mt5_symbols or [])
+        out: list[dict[str, Any]] = []
+        for sym in symbols:
+            try:
+                setup = await self.check_fvg_sell_setup(sym)
+            except Exception:
+                setup = False
+            out.append({"symbol": sym, "setup": bool(setup)})
+        return out
+
+    async def close_paper_position(
+        self,
+        db: Session,
+        scope: TenantScope,
+        account_id: int,
+        symbol: str,
+    ) -> dict[str, Any]:
+        from app.models.trading import Trade
+        from app.services.paper_ledger import PaperLedgerService, PaperLedgerError
+        from sqlalchemy import select
+        ledger = PaperLedgerService()
+        account = ledger.get_account(db, scope, account_id)
+        # Find the open paper BUY trade for this account's config.
+        open_trade = db.scalar(
+            select(Trade)
+            .where(
+                Trade.tenant_id == scope.tenant_id,
+                Trade.strategy_config_id == account.strategy_config_id,
+                Trade.side == "BUY",
+                Trade.is_dry_run.is_(True),
+                Trade.status.in_(["FILLED", "SIMULATED"]),
+            )
+            .order_by(Trade.created_at.asc(), Trade.id.asc())
+        )
+        if open_trade is None:
+            return {"closed": False, "reason": "No open paper position.", "account": ledger.serialize_account(account)}
+        trade_symbol = str(open_trade.symbol or symbol or "").strip()
+        # Fetch current price.
+        try:
+            candles = await self.get_market_candles(trade_symbol, self.settings.effective_strategy_candle_interval, limit=2)
+        except Exception as exc:
+            return {"closed": False, "reason": f"Could not fetch price: {exc}"}
+        if not candles:
+            return {"closed": False, "reason": f"No price data available for {trade_symbol}."}
+        try:
+            price = float(candles[-1]["close"])
+        except (TypeError, ValueError, IndexError) as exc:
+            return {"closed": False, "reason": f"No price data available for {trade_symbol}."}
+        qty = float(open_trade.quantity)
+        entry = float(open_trade.fill_price or open_trade.price)
+        fee = float(price * qty * float(self.settings.fee_rate))
+        buy_fee = float(open_trade.fee_amount or 0.0)
+        realized = (price - entry) * qty - buy_fee - fee
+        sell = Trade(
+            tenant_id=scope.tenant_id,
+            symbol=trade_symbol,
+            signal_symbol=symbol,
+            execution_symbol=symbol,
+            side="SELL",
+            quantity=qty,
+            price=price,
+            quote_amount=price * qty,
+            rsi_value=float(open_trade.rsi_value or 0.0),
+            signal="SELL",
+            status="FILLED",
+            is_dry_run=True,
+            strategy_config_id=account.strategy_config_id,
+            realized_pnl=realized,
+            fee_amount=fee,
+            notes="Manual paper close",
+        )
+        db.add(sell)
+        db.commit()
+        db.refresh(sell)
+        booked = ledger.record_trade_result(
+            db, scope, account_id, realized_pnl=realized, commission=fee, trade_id=sell.id
+        )
+        return {"closed": True, "trade": {"id": sell.id, "price": price, "quantity": qty, "realized_pnl": realized}, "account": booked["account"], "entries": booked["entries"]}
+
+    async def check_fvg_sell_setup(self, symbol: str, news_events: list[Any] | None = None) -> bool:
+        from app.domain.strategy.fvg_sell_setup import detect
+        from app.services.news_calendar import NewsCalendarService
+        from datetime import datetime, timezone
+        try:
+            c4 = await self.get_market_candles(symbol, "4h", limit=100)
+            c15 = await self.get_market_candles(symbol, "15m", limit=100)
+        except Exception:
+            return False
+        if news_events is None:
+            svc = NewsCalendarService(self.settings)
+            news_events = svc.events()
+        return detect(c4, c15, datetime.now(timezone.utc), news_events)
+
     async def get_market_candles(
-        self, symbol: str, interval: str, limit: int = 200
+        self, symbol: str, interval: str, limit: int = 200,
+        *, provider_aware: bool = False,
     ) -> list[dict[str, Any]]:
         """Fetch OHLC candles for a symbol from the first working market-data provider."""
         errors: list[str] = []
         for provider, candidate_symbol, client in self._market_data_candidates(
-            symbol_override=symbol
+            symbol_override=symbol, provider_aware=provider_aware,
         ):
             try:
                 klines = await client.get_klines(
@@ -1175,48 +1281,64 @@ class TradingService:
     def _get_market_data_client(self, provider: str) -> Any:
         if provider == "binance":
             return self.binance
-        if provider == "exness":
-            return ExnessMarketDataClient(self.settings)
         if provider in self._market_data_clients:
             return self._market_data_clients[provider]
         if self._market_data_client and self.settings.effective_market_data_provider == provider:
             return self._market_data_client
+        if provider == "exness":
+            self._market_data_clients.setdefault("exness", ExnessMarketDataClient(self.settings))
+            return self._market_data_clients["exness"]
         if provider == "coinbase":
-            return CoinbaseMarketDataClient(self.settings)
+            self._market_data_clients.setdefault("coinbase", CoinbaseMarketDataClient(self.settings))
+            return self._market_data_clients["coinbase"]
         if provider == "kraken":
-            return KrakenMarketDataClient(self.settings)
+            self._market_data_clients.setdefault("kraken", KrakenMarketDataClient(self.settings))
+            return self._market_data_clients["kraken"]
         if provider == "okx":
-            return OkxMarketDataClient(self.settings)
+            self._market_data_clients.setdefault("okx", OkxMarketDataClient(self.settings))
+            return self._market_data_clients["okx"]
         if provider == "mt5":
             return self.mt5
         raise ValueError(f"Unsupported market data provider: {provider}")
 
-    def _get_market_data_symbol_for_provider(self, provider: str, symbol_override: str | None = None) -> str:
-        if symbol_override:
-            return symbol_override
-        if provider == "mt5":
-            return self.settings.mt5_symbol
-        if self.settings.market_data_symbol:
-            return self.settings.market_data_symbol
+    def _get_market_data_symbol_for_provider(self, provider: str, symbol_override: str | None = None, provider_aware: bool = False) -> str:
+        # Pick the pair name to request from this provider.
+        # Without provider_aware, every provider gets the same name.
+        if not provider_aware:
+            if symbol_override:
+                return symbol_override
+            if self.settings.market_data_symbol:
+                return self.settings.market_data_symbol
+            return self.settings.trading_symbol or PUBLIC_FALLBACK_SYMBOL
+        # With provider_aware, keep the requested pair and write its name the
+        # way this provider expects. Do not swap in the configured MT5 symbol:
+        # a request for BTCUSDT must not return EURUSDz data.
+        base = (
+            symbol_override
+            or self.settings.market_data_symbol
+            or self.settings.trading_symbol
+            or PUBLIC_FALLBACK_SYMBOL
+        )
         if provider == "coinbase":
-            return _to_coinbase_product_id(self.settings.trading_symbol)
+            return _to_coinbase_product_id(base)
         if provider == "kraken":
-            return _to_kraken_symbol(self.settings.trading_symbol)
+            return _to_kraken_symbol(base)
         if provider == "okx":
-            return _to_dash_symbol(self.settings.trading_symbol)
-        return self.settings.trading_symbol
+            return _to_dash_symbol(base)
+        return base
 
-    def _market_data_candidates(self, symbol_override: str | None = None) -> list[tuple[str, str, Any]]:
+    def _market_data_candidates(self, symbol_override: str | None = None, provider_aware: bool = False) -> list[tuple[str, str, Any]]:
         provider = self.settings.effective_market_data_provider
         if provider == "auto":
+            priority = self.settings.auto_market_data_priority
             candidates: list[tuple[str, str, Any]] = []
-            for item in self.settings.auto_market_data_priority:
+            for item in priority:
                 candidates.append(
-                    (item, self._get_market_data_symbol_for_provider(item, symbol_override), self._get_market_data_client(item))
+                    (item, self._get_market_data_symbol_for_provider(item, symbol_override, provider_aware), self._get_market_data_client(item))
                 )
             return candidates
         return [
-            (provider, self._get_market_data_symbol_for_provider(provider, symbol_override), self._get_market_data_client(provider))
+            (provider, self._get_market_data_symbol_for_provider(provider, symbol_override, provider_aware), self._get_market_data_client(provider))
         ]
 
     def _extract_series(self, klines: list[list[Any]]) -> dict[str, list[float]]:

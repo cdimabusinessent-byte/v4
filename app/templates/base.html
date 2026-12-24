@@ -27,7 +27,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="dark light">
   <link rel="icon" href="/static/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="/static/favicon.png" sizes="64x64" type="image/png">
   <link rel="manifest" href="/manifest.webmanifest">
@@ -53,29 +53,38 @@
   <script src="{{ static_url('js/reauth.js') }}" defer></script>
   <script src="{{ static_url('js/workspace-picker.js') }}" defer></script>
   <script src="{{ static_url('js/shell.js') }}" defer></script>
+  <script src="{{ static_url('js/shell-terminal.js') }}" defer></script>
   <script src="{{ static_url('js/mobile-screens.js') }}" defer></script>
+  <script src="{{ static_url('js/mobile-ux.js') }}" defer></script>
   {% block head %}{% endblock %}
 </head>
-<body data-workspace="{{ active_page }}" data-compat-refresh="void refreshStatus();">
+<body class="{% block body_class %}has-shell-dock{% endblock %}" data-workspace="{{ active_page }}">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <div class="app-shell">
-    <aside class="nav-rail" aria-label="Primary navigation">
-      <a class="brand" href="/ui/command-center">
+    <aside class="nav-rail" id="nav-rail" aria-label="Primary navigation">
+      <a class="brand" href="/ui/command-center" aria-label="Beacon home">
         <img class="brand-mark" src="/static/icons/beacon-mark.png" alt="" width="36" height="36">
         <span class="brand-text"><span class="brand-name">Beacon</span></span>
       </a>
-      <nav aria-label="Primary">
+      <button class="rail-toggle" type="button" id="rail-toggle" aria-expanded="false" aria-controls="primary-navigation" aria-label="Expand menu">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></svg>
+        <span class="nav-text">Menu</span>
+      </button>
+      <nav id="primary-navigation" aria-label="Primary">
         {% for group in navigation_groups %}
         <div class="nav-label">{{ group.label }}</div>
         <ul class="nav-list">
           {% for item in group.entries %}
-          <li><a class="nav-link" href="{{ item.href }}" {% if active_page == item.id %}aria-current="page"{% endif %}>{{ nav_icon(item.id) }}<span>{{ item.label }}</span></a></li>
+          <li><a class="nav-link" href="{{ item.href }}" title="{{ item.label }}" aria-label="{{ item.label }}" {% if active_page == item.id %}aria-current="page"{% endif %}>{{ nav_icon(item.id) }}<span class="nav-text">{{ item.label }}</span></a></li>
           {% endfor %}
         </ul>
         {% endfor %}
       </nav>
       <div class="nav-rail__footer">
-        <button class="btn" type="button" id="system-health-button" aria-haspopup="dialog">System health</button>
+        <button class="btn" type="button" id="system-health-button" aria-haspopup="dialog" aria-label="System health" title="System health">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h3.5l2.2-6 3.1 12 2.4-7.5 1.6 4h5.2"/></svg>
+          <span class="nav-text">System health</span>
+        </button>
       </div>
     </aside>
     <div class="app-body">
@@ -87,6 +96,19 @@
           {% if operations_summary.critical_incidents %}<span class="badge badge--critical">{{ operations_summary.critical_incidents }} critical incident{% if operations_summary.critical_incidents != 1 %}s{% endif %}</span>{% endif %}
           {% if operations_summary.failed_alerts %}<span class="badge badge--critical">{{ operations_summary.failed_alerts }} failed alert{% if operations_summary.failed_alerts != 1 %}s{% endif %}</span>{% endif %}
         </div>
+        <form class="symbol-search" id="symbol-search-form" action="/ui/market-intelligence" method="get" role="search">
+          <label class="sr-only" for="symbol-search">Search a symbol</label>
+          <input class="input" id="symbol-search" name="symbol" list="symbol-search-options" placeholder="Search symbol" autocomplete="off" spellcheck="false">
+          <datalist id="symbol-search-options"></datalist>
+          <button class="btn btn--ghost btn--sm" type="submit">Go</button>
+        </form>
+        {% if portfolio_risk is defined and operations_summary is defined %}
+        <div class="topbar-metrics" aria-label="Account metrics">
+          <div class="topbar-metric"><span>Exposure</span><b>{{ portfolio_risk.gross_open_notional|fmt_money }}</b></div>
+          <div class="topbar-metric"><span>Positions</span><b>{{ portfolio_risk.open_managed_positions }}</b></div>
+          <div class="topbar-metric"><span>Incidents</span><b>{{ operations_summary.open_incidents }}</b></div>
+        </div>
+        {% endif %}
         <div class="topbar-actions">
           <a class="plan-badge plan-badge--{{ (plan.status|default('ACTIVE'))|lower }}" href="/ui/billing" title="Your plan and usage">
             <span class="plan-badge__name">{{ plan.plan.name if plan else 'Plan' }}</span>
@@ -97,13 +119,12 @@
             <span class="muted">Workspace</span>
             <select class="select" id="workspace-picker" aria-label="Switch workspace"></select>
           </label>
-          <span class="muted">{{ current_principal.display_name }}</span><span class="badge badge--info">{{ current_principal.role }}</span>
           <button class="btn btn--ghost btn--sm" type="button" id="command-palette-trigger" aria-label="Open command palette">⌘K</button>
           <button class="btn btn--ghost btn--sm" type="button" id="theme-toggle" aria-label="Toggle light and dark theme">Light</button>
           <span class="account-menu">
             <button class="btn" type="button" id="account-menu-button" aria-haspopup="menu" aria-expanded="false">Account</button>
             <span class="account-menu__dropdown" id="account-menu-dropdown" role="menu" hidden>
-              <span class="account-menu__item muted">{{ current_principal.email }}</span>
+              <span class="account-menu__item muted">{{ current_principal.display_name }} · {{ current_principal.email }} · {{ current_principal.role|replace('_', ' ') }}</span>
               <a class="account-menu__item" role="menuitem" href="/ui/billing">Plan &amp; usage</a>
               <a class="account-menu__item" role="menuitem" href="/ui/members">Members &amp; seats</a>
               <a class="account-menu__item" role="menuitem" href="/ui/account">Account, keys &amp; notices</a>
@@ -112,7 +133,7 @@
           </span>
           <dialog id="system-health-dialog" aria-labelledby="system-health-title">
             <form method="dialog"><header class="panel-header"><h2 class="panel-title" id="system-health-title">System health</h2><button class="btn" value="close">Close</button></header></form>
-            <div class="panel-body stack"><div class="result-panel" id="system-health-result" role="status" aria-live="polite">Loadingâ€¦</div></div>
+            <div class="panel-body stack"><div class="result-panel" id="system-health-result" role="status" aria-live="polite"><span class="skeleton skeleton--text" aria-hidden="true"></span></div></div>
           </dialog>
         </div>
       </header>
@@ -135,6 +156,25 @@
         {% block content %}{% endblock %}
         <div class="result-panel" id="global-result" role="status" aria-live="polite"></div>
       </main>
+      {% block shell_dock %}
+      <section class="shell-dock" data-shell-dock data-open="false" aria-label="Activity dock">
+        <div class="shell-dock__bar" role="tablist" aria-label="Activity panels">
+          <button class="shell-dock__tab" type="button" role="tab" data-shell-dock-tab="positions" aria-selected="false" aria-controls="shell-dock-positions">Positions <span class="shell-dock__count">{{ positions|length if positions is defined else 0 }}</span></button>
+          <button class="shell-dock__tab" type="button" role="tab" data-shell-dock-tab="orders" aria-selected="false" aria-controls="shell-dock-orders">Orders <span class="shell-dock__count">{{ executions|length if executions is defined else 0 }}</span></button>
+          <button class="shell-dock__tab" type="button" role="tab" data-shell-dock-tab="alerts" aria-selected="false" aria-controls="shell-dock-alerts">Alerts <span class="shell-dock__count">{{ command_center.attention_items|length if command_center is defined else 0 }}</span></button>
+          <button class="shell-dock__close" type="button" data-shell-dock-close aria-label="Close activity dock">×</button>
+        </div>
+        <div class="shell-dock__panel" id="shell-dock-positions" role="tabpanel" data-shell-dock-panel="positions" hidden>
+          <div class="table-shell"><table class="data-table"><thead><tr><th>Symbol</th><th>Stage</th><th>Entry</th><th>Remaining</th></tr></thead><tbody>{% if positions is defined %}{% for item in positions[:6] %}<tr><td class="sticky-cell"><strong>{{ item.execution_symbol }}</strong></td><td><span class="badge badge--{{ 'healthy' if item.stage in ['OPEN','BREAK_EVEN'] else 'warning' }}">{{ item.stage }}</span></td><td class="number">{{ item.entry_price }}</td><td class="number">{{ item.remaining_quantity }}</td></tr>{% else %}<tr><td colspan="4" class="muted">No open positions.</td></tr>{% endfor %}{% else %}<tr><td colspan="4" class="muted">No open positions.</td></tr>{% endif %}</tbody></table></div>
+        </div>
+        <div class="shell-dock__panel" id="shell-dock-orders" role="tabpanel" data-shell-dock-panel="orders" hidden>
+          <div class="table-shell"><table class="data-table"><thead><tr><th>Time</th><th>Symbol</th><th>Side</th><th>Status</th></tr></thead><tbody>{% if executions is defined %}{% for item in executions[:6] %}<tr><td><time datetime="{{ item.created_at }}">{{ item.created_at[:19]|replace('T',' ') }}</time></td><td><strong>{{ item.symbol }}</strong></td><td>{{ item.side }}</td><td><span class="badge badge--{{ 'confirmed' if item.status in ['FILLED','SIMULATED'] else 'pending' }}">{{ item.status }}</span></td></tr>{% else %}<tr><td colspan="4" class="muted">No recent orders.</td></tr>{% endfor %}{% else %}<tr><td colspan="4" class="muted">No recent orders.</td></tr>{% endif %}</tbody></table></div>
+        </div>
+        <div class="shell-dock__panel" id="shell-dock-alerts" role="tabpanel" data-shell-dock-panel="alerts" hidden>
+          <div class="panel-body">{% if command_center is defined %}<ul class="attention-list">{% for item in command_center.attention_items[:6] %}<li class="attention-item" data-severity="{{ item.severity }}"><span class="badge badge--{{ 'critical' if item.severity in ['CRITICAL','ERROR'] else 'warning' if item.severity == 'WARNING' else 'info' }}">{{ item.severity }}</span><span>{{ item.message }}</span></li>{% else %}<li class="muted">No active alerts.</li>{% endfor %}</ul>{% else %}<p class="muted">No active alerts.</p>{% endif %}</div>
+        </div>
+      </section>
+      {% endblock %}
     </div>
   </div>
   {% set more_pages = ['strategies', 'research-lab', 'operations', 'administration'] %}
@@ -149,7 +189,7 @@
     <div class="more-sheet-panel" data-sheet-panel>
       <header class="more-sheet-head">
         <h2 id="more-sheet-title">More workspaces</h2>
-        <button class="more-sheet-close" type="button" data-more-close aria-label="Close more workspaces">Ã—</button>
+        <button class="more-sheet-close" type="button" data-more-close aria-label="Close more workspaces">×</button>
       </header>
       <nav aria-label="Secondary workspaces">
         <ul class="more-list">
@@ -162,34 +202,27 @@
         <h3>Device alerts</h3>
         <div data-push-panel></div>
       </section>
-      <p class="more-sheet-user">Signed in as {{ current_principal.display_name }} Â· {{ current_principal.role | replace('_', ' ') }}</p>
+      <p class="more-sheet-user">Signed in as {{ current_principal.display_name }} · {{ current_principal.role | replace('_', ' ') }}</p>
+    </div>
+  </div>
+  <div class="more-sheet detail-sheet" id="detail-sheet" role="dialog" aria-modal="true" aria-labelledby="detail-sheet-title" hidden>
+    <div class="more-sheet-panel" data-detail-panel>
+      <header class="more-sheet-head">
+        <h2 id="detail-sheet-title">Details</h2>
+        <button class="more-sheet-close" type="button" data-detail-close aria-label="Close details">×</button>
+      </header>
+      <div class="detail-sheet-body" id="detail-sheet-body"></div>
     </div>
   </div>
   <script src="{{ static_url('js/mobile-nav.js') }}" defer></script>
   <script src="{{ static_url('js/sparkline.js') }}" defer></script>
   <script src="{{ static_url('js/command-palette.js') }}" defer></script>
-  <script>
-  (function () {
-    var root = document.documentElement;
-    try {
-      if (localStorage.getItem('beacon-theme') === 'light') root.setAttribute('data-theme', 'light');
-    } catch (e) {}
-    var btn = document.getElementById('theme-toggle');
-    if (!btn) return;
-    var syncLabel = function () {
-      btn.textContent = root.getAttribute('data-theme') === 'light' ? 'Dark' : 'Light';
-    };
-    syncLabel();
-    btn.addEventListener('click', function () {
-      var light = root.getAttribute('data-theme') !== 'light';
-      if (light) root.setAttribute('data-theme', 'light'); else root.removeAttribute('data-theme');
-      try { localStorage.setItem('beacon-theme', light ? 'light' : 'dark'); } catch (e) {}
-      syncLabel();
-    });
-  })();
-  </script>
+  <script src="{{ static_url('js/theme-toggle.js') }}" defer></script>
   {% if navigation is defined %}
-  <script>window.BEACON_NAV = {{ navigation|tojson }};</script>
+  <script type="application/json" id="beacon-nav-data">{{ navigation|tojson }}</script>
+  {% endif %}
+  {% if dashboard_mt5_symbols is defined %}
+  <script type="application/json" id="beacon-symbol-data">{{ dashboard_mt5_symbols|tojson }}</script>
   {% endif %}
   {% include "partials/confirmation_dialog.html" %}
   <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>

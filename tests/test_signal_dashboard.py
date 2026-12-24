@@ -122,9 +122,9 @@ def test_signal_dashboard_page_and_pair_switch() -> None:
         assert "Remind me" in page.text
         assert "/ui/signal-dashboard" in client.get("/ui/command-center").text
 
-        other = client.get("/ui/signal-dashboard", params={"symbol": "XAUUSDz"})
+        other = client.get("/ui/signal-dashboard", params={"symbol": "BTCUSDT"})
         assert other.status_code == 200, other.text[:400]
-        assert "XAUUSDz signal" in other.text
+        assert "BTCUSDT signal" in other.text
 
         # The user can choose the signal timeframe. The choice reaches the snapshot builder.
         assert 'name="timeframe"' in page.text

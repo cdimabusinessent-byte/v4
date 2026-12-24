@@ -25,6 +25,9 @@ def get_trading_service(request: Request) -> Any:
 def get_mt5_profile_service(request: Request) -> Any:
     return request.app.state.mt5_profile_service
 
+def get_paper_ledger_service(request: Request) -> Any:
+    return request.app.state.paper_ledger_service
+
 
 def get_mobile_auth_service(request: Request) -> MobileAuthService:
     return request.app.state.mobile_auth_service

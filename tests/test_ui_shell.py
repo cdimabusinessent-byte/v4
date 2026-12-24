@@ -97,6 +97,51 @@ def test_shell_script_and_css():
     assert "#system-health-dialog" in css
 
 
+def test_shell_body_class_is_single_source():
+    client, _db, headers, _tenant = make_client()
+    command_center = client.get("/ui/command-center", headers=headers)
+    assert command_center.status_code == 200, command_center.text[:300]
+    assert 'class="no-shell-dock"' in command_center.text
+    assert 'has-shell-dock no-shell-dock' not in command_center.text
+    assert 'has-shell-dock' not in command_center.text.split('data-workspace=', 1)[0]
+    other = client.get("/ui/market-intelligence", headers=headers)
+    assert other.status_code == 200, other.text[:300]
+    assert 'class="has-shell-dock"' in other.text
+    assert 'no-shell-dock' not in other.text
+
+
+def test_command_center_opts_out_of_global_dock():
+    client, _db, headers, _tenant = make_client()
+    command_center = client.get("/ui/command-center", headers=headers)
+    assert command_center.status_code == 200, command_center.text[:300]
+    assert 'data-shell-dock' not in command_center.text
+    other = client.get("/ui/market-intelligence", headers=headers)
+    assert other.status_code == 200, other.text[:300]
+    assert 'data-shell-dock' in other.text
+
+
+def test_shell_terminal_script_wires_rail_and_dock():
+    client, _db, _headers, _tenant = make_client()
+    script = client.get("/static/js/shell-terminal.js").text
+    # Rail toggle
+    assert '#nav-rail' in script
+    assert '#rail-toggle' in script
+    assert 'nav-rail--pinned' in script
+    assert 'aria-expanded' in script
+    assert 'aria-label' in script
+    # Symbol search
+    assert '#symbol-search-form' in script
+    assert '#symbol-search' in script
+    assert '#symbol-search-options' in script
+    assert '#beacon-symbol-data' in script
+    # Activity dock
+    assert '[data-shell-dock]' in script
+    assert 'data-shell-dock-tab' in script
+    assert 'data-shell-dock-panel' in script
+    assert 'data-shell-dock-close' in script
+    assert 'aria-selected' in script
+
+
 def test_health_endpoint_carries_system_health():
     client, _db, headers, _tenant = make_client()
     answer = client.get("/api/ui/workspaces/administration", headers=headers)

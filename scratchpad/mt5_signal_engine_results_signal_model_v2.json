@@ -1,0 +1,2508 @@
+[
+  {
+    "symbol": "BCHUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3173,
+    "reason": "Abstain: best confidence 0.32 is below 0.55."
+  },
+  {
+    "symbol": "BTCJPYz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3173,
+    "reason": "Abstain: best confidence 0.32 is below 0.55."
+  },
+  {
+    "symbol": "BTCUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3173,
+    "reason": "Abstain: best confidence 0.32 is below 0.55."
+  },
+  {
+    "symbol": "ETHUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3147,
+    "reason": "Abstain: best confidence 0.31 is below 0.55."
+  },
+  {
+    "symbol": "LTCUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3173,
+    "reason": "Abstain: best confidence 0.32 is below 0.55."
+  },
+  {
+    "symbol": "AAVEUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3116,
+    "reason": "Abstain: best confidence 0.31 is below 0.55."
+  },
+  {
+    "symbol": "BATUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.2013,
+    "reason": "Abstain: best confidence 0.20 is below 0.55."
+  },
+  {
+    "symbol": "LINKUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3147,
+    "reason": "Abstain: best confidence 0.31 is below 0.55."
+  },
+  {
+    "symbol": "SNXUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.0682,
+    "reason": "Abstain: best confidence 0.07 is below 0.55."
+  },
+  {
+    "symbol": "SOLUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3116,
+    "reason": "Abstain: best confidence 0.31 is below 0.55."
+  },
+  {
+    "symbol": "UNIUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3197,
+    "reason": "Abstain: best confidence 0.32 is below 0.55."
+  },
+  {
+    "symbol": "ADAUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3197,
+    "reason": "Abstain: best confidence 0.32 is below 0.55."
+  },
+  {
+    "symbol": "BNBUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3116,
+    "reason": "Abstain: best confidence 0.31 is below 0.55."
+  },
+  {
+    "symbol": "DOTUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3197,
+    "reason": "Abstain: best confidence 0.32 is below 0.55."
+  },
+  {
+    "symbol": "ENJUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "FILUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3209,
+    "reason": "Abstain: best confidence 0.32 is below 0.55."
+  },
+  {
+    "symbol": "XTZUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3209,
+    "reason": "Abstain: best confidence 0.32 is below 0.55."
+  },
+  {
+    "symbol": "1INCHUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3116,
+    "reason": "Abstain: best confidence 0.31 is below 0.55."
+  },
+  {
+    "symbol": "CAKEUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3209,
+    "reason": "Abstain: best confidence 0.32 is below 0.55."
+  },
+  {
+    "symbol": "COMPUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3147,
+    "reason": "Abstain: best confidence 0.31 is below 0.55."
+  },
+  {
+    "symbol": "DOGEUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3173,
+    "reason": "Abstain: best confidence 0.32 is below 0.55."
+  },
+  {
+    "symbol": "HBARUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3291,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "HTUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "IOSTUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3291,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "MANAUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3209,
+    "reason": "Abstain: best confidence 0.32 is below 0.55."
+  },
+  {
+    "symbol": "MATICUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3209,
+    "reason": "Abstain: best confidence 0.32 is below 0.55."
+  },
+  {
+    "symbol": "THETAUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3173,
+    "reason": "Abstain: best confidence 0.32 is below 0.55."
+  },
+  {
+    "symbol": "XRPUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3147,
+    "reason": "Abstain: best confidence 0.31 is below 0.55."
+  },
+  {
+    "symbol": "BTCUSDTz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3116,
+    "reason": "Abstain: best confidence 0.31 is below 0.55."
+  },
+  {
+    "symbol": "ETHBTCz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3116,
+    "reason": "Abstain: best confidence 0.31 is below 0.55."
+  },
+  {
+    "symbol": "BTCAUDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3116,
+    "reason": "Abstain: best confidence 0.31 is below 0.55."
+  },
+  {
+    "symbol": "BTCCNHz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3147,
+    "reason": "Abstain: best confidence 0.31 is below 0.55."
+  },
+  {
+    "symbol": "BTCTHBz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3147,
+    "reason": "Abstain: best confidence 0.31 is below 0.55."
+  },
+  {
+    "symbol": "BTCXAGz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3173,
+    "reason": "Abstain: best confidence 0.32 is below 0.55."
+  },
+  {
+    "symbol": "BTCXAUz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3147,
+    "reason": "Abstain: best confidence 0.31 is below 0.55."
+  },
+  {
+    "symbol": "BTCZARz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3147,
+    "reason": "Abstain: best confidence 0.31 is below 0.55."
+  },
+  {
+    "symbol": "USOILz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.341,
+    "reason": "Abstain: best confidence 0.34 is below 0.55."
+  },
+  {
+    "symbol": "UKOILz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.341,
+    "reason": "Abstain: best confidence 0.34 is below 0.55."
+  },
+  {
+    "symbol": "XNGUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3106,
+    "reason": "Abstain: best confidence 0.31 is below 0.55."
+  },
+  {
+    "symbol": "AUDCADz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "AUDCHFz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "AUDDKKz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3769,
+    "reason": "Abstain: best confidence 0.38 is below 0.55."
+  },
+  {
+    "symbol": "AUDJPYz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "AUDMXNz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3361,
+    "reason": "Abstain: best confidence 0.34 is below 0.55."
+  },
+  {
+    "symbol": "AUDNOKz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.4241,
+    "reason": "Abstain: best confidence 0.42 is below 0.55."
+  },
+  {
+    "symbol": "AUDNZDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "AUDSEKz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "AUDSGDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "AUDTRYz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "AUDUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "AUDZARz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3361,
+    "reason": "Abstain: best confidence 0.34 is below 0.55."
+  },
+  {
+    "symbol": "CADCHFz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "CADJPYz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "CADTRYz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "CHFDKKz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3678,
+    "reason": "Abstain: best confidence 0.37 is below 0.55."
+  },
+  {
+    "symbol": "CHFJPYz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "CHFNOKz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.4081,
+    "reason": "Abstain: best confidence 0.41 is below 0.55."
+  },
+  {
+    "symbol": "CHFSEKz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3504,
+    "reason": "Abstain: best confidence 0.35 is below 0.55."
+  },
+  {
+    "symbol": "CHFSGDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3678,
+    "reason": "Abstain: best confidence 0.37 is below 0.55."
+  },
+  {
+    "symbol": "CHFTRYz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "CHFZARz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3389,
+    "reason": "Abstain: best confidence 0.34 is below 0.55."
+  },
+  {
+    "symbol": "DKKJPYz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.351,
+    "reason": "Abstain: best confidence 0.35 is below 0.55."
+  },
+  {
+    "symbol": "DKKSGDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.4393,
+    "reason": "Abstain: best confidence 0.44 is below 0.55."
+  },
+  {
+    "symbol": "DXYz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "EURAUDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.351,
+    "reason": "Abstain: best confidence 0.35 is below 0.55."
+  },
+  {
+    "symbol": "EURCADz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3504,
+    "reason": "Abstain: best confidence 0.35 is below 0.55."
+  },
+  {
+    "symbol": "EURCHFz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "EURGBPz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "EURJPYz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "EURMXNz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3504,
+    "reason": "Abstain: best confidence 0.35 is below 0.55."
+  },
+  {
+    "symbol": "EURNOKz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.5271,
+    "reason": "Abstain: best confidence 0.53 is below 0.55."
+  },
+  {
+    "symbol": "EURNZDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3504,
+    "reason": "Abstain: best confidence 0.35 is below 0.55."
+  },
+  {
+    "symbol": "EURPLNz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.351,
+    "reason": "Abstain: best confidence 0.35 is below 0.55."
+  },
+  {
+    "symbol": "EURSEKz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "long",
+    "confidence": 0.9069,
+    "reason": "long at confidence 0.91."
+  },
+  {
+    "symbol": "EURSGDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "EURTRYz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "long",
+    "confidence": 0.6847,
+    "reason": "long at confidence 0.68."
+  },
+  {
+    "symbol": "EURUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3194,
+    "reason": "Abstain: best confidence 0.32 is below 0.55."
+  },
+  {
+    "symbol": "EURZARz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3389,
+    "reason": "Abstain: best confidence 0.34 is below 0.55."
+  },
+  {
+    "symbol": "GBPAUDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3504,
+    "reason": "Abstain: best confidence 0.35 is below 0.55."
+  },
+  {
+    "symbol": "GBPCADz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.4241,
+    "reason": "Abstain: best confidence 0.42 is below 0.55."
+  },
+  {
+    "symbol": "GBPCHFz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.351,
+    "reason": "Abstain: best confidence 0.35 is below 0.55."
+  },
+  {
+    "symbol": "GBPDKKz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "long",
+    "confidence": 0.5839,
+    "reason": "long at confidence 0.58."
+  },
+  {
+    "symbol": "GBPJPYz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "GBPNZDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3861,
+    "reason": "Abstain: best confidence 0.39 is below 0.55."
+  },
+  {
+    "symbol": "GBPSEKz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.351,
+    "reason": "Abstain: best confidence 0.35 is below 0.55."
+  },
+  {
+    "symbol": "GBPSGDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.4669,
+    "reason": "Abstain: best confidence 0.47 is below 0.55."
+  },
+  {
+    "symbol": "GBPTRYz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3361,
+    "reason": "Abstain: best confidence 0.34 is below 0.55."
+  },
+  {
+    "symbol": "GBPUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "GBPZARz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3699,
+    "reason": "Abstain: best confidence 0.37 is below 0.55."
+  },
+  {
+    "symbol": "HKDJPYz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3504,
+    "reason": "Abstain: best confidence 0.35 is below 0.55."
+  },
+  {
+    "symbol": "MXNJPYz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3194,
+    "reason": "Abstain: best confidence 0.32 is below 0.55."
+  },
+  {
+    "symbol": "NOKDKKz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "NOKJPYz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "NZDCADz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3504,
+    "reason": "Abstain: best confidence 0.35 is below 0.55."
+  },
+  {
+    "symbol": "NZDCHFz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "NZDJPYz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "NZDMXNz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "NZDSEKz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "NZDSGDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3504,
+    "reason": "Abstain: best confidence 0.35 is below 0.55."
+  },
+  {
+    "symbol": "NZDUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "NZDZARz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3361,
+    "reason": "Abstain: best confidence 0.34 is below 0.55."
+  },
+  {
+    "symbol": "SEKJPYz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "SGDJPYz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3504,
+    "reason": "Abstain: best confidence 0.35 is below 0.55."
+  },
+  {
+    "symbol": "TRYJPYz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "TRYZARz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "USDCADz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.4409,
+    "reason": "Abstain: best confidence 0.44 is below 0.55."
+  },
+  {
+    "symbol": "USDCHFz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3197,
+    "reason": "Abstain: best confidence 0.32 is below 0.55."
+  },
+  {
+    "symbol": "USDCNHz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3291,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "USDDKKz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "long",
+    "confidence": 0.6027,
+    "reason": "long at confidence 0.60."
+  },
+  {
+    "symbol": "USDHKDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.5183,
+    "reason": "Abstain: best confidence 0.52 is below 0.55."
+  },
+  {
+    "symbol": "USDJPYz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3678,
+    "reason": "Abstain: best confidence 0.37 is below 0.55."
+  },
+  {
+    "symbol": "USDMXNz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "USDNOKz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "USDPLNz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "long",
+    "confidence": 0.9268,
+    "reason": "long at confidence 0.93."
+  },
+  {
+    "symbol": "USDSEKz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3699,
+    "reason": "Abstain: best confidence 0.37 is below 0.55."
+  },
+  {
+    "symbol": "USDSGDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "long",
+    "confidence": 0.8082,
+    "reason": "long at confidence 0.81."
+  },
+  {
+    "symbol": "USDTHBz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3197,
+    "reason": "Abstain: best confidence 0.32 is below 0.55."
+  },
+  {
+    "symbol": "USDTRYz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3438,
+    "reason": "Abstain: best confidence 0.34 is below 0.55."
+  },
+  {
+    "symbol": "USDZARz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "long",
+    "confidence": 0.9069,
+    "reason": "long at confidence 0.91."
+  },
+  {
+    "symbol": "XAGAUDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3588,
+    "reason": "Abstain: best confidence 0.36 is below 0.55."
+  },
+  {
+    "symbol": "XAGEURz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3588,
+    "reason": "Abstain: best confidence 0.36 is below 0.55."
+  },
+  {
+    "symbol": "XAGGBPz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3588,
+    "reason": "Abstain: best confidence 0.36 is below 0.55."
+  },
+  {
+    "symbol": "XAGUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3588,
+    "reason": "Abstain: best confidence 0.36 is below 0.55."
+  },
+  {
+    "symbol": "XAUAUDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3363,
+    "reason": "Abstain: best confidence 0.34 is below 0.55."
+  },
+  {
+    "symbol": "XAUEURz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3363,
+    "reason": "Abstain: best confidence 0.34 is below 0.55."
+  },
+  {
+    "symbol": "XAUGBPz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3363,
+    "reason": "Abstain: best confidence 0.34 is below 0.55."
+  },
+  {
+    "symbol": "XAUUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3588,
+    "reason": "Abstain: best confidence 0.36 is below 0.55."
+  },
+  {
+    "symbol": "ZARJPYz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "long",
+    "confidence": 0.8082,
+    "reason": "long at confidence 0.81."
+  },
+  {
+    "symbol": "XALUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "XCUUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "XNIUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3106,
+    "reason": "Abstain: best confidence 0.31 is below 0.55."
+  },
+  {
+    "symbol": "XPBUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3116,
+    "reason": "Abstain: best confidence 0.31 is below 0.55."
+  },
+  {
+    "symbol": "XZNUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3029,
+    "reason": "Abstain: best confidence 0.30 is below 0.55."
+  },
+  {
+    "symbol": "XPTUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3588,
+    "reason": "Abstain: best confidence 0.36 is below 0.55."
+  },
+  {
+    "symbol": "XPDUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3588,
+    "reason": "Abstain: best confidence 0.36 is below 0.55."
+  },
+  {
+    "symbol": "XAUUSD247z",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3363,
+    "reason": "Abstain: best confidence 0.34 is below 0.55."
+  },
+  {
+    "symbol": "USDAEDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.055,
+    "reason": "Abstain: best confidence 0.06 is below 0.55."
+  },
+  {
+    "symbol": "USDCLPz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3291,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "USDCNYz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.51,
+    "reason": "Abstain: best confidence 0.51 is below 0.55."
+  },
+  {
+    "symbol": "USDCOPz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3197,
+    "reason": "Abstain: best confidence 0.32 is below 0.55."
+  },
+  {
+    "symbol": "USDDZDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3194,
+    "reason": "Abstain: best confidence 0.32 is below 0.55."
+  },
+  {
+    "symbol": "USDEGPz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.4669,
+    "reason": "Abstain: best confidence 0.47 is below 0.55."
+  },
+  {
+    "symbol": "USDGELz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3699,
+    "reason": "Abstain: best confidence 0.37 is below 0.55."
+  },
+  {
+    "symbol": "USDGHSz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "USDIDRz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.351,
+    "reason": "Abstain: best confidence 0.35 is below 0.55."
+  },
+  {
+    "symbol": "USDINRz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3769,
+    "reason": "Abstain: best confidence 0.38 is below 0.55."
+  },
+  {
+    "symbol": "USDISKz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.351,
+    "reason": "Abstain: best confidence 0.35 is below 0.55."
+  },
+  {
+    "symbol": "USDAMDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3699,
+    "reason": "Abstain: best confidence 0.37 is below 0.55."
+  },
+  {
+    "symbol": "USDJODz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.0,
+    "reason": "Not enough history: need at least 210 bars."
+  },
+  {
+    "symbol": "USDKESz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.4393,
+    "reason": "Abstain: best confidence 0.44 is below 0.55."
+  },
+  {
+    "symbol": "USDKGSz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3008,
+    "reason": "Abstain: best confidence 0.30 is below 0.55."
+  },
+  {
+    "symbol": "USDKRWz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "USDKWDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "USDKZTz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3699,
+    "reason": "Abstain: best confidence 0.37 is below 0.55."
+  },
+  {
+    "symbol": "USDLBPz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3699,
+    "reason": "Abstain: best confidence 0.37 is below 0.55."
+  },
+  {
+    "symbol": "USDLKRz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "USDMADz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "USDMYRz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3008,
+    "reason": "Abstain: best confidence 0.30 is below 0.55."
+  },
+  {
+    "symbol": "USDARSz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.351,
+    "reason": "Abstain: best confidence 0.35 is below 0.55."
+  },
+  {
+    "symbol": "USDNGNz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3678,
+    "reason": "Abstain: best confidence 0.37 is below 0.55."
+  },
+  {
+    "symbol": "USDNPRz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3699,
+    "reason": "Abstain: best confidence 0.37 is below 0.55."
+  },
+  {
+    "symbol": "USDOMRz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.0,
+    "reason": "Abstain: best confidence 0.00 is below 0.55."
+  },
+  {
+    "symbol": "USDPHPz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.4409,
+    "reason": "Abstain: best confidence 0.44 is below 0.55."
+  },
+  {
+    "symbol": "USDPKRz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3116,
+    "reason": "Abstain: best confidence 0.31 is below 0.55."
+  },
+  {
+    "symbol": "USDQARz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3699,
+    "reason": "Abstain: best confidence 0.37 is below 0.55."
+  },
+  {
+    "symbol": "USDRONz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.5271,
+    "reason": "Abstain: best confidence 0.53 is below 0.55."
+  },
+  {
+    "symbol": "USDRUBz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3194,
+    "reason": "Abstain: best confidence 0.32 is below 0.55."
+  },
+  {
+    "symbol": "USDRURz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3194,
+    "reason": "Abstain: best confidence 0.32 is below 0.55."
+  },
+  {
+    "symbol": "USDSARz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.402,
+    "reason": "Abstain: best confidence 0.40 is below 0.55."
+  },
+  {
+    "symbol": "USDAZNz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.0041,
+    "reason": "Abstain: best confidence 0.00 is below 0.55."
+  },
+  {
+    "symbol": "USDSYPz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "USDTJSz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.5026,
+    "reason": "Abstain: best confidence 0.50 is below 0.55."
+  },
+  {
+    "symbol": "USDTMTz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3116,
+    "reason": "Abstain: best confidence 0.31 is below 0.55."
+  },
+  {
+    "symbol": "USDTNDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3872,
+    "reason": "Abstain: best confidence 0.39 is below 0.55."
+  },
+  {
+    "symbol": "USDTWDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.4227,
+    "reason": "Abstain: best confidence 0.42 is below 0.55."
+  },
+  {
+    "symbol": "USDUAHz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3504,
+    "reason": "Abstain: best confidence 0.35 is below 0.55."
+  },
+  {
+    "symbol": "USDUGXz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3911,
+    "reason": "Abstain: best confidence 0.39 is below 0.55."
+  },
+  {
+    "symbol": "USDUZSz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.4571,
+    "reason": "Abstain: best confidence 0.46 is below 0.55."
+  },
+  {
+    "symbol": "USDVNDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "USDVUVz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.4241,
+    "reason": "Abstain: best confidence 0.42 is below 0.55."
+  },
+  {
+    "symbol": "USDBDTz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.5271,
+    "reason": "Abstain: best confidence 0.53 is below 0.55."
+  },
+  {
+    "symbol": "USDXOFz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.4241,
+    "reason": "Abstain: best confidence 0.42 is below 0.55."
+  },
+  {
+    "symbol": "USDHRKz",
+    "status": "no_data",
+    "bars": 0
+  },
+  {
+    "symbol": "USDHUFz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.402,
+    "reason": "Abstain: best confidence 0.40 is below 0.55."
+  },
+  {
+    "symbol": "USDBGNz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3908,
+    "reason": "Abstain: best confidence 0.39 is below 0.55."
+  },
+  {
+    "symbol": "USDBHDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3626,
+    "reason": "Abstain: best confidence 0.36 is below 0.55."
+  },
+  {
+    "symbol": "USDBNDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3389,
+    "reason": "Abstain: best confidence 0.34 is below 0.55."
+  },
+  {
+    "symbol": "USDBRLz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "long",
+    "confidence": 0.5839,
+    "reason": "long at confidence 0.58."
+  },
+  {
+    "symbol": "MBTUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "USDIQDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3699,
+    "reason": "Abstain: best confidence 0.37 is below 0.55."
+  },
+  {
+    "symbol": "BWPUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3699,
+    "reason": "Abstain: best confidence 0.37 is below 0.55."
+  },
+  {
+    "symbol": "USDAOAz",
+    "status": "ok",
+    "bars": 165,
+    "direction": "flat",
+    "confidence": 0.0,
+    "reason": "Not enough history: need at least 210 bars."
+  },
+  {
+    "symbol": "USDHNLz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.351,
+    "reason": "Abstain: best confidence 0.35 is below 0.55."
+  },
+  {
+    "symbol": "USDGTQz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.351,
+    "reason": "Abstain: best confidence 0.35 is below 0.55."
+  },
+  {
+    "symbol": "TETUSDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.0,
+    "reason": "Abstain: best confidence 0.00 is below 0.55."
+  },
+  {
+    "symbol": "USDBOBz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "USDMZNz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "US30_x10z",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.308,
+    "reason": "Abstain: best confidence 0.31 is below 0.55."
+  },
+  {
+    "symbol": "US500_x100z",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.308,
+    "reason": "Abstain: best confidence 0.31 is below 0.55."
+  },
+  {
+    "symbol": "USTEC_x100z",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "AUS200z",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3453,
+    "reason": "Abstain: best confidence 0.35 is below 0.55."
+  },
+  {
+    "symbol": "DE30z",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3106,
+    "reason": "Abstain: best confidence 0.31 is below 0.55."
+  },
+  {
+    "symbol": "FR40z",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "HK50z",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3034,
+    "reason": "Abstain: best confidence 0.30 is below 0.55."
+  },
+  {
+    "symbol": "STOXX50z",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "UK100z",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.2837,
+    "reason": "Abstain: best confidence 0.28 is below 0.55."
+  },
+  {
+    "symbol": "US30z",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.308,
+    "reason": "Abstain: best confidence 0.31 is below 0.55."
+  },
+  {
+    "symbol": "US500z",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.308,
+    "reason": "Abstain: best confidence 0.31 is below 0.55."
+  },
+  {
+    "symbol": "USTECz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "IN50z",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "JP225z",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.2961,
+    "reason": "Abstain: best confidence 0.30 is below 0.55."
+  },
+  {
+    "symbol": "AAPLz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3029,
+    "reason": "Abstain: best confidence 0.30 is below 0.55."
+  },
+  {
+    "symbol": "ABBVz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "ABTz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "ADBEz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3194,
+    "reason": "Abstain: best confidence 0.32 is below 0.55."
+  },
+  {
+    "symbol": "ADPz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3029,
+    "reason": "Abstain: best confidence 0.30 is below 0.55."
+  },
+  {
+    "symbol": "AMDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "AMGNz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "AMTz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3092,
+    "reason": "Abstain: best confidence 0.31 is below 0.55."
+  },
+  {
+    "symbol": "AMZNz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "ATVIz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "AVGOz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "BAz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.351,
+    "reason": "Abstain: best confidence 0.35 is below 0.55."
+  },
+  {
+    "symbol": "BABAz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "BACz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3194,
+    "reason": "Abstain: best confidence 0.32 is below 0.55."
+  },
+  {
+    "symbol": "BIIBz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "BMYz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.329,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "Cz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "CHTRz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "CMCSAz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "CMEz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "COSTz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.4241,
+    "reason": "Abstain: best confidence 0.42 is below 0.55."
+  },
+  {
+    "symbol": "CSCOz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "CSXz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "CVSz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3194,
+    "reason": "Abstain: best confidence 0.32 is below 0.55."
+  },
+  {
+    "symbol": "EAz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3008,
+    "reason": "Abstain: best confidence 0.30 is below 0.55."
+  },
+  {
+    "symbol": "EBAYz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "EQIXz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.329,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "Fz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3699,
+    "reason": "Abstain: best confidence 0.37 is below 0.55."
+  },
+  {
+    "symbol": "FBz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3699,
+    "reason": "Abstain: best confidence 0.37 is below 0.55."
+  },
+  {
+    "symbol": "GILDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3106,
+    "reason": "Abstain: best confidence 0.31 is below 0.55."
+  },
+  {
+    "symbol": "GOOGLz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3008,
+    "reason": "Abstain: best confidence 0.30 is below 0.55."
+  },
+  {
+    "symbol": "HDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "IBMz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "INTCz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3029,
+    "reason": "Abstain: best confidence 0.30 is below 0.55."
+  },
+  {
+    "symbol": "INTUz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "ISRGz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3504,
+    "reason": "Abstain: best confidence 0.35 is below 0.55."
+  },
+  {
+    "symbol": "JNJz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3194,
+    "reason": "Abstain: best confidence 0.32 is below 0.55."
+  },
+  {
+    "symbol": "JPMz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "KOz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3194,
+    "reason": "Abstain: best confidence 0.32 is below 0.55."
+  },
+  {
+    "symbol": "LINz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "LLYz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "LMTz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3678,
+    "reason": "Abstain: best confidence 0.37 is below 0.55."
+  },
+  {
+    "symbol": "MAz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "MCDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "MDLZz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3194,
+    "reason": "Abstain: best confidence 0.32 is below 0.55."
+  },
+  {
+    "symbol": "MMMz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3504,
+    "reason": "Abstain: best confidence 0.35 is below 0.55."
+  },
+  {
+    "symbol": "MOz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3029,
+    "reason": "Abstain: best confidence 0.30 is below 0.55."
+  },
+  {
+    "symbol": "MRKz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3194,
+    "reason": "Abstain: best confidence 0.32 is below 0.55."
+  },
+  {
+    "symbol": "MSz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.329,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "MSFTz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3106,
+    "reason": "Abstain: best confidence 0.31 is below 0.55."
+  },
+  {
+    "symbol": "NFLXz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3008,
+    "reason": "Abstain: best confidence 0.30 is below 0.55."
+  },
+  {
+    "symbol": "NKEz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3106,
+    "reason": "Abstain: best confidence 0.31 is below 0.55."
+  },
+  {
+    "symbol": "NVDAz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3008,
+    "reason": "Abstain: best confidence 0.30 is below 0.55."
+  },
+  {
+    "symbol": "ORCLz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "PEPz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3106,
+    "reason": "Abstain: best confidence 0.31 is below 0.55."
+  },
+  {
+    "symbol": "PFEz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3029,
+    "reason": "Abstain: best confidence 0.30 is below 0.55."
+  },
+  {
+    "symbol": "PGz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3008,
+    "reason": "Abstain: best confidence 0.30 is below 0.55."
+  },
+  {
+    "symbol": "PMz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "PYPLz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "REGNz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "SBUXz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3029,
+    "reason": "Abstain: best confidence 0.30 is below 0.55."
+  },
+  {
+    "symbol": "Tz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.351,
+    "reason": "Abstain: best confidence 0.35 is below 0.55."
+  },
+  {
+    "symbol": "TMOz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "TMUSz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.4241,
+    "reason": "Abstain: best confidence 0.42 is below 0.55."
+  },
+  {
+    "symbol": "TSLAz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3504,
+    "reason": "Abstain: best confidence 0.35 is below 0.55."
+  },
+  {
+    "symbol": "UNHz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "UPSz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.351,
+    "reason": "Abstain: best confidence 0.35 is below 0.55."
+  },
+  {
+    "symbol": "Vz",
+    "status": "no_data",
+    "bars": 7
+  },
+  {
+    "symbol": "VRTXz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "VZz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3769,
+    "reason": "Abstain: best confidence 0.38 is below 0.55."
+  },
+  {
+    "symbol": "WFCz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3504,
+    "reason": "Abstain: best confidence 0.35 is below 0.55."
+  },
+  {
+    "symbol": "WMTz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3317,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "XOMz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3504,
+    "reason": "Abstain: best confidence 0.35 is below 0.55."
+  },
+  {
+    "symbol": "AMCz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3008,
+    "reason": "Abstain: best confidence 0.30 is below 0.55."
+  },
+  {
+    "symbol": "BBz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3106,
+    "reason": "Abstain: best confidence 0.31 is below 0.55."
+  },
+  {
+    "symbol": "BBBYz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3958,
+    "reason": "Abstain: best confidence 0.40 is below 0.55."
+  },
+  {
+    "symbol": "BEKEz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.329,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "BIDUz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3389,
+    "reason": "Abstain: best confidence 0.34 is below 0.55."
+  },
+  {
+    "symbol": "BILIz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3504,
+    "reason": "Abstain: best confidence 0.35 is below 0.55."
+  },
+  {
+    "symbol": "BRQSz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3106,
+    "reason": "Abstain: best confidence 0.31 is below 0.55."
+  },
+  {
+    "symbol": "BYNDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.351,
+    "reason": "Abstain: best confidence 0.35 is below 0.55."
+  },
+  {
+    "symbol": "CANz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.329,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "EDUz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3106,
+    "reason": "Abstain: best confidence 0.31 is below 0.55."
+  },
+  {
+    "symbol": "FTNTz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.351,
+    "reason": "Abstain: best confidence 0.35 is below 0.55."
+  },
+  {
+    "symbol": "FUTUz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3678,
+    "reason": "Abstain: best confidence 0.37 is below 0.55."
+  },
+  {
+    "symbol": "IQz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "JDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "LIz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3769,
+    "reason": "Abstain: best confidence 0.38 is below 0.55."
+  },
+  {
+    "symbol": "NIOz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3699,
+    "reason": "Abstain: best confidence 0.37 is below 0.55."
+  },
+  {
+    "symbol": "NTESz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3194,
+    "reason": "Abstain: best confidence 0.32 is below 0.55."
+  },
+  {
+    "symbol": "PDDz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "RLXz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3504,
+    "reason": "Abstain: best confidence 0.35 is below 0.55."
+  },
+  {
+    "symbol": "TALz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3029,
+    "reason": "Abstain: best confidence 0.30 is below 0.55."
+  },
+  {
+    "symbol": "TIGRz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.329,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "TMEz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.4241,
+    "reason": "Abstain: best confidence 0.42 is below 0.55."
+  },
+  {
+    "symbol": "TSMz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "VIPSz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "XPEVz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3448,
+    "reason": "Abstain: best confidence 0.34 is below 0.55."
+  },
+  {
+    "symbol": "YUMCz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3194,
+    "reason": "Abstain: best confidence 0.32 is below 0.55."
+  },
+  {
+    "symbol": "ZTOz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "METAz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "SPCXz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.33,
+    "reason": "Abstain: best confidence 0.33 is below 0.55."
+  },
+  {
+    "symbol": "ANTz",
+    "status": "ok",
+    "bars": 250,
+    "direction": "flat",
+    "confidence": 0.3008,
+    "reason": "Abstain: best confidence 0.30 is below 0.55."
+  }
+]
