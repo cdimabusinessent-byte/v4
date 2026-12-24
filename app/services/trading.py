@@ -1303,12 +1303,21 @@ class TradingService:
 
     def _get_market_data_symbol_for_provider(self, provider: str, symbol_override: str | None = None, provider_aware: bool = False) -> str:
         # Pick the pair name to request from this provider.
-        # Without provider_aware, every provider gets the same name.
+        # Without provider_aware, keep the legacy per-provider default so a
+        # configured MT5 broker symbol still wins for MT5 market data.
         if not provider_aware:
             if symbol_override:
                 return symbol_override
+            if provider == "mt5":
+                return self.settings.mt5_symbol or self.settings.trading_symbol or PUBLIC_FALLBACK_SYMBOL
             if self.settings.market_data_symbol:
                 return self.settings.market_data_symbol
+            if provider == "coinbase":
+                return _to_coinbase_product_id(self.settings.trading_symbol)
+            if provider == "kraken":
+                return _to_kraken_symbol(self.settings.trading_symbol)
+            if provider == "okx":
+                return _to_dash_symbol(self.settings.trading_symbol)
             return self.settings.trading_symbol or PUBLIC_FALLBACK_SYMBOL
         # With provider_aware, keep the requested pair and write its name the
         # way this provider expects. Do not swap in the configured MT5 symbol:

@@ -18,6 +18,7 @@
       </div>
       <span class="badge badge--{{ 'critical' if system_health.status == 'CRITICAL' else 'warning' if system_health.status == 'DEGRADED' else 'healthy' }}">{{ system_health.status|replace('_', ' ') }}</span>
       {{ freshness_chip(system_health) }}
+      {{ evidence_badge(system_health.status) }}
     </div>
     <div class="terminal-stats" aria-label="Key numbers">
       <div class="terminal-stat" data-recheck="managed-positions"><span>Open positions</span><b>{{ portfolio_risk.open_managed_positions }}</b></div>
