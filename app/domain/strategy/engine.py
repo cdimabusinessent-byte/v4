@@ -132,7 +132,7 @@ STRATEGY_PARAMETER_SPECS: dict[str, dict[str, dict[str, Any]]] = {
         "rsi_long_threshold": {"type": "float", "default": 30.0, "min": 10.0, "max": 40.0, "description": "RSI below this fires a long."},
         "rsi_short_threshold": {"type": "float", "default": 70.0, "min": 60.0, "max": 90.0, "description": "RSI above this fires a short."},
         "atr_lookback": {"type": "int", "default": 50.0, "min": 10.0, "max": 200.0, "description": "Bars used for the recent ATR median."},
-        "min_volatility_ratio": {"type": "float", "default": 0.8, "min": 0.0, "max": 5.0, "description": "Current ATR must be at least this multiple of the recent median."},
+        "min_volatility_ratio": {"type": "float", "default": 1.2, "min": 0.0, "max": 5.0, "description": "Current ATR must be at least this multiple of the recent median."},
     },
     "rsi-signal-audusdz": {
         "rsi_long_threshold": {"type": "float", "default": 25.0, "min": 10.0, "max": 40.0, "description": "RSI below this fires a long."},
@@ -156,7 +156,7 @@ STRATEGY_PARAMETER_SPECS: dict[str, dict[str, dict[str, Any]]] = {
         "rsi_long_threshold": {"type": "float", "default": 30.0, "min": 10.0, "max": 40.0, "description": "RSI below this fires a long."},
         "rsi_short_threshold": {"type": "float", "default": 70.0, "min": 60.0, "max": 90.0, "description": "RSI above this fires a short."},
         "atr_lookback": {"type": "int", "default": 80.0, "min": 10.0, "max": 200.0, "description": "Bars used for the recent ATR median."},
-        "min_volatility_ratio": {"type": "float", "default": 1.6, "min": 0.0, "max": 5.0, "description": "Current ATR must be at least this multiple of the recent median."},
+        "min_volatility_ratio": {"type": "float", "default": 1.2, "min": 0.0, "max": 5.0, "description": "Current ATR must be at least this multiple of the recent median."},
     },
 }
 
@@ -578,7 +578,7 @@ class StrategyEngine:
             minimum_ratio = max(
                 0.0, float(getattr(self.settings, "min_reward_risk_ratio", 2.0))
             )
-            if risk <= 0 or ratio < minimum_ratio:
+            if not bypass_ev and (risk <= 0 or ratio < minimum_ratio):
                 block_reason = (
                     f"Reward-to-risk {ratio:.3f} is below the "
                     f"{minimum_ratio:.2f}:1 minimum."

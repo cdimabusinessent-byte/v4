@@ -12,7 +12,7 @@ from __future__ import annotations
 import statistics
 
 from app.domain.strategy.modules.base import CallableStrategyModule, StrategyContext
-from app.domain.strategy.modules.utils import _atr_pct, _round_rr_levels
+from app.domain.strategy.modules.utils import _atr_pct, _ema, _round_rr_levels
 from app.domain.strategy.types import StrategySignal
 
 RSI_LONG_THRESHOLD = 25.0
@@ -36,6 +36,8 @@ def create_module(
     min_ratio = float((parameters or {}).get("min_volatility_ratio", defaults.get("min_volatility_ratio", MIN_VOLATILITY_RATIO)))
     sl_atr = float((parameters or {}).get("sl_atr", defaults.get("sl_atr", SL_ATR)))
     tp_atr = float((parameters or {}).get("tp_atr", defaults.get("tp_atr", TP_ATR)))
+    long_only = bool((parameters or {}).get("long_only", defaults.get("long_only", 0.0)))
+    trend_ema_period = int((parameters or {}).get("trend_ema_period", defaults.get("trend_ema_period", 0.0)))
 
     def evaluate(context: StrategyContext) -> StrategySignal:
         closes = context.closes
@@ -44,7 +46,8 @@ def create_module(
         atr_pct = context.atr_pct
         price = context.price
 
-        if len(closes) < 20:
+        min_bars = max(20, trend_ema_period if trend_ema_period > 0 else 0)
+        if len(closes) < min_bars:
             return StrategySignal(
                 name=name,
                 action="HOLD",
@@ -96,6 +99,18 @@ def create_module(
             action = "BUY"
         elif rsi > short_threshold:
             action = "SELL"
+
+        # Side mode: long-only pairs never short.
+        if action == "SELL" and long_only:
+            action = None
+
+        # Trend EMA gate: only trade in the direction of the slow EMA.
+        if action is not None and trend_ema_period > 0:
+            ema_value = _ema(closes, trend_ema_period)
+            if action == "BUY" and not (price > ema_value):
+                action = None
+            elif action == "SELL" and not (price < ema_value):
+                action = None
 
         if action is None:
             return StrategySignal(
@@ -161,9 +176,11 @@ RSI_PAIR_DEFAULTS: dict[str, dict[str, float]] = {
         "rsi_long_threshold": 30.0,
         "rsi_short_threshold": 70.0,
         "atr_lookback": 50.0,
-        "min_volatility_ratio": 0.8,
-        "sl_atr": 1.0,
+        "min_volatility_ratio": 1.2,
+        "sl_atr": 2.0,
         "tp_atr": 2.0,
+        "long_only": 1.0,
+        "trend_ema_period": 200.0,
     },
     "rsi-signal-audusdz": {
         "rsi_long_threshold": 25.0,
@@ -193,9 +210,11 @@ RSI_PAIR_DEFAULTS: dict[str, dict[str, float]] = {
         "rsi_long_threshold": 30.0,
         "rsi_short_threshold": 70.0,
         "atr_lookback": 80.0,
-        "min_volatility_ratio": 1.6,
-        "sl_atr": 1.0,
+        "min_volatility_ratio": 1.2,
+        "sl_atr": 2.0,
         "tp_atr": 2.0,
+        "long_only": 0.0,
+        "trend_ema_period": 200.0,
     },
 }
 

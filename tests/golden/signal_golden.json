@@ -103,8 +103,8 @@
               ],
               [
                 "rsi-signal-usdjpyz",
-                "BUY",
-                0.95
+                "HOLD",
+                0.2
               ],
               [
                 "rsi-signal-audusdz",
@@ -203,7 +203,7 @@
               [
                 "rsi-signal-usdjpyz",
                 "HOLD",
-                0.25
+                0.2
               ],
               [
                 "rsi-signal-audusdz",
@@ -291,8 +291,8 @@
               ],
               [
                 "rsi-signal-usdjpyz",
-                "SELL",
-                0.95
+                "HOLD",
+                0.2
               ],
               [
                 "rsi-signal-audusdz",
@@ -391,7 +391,7 @@
               [
                 "rsi-signal-usdjpyz",
                 "HOLD",
-                0.25
+                0.2
               ],
               [
                 "rsi-signal-audusdz",
@@ -468,7 +468,7 @@
           },
           "1h": {
             "action": "HOLD",
-            "confidence": 0.5883,
+            "confidence": 0.5016,
             "regime": "trend",
             "stop_loss": null,
             "strategies": [
@@ -499,8 +499,8 @@
               ],
               [
                 "rsi-signal-usdjpyz",
-                "SELL",
-                0.95
+                "HOLD",
+                0.2
               ],
               [
                 "rsi-signal-audusdz",
