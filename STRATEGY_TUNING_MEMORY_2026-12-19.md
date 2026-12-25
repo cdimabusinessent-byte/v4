@@ -3,6 +3,9 @@
 Data: recorded 6-month MT5 EURUSDz H1 (4,500 bars), 8 bp round-trip cost.
 Quorum kept at 2 directional contributors. No single-strategy exception added.
 
+> Next record: `RSI_TUNING_MEMORY_2026-12-25.md` covers the later per-pair RSI work
+> (EURUSD volatility filter 1.6 to 1.2, pair sweep, USDCAD/NZDUSD 0.8 against 1.2).
+
 ## Changes made
 - trend-following: MIN_ADX 25->20, BUY_ADX_MIN 25->20, BUY_ADX_MAX 35->30, BUY_DEPTH_MIN stays 0.75, engine default min_adx 25->20.
 - trend-following: take-profit target changed from 2R to 1R.

@@ -1,4 +1,13 @@
-## 2026-12-21 — Signal engine feature pruning; LuxAlgo indicator test
+## 2026-12-25 — EURUSD RSI volatility filter 1.6 to 1.2; USDCAD and NZDUSD kept at 0.8
+
+- Set `RSI_PAIR_DEFAULTS["rsi-signal"]["min_volatility_ratio"]` to 1.2 (was 1.6) in `rsi_signal.py`, and the matching `STRATEGY_PARAMETER_SPECS` default in `engine.py`. Filter 1.2 beat 1.6 on three separate H1 windows: 46.7 % / +0.0608 % against 38.9 % / +0.0291 % on 2021-01-03→2022-02-25; 56.7 % / +0.0894 % against 50.0 % / +0.0583 % on 2026-07-02→2026-12-24; and 40.0 % / +0.0161 % against 30.0 % / −0.0933 % on the first 30 trades of 2022-03-01→2026-07-01. Uncapped on that window: 376 trades 38.6 % / +0.0009 % against 98 trades 37.8 % / +0.0006 %. Filter 1.0 was rejected (more trades, lower accuracy, negative mean).
+- Gate applied: `rsi-signal` (EURUSD) is ACTIVE, `enabled_for_signals=1` (n=30, expectancy 0.000894, profit factor 2.222, win rate 56.7 %, drawdown 0.55 %).
+- Tested filter 1.2 against 0.8 on USDCAD and NZDUSD over 2026-07-01→2026-12-24 (3,045 bars). USDCAD: 0.8 gave 141 trades 36.2 % / −0.002 %, 1.2 gave 46 trades 30.4 % / −0.006 %. NZDUSD: 0.8 gave 154 trades 42.9 % / +0.0428 % (total +6.60 %), 1.2 gave 28 trades 57.1 % / +0.13 % (total +3.64 %). No default changed; both pairs stay at 0.8.
+- Test fixture fix: `test_neutral_rsi_holds` widens the last 14 bars to ±1.5 so the bar reaches the RSI branch; `test_trend_series_produces_buys_and_no_sells` now reads the trend signal from `all_strategies` instead of narrowing the enabled list. 46 tests pass across the RSI, contract, parity and parameter suites; the 6 golden parity tests pass with the 1.2 output.
+- Docs: new `RSI_TUNING_MEMORY_2026-12-25.md`; `STRATEGY_TUNING_GUIDE.md` gained section 9. Commit `ecfbb13` on branch `production-readiness`, not pushed.
+- Not measured: no forward run on new candles yet. The broker feed ends 2026-12-24 21:00 and the market was closed for Christmas.
+
+## 2026-12-21 — Signal engine feature pruning; LuxAlgo indicator test
 
 - Tested 23 causal LuxAlgo-style indicator features (SMC swing structure, liquidity sweeps, FVG age/distance, ADX/DI, Stochastic, CCI, SuperTrend, previous-day high/low distance, volume POC distance) on 30,000 live EURUSDz H1 bars with 4 walk-forward windows. None improved accuracy: old 75 features gave 2,401 signals / 39.7%; old + 23 Lux features gave 2,185 / 38.6%; Lux only gave 1,324 / 34.9%. Each single Lux feature lowered accuracy or raised it by at most 0.3pp with fewer signals.
 - Removed the 31 one-hot hour/day features (`hour_oh*`, `dow_oh*`) from `feature_engineering.py`; they are redundant with the cyclic time features and had near-zero importance. Feature count is now 44. Walk-forward with the production RF: 591 long, 2,327 short, 23,275 flat; 2,918 signals (+25%) and 1,154 accurate (39.5%, +0.2pp vs 2,334 / 39.3%). Windows: W1 37.3%, W2 40.5%, W3 39.2%, W4 43.5%.

@@ -138,12 +138,23 @@ def test_confidence_is_agreement_not_a_floor() -> None:
 
 
 def test_trend_series_produces_buys_and_no_sells() -> None:
+    # The RSI variants sell high RSI in an up-trend by design, so the combined
+    # decision would hide what this test checks. Read the trend-following
+    # signal from all_strategies instead of the combined action.
     engine = StrategyEngine(Settings())
     up = make_series(2, drift=0.00035)
     down = make_series(3, drift=-0.00035)
 
-    up_actions = [engine.evaluate(window(up, index), "1h").action for index in range(60, 220)]
-    down_actions = [engine.evaluate(window(down, index), "1h").action for index in range(60, 220)]
+    def trend_actions(series) -> list[str]:
+        actions = []
+        for index in range(60, 220):
+            decision = engine.evaluate(window(series, index), "1h")
+            # A strategy that abstains is left out of all_strategies; treat that as HOLD.
+            actions.append(next((s.action for s in decision.all_strategies if s.name == "trend-following"), "HOLD"))
+        return actions
+
+    up_actions = trend_actions(up)
+    down_actions = trend_actions(down)
 
     # Trend-following is now long-only: BUY on up-trends, flat on down-trends.
     assert up_actions.count("BUY") > 0

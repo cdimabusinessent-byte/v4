@@ -1,7 +1,8 @@
 # Strategy Tuning Guide
 
-Status: 2026-12-10. This guide records why the signal stack is configured the way it is,
-how to measure a change, and where tuning goes next.
+Status: 2026-12-10 (RSI pair section added 2026-12-25). This guide records why the
+signal stack is configured the way it is, how to measure a change, and where tuning
+goes next.
 
 Read this before you change a threshold. Every rule below is here because a measurement
 showed the previous rule was wrong. Changing a threshold without the same measurement is
@@ -390,7 +391,39 @@ Do not start item 1 or 2 by changing strategy thresholds. That would confuse two
 | Correlated pair counted as two voters | No independence check | Correlation limit 0.5 |
 | SMC displacement almost never passed | Test ran on the sweep bar, whose long wick sets the close position | Test on the bar after the sweep: 5 of 18 sweeps pass instead of 1 |
 
-## 9. File map
+## 9. RSI pair tuning (2026-12-25)
+
+The RSI strategies are tuned per pair, not as one global setup. Each pair has its own
+RSI thresholds, ATR lookback and volatility filter in
+`app/domain/strategy/modules/rsi_signal.py::RSI_PAIR_DEFAULTS`. The engine holds the
+same value for `rsi-signal` in `STRATEGY_PARAMETER_SPECS` (`engine.py`); change both
+together.
+
+Measure RSI with the bar-replay method, not the quorum bench and not the paper ledger:
+enter at the close of the signal bar, one position at a time, exit at the first later
+close that crosses the 1 ATR stop or 2 ATR target, 8 bp cost. The paper ledger cannot
+open a short, so it cannot test a counter-trend signal. An RSI trade is "accurate" when
+it closes positive; with a 1:2 target it needs more than 33.3 % just to break even.
+
+| Strategy | Symbol | Volatility filter | Note |
+|---|---|---:|---|
+| `rsi-signal` | EURUSD | 1.2 | Changed from 1.6 on 2026-12-25; won on three windows |
+| `rsi-signal-gbpusdz` | GBPUSD | 1.2 | Near best in the sweep |
+| `rsi-signal-usdjpyz` | USDJPY | 0.8 | Every filter negative |
+| `rsi-signal-audusdz` | AUDUSD | 1.0 | 1.6 best in the sweep, not applied |
+| `rsi-signal-usdcadz` | USDCAD | 0.8 | 1.2 tested on a second window, no change |
+| `rsi-signal-nzdusdz` | NZDUSD | 0.8 | 1.2 better per trade, 0.8 better in total, no change |
+| `rsi-signal-usdchfz` | USDCHF | 1.6 | Worst cell in the sweep, pair flat overall |
+
+`rsi-signal` (EURUSD) passed the activation gate at 30 trades, 56.7 % win rate and
+0.000894 expectancy, and is ACTIVE. Full numbers, windows, scripts and limits are in
+`RSI_TUNING_MEMORY_2026-12-25.md`. Read that file before you touch a pair default.
+
+Rule from this work: a filter sweep is not a decision. The best cell of a sweep is
+partly luck. Change a default only when two separate windows agree, and state the
+sample size.
+
+## 10. File map
 
 | Path | Contents |
 |---|---|
@@ -403,6 +436,7 @@ Do not start item 1 or 2 by changing strategy thresholds. That would confuse two
 | `app/services/strategy_attribution.py` | Outcome labels and per-cell hit rates |
 | `app/domain/strategy/version.py` | Rule-set version stored on every outcome row |
 | `tools/strategy_bench.py` | Reproduces the baseline above |
+| `RSI_TUNING_MEMORY_2026-12-25.md` | RSI per-pair filter evidence, scripts and limits |
 | `tools/exit_replay.py` | Bar-path replay of the exit management rules on recorded EURUSDz H1 bars |
 | `tools/pairs_research.py` | Research-only pairs study on two recorded series (hedge ratio, half-life, cointegration, cost payback) |
 | `tools/gen_golden.py` | Regenerates `tests/golden/signal_golden.json` |
