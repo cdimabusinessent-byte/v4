@@ -85,7 +85,11 @@ def test_volatility_gate_holds_on_low_atr():
 
 def test_neutral_rsi_holds():
     closes = [100.0 + (0.01 if i % 2 == 0 else -0.01) for i in range(80)]
-    ctx = context_for(closes)
+    # Widen the last 14 bars so recent ATR is above 1.2x its own median and the
+    # signal reaches the RSI branch. Closes still alternate, so RSI stays neutral.
+    highs = [c + (1.5 if i >= 66 else 0.5) for i, c in enumerate(closes)]
+    lows = [c - (1.5 if i >= 66 else 0.5) for i, c in enumerate(closes)]
+    ctx = context_for(closes, highs=highs, lows=lows)
     signal = module().evaluate(ctx)
     assert signal.action == "HOLD"
     assert "between" in signal.entry_rule.lower()

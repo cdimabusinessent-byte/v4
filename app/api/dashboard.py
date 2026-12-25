@@ -29,6 +29,8 @@ from app.api.dependencies import require_scoped_write
 
 
 templates = Jinja2Templates(directory="app/templates")
+from app.domain.strategy.engine import strategy_display_name as _strategy_display_name
+templates.env.filters["strategy_display_name"] = _strategy_display_name
 templates.env.globals["static_url"] = static_url
 
 # Short-lived in-memory cache for market candles so watchlist sparklines and
@@ -211,6 +213,15 @@ async def _page_context(
                 symbol_indications.append(_snapshot_dict(await trading_service.build_snapshot_for_symbol(db, symbol)))
             except Exception as exc:
                 symbol_indications.append({"symbol": symbol, "suggested_action": "UNAVAILABLE", "error": str(exc)})
+    # "Current opportunity" should reflect the best actionable opportunity
+    # across all symbols, not only the primary pair.
+    best_opportunity = None
+    for item in symbol_indications:
+        if item.get("suggested_action") in {"BUY", "SELL"}:
+            if best_opportunity is None or float(item.get("confidence") or 0.0) > float(best_opportunity.get("confidence") or 0.0):
+                best_opportunity = item
+    if best_opportunity is not None:
+        snapshot = best_opportunity
 
     macro_snapshot = None
     if active_page == "market-intelligence":
@@ -521,7 +532,7 @@ def build_dashboard_router(
     @router.get("/api/market/candles-batch")
     async def market_candles_batch(
         request: Request,
-        symbols: str = Query(..., min_length=1, max_length=500),
+        symbols: str = Query(..., min_length=1, max_length=10000),
         interval: str | None = Query(default=None, max_length=10),
         limit: int = Query(default=12, ge=1, le=100),
         provider_aware: bool = Query(default=False),

@@ -95,28 +95,28 @@ STRATEGY_PARAMETER_SPECS: dict[str, dict[str, dict[str, Any]]] = {
     "rsi-signal": {
         "rsi_long_threshold": {
             "type": "float",
-            "default": 25.0,
+            "default": 20.0,
             "min": 10.0,
             "max": 40.0,
             "description": "RSI below this fires a long.",
         },
         "rsi_short_threshold": {
             "type": "float",
-            "default": 75.0,
+            "default": 70.0,
             "min": 60.0,
             "max": 90.0,
             "description": "RSI above this fires a short.",
         },
         "atr_lookback": {
             "type": "int",
-            "default": 50.0,
+            "default": 80.0,
             "min": 10.0,
             "max": 200.0,
             "description": "Bars used for the recent ATR median.",
         },
         "min_volatility_ratio": {
             "type": "float",
-            "default": 1.0,
+            "default": 1.2,
             "min": 0.0,
             "max": 5.0,
             "description": "Current ATR must be at least this multiple of the recent median.",
@@ -129,10 +129,10 @@ STRATEGY_PARAMETER_SPECS: dict[str, dict[str, dict[str, Any]]] = {
         "min_volatility_ratio": {"type": "float", "default": 1.2, "min": 0.0, "max": 5.0, "description": "Current ATR must be at least this multiple of the recent median."},
     },
     "rsi-signal-usdjpyz": {
-        "rsi_long_threshold": {"type": "float", "default": 20.0, "min": 10.0, "max": 40.0, "description": "RSI below this fires a long."},
-        "rsi_short_threshold": {"type": "float", "default": 85.0, "min": 60.0, "max": 90.0, "description": "RSI above this fires a short."},
+        "rsi_long_threshold": {"type": "float", "default": 30.0, "min": 10.0, "max": 40.0, "description": "RSI below this fires a long."},
+        "rsi_short_threshold": {"type": "float", "default": 70.0, "min": 60.0, "max": 90.0, "description": "RSI above this fires a short."},
         "atr_lookback": {"type": "int", "default": 50.0, "min": 10.0, "max": 200.0, "description": "Bars used for the recent ATR median."},
-        "min_volatility_ratio": {"type": "float", "default": 1.0, "min": 0.0, "max": 5.0, "description": "Current ATR must be at least this multiple of the recent median."},
+        "min_volatility_ratio": {"type": "float", "default": 0.8, "min": 0.0, "max": 5.0, "description": "Current ATR must be at least this multiple of the recent median."},
     },
     "rsi-signal-audusdz": {
         "rsi_long_threshold": {"type": "float", "default": 25.0, "min": 10.0, "max": 40.0, "description": "RSI below this fires a long."},
@@ -141,28 +141,38 @@ STRATEGY_PARAMETER_SPECS: dict[str, dict[str, dict[str, Any]]] = {
         "min_volatility_ratio": {"type": "float", "default": 1.0, "min": 0.0, "max": 5.0, "description": "Current ATR must be at least this multiple of the recent median."},
     },
     "rsi-signal-usdcadz": {
-        "rsi_long_threshold": {"type": "float", "default": 30.0, "min": 10.0, "max": 40.0, "description": "RSI below this fires a long."},
-        "rsi_short_threshold": {"type": "float", "default": 75.0, "min": 60.0, "max": 90.0, "description": "RSI above this fires a short."},
-        "atr_lookback": {"type": "int", "default": 50.0, "min": 10.0, "max": 200.0, "description": "Bars used for the recent ATR median."},
-        "min_volatility_ratio": {"type": "float", "default": 1.1, "min": 0.0, "max": 5.0, "description": "Current ATR must be at least this multiple of the recent median."},
-    },
-    "rsi-signal-nzdusdz": {
-        "rsi_long_threshold": {"type": "float", "default": 30.0, "min": 10.0, "max": 40.0, "description": "RSI below this fires a long."},
+        "rsi_long_threshold": {"type": "float", "default": 25.0, "min": 10.0, "max": 40.0, "description": "RSI below this fires a long."},
         "rsi_short_threshold": {"type": "float", "default": 70.0, "min": 60.0, "max": 90.0, "description": "RSI above this fires a short."},
         "atr_lookback": {"type": "int", "default": 50.0, "min": 10.0, "max": 200.0, "description": "Bars used for the recent ATR median."},
-        "min_volatility_ratio": {"type": "float", "default": 1.2, "min": 0.0, "max": 5.0, "description": "Current ATR must be at least this multiple of the recent median."},
+        "min_volatility_ratio": {"type": "float", "default": 0.8, "min": 0.0, "max": 5.0, "description": "Current ATR must be at least this multiple of the recent median."},
+    },
+    "rsi-signal-nzdusdz": {
+        "rsi_long_threshold": {"type": "float", "default": 25.0, "min": 10.0, "max": 40.0, "description": "RSI below this fires a long."},
+        "rsi_short_threshold": {"type": "float", "default": 70.0, "min": 60.0, "max": 90.0, "description": "RSI above this fires a short."},
+        "atr_lookback": {"type": "int", "default": 30.0, "min": 10.0, "max": 200.0, "description": "Bars used for the recent ATR median."},
+        "min_volatility_ratio": {"type": "float", "default": 0.8, "min": 0.0, "max": 5.0, "description": "Current ATR must be at least this multiple of the recent median."},
     },
     "rsi-signal-usdchfz": {
-        "rsi_long_threshold": {"type": "float", "default": 20.0, "min": 10.0, "max": 40.0, "description": "RSI below this fires a long."},
-        "rsi_short_threshold": {"type": "float", "default": 80.0, "min": 60.0, "max": 90.0, "description": "RSI above this fires a short."},
-        "atr_lookback": {"type": "int", "default": 50.0, "min": 10.0, "max": 200.0, "description": "Bars used for the recent ATR median."},
-        "min_volatility_ratio": {"type": "float", "default": 0.9, "min": 0.0, "max": 5.0, "description": "Current ATR must be at least this multiple of the recent median."},
+        "rsi_long_threshold": {"type": "float", "default": 30.0, "min": 10.0, "max": 40.0, "description": "RSI below this fires a long."},
+        "rsi_short_threshold": {"type": "float", "default": 70.0, "min": 60.0, "max": 90.0, "description": "RSI above this fires a short."},
+        "atr_lookback": {"type": "int", "default": 80.0, "min": 10.0, "max": 200.0, "description": "Bars used for the recent ATR median."},
+        "min_volatility_ratio": {"type": "float", "default": 1.6, "min": 0.0, "max": 5.0, "description": "Current ATR must be at least this multiple of the recent median."},
     },
 }
 
 
 def strategy_catalog_names() -> list[str]:
     return [item["name"] for item in StrategyEngine.STRATEGY_DEFINITIONS]
+
+
+def strategy_display_name(name: str) -> str:
+    """Return a unique Beacon-branded name for user-facing display."""
+    names = strategy_catalog_names()
+    try:
+        index = names.index(str(name))
+    except ValueError:
+        return str(name)
+    return f"Beacon Strategy {index + 1}"
 
 
 def normalize_strategy_parameters(parameters_by_strategy: dict[str, Any] | None) -> dict[str, dict[str, float]]:
@@ -307,7 +317,7 @@ class StrategyEngine:
             "pattern-heuristic": create_pattern_heuristic(params.get("pattern-heuristic")),
             "multi-timeframe-confluence": create_multi_timeframe_confluence(params.get("multi-timeframe-confluence")),
             "pivot-breakout": create_pivot_breakout(params.get("pivot-breakout")),
-            "rsi-signal": create_rsi_signal(params.get("rsi-signal")),
+            "rsi-signal": create_rsi_signal(params.get("rsi-signal"), defaults=RSI_PAIR_DEFAULTS.get("rsi-signal", {})),
         }
         for variant_name in RSI_PAIR_DEFAULTS:
             modules[variant_name] = create_rsi_variant(variant_name, params.get(variant_name))

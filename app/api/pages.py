@@ -43,6 +43,8 @@ from app.services.tenancy import CurrentPrincipal, PlatformScope, TenantScope
 from app.services.trading import TradingService
 
 templates = Jinja2Templates(directory="app/templates")
+from app.domain.strategy.engine import strategy_display_name as _strategy_display_name
+templates.env.filters["strategy_display_name"] = _strategy_display_name
 templates.env.globals["static_url"] = static_url
 logger = logging.getLogger("beacon.bot")
 

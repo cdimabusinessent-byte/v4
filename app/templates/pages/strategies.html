@@ -30,7 +30,7 @@
   </div></header>
   <div class="panel-body">
     <p><strong>{{ live_config.name }}</strong> <span class="badge">Locked</span> <span class="badge">{{ live_config.status }}</span></p>
-    <p class="dim">{{ live_config.strategy_names|join(", ") }}</p>
+    <p class="dim">{{ live_config.strategy_names|map('strategy_display_name')|join(", ") }}</p>
     {% if live_config.scorecard %}
     <p class="dim">Closed trades: {{ live_config.scorecard.sample_size }} · Win rate {{ live_config.scorecard.win_rate_pct }}% · Profit factor {{ live_config.scorecard.profit_factor }} · Net {{ live_config.scorecard.total_return_pct }}%</p>
     <p class="dim">{% if live_config.scorecard.has_enough_evidence %}Enough tests to judge (30 or more).{% else %}Not enough tests yet. Needs {{ live_config.scorecard.minimum_closed_trades }} closed trades.{% endif %}</p>
@@ -56,7 +56,7 @@
         <div>
           <strong data-paper-name>{{ config.name }}</strong>
           <span class="badge">{{ 'Active' if config.status == 'active' else 'Saved, not active' }}</span>
-          <div class="dim">{{ config.strategy_names|join(", ") }} · Paper — Simulated results. Not real trading results.</div>
+          <div class="dim">{{ config.strategy_names|map('strategy_display_name')|join(", ") }} · Paper — Simulated results. Not real trading results.</div>
           {% if config.scorecard %}
           <div class="dim">Closed trades: {{ config.scorecard.sample_size }} · Win rate {{ config.scorecard.win_rate_pct }}% · Profit factor {{ config.scorecard.profit_factor }} · Net {{ config.scorecard.total_return_pct }}% · Simulated results. Not real trading results.</div>
           <div class="dim">{% if config.scorecard.has_enough_evidence %}Enough tests to judge (30 or more).{% else %}Not enough tests yet. Needs {{ config.scorecard.minimum_closed_trades }} closed trades.{% endif %}</div>
@@ -83,7 +83,7 @@
       <fieldset>
         <legend>Pick one strategy</legend>
         {% for name in strategy_catalog_names %}
-        <label class="screen-row"><input type="radio" name="paper-strategy" value="{{ name }}"> {{ name }}</label>
+        <label class="screen-row"><input type="radio" name="paper-strategy" value="{{ name }}"> {{ name|strategy_display_name }}</label>
         {% endfor %}
       </fieldset>
       <div class="row-actions" data-sticky-actions>

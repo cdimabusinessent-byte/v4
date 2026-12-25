@@ -11,7 +11,14 @@
         "grid",
         "sentiment-bias",
         "pattern-heuristic",
-        "multi-timeframe-confluence"
+        "multi-timeframe-confluence",
+        "rsi-signal",
+        "rsi-signal-gbpusdz",
+        "rsi-signal-usdjpyz",
+        "rsi-signal-audusdz",
+        "rsi-signal-usdcadz",
+        "rsi-signal-nzdusdz",
+        "rsi-signal-usdchfz"
       ],
       "cases": {
         "down-trend": {
@@ -30,6 +37,11 @@
                 "momentum",
                 "HOLD",
                 0.28
+              ],
+              [
+                "rsi-signal",
+                "HOLD",
+                0.2
               ]
             ],
             "take_profit": null
@@ -60,7 +72,7 @@
           },
           "1h": {
             "action": "HOLD",
-            "confidence": 0.0,
+            "confidence": 0.95,
             "regime": "trend",
             "stop_loss": null,
             "strategies": [
@@ -76,6 +88,41 @@
               ],
               [
                 "sentiment-bias",
+                "HOLD",
+                0.2
+              ],
+              [
+                "rsi-signal",
+                "HOLD",
+                0.2
+              ],
+              [
+                "rsi-signal-gbpusdz",
+                "HOLD",
+                0.2
+              ],
+              [
+                "rsi-signal-usdjpyz",
+                "BUY",
+                0.95
+              ],
+              [
+                "rsi-signal-audusdz",
+                "HOLD",
+                0.2
+              ],
+              [
+                "rsi-signal-usdcadz",
+                "BUY",
+                0.95
+              ],
+              [
+                "rsi-signal-nzdusdz",
+                "BUY",
+                0.95
+              ],
+              [
+                "rsi-signal-usdchfz",
                 "HOLD",
                 0.2
               ]
@@ -99,6 +146,11 @@
                 "grid",
                 "HOLD",
                 0.22
+              ],
+              [
+                "rsi-signal",
+                "HOLD",
+                0.2
               ]
             ],
             "take_profit": null
@@ -137,6 +189,41 @@
                 "sentiment-bias",
                 "HOLD",
                 0.2
+              ],
+              [
+                "rsi-signal",
+                "HOLD",
+                0.2
+              ],
+              [
+                "rsi-signal-gbpusdz",
+                "HOLD",
+                0.2
+              ],
+              [
+                "rsi-signal-usdjpyz",
+                "HOLD",
+                0.25
+              ],
+              [
+                "rsi-signal-audusdz",
+                "HOLD",
+                0.2
+              ],
+              [
+                "rsi-signal-usdcadz",
+                "HOLD",
+                0.25
+              ],
+              [
+                "rsi-signal-nzdusdz",
+                "HOLD",
+                0.25
+              ],
+              [
+                "rsi-signal-usdchfz",
+                "HOLD",
+                0.2
               ]
             ],
             "take_profit": null
@@ -153,6 +240,11 @@
                 "smart-money-concepts",
                 "HOLD",
                 0.25
+              ],
+              [
+                "rsi-signal",
+                "HOLD",
+                0.2
               ]
             ],
             "take_profit": null
@@ -173,7 +265,7 @@
           },
           "1h": {
             "action": "HOLD",
-            "confidence": 0.0,
+            "confidence": 0.95,
             "regime": "transitional",
             "stop_loss": null,
             "strategies": [
@@ -184,6 +276,41 @@
               ],
               [
                 "sentiment-bias",
+                "HOLD",
+                0.2
+              ],
+              [
+                "rsi-signal",
+                "HOLD",
+                0.2
+              ],
+              [
+                "rsi-signal-gbpusdz",
+                "HOLD",
+                0.2
+              ],
+              [
+                "rsi-signal-usdjpyz",
+                "SELL",
+                0.95
+              ],
+              [
+                "rsi-signal-audusdz",
+                "SELL",
+                0.95
+              ],
+              [
+                "rsi-signal-usdcadz",
+                "SELL",
+                0.95
+              ],
+              [
+                "rsi-signal-nzdusdz",
+                "SELL",
+                0.95
+              ],
+              [
+                "rsi-signal-usdchfz",
                 "HOLD",
                 0.2
               ]
@@ -207,6 +334,11 @@
                 "grid",
                 "HOLD",
                 0.22
+              ],
+              [
+                "rsi-signal",
+                "HOLD",
+                0.2
               ]
             ],
             "take_profit": null
@@ -245,6 +377,41 @@
                 "sentiment-bias",
                 "HOLD",
                 0.2
+              ],
+              [
+                "rsi-signal",
+                "HOLD",
+                0.2
+              ],
+              [
+                "rsi-signal-gbpusdz",
+                "HOLD",
+                0.2
+              ],
+              [
+                "rsi-signal-usdjpyz",
+                "HOLD",
+                0.25
+              ],
+              [
+                "rsi-signal-audusdz",
+                "HOLD",
+                0.2
+              ],
+              [
+                "rsi-signal-usdcadz",
+                "HOLD",
+                0.25
+              ],
+              [
+                "rsi-signal-nzdusdz",
+                "HOLD",
+                0.25
+              ],
+              [
+                "rsi-signal-usdchfz",
+                "HOLD",
+                0.2
               ]
             ],
             "take_profit": null
@@ -266,6 +433,11 @@
                 "momentum",
                 "BUY",
                 0.5715
+              ],
+              [
+                "rsi-signal",
+                "HOLD",
+                0.2
               ]
             ],
             "take_profit": null
@@ -296,7 +468,7 @@
           },
           "1h": {
             "action": "HOLD",
-            "confidence": 0.5715,
+            "confidence": 0.5883,
             "regime": "trend",
             "stop_loss": null,
             "strategies": [
@@ -312,6 +484,41 @@
               ],
               [
                 "sentiment-bias",
+                "HOLD",
+                0.2
+              ],
+              [
+                "rsi-signal",
+                "HOLD",
+                0.2
+              ],
+              [
+                "rsi-signal-gbpusdz",
+                "HOLD",
+                0.2
+              ],
+              [
+                "rsi-signal-usdjpyz",
+                "SELL",
+                0.95
+              ],
+              [
+                "rsi-signal-audusdz",
+                "SELL",
+                0.95
+              ],
+              [
+                "rsi-signal-usdcadz",
+                "SELL",
+                0.95
+              ],
+              [
+                "rsi-signal-nzdusdz",
+                "SELL",
+                0.95
+              ],
+              [
+                "rsi-signal-usdchfz",
                 "HOLD",
                 0.2
               ]

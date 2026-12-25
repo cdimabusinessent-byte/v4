@@ -38,7 +38,9 @@ class Settings(BaseSettings):
     startup_self_check_required: bool = True
     enabled_strategies: str = (
         "trend-following,breakout,scalping,mean-reversion,momentum,"
-        "smart-money-concepts,grid,sentiment-bias,pattern-heuristic,multi-timeframe-confluence"
+        "smart-money-concepts,grid,sentiment-bias,pattern-heuristic,multi-timeframe-confluence,"
+        "rsi-signal,rsi-signal-gbpusdz,rsi-signal-usdjpyz,rsi-signal-audusdz,"
+        "rsi-signal-usdcadz,rsi-signal-nzdusdz,rsi-signal-usdchfz"
     )
     # Runtime strategy config resolved from strategy_configs (item 14, Step 6).
     # Empty / None means "use enabled_strategies above", so local single-user

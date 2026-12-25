@@ -105,7 +105,7 @@
             <div class="opportunity-cell"><span>Symbol</span><b>{{ snapshot.execution_symbol }}</b></div>
             <div class="opportunity-cell"><span>Provider</span><b>{{ snapshot.market_data_provider|upper }}</b></div>
           </div>
-          <p class="muted opportunity-note">Strategies: {% if snapshot.strategy_names %}{{ snapshot.strategy_names|join(', ') }}{% else %}No strategy vote yet{% endif %}</p>
+          <p class="muted opportunity-note">Strategies: {% if snapshot.strategy_names %}{{ snapshot.strategy_names|map('strategy_display_name')|join(', ') }}{% else %}No strategy vote yet{% endif %}</p>
           {% else %}
           <div class="empty-state"><span class="empty-state__message">No fresh snapshot.</span><span class="empty-state__step">Market data appears here when the next cycle completes.</span></div>
           {% endif %}
