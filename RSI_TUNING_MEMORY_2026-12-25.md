@@ -289,6 +289,48 @@ carry the loss, a long-only test is worth one run. Report mean return per side o
 both windows before any threshold change. The runner already prints this
 (`C:/Users/21/scratchpad/run_pair_rsi.py`).
 
+### Step 1 result — the side split does not give a new lever
+
+Run on 2026-12-25 with each pair's current defaults. Raw means; net is raw minus
+0.08 %. W1 and W2 are the two windows; W3 is a check.
+
+| Pair | Window | Side | Trades | Win | Mean (raw) | Mean (net) |
+|---|---|---|---:|---:|---:|---:|
+| USDCAD | W1 | long | 167 | 36.5 % | −0.0035 % | −0.0835 % |
+| USDCAD | W1 | short | 240 | 36.2 % | −0.0121 % | −0.0921 % |
+| USDCAD | W2 | long | 398 | 38.4 % | +0.0018 % | −0.0782 % |
+| USDCAD | W2 | short | 696 | 36.8 % | +0.0085 % | −0.0715 % |
+| USDCHF | W1 | long | 16 | 37.5 % | +0.0118 % | −0.0682 % |
+| USDCHF | W1 | short | 14 | 21.4 % | −0.0925 % | −0.1725 % |
+| USDCHF | W2 | long | 83 | 30.1 % | −0.0921 % | −0.1721 % |
+| USDCHF | W2 | short | 43 | 39.5 % | +0.0151 % | −0.0649 % |
+| USDJPY | W1 | long | 195 | 45.1 % | +0.0340 % | −0.0460 % |
+| USDJPY | W1 | short | 302 | 26.2 % | −0.0427 % | −0.1227 % |
+| USDJPY | W2 | long | 620 | 37.7 % | +0.0016 % | −0.0784 % |
+| USDJPY | W2 | short | 765 | 32.4 % | −0.0037 % | −0.0837 % |
+
+What the split shows:
+
+- USDCAD: the better side flips between windows (long on W1, short on W2). No side
+  is a lever, so the plan's step 4 item 1 does not apply. Retire it, or keep it in
+  PAPER_TRADING with a review date.
+- USDCHF: the better side also flips (long on W1, short on W2). W1 has only 30
+  trades, so its long figure is noise. No side is a lever.
+- USDJPY: the long side is better on both windows (45.1 % and 37.7 % win rate).
+  This is the only consistent lead in the three pairs. Long-only still loses after
+  cost on both windows (−0.0460 % and −0.0784 %), so it is a lead, not an edge.
+
+Consequence for the plan:
+
+- USDCHF and USDCAD have no side lever. Run no more grids on them. Retire both, or
+  set a review date. That is a lifecycle decision, not a measurement.
+- USDJPY gets one test: long-only, with the threshold grid of section 11. It must
+  lift the raw long mean above 0.08 % on both windows to pass the bar. The current
+  long mean is +0.0340 % and +0.0016 %, so the lift needed is large.
+
+Script: `C:/Users/21/scratchpad/mt5fetch/side_split.py`, output `side_split.json`
+and `side_split.log`.
+
 ### Step 2 — USDJPY
 
 Current: 30 / 70, lookback 50, filter 0.8. The sweep found no filter that makes it
