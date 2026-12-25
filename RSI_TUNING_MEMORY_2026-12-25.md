@@ -194,14 +194,57 @@ yet.
 
 1. Run the forward run when the market reopens (about 2026-12-27). Report only
    when closed trades exist, and label the sample size.
-2. If USDCAD is retested, test its RSI thresholds, not its volatility filter. The
-   filter sweep showed the pair has no edge at any filter.
+2. USDCAD RSI thresholds — done, no change. See section 11. Do not retest them on
+   these windows; they are in-sample now.
 3. USDCAD and NZDUSD may be tested at 1.0 as a middle value. It was not tested on
    these two pairs. It was tested on EURUSD only, and rejected there.
 4. Do not change a default on one window. The rule for this work is two windows
    that agree, plus a stated sample size.
 
-## 11. Mistakes already made in this work
+## 11. USDCAD RSI thresholds (same day)
+
+USDCAD had no edge at any volatility filter, so the next test moved the two RSI
+thresholds and left the filter at 0.8, lookback 50, stop 1 ATR and target 2 ATR.
+Two H1 windows: W1 is the window used to tune the pair, W2 is the sweep window.
+W3 is the newest window and is shown as a check only.
+
+Method is the section 1 method. The levels and the entry bars were checked against
+the production module: 12 of 12 entries, sides and levels match on a 400-bar slice.
+Means are before cost. After an 8 bp round trip every cell is negative.
+
+| long / short | W1 trades | W1 win | W1 mean | W2 trades | W2 win | W2 mean |
+|---|---:|---:|---:|---:|---:|---:|
+| 25 / 70 (current) | 407 | 36.4 % | −0.0086 % | 1,094 | 37.4 % | +0.0061 % |
+| 20 / 70 | 342 | 34.8 % | −0.0178 % | 939 | 37.2 % | +0.0085 % |
+| 30 / 70 | 466 | 36.5 % | −0.0101 % | 1,266 | 36.9 % | +0.0027 % |
+| 20 / 75 | 264 | 36.0 % | −0.0099 % | 714 | 38.0 % | +0.0125 % |
+| 25 / 75 | 331 | 37.5 % | −0.0006 % | 878 | 38.3 % | +0.0095 % |
+| 15 / 75 | 221 | 35.3 % | −0.0130 % | 603 | 36.3 % | +0.0055 % |
+| 20 / 80 | 197 | 34.0 % | −0.0284 % | 505 | 37.6 % | +0.0046 % |
+| 25 / 80 | 265 | 36.2 % | −0.0126 % | 670 | 38.5 % | +0.0047 % |
+| 30 / 75 | 391 | 37.3 % | −0.0033 % | 1,055 | 37.3 % | +0.0038 % |
+| 15 / 85 | 110 | 32.7 % | −0.0299 % | 259 | 33.6 % | −0.0080 % |
+| 30 / 80 | 328 | 36.0 % | −0.0164 % | 853 | 37.5 % | −0.0007 % |
+
+Verdict: no setting is worth applying. USDCAD stays at 25 / 70.
+
+- No threshold pair has a positive mean on both windows. Every W1 cell is negative.
+- 25 / 75 is the closest: 37.5 % and −0.0006 % on W1, then 38.3 % and +0.0095 % on
+  W2, and +0.0117 % on W3. It is still negative after 8 bp (−0.0806 % and −0.0705 %),
+  and −0.0006 % on W1 is a loss, not an edge.
+- The largest raw mean is +0.0125 % (20 / 75 on W2). That is one sixth of the 8 bp
+  round trip, so the setting cannot pay its cost.
+- The win rate stays in the 33–38 % band at every setting on W1 and W2, close to
+  the 33.3 % that a 1:2 target needs just to break even. USDCAD has almost no
+  distance from breakeven at any threshold.
+
+Scripts: `C:/Users/21/scratchpad/mt5fetch/usdcad_rsi_thresholds.py` (grid, writes
+`usdcad_rsi_thresholds.json` and `.log`), `usdcad_rsi_parity.py` (module check),
+`fresh/usdcadz_1h_full.json` (37,263 bars). The grid copies the module series and
+computes them once; the module itself recomputes ATR for every bar and is too slow
+for a grid. Keep the parity check when you change the module.
+
+## 12. Mistakes already made in this work
 
 | Symptom | Cause | Fix |
 |---|---|---|
