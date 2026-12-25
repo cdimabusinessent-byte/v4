@@ -14,7 +14,10 @@ the quorum bench or with the paper ledger.
 - Position: one at a time. No pyramid, no re-entry while a trade is open.
 - Exit: at the first later close that crosses the module's stop or target
   (1 ATR stop, 2 ATR target).
-- Cost: 8 bp round trip.
+- Cost: **none is taken off the trade return.** Every runner in section 7 records the
+  raw close-to-close return. The project cost assumption is 8 bp round trip
+  (5 bp spread + 3 bp slippage), so subtract 0.08 % from a raw mean to judge the net.
+  Each table states its own basis; do not assume a table is net.
 - Symbol match: the first six letters of the symbol. Broker suffixes (`z`, `m`)
   are ignored.
 - "Accurate" = a closed trade with a positive return. With a 1:2 target a strategy
@@ -56,16 +59,18 @@ Change both together, or the UI default and the module disagree.
 Three separate H1 windows, same method. Each window was measured before the
 others, and no window was reused after a decision.
 
-| Window | Bars | Filter | Trades | Win rate | Mean return |
-|---|---:|---:|---:|---:|---:|
-| 2021-01-03 → 2022-02-25 | 7,185 | 1.2 | 30 | 46.7 % | +0.0608 % |
-| 2021-01-03 → 2022-02-25 | 7,185 | 1.6 | 30 | 38.9 % | +0.0291 % |
-| 2026-07-02 → 2026-12-24 | 3,000 | 1.2 | 30 | 56.7 % | +0.0894 % |
-| 2026-07-02 → 2026-12-24 | 3,000 | 1.6 | 30 | 50.0 % | +0.0583 % |
-| 2022-03-01 → 2026-07-01 (capped, first 30) | 27,002 | 1.2 | 30 | 40.0 % | +0.0161 % |
-| 2022-03-01 → 2026-07-01 (capped, first 30) | 27,002 | 1.6 | 30 | 30.0 % | −0.0933 % |
-| 2022-03-01 → 2026-07-01 (uncapped) | 27,002 | 1.2 | 376 | 38.6 % | +0.0009 % |
-| 2022-03-01 → 2026-07-01 (uncapped) | 27,002 | 1.6 | 98 | 37.8 % | +0.0006 % |
+Basis of this table: **raw, before cost.** Net is the raw mean minus 0.08 %.
+
+| Window | Bars | Filter | Trades | Win rate | Mean return (raw) | Mean return (net) |
+|---|---:|---:|---:|---:|---:|---:|
+| 2021-01-03 → 2022-02-25 | 7,185 | 1.2 | 30 | 46.7 % | +0.0608 % | −0.0192 % |
+| 2021-01-03 → 2022-02-25 | 7,185 | 1.6 | 30 | 38.9 % | +0.0291 % | −0.0509 % |
+| 2026-07-02 → 2026-12-24 | 3,000 | 1.2 | 30 | 56.7 % | +0.0894 % | +0.0094 % |
+| 2026-07-02 → 2026-12-24 | 3,000 | 1.6 | 30 | 50.0 % | +0.0583 % | −0.0217 % |
+| 2022-03-01 → 2026-07-01 (capped, first 30) | 27,002 | 1.2 | 30 | 40.0 % | +0.0161 % | −0.0639 % |
+| 2022-03-01 → 2026-07-01 (capped, first 30) | 27,002 | 1.6 | 30 | 30.0 % | −0.0933 % | −0.1733 % |
+| 2022-03-01 → 2026-07-01 (uncapped) | 27,002 | 1.2 | 376 | 38.6 % | +0.0009 % | −0.0791 % |
+| 2022-03-01 → 2026-07-01 (uncapped) | 27,002 | 1.6 | 98 | 37.8 % | +0.0006 % | −0.0794 % |
 
 What this says:
 
@@ -74,6 +79,10 @@ What this says:
 - The uncapped mean return is only +0.0009 % per trade. The edge is small. The
   capped 30-trade figures are the trades the gate looks at, and those come from
   the first 30 signals of the window, not a random sample.
+- After cost, only one row is positive: the recent window (+0.0094 %). On the other
+  two windows filter 1.2 beats 1.6 but both are below the 8 bp cost. So the filter
+  choice is measured, but EURUSD has not shown a net edge in a large sample yet.
+  Treat the ACTIVE state as provisional until the forward run says otherwise.
 - Selection bias is real: the filter was chosen on the first two windows and then
   confirmed on a third. Confirm it again on new candles.
 
@@ -86,9 +95,10 @@ Filter matrix on the same windows (1.0, 1.2, 1.4, 1.6 and raw ATR):
 
 Result of the change: the paper cycle on 3,000 fresh bars made 30 trades
 (12 long, 18 short), 17 accurate, 56.7 % win rate, mean +0.0894 %, total +2.71 %,
-`improves_portfolio=True`. The gate passed with n=30, expectancy 0.000894,
-profit factor 2.222, win rate 56.7 % and drawdown 0.55 %. `rsi-signal` is now
-ACTIVE with `enabled_for_signals=1`.
+`improves_portfolio=True`. The gate passed with n=30, expectancy 0.000894
+(raw; net 0.000094), profit factor 2.222, win rate 56.7 % and drawdown 0.55 %.
+`rsi-signal` is now ACTIVE with `enabled_for_signals=1`. The gate input was the
+raw return, so the gate did not test the cost.
 
 ## 4. The pair sweep (other pairs)
 
@@ -111,12 +121,14 @@ one window; it does not show the cell holds on another.
 Window 2026-07-01 → 2026-12-24, 3,045 bars. This window was clean for both pairs:
 their paper scorecards came from 2021-01-03 → 2022-05-31.
 
-| Pair | Filter | Trades | Win rate | Mean return | Total return |
-|---|---:|---:|---:|---:|---:|
-| USDCAD | 0.8 | 141 | 36.2 % | −0.002 % | −0.29 % |
-| USDCAD | 1.2 | 46 | 30.4 % | −0.006 % | −0.27 % |
-| NZDUSD | 0.8 | 154 | 42.9 % | +0.0428 % | +6.60 % |
-| NZDUSD | 1.2 | 28 | 57.1 % | +0.13 % | +3.64 % |
+Basis of this table: **raw, before cost.** Net is the raw mean minus 0.08 %.
+
+| Pair | Filter | Trades | Win rate | Mean return (raw) | Mean return (net) | Total return (raw) |
+|---|---:|---:|---:|---:|---:|---:|
+| USDCAD | 0.8 | 141 | 36.2 % | −0.002 % | −0.082 % | −0.29 % |
+| USDCAD | 1.2 | 46 | 30.4 % | −0.006 % | −0.086 % | −0.27 % |
+| NZDUSD | 0.8 | 154 | 42.9 % | +0.0428 % | −0.0372 % | +6.60 % |
+| NZDUSD | 1.2 | 28 | 57.1 % | +0.13 % | +0.05 % | +3.64 % |
 
 Verdict: no change. Both pairs stay at 0.8.
 
@@ -126,6 +138,9 @@ Verdict: no change. Both pairs stay at 0.8.
   evidence points both ways, so a default change is not justified.
 - Trade counts differ a lot (141 against 46; 154 against 28). A per-trade mean on
   28 trades is noisy.
+- After cost, NZDUSD 0.8 turns negative (−0.0372 %). Only the 28-trade cell is net
+  positive. That is not enough evidence to move a default, but it means NZDUSD
+  0.8 is not a net edge either.
 
 ## 6. Code, tests and commit
 
@@ -196,10 +211,11 @@ yet.
    when closed trades exist, and label the sample size.
 2. USDCAD RSI thresholds — done, no change. See section 11. Do not retest them on
    these windows; they are in-sample now.
-3. USDCAD and NZDUSD may be tested at 1.0 as a middle value. It was not tested on
+3. Fix the pairs that still lose (USDCHF, USDJPY, USDCAD). The plan is section 12.
+4. USDCAD and NZDUSD may be tested at 1.0 as a middle value. It was not tested on
    these two pairs. It was tested on EURUSD only, and rejected there.
-4. Do not change a default on one window. The rule for this work is two windows
-   that agree, plus a stated sample size.
+5. Do not change a default on one window. The rule for this work is two windows
+   that agree, plus a stated sample size, plus a net mean above zero.
 
 ## 11. USDCAD RSI thresholds (same day)
 
@@ -244,7 +260,76 @@ Scripts: `C:/Users/21/scratchpad/mt5fetch/usdcad_rsi_thresholds.py` (grid, write
 computes them once; the module itself recomputes ATR for every bar and is too slow
 for a grid. Keep the parity check when you change the module.
 
-## 12. Mistakes already made in this work
+## 12. Plan for the pairs that still lose
+
+These pairs are tuned but not good enough: USDCHF and USDJPY are UNDERPERFORMING,
+and USDCAD is PAPER_TRADING with no measured edge. GBPUSD, AUDUSD and NZDUSD are
+ACTIVE, so they are not in this plan.
+
+The bar for keeping a pair. A pair continues only when it passes all four on two
+windows:
+
+1. Raw mean return at least 0.08 %, so the trade can pay the 8 bp cost.
+2. Net mean return above zero.
+3. At least 100 closed trades per window (30 is too few to separate skill from luck).
+4. Win rate above 40 %, not only above the 33.3 % breakeven.
+
+If a pair fails these after one test round, the honest step is to retire the
+variant, not to keep tuning it. RETIRED is a lifecycle state; the code stays and
+can be reopened with new evidence.
+
+Both windows available to these pairs were already used for their defaults, so
+label every new test as in-sample. The only clean test is forward bars.
+
+### Step 1 — one cheap check first, for all three pairs
+
+Split each pair's result by side. A counter-trend RSI variant often loses all its
+money on one side. USDCAD W2 took 398 long and 696 short trades; if the shorts
+carry the loss, a long-only test is worth one run. Report mean return per side on
+both windows before any threshold change. The runner already prints this
+(`C:/Users/21/scratchpad/run_pair_rsi.py`).
+
+### Step 2 — USDJPY
+
+Current: 30 / 70, lookback 50, filter 0.8. The sweep found no filter that makes it
+positive, so the filter is not the cause.
+
+1. Threshold grid, the same one used on USDCAD (section 11), two windows.
+2. If no cell passes the bar: test lookback 80 once, then stop.
+3. If still no pass: retire `rsi-signal-usdjpyz`.
+
+### Step 3 — USDCHF
+
+Current: 30 / 70, lookback 80, filter 1.6. This is the worst cell in the sweep and
+the pair is flat overall.
+
+1. Filter 0.8, 1.0 and 1.2 against 1.6, two windows. 1.6 was chosen early; nothing
+   has confirmed it since.
+2. Threshold grid on the best filter, two windows.
+3. If no cell passes the bar: retire `rsi-signal-usdchfz`.
+
+### Step 4 — USDCAD
+
+Filter and thresholds are both tested and both fail. Do not run another grid on
+these windows.
+
+1. If step 1 shows one side is clearly worse, test that side only, once.
+2. Otherwise retire `rsi-signal-usdcadz`, or leave it in PAPER_TRADING with a
+   stated review date. A paper strategy with no edge is not harmless: it uses a
+   slot and it can trade real risk when it is promoted.
+
+### Step 5 — what would make a pair worth keeping
+
+A pass on the bar in step 0, on two windows, with the numbers written in this file.
+Anything less is a label change, not an edge.
+
+Do not:
+- lower the 8 bp cost to make a pair look better;
+- pick the best cell of a grid and call it a result;
+- keep a pair because it was already tuned;
+- change two knobs (for example filter and lookback) in one test.
+
+## 13. Mistakes already made in this work
 
 | Symptom | Cause | Fix |
 |---|---|---|
