@@ -1610,6 +1610,8 @@ class TradingService:
         self._last_signal_by_symbol[str(execution_symbol)] = signal_hint
         self._last_signal_confidence[str(market_data_symbol)] = signal_conf
         self._last_signal_confidence[str(execution_symbol)] = signal_conf
+        if self._engine_accepts_kwarg("symbol"):
+            evaluate_kwargs["symbol"] = market_data_symbol
         decision: StrategyDecision = self.strategy_engine.evaluate(series, timeframe, **evaluate_kwargs)
         strategy_vote_action = decision.action
         suggested_action = strategy_vote_action
@@ -2769,7 +2771,10 @@ class TradingService:
                     "lows": lows[: index + 1],
                     "volumes": volumes[: index + 1],
                 }
-                decision = self.strategy_engine.evaluate(window_series, self.settings.effective_strategy_candle_interval)
+                _eval_kwargs = {}
+                if self._engine_accepts_kwarg("symbol"):
+                    _eval_kwargs["symbol"] = self.settings.trading_symbol
+                decision = self.strategy_engine.evaluate(window_series, self.settings.effective_strategy_candle_interval, **_eval_kwargs)
                 signal_dir = "none"
                 if use_signal_engine:
                     try:

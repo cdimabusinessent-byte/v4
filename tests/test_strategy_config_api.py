@@ -103,7 +103,7 @@ def test_list_creates_beacon_default_and_shows_catalog(client):
 
     body = response.json()
     assert body["catalog"] == strategy_catalog_names()
-    assert len(body["catalog"]) == 11
+    assert len(body["catalog"]) == 18
     assert body["active_user_paper_id"] is None
     assert [item["track"] for item in body["configs"]] == ["beacon_default"]
     assert body["configs"][0]["locked"] is True

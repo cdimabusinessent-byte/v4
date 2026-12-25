@@ -32,6 +32,13 @@ EXPECTED_STRATEGY_NAMES = [
     "pattern-heuristic",
     "multi-timeframe-confluence",
     "pivot-breakout",
+    "rsi-signal",
+    "rsi-signal-gbpusdz",
+    "rsi-signal-usdjpyz",
+    "rsi-signal-audusdz",
+    "rsi-signal-usdcadz",
+    "rsi-signal-nzdusdz",
+    "rsi-signal-usdchfz",
 ]
 
 

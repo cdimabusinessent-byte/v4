@@ -39,7 +39,7 @@ def test_catalog_lists_strategy_names_and_parameter_specs():
     catalog = engine.strategy_catalog()
     names = [item["name"] for item in catalog]
     assert names == strategy_catalog_names()
-    assert len(names) == 11
+    assert len(names) == 18
     assert "pivot-breakout" in names
 
     by_name = {item["name"]: item for item in catalog}

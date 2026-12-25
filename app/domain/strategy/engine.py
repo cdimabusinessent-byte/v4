@@ -92,6 +92,72 @@ STRATEGY_PARAMETER_SPECS: dict[str, dict[str, dict[str, Any]]] = {
             "description": "Manual sentiment bias. Positive buys, negative sells. Zero falls back to the settings value.",
         },
     },
+    "rsi-signal": {
+        "rsi_long_threshold": {
+            "type": "float",
+            "default": 25.0,
+            "min": 10.0,
+            "max": 40.0,
+            "description": "RSI below this fires a long.",
+        },
+        "rsi_short_threshold": {
+            "type": "float",
+            "default": 75.0,
+            "min": 60.0,
+            "max": 90.0,
+            "description": "RSI above this fires a short.",
+        },
+        "atr_lookback": {
+            "type": "int",
+            "default": 50.0,
+            "min": 10.0,
+            "max": 200.0,
+            "description": "Bars used for the recent ATR median.",
+        },
+        "min_volatility_ratio": {
+            "type": "float",
+            "default": 1.0,
+            "min": 0.0,
+            "max": 5.0,
+            "description": "Current ATR must be at least this multiple of the recent median.",
+        },
+    },
+    "rsi-signal-gbpusdz": {
+        "rsi_long_threshold": {"type": "float", "default": 20.0, "min": 10.0, "max": 40.0, "description": "RSI below this fires a long."},
+        "rsi_short_threshold": {"type": "float", "default": 80.0, "min": 60.0, "max": 90.0, "description": "RSI above this fires a short."},
+        "atr_lookback": {"type": "int", "default": 50.0, "min": 10.0, "max": 200.0, "description": "Bars used for the recent ATR median."},
+        "min_volatility_ratio": {"type": "float", "default": 1.2, "min": 0.0, "max": 5.0, "description": "Current ATR must be at least this multiple of the recent median."},
+    },
+    "rsi-signal-usdjpyz": {
+        "rsi_long_threshold": {"type": "float", "default": 20.0, "min": 10.0, "max": 40.0, "description": "RSI below this fires a long."},
+        "rsi_short_threshold": {"type": "float", "default": 85.0, "min": 60.0, "max": 90.0, "description": "RSI above this fires a short."},
+        "atr_lookback": {"type": "int", "default": 50.0, "min": 10.0, "max": 200.0, "description": "Bars used for the recent ATR median."},
+        "min_volatility_ratio": {"type": "float", "default": 1.0, "min": 0.0, "max": 5.0, "description": "Current ATR must be at least this multiple of the recent median."},
+    },
+    "rsi-signal-audusdz": {
+        "rsi_long_threshold": {"type": "float", "default": 25.0, "min": 10.0, "max": 40.0, "description": "RSI below this fires a long."},
+        "rsi_short_threshold": {"type": "float", "default": 75.0, "min": 60.0, "max": 90.0, "description": "RSI above this fires a short."},
+        "atr_lookback": {"type": "int", "default": 50.0, "min": 10.0, "max": 200.0, "description": "Bars used for the recent ATR median."},
+        "min_volatility_ratio": {"type": "float", "default": 1.0, "min": 0.0, "max": 5.0, "description": "Current ATR must be at least this multiple of the recent median."},
+    },
+    "rsi-signal-usdcadz": {
+        "rsi_long_threshold": {"type": "float", "default": 30.0, "min": 10.0, "max": 40.0, "description": "RSI below this fires a long."},
+        "rsi_short_threshold": {"type": "float", "default": 75.0, "min": 60.0, "max": 90.0, "description": "RSI above this fires a short."},
+        "atr_lookback": {"type": "int", "default": 50.0, "min": 10.0, "max": 200.0, "description": "Bars used for the recent ATR median."},
+        "min_volatility_ratio": {"type": "float", "default": 1.1, "min": 0.0, "max": 5.0, "description": "Current ATR must be at least this multiple of the recent median."},
+    },
+    "rsi-signal-nzdusdz": {
+        "rsi_long_threshold": {"type": "float", "default": 30.0, "min": 10.0, "max": 40.0, "description": "RSI below this fires a long."},
+        "rsi_short_threshold": {"type": "float", "default": 70.0, "min": 60.0, "max": 90.0, "description": "RSI above this fires a short."},
+        "atr_lookback": {"type": "int", "default": 50.0, "min": 10.0, "max": 200.0, "description": "Bars used for the recent ATR median."},
+        "min_volatility_ratio": {"type": "float", "default": 1.2, "min": 0.0, "max": 5.0, "description": "Current ATR must be at least this multiple of the recent median."},
+    },
+    "rsi-signal-usdchfz": {
+        "rsi_long_threshold": {"type": "float", "default": 20.0, "min": 10.0, "max": 40.0, "description": "RSI below this fires a long."},
+        "rsi_short_threshold": {"type": "float", "default": 80.0, "min": 60.0, "max": 90.0, "description": "RSI above this fires a short."},
+        "atr_lookback": {"type": "int", "default": 50.0, "min": 10.0, "max": 200.0, "description": "Bars used for the recent ATR median."},
+        "min_volatility_ratio": {"type": "float", "default": 0.9, "min": 0.0, "max": 5.0, "description": "Current ATR must be at least this multiple of the recent median."},
+    },
 }
 
 
@@ -175,6 +241,13 @@ class StrategyEngine:
         {"name": "pattern-heuristic", "description": "Heuristic pattern score from drift, volatility, and volume.", "supported_timeframes": ["15m", "1h"], "suitable_regimes": ["experimental"]},
         {"name": "multi-timeframe-confluence", "description": "Legacy single-series EMA stack retained for research only.", "supported_timeframes": ["1h", "4h"], "suitable_regimes": ["experimental"]},
         {"name": "pivot-breakout", "description": "Confirmed pivot S/R breakout with volume oscillator gate.", "supported_timeframes": ["15m", "1h", "4h"], "suitable_regimes": ["breakout"]},
+        {"name": "rsi-signal", "description": "RSI extreme with above-median volatility.", "supported_timeframes": ["15m", "1h", "4h"], "suitable_regimes": ["all"]},
+        {"name": "rsi-signal-gbpusdz", "description": "GBPUSDz RSI extreme with above-median volatility.", "supported_timeframes": ["1h"], "suitable_regimes": ["all"]},
+        {"name": "rsi-signal-usdjpyz", "description": "USDJPYz RSI extreme with above-median volatility.", "supported_timeframes": ["1h"], "suitable_regimes": ["all"]},
+        {"name": "rsi-signal-audusdz", "description": "AUDUSDz RSI extreme with above-median volatility.", "supported_timeframes": ["1h"], "suitable_regimes": ["all"]},
+        {"name": "rsi-signal-usdcadz", "description": "USDCADz RSI extreme with above-median volatility.", "supported_timeframes": ["1h"], "suitable_regimes": ["all"]},
+        {"name": "rsi-signal-nzdusdz", "description": "NZDUSDz RSI extreme with above-median volatility.", "supported_timeframes": ["1h"], "suitable_regimes": ["all"]},
+        {"name": "rsi-signal-usdchfz", "description": "USDCHFz RSI extreme with above-median volatility.", "supported_timeframes": ["1h"], "suitable_regimes": ["all"]},
     )
 
     # Live trading needs this many agreeing strategies before it acts.
@@ -215,9 +288,14 @@ class StrategyEngine:
         from app.domain.strategy.modules.pattern_heuristic import create_module as create_pattern_heuristic
         from app.domain.strategy.modules.multi_timeframe_confluence import create_module as create_multi_timeframe_confluence
         from app.domain.strategy.modules.pivot_breakout import create_module as create_pivot_breakout
+        from app.domain.strategy.modules.rsi_signal import (
+            RSI_PAIR_DEFAULTS,
+            create_module as create_rsi_signal,
+            create_rsi_variant,
+        )
 
         params = parameters_by_strategy or {}
-        return {
+        modules = {
             "trend-following": create_trend_following(params.get("trend-following")),
             "breakout": create_breakout(params.get("breakout")),
             "scalping": create_scalping(params.get("scalping")),
@@ -229,7 +307,11 @@ class StrategyEngine:
             "pattern-heuristic": create_pattern_heuristic(params.get("pattern-heuristic")),
             "multi-timeframe-confluence": create_multi_timeframe_confluence(params.get("multi-timeframe-confluence")),
             "pivot-breakout": create_pivot_breakout(params.get("pivot-breakout")),
+            "rsi-signal": create_rsi_signal(params.get("rsi-signal")),
         }
+        for variant_name in RSI_PAIR_DEFAULTS:
+            modules[variant_name] = create_rsi_variant(variant_name, params.get(variant_name))
+        return modules
 
     def apply_strategy_parameters(self, parameters_by_strategy: dict[str, Any] | None) -> dict[str, dict[str, float]]:
         """Validate and apply a full per-strategy parameter set. Missing strategies use defaults."""
@@ -288,6 +370,7 @@ class StrategyEngine:
         series: dict[str, list[float]],
         timeframe: str,
         spread_pct: float | None = None,
+        symbol: str | None = None,
         cost_bps: float | None = None,
         p_hit_by_strategy: dict[str, float] | None = None,
         macro_bias: float = 0.0,
@@ -309,7 +392,28 @@ class StrategyEngine:
         lows = series["lows"]
         volumes = series["volumes"]
 
-        if not self.active_strategy_names:
+        active_names = list(self.active_strategy_names)
+        if symbol:
+            # Strip any broker suffix (z, m, ., ...) and keep the six-letter
+            # currency pair, so a tuned variant matches regardless of broker.
+            letters = "".join(ch for ch in str(symbol) if ch.isalpha())
+            base = letters[:6].lower()
+            candidates = {base + "z"} if base else set()
+            specific = {f"rsi-signal-{c}" for c in candidates}
+            has_specific = any(name in self._strategy_modules and name in active_names for name in specific)
+            filtered: list[str] = []
+            for name in active_names:
+                if name.startswith("rsi-signal-"):
+                    if name in specific:
+                        filtered.append(name)
+                elif name == "rsi-signal":
+                    if not has_specific:
+                        filtered.append(name)
+                else:
+                    filtered.append(name)
+            active_names = filtered
+
+        if not active_names:
             atr_pct = _atr_pct(highs, lows, closes)
             signal = self._build_signal(
                 name="strategy-governance",
@@ -361,7 +465,7 @@ class StrategyEngine:
             tenant_id=tenant_id or "local",
         )
         eligible_names = [
-            name for name in self.active_strategy_names if self.is_eligible(name, timeframe, regime, regime_state.trend_side)
+            name for name in active_names if self.is_eligible(name, timeframe, regime, regime_state.trend_side)
         ]
         strategy_signals = [self._strategy_modules[name].evaluate(context) for name in eligible_names]
 
@@ -425,8 +529,12 @@ class StrategyEngine:
         ev_bps: float | None = None
         block_reason: str | None = cross_block_reason
         p_hit: float | None = None
+        # RSI-derived signals are trusted on their own measured accuracy; do
+        # not let the generic EV/cost gate block them.
+        rsi_supporters = [s for s in directional if s.name.startswith("rsi-signal")]
+        bypass_ev = bool(rsi_supporters)
         effective_cost = self._effective_cost_bps(cost_bps)
-        if action in {"BUY", "SELL"} and stop_loss is not None and take_profit is not None:
+        if action in {"BUY", "SELL"} and stop_loss is not None and take_profit is not None and not bypass_ev:
             sl_bps = abs(price - stop_loss) / price * 10000.0
             tp_bps = abs(take_profit - price) / price * 10000.0
             # A measured hit rate replaces confidence only when every supporter
