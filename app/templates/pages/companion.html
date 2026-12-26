@@ -19,36 +19,59 @@
   plan_names
 ) }}
 {% else %}
-<section class="companion-grid" data-mobile-title="Companion">
-  <aside class="panel">
+<div class="companion-drawer-backdrop" id="companion-drawer-backdrop" hidden></div>
+<section class="companion-layout" id="companion-app" data-mobile-title="Companion" data-companion-context-url="/api/companion/context" data-companion-symbol="{{ dashboard_mt5_primary_symbol or '' }}">
+  <div class="companion-mobile-bar" role="group" aria-label="Companion panels">
+    <button class="btn btn--sm" type="button" id="companion-open-conversations" aria-controls="companion-conversations-panel" aria-expanded="false">Conversations</button>
+    <button class="btn btn--sm" type="button" id="companion-open-context" aria-controls="companion-context-panel" aria-expanded="false">Context</button>
+  </div>
+
+  <aside class="panel companion-sidebar companion-sidebar--left" id="companion-conversations-panel" aria-label="Conversations">
     <header class="panel-header">
       <div><h2 class="panel-title">Conversations</h2></div>
-      <button class="btn btn--sm" type="button" id="companion-new">New</button>
+      <div class="button-row">
+        <button class="btn btn--sm companion-drawer-close" type="button" data-companion-drawer-close aria-label="Close conversations">Close</button>
+        <button class="btn btn--sm" type="button" id="companion-new">New</button>
+      </div>
     </header>
     <div class="panel-body stack">
-      <div id="companion-conversations" class="muted">Loading…</div>
+      <div class="field">
+        <label for="companion-mode-filter">Filter conversations by mode</label>
+        <select class="select" id="companion-mode-filter">
+          <option value="">All modes</option>
+          <option value="advice">My account</option>
+          <option value="market">Market</option>
+          <option value="education">Learn</option>
+          <option value="chat">Just chat</option>
+          <option value="events">Events</option>
+        </select>
+      </div>
+      <div id="companion-conversations" class="muted" aria-live="polite">Loading…</div>
     </div>
   </aside>
 
-  <article class="panel">
+  <article class="panel companion-transcript-panel" aria-labelledby="companion-ask-title">
     <header class="panel-header">
       <div>
-        <h2 class="panel-title">Ask Beacon AI</h2>
+        <h2 class="panel-title" id="companion-ask-title">Ask Beacon AI</h2>
         <div class="panel-subtitle">Facts come from your own Beacon account, positions and signals.</div>
       </div>
     </header>
     <div class="panel-body stack">
       {% if not companion_available %}
-      <div class="result-panel" role="status">The companion is switched off on this server. An administrator must enable it.</div>
+      <div class="result-panel is-visible is-error" role="status"><strong>Companion unavailable</strong><span>The companion is switched off on this server. An administrator must enable it.</span></div>
       {% endif %}
       <div id="companion-transcript" class="stack" aria-live="polite">
         <p class="muted">No messages yet. Ask a question to start.</p>
       </div>
 
-      <div class="button-row" id="companion-suggestions">
-        {% for item in companion_suggestions %}
-        <button class="btn btn--sm btn--ghost" type="button" data-companion-suggest="{{ item }}">{{ item }}</button>
-        {% endfor %}
+      <div class="stack">
+        <h3 class="companion-section-title">Suggested questions</h3>
+        <div class="button-row" id="companion-suggestions">
+          {% for item in companion_suggestions %}
+          <button class="btn btn--sm btn--ghost" type="button" data-companion-suggest="{{ item }}">{{ item }}</button>
+          {% endfor %}
+        </div>
       </div>
 
       <form id="companion-form" class="stack">
@@ -64,6 +87,7 @@
               <option value="market">Market</option>
               <option value="education">Learn</option>
               <option value="chat">Just chat</option>
+              <option value="events">Events</option>
             </select>
           </div>
           <div class="field">
@@ -83,13 +107,62 @@
       <div class="result-panel" id="companion-status" role="status" aria-live="polite"></div>
     </div>
   </article>
+
+  <aside class="panel companion-sidebar companion-sidebar--right companion-context" id="companion-context-panel" aria-labelledby="companion-context-title">
+    <header class="panel-header">
+      <div>
+        <h2 class="panel-title" id="companion-context-title">Context</h2>
+        <div class="panel-subtitle">Verified data from the context endpoint.</div>
+      </div>
+      <button class="btn btn--sm companion-drawer-close" type="button" data-companion-drawer-close aria-label="Close context">Close</button>
+    </header>
+    <div class="panel-body stack" id="companion-context" aria-live="polite">
+      <div class="companion-context__summary">
+        <span class="badge badge--warning" data-context-overall-stale hidden>Stale</span>
+        <span class="muted" data-context-overall-as-of>As of: Loading…</span>
+      </div>
+      <p class="companion-missing" id="companion-context-status" role="status" aria-live="polite">Loading verified context…</p>
+
+      <section class="companion-fact-card" data-context-block="account" aria-labelledby="companion-context-account">
+        <header class="companion-fact-card__head"><h3 id="companion-context-account">Account overview</h3><span class="badge badge--warning" data-context-stale hidden>Stale</span></header>
+        <div data-context-body><p class="companion-missing">Loading…</p></div>
+        <p class="companion-fact-meta" data-context-meta></p>
+      </section>
+
+      <section class="companion-fact-card" data-context-block="positions" aria-labelledby="companion-context-positions">
+        <header class="companion-fact-card__head"><h3 id="companion-context-positions">Open positions</h3><span class="badge badge--warning" data-context-stale hidden>Stale</span></header>
+        <div data-context-body><p class="companion-missing">Loading…</p></div>
+        <p class="companion-fact-meta" data-context-meta></p>
+      </section>
+
+      <section class="companion-fact-card" data-context-block="risk" aria-labelledby="companion-context-risk">
+        <header class="companion-fact-card__head"><h3 id="companion-context-risk">Risk exposure</h3><span class="badge badge--warning" data-context-stale hidden>Stale</span></header>
+        <div data-context-body><p class="companion-missing">Loading…</p></div>
+        <p class="companion-fact-meta" data-context-meta></p>
+      </section>
+
+      <section class="companion-fact-card" data-context-block="market" aria-labelledby="companion-context-market">
+        <header class="companion-fact-card__head"><h3 id="companion-context-market">Market conditions</h3><span class="badge badge--warning" data-context-stale hidden>Stale</span></header>
+        <div data-context-body><p class="companion-missing">Loading…</p></div>
+        <p class="companion-fact-meta" data-context-meta></p>
+      </section>
+
+      <section class="companion-fact-card" data-context-block="signals" aria-labelledby="companion-context-signals">
+        <header class="companion-fact-card__head"><h3 id="companion-context-signals">Active signals</h3><span class="badge badge--warning" data-context-stale hidden>Stale</span></header>
+        <div data-context-body><p class="companion-missing">Loading…</p></div>
+        <p class="companion-fact-meta" data-context-meta></p>
+      </section>
+    </div>
+  </aside>
 </section>
 
 <section class="panel">
   <header class="panel-header"><div><h2 class="panel-title">Usage</h2></div></header>
   <div class="panel-body stack" id="companion-usage">
-    <p class="muted">Messages this month: {{ companion_usage.used }} of {{ companion_usage.limit }}.</p>
-    <p class="muted">Tokens used this month: {{ companion_enabled_usage.tokens_in_month + companion_enabled_usage.tokens_out_month }}. Token limits are not enforced yet.</p>
+    <p class="muted">Plan: {{ companion_enabled_usage.plan }}. {% if companion_enabled_usage.byok %}Your own API key (BYOK) is in use. The platform message quota is skipped.{% else %}The platform API key is in use.{% endif %}</p>
+    <p class="muted">Messages left today: {{ companion_enabled_usage.messages_left_today }} of {{ companion_enabled_usage.messages_per_day }}.</p>
+    <p class="muted">Messages this month: {{ companion_enabled_usage.messages_month }} of {{ companion_enabled_usage.messages_per_month }}.</p>
+    <p class="muted">Tokens used this month: {{ companion_enabled_usage.tokens_month }} of {{ companion_enabled_usage.tokens_per_month }}. Token limits are not enforced yet.</p>
     <p class="muted">The companion is an assistant. It never places, closes or changes an order.</p>
   </div>
 </section>

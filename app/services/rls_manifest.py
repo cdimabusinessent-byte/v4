@@ -15,6 +15,7 @@ Keep this manifest in sync with the migrations that enable row-level security:
 * ``20261215_000036_one_active_user_paper`` - one active user paper config per tenant
 * ``20261215_000037_tenant_strategy_scorecards`` - per-tenant scorecards
 * ``20261226_000050_ai_companion`` - AI companion conversations and usage
+* ``20261226_000052_ai_companion_idempotency`` - AI companion request keys
 
 ``macro_snapshots`` (migration ``20261217_000039_macro_snapshots``) is a global
 public-data table and is intentionally outside tenant RLS.
@@ -33,6 +34,7 @@ from __future__ import annotations
 RLS_TENANT_TABLES: tuple[str, ...] = (
     "account_risk_ledger",
     "ai_conversations",
+    "ai_idempotency_keys",
     "ai_learning_progress",
     "ai_messages",
     "ai_quiz_results",

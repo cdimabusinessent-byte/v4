@@ -1,8 +1,12 @@
 # Beacon AI Companion — architecture and implementation plan
 
-Status: 2026-12-26. Plan written. Phase A is built (settings, `AIClient.respond`,
-`app/services/ai_companion.py`, models and migration `000050`, tests in
-`tests/test_ai_companion_phase_a.py`). No page, route or trading change yet.
+Status: 2026-12-26. Phase A and Phase B are built (service, models, migration
+`000050`, page, routes, migration `000051`, tests in
+`tests/test_ai_companion_phase_a.py` and `test_ai_companion_phase_b.py`).
+A review of Phase B found defects; phase B2 fixes them first (see 9).
+The visual design draft in section 13 is reviewed against this plan and the
+code; section 13.8 lists the conflicts and the decisions. Section 9 is the
+single phase order for function and visual work.
 Source: the product brief "Beacon AI Trading Companion" (2026-12-26).
 Read with `ARCHITECTURE.md`, `SAAS_MEMBERSHIP_PLAN.md` and
 `SAAS_SECURITY.md`.
@@ -285,8 +289,9 @@ path; a default retention period is a setting and must be stated to users.
 
 ### 6.1 Routes
 
-New router `app/api/ai_companion.py`, registered in `main.py` next to the
-other `include_router` calls:
+New router `app/api/companion.py` (the plan first named it
+`app/api/ai_companion.py`; the real file is `app/api/companion.py`),
+registered in `main.py` next to the other `include_router` calls:
 
 | Method | Path | Gate |
 |---|---|---|
@@ -319,8 +324,13 @@ questions come from the server, not hard-coded in the browser. Show the
 `as_of` time on every fact card. Use the existing design tokens; do not load
 a third-party chat widget.
 
-Streaming is a later step. First ship a normal request with a loading state
-and a clear error state.
+The right rail uses real data only. It is wired in phase V1, after the read
+tools in phase D exist. Until then it says "Not available" with a reason; it
+never shows a mock number.
+
+Streaming is a later step (phase V3). First ship a normal request with a
+loading state and a clear error state. The reviewed visual direction is in
+section 13.8 and 13.9.
 
 ### 6.3 Personalities and levels
 
@@ -388,6 +398,10 @@ and push. Never call the model for a tick.
 Each phase ends with focused tests, `py_compile`, and one real request that
 returns 200 with a success line. No phase changes trading behaviour.
 
+Phase order (updated 2026-12-26, function and visual work together):
+V1 → V2 → E → F → V3 → G (voice) → V5. (B2, C and D are built.)
+A visual phase starts only when the phase it depends on is done.
+
 **A. Skeleton (no plan gate yet) — built 2026-12-26**
 Settings, `AiCompanionService`, `respond()` in `AIClient`, context package,
 tool registry, migration `000050`, RLS entries, conversation and message
@@ -405,15 +419,119 @@ Built in `app/api/companion.py`, `app/templates/pages/companion.html`,
 `app/static/js/companion.js`, migration `20261226_000051_ai_companion_plan`
 and `tests/test_ai_companion_phase_b.py` (7 tests).
 
-**C. Plans and cost**
+**B2. Fix Phase B review defects — built 2026-12-26**
+Fixed the review findings on `a543829` before new features:
+- Conversation and message reads filter by both `tenant_id` and `user_id`,
+  so tenant members cannot read each other's chats.
+- `list_messages` and `_history` return the newest N messages in time order,
+  so history does not freeze after 40 messages and the UI does not drop new
+  messages after 100.
+- Migration `000051` fills every missing plan limit (empty limit no longer
+  means unlimited), adds the `idempotency_key` column and its unique index,
+  and reverses both on downgrade.
+- Quota reserve uses one conditional update before the AI call. The daily
+  and monthly limits are both enforced. A failed AI call gives the quota
+  back and leaves no conversation or user message row.
+- The `X-Idempotency-Key` header is honoured per user. A repeat returns the
+  stored answer and does not call the AI again.
+- Invalid mode or personality returns 400. The 503 disabled path and the
+  cross-tenant POST are tested.
+Built in `app/services/ai_companion.py`, `app/api/companion.py`,
+`app/services/entitlements.py`, `app/models/ai_companion.py`,
+`alembic/versions/20261226_000051_ai_companion_plan.py` and
+`tests/test_ai_companion_phase_b2.py` (9 tests): same-tenant member
+isolation; newest 100 and 40 messages; migration upgrade, downgrade and
+backfill; parallel quota requests; failed AI call leaves no charge and no
+orphan row; duplicate idempotency key returns one result; daily limit;
+invalid mode and personality 400; disabled 503; cross-tenant POST.
+
+**C. Plans and cost — built 2026-12-26**
 `ai.companion` feature, daily and monthly quotas, admin usage report, cache,
-conversation summary. Tests: PAPER 402; quota 429 with reset time; summary
-keeps history short; BYOK path skips platform quota.
+conversation summary. Added the usage fields the page needs
+(`messages_left_today`, `tokens_month`, `tokens_left_month`, `plan`,
+`byok`, `key_source`). Built in `app/services/ai_companion.py`,
+`app/services/ai_credentials.py`, `app/api/companion.py` and
+`app/templates/pages/companion.html`:
+- Cache: a repeated question with the same facts, mode and history inside
+  `ai_companion_cache_seconds` reuses the stored answer and makes no model
+  call. The key excludes `generated_at` and the quota countdown.
+- Summary: older turns become `ai_conversations.summary` through
+  `summarize_conversation`; the prompt keeps the newest
+  `ai_companion_history_turns` turns plus the summary.
+- BYOK: a tenant with its own enabled key skips the platform message quota
+  and daily limit. Its tokens still go into the usage table.
+- Admin report: `GET /api/companion/admin/usage` (platform admin only, with
+  optional `?month=YYYY-MM`) returns per-tenant message, quota and token
+  counts and the `byok` flag. It never returns a key.
+Tests in `tests/test_ai_companion_phase_c.py` (11 tests): PAPER 402; quota 429
+with `resets_at`; usage fields and page text; summary keeps history short;
+cache reuses an answer; a cached answer still counts toward the daily and
+monthly quota; BYOK skips platform quota; a BYOK call does not count against
+the platform allowance; admin report access and totals; a concurrent request
+with the same idempotency key gets 409 and runs the model once; migration
+`20261226_000052_ai_companion_idempotency` upgrades and downgrades.
+The new table `ai_idempotency_keys` is the transaction-level guard for
+concurrent idempotency keys. It is in `RLS_TENANT_TABLES`.
 
 **D. Account and market tools**
 Wire the read tools to the existing services, add `sources_json` to replies,
-label facts and hypotheticals. Tests: answers cite `as_of`; missing data
-says unavailable; a risk answer matches the ledger numbers exactly.
+label facts and hypotheticals. Fix `get_daily_performance` so it returns the
+day P&L and closed trades it promises, not only the account block. Add one
+read endpoint (for example `GET /api/companion/context`) that returns the
+same verified context package for the right rail, with `as_of` and `stale`.
+Tests: answers cite `as_of`; missing data says unavailable; a risk answer
+matches the ledger numbers exactly; the context endpoint is tenant-scoped
+and never returns another tenant's rows.
+
+Status: **built** in `app/services/ai_companion.py` and
+`app/api/companion.py`. Trade history and daily performance use
+`TradingService.list_recent_trades` and `TradingService.list_execution_journal`
+when the service is passed. The new `get_market_snapshot` tool uses
+`TradingService.build_snapshot_for_symbol`. When a risk decision record
+exists, risk uses `CentralRiskController.from_block_reason` for it; with no
+record, `last_decision` is `None`. Tool results carry a source `label`
+(Beacon account data, Beacon signal, market observation) and the system
+prompt requires facts, as_of times and hypothetical-example labels. Replies
+include `sources_json`, with context sources plus sources from tools used.
+`get_daily_performance` returns `day_pnl`, closed trade count and today's
+closed trade list plus the account block. `GET /api/companion/context` is
+plan-gated and tenant-scoped; it returns the context package with `market`
+when `symbol` is given, plus top-level `as_of` and `stale`. Tests:
+`tests/test_ai_companion_phase_d.py` (8 tests).
+
+**V1. Companion page layout and context rail** (built)
+Build the reviewed visual layout on real data, without animation yet:
+- Three regions on desktop: conversations (left), transcript (centre),
+  context rail (right). On mobile the sidebars become drawers.
+- Right rail: account overview, open positions, risk exposure, market
+  conditions and active signals from the phase D context endpoint only. Show
+  `as_of` and a stale marker. A missing block says "Not available" and why.
+- Left list filters conversations by mode (`advice`, `market`, `education`,
+  `chat`, `events`). Show archive only when an archive control exists.
+- Keep server suggestions, message timestamps and text status. Add a copy
+  button and a clear "Companion unavailable" state with text.
+- Use tokens from `tokens.css` only (dark and light theme). No external CSS
+  or widget.
+Tests: page 200 signed in; locked panel unchanged; rail shows no value for
+missing data; no hard-coded account numbers in the template; controls have
+labels; keyboard order works. Built in `tests/test_ai_companion_phase_v1.py`
+(6 tests). The rail fetches `/api/companion/context` with the page's primary
+symbol. Drawers use buttons with `aria-expanded`, close on Escape and show no
+archive label because no archive control exists yet.
+
+**V2. Animated AI presence**
+Add the orb as the one focal point, driven by real request state:
+- States: idle, thinking, error. Listening and speaking come in phase G.
+- Use Canvas 2D and CSS, or a library vendored under `/static/`. Do not load
+  from unpkg or another CDN. Preferred: Canvas 2D, no library.
+- The orb reads the same state that drives the text status. Every state has
+  a text label; color is secondary.
+- Pause when the tab is hidden. Cap device pixel ratio and frame rate. Stop
+  the loop on page unload. Under `prefers-reduced-motion` show a static orb.
+- If canvas is unsupported, the page works without the orb.
+Tests: no external script in the page; no CSP error; orb state matches
+request state; reduced-motion rule exists in CSS; page works with the orb
+script removed.
 
 **E. Education and engagement**
 Lesson catalog, question bank, knowledge level, progress and quiz tables,
@@ -422,12 +540,43 @@ persists; an answer never claims an untested strategy is profitable.
 
 **F. Event companion and proactive messages**
 Event hooks, throttle, opt-in, quiet hours, notification and push reuse.
-Tests: no proactive message during halt; one per hour maximum; opt-out makes
-zero.
+Add the orb "event" pulse only when a real event arrives. Tests: no proactive
+message during halt; one per hour maximum; opt-out makes zero; an event pulse
+fires only with a stored event.
+
+**V3. Streaming replies**
+- Add a streaming variant of the message route (SSE on the same origin;
+  `connect-src 'self'` already allows it). Keep the JSON route.
+- Quota and failure cleanup must stay correct: count one use only when the
+  stream completes; a broken stream leaves no partial stored answer.
+- Typing indicator and incremental text. Orb state comes from real stream
+  events, not a timer.
+Tests: quota counted once on a completed stream; failed stream leaves no
+charge and no orphan row; CSP tests still pass.
 
 **G. Optional: voice**
-Separate later step with the provider's real-time voice API. It needs a
-transport, a cost model and a mute control. Not in the first release.
+Do not start until open decision 5 (provider) is made. Separate later step
+with the provider's real-time voice API. It needs a transport, a cost model
+and a mute control. Not in the first release. Required work:
+- Speech-to-text and speech-to-playback go through the Beacon server; no
+  provider key in the browser.
+- The microphone is opt-in with an explicit button. Never ask on page load.
+- The app currently sends `Permissions-Policy: microphone=()`. Change it
+  only for the companion page and only when the voice flag is on.
+- Use Web Audio to analyse real mic or playback audio for the orb, waveform
+  and listening/speaking states. No fake sync.
+- Add voice fields to `ai_user_preferences`. Add voice cost limits.
+- Controls: push-to-talk, stop, pause/resume, interrupt, voice choice, speed.
+Tests: no mic request on page load; header still blocks mic by default; no
+audio leaves the browser except to the Beacon server; voice off hides all
+voice controls.
+
+**V5. Visual QA and hardening**
+- Check dark and light theme, desktop, laptop, tablet and mobile.
+- Check reduced motion, hidden tab pause, low-power laptop frame time.
+- Check that the service worker and static file list need no external asset.
+- Confirm acceptance items 9 to 11 in section 10.
+- No new dependency unless a recorded decision approves it.
 
 ---
 
@@ -449,6 +598,12 @@ transport, a cost model and a mute control. Not in the first release.
 7. No key, prompt or account identifier appears in logs or error payloads.
 8. The migration upgrades and downgrades on SQLite and PostgreSQL, and every
    new table is in `RLS_TENANT_TABLES`.
+9. The companion page loads same-origin scripts only. A test finds no
+   external CDN or widget request.
+10. Each orb state matches a real request or voice state and has a text
+    label. Reduced motion shows a static orb.
+11. Every right-rail value matches the context endpoint and shows `as_of`.
+    Missing data says "Not available" and never shows zero or a mock value.
 
 ---
 
@@ -478,13 +633,20 @@ transport, a cost model and a mute control. Not in the first release.
 4. Should the companion appear on the Command Center as a card in v1, or only
    as its own page?
 5. Voice: which provider and which plan tier?
+6. Orb implementation: Canvas 2D with no library (recommended), or a vendored
+   Three.js under `/static/`?
+7. Streaming transport: SSE on the existing route (recommended), or WebSocket?
+8. Light theme on the companion page: required by the token system. Confirm
+   that the companion is not dark-only.
 
 ---
 
 ## 13. Visual design direction (discussion draft)
 
-Status: discussion draft, 2026-12-26. Not approved. To be checked against the
-project before any code. The existing Beacon architecture uses FastAPI, Jinja
+Status: discussion draft, 2026-12-26. Reviewed 2026-12-26 against this plan
+and the code. Parts are approved and merged into phases V1, V2, V3, G and V5
+in section 9. Conflicts and decisions are in 13.8 and 13.9. Read 13.8 before
+any code. The existing Beacon architecture uses FastAPI, Jinja
 templates, plain JavaScript, SQLAlchemy and the existing auth and account
 services. The companion must respect that architecture. It must not introduce
 a new frontend framework, and it must not break existing pages or trading
@@ -868,3 +1030,49 @@ Make the animated AI orb the signature identity of Beacon AI. Users should
 immediately recognize when it is listening, thinking or speaking, even without
 reading the status text. That visual identity can become one of Beacon's most
 recognizable product features.
+
+(Review note: keep the text status too. A color or motion alone is not an
+accessible signal, and some users turn motion off.)
+
+### 13.8 Review against the plan and the code (2026-12-26)
+
+Verdict: the direction is good. The orb as identity, real data only, and no
+frontend framework all fit Beacon. But the draft cannot be built as written.
+It conflicts with the plan and with the app's security policy in several
+places. The table gives the decision used in the phases.
+
+| # | Draft | Plan or code today | Decision |
+|---|---|---|---|
+| 1 | Mic listening, speech recognition, voice playback on the main page | `bot_runtime.py` sends `Permissions-Policy: camera=(), microphone=(), geolocation=()`; plan puts voice in optional Phase G | Voice moves to phase G. The mic opens only after an explicit user action on the companion page. Pick the provider first (open decision 5). |
+| 2 | Web Audio reacts to speech | Web Audio only measures audio. It is not speech-to-text or speech output. | Audio-reactive visuals start only when real audio exists (mic capture or playback). No fake sync. |
+| 3 | Three.js, GSAP, Canvas and WebSocket | CSP: `script-src 'self' https://unpkg.com`, `connect-src 'self'`; no WebSocket or streaming code exists; the service worker caches `/static/` | Do not load from unpkg. Vendor any library under `/static/`, or use Canvas 2D. Recommended: Canvas 2D orb, no library. WebSocket does not help without a server change. |
+| 4 | Streaming replies now | Plan 6.2: "Streaming is a later step". Quota is consumed after a saved answer. | Streaming is phase V3. It must keep quota and failure cleanup correct. |
+| 5 | Dark-only, violet and cyan, glass, neon | `tokens.css` has dark and light themes; UI report says one blue accent, semantic colors only for status | Use tokens only. Blue accent. Keep one controlled glow on the orb only. The page must work in light theme. |
+| 6 | Right rail: balance, equity, positions, risk, market, signals | Plan 2: no invented numbers. Phase B has no account or market tools yet. | Build the rail in V1 after phase D. A missing block says "Not available" with a reason. No mock value in template or JS. |
+| 7 | Left sidebar: Saved, Market analysis, Lessons, Trade reviews | Data model has `mode` and `archived_at` only; no saved flag and no group field | Filter by mode and use the archive field when the archive control exists. Do not show labels that have no data behind them. |
+| 8 | Voice selection and speaking speed | `ai_user_preferences` has no voice fields | Add fields in phase G, not now. |
+| 9 | Orb "interacting" state on a trading event | Trade events arrive in phase F | Add the event pulse in phase F, only for a stored event. |
+| 10 | Orb states: idle, listening, thinking, speaking, interacting, error | Listening and speaking need voice; error must be text too | Ship idle, thinking and error in V2. Add listening, speaking and interacting in phases G and F. |
+| 11 | Error = red or orange glow | Plan 6.2 and 8.2: clear text "Companion unavailable" | Text status always shows. Color is secondary. Respect `prefers-reduced-motion`. |
+| 12 | Suggested prompts, timestamps, message copy | Suggestions come from the server (plan 6.2); Phase B has timestamps | Keep. Copy is a small V1 add-on. |
+
+What the review keeps from the draft:
+
+- The orb is the one focal point. Animation follows real state, not a timer.
+- No mock account figures. Right-rail values come from Beacon services.
+- No React or other frontend framework. Jinja and plain JavaScript.
+- Mobile drawers, keyboard access, reduced motion and low-power safeguards.
+- The conversation stays easy to read while the orb is present.
+
+### 13.9 Visual scope agreed for the phases
+
+| Item | Agreed scope | Phase |
+|---|---|---|
+| Layout | Conversations left, transcript centre, context rail right. Mobile: drawers. | V1 |
+| Right rail | Real data only from the context endpoint, with `as_of`, stale marker and "Not available" fallback | V1 |
+| Style | Existing tokens, dark and light theme, blue accent, one glow on the orb | V1 |
+| Orb | Canvas 2D first. States idle, thinking, error from real request state. Pause on hidden tab, cap DPR and frame rate, static under reduced motion. Text label for every state. | V2 |
+| Streaming | SSE on the same origin, quota counted once on completion | V3 |
+| Event pulse | Only for a stored event | F |
+| Voice | Opt-in, server-proxied STT and playback, scoped `Permissions-Policy` change, Web Audio on real audio, voice preferences, cost limits | G |
+| QA | Themes, breakpoints, motion, frame time, no external asset | V5 |

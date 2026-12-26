@@ -1,33 +1,29 @@
 """Beacon AI companion endpoints (docs/AI_COMPANION_PLAN.md, Phase B).
 
-Every route reads the stored entitlement. The message route also checks the
-monthly message quota and counts one use only after a stored answer. The AI
-never trades and never sits on the order path.
+Every route reads the stored entitlement. The message route delegates the
+quota reservation to the service, which reserves before the AI call and
+gives it back on failure. The AI never trades and never sits on the order path.
 """
 
 from __future__ import annotations
 
 from typing import Any, Callable
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.api.dependencies import get_trading_service, require_platform_access
 from app.services.ai_companion import (
+    AICompanionConflict,
     AICompanionInputError,
     AICompanionUnavailable,
     AiCompanionService,
 )
-from app.services.entitlements import (
-    consume_quota,
-    require_feature,
-    require_quota,
-    require_write_allowed,
-)
-from app.services.tenancy import CurrentPrincipal
+from app.services.entitlements import require_feature, require_write_allowed
+from app.services.tenancy import CurrentPrincipal, PlatformScope
 
 FEATURE = "ai.companion"
-QUOTA_METRIC = "ai_messages_per_month"
 
 
 class MessageRequest(BaseModel):
@@ -74,16 +70,38 @@ def build_companion_router(
             "messages": service.list_messages(db, principal.scope, conversation_id),
         }
 
+    @router.get("/context")
+    async def context(
+        principal: CurrentPrincipal = Depends(operator_dependency),
+        db: Session = Depends(database_dependency),
+        symbol: str | None = Query(default=None, max_length=32),
+        trading_service: Any = Depends(get_trading_service),
+    ) -> dict[str, Any]:
+        require_feature(db, principal.scope, FEATURE)
+        package = await service.build_context(
+            db,
+            principal.scope,
+            symbol=symbol,
+            trading_service=trading_service,
+        )
+        return {
+            "schema_version": "1.0",
+            **package,
+            "as_of": package.get("generated_at"),
+            "stale": service.context_stale(package),
+        }
+
     @router.post("/messages")
     async def send_message(
         payload: MessageRequest,
         principal: CurrentPrincipal = Depends(write_dependency),
         db: Session = Depends(database_dependency),
+        x_idempotency_key: str | None = Header(default=None, alias="X-Idempotency-Key"),
+        trading_service: Any = Depends(get_trading_service),
     ) -> dict[str, Any]:
         scope = principal.scope
         require_write_allowed(db, scope)
         require_feature(db, scope, FEATURE)
-        require_quota(db, scope, QUOTA_METRIC)
         try:
             reply = await service.ask(
                 db,
@@ -93,13 +111,15 @@ def build_companion_router(
                 mode=payload.mode,
                 personality=payload.personality,
                 knowledge_level=payload.knowledge_level,
+                idempotency_key=x_idempotency_key,
+                trading_service=trading_service,
             )
         except AICompanionInputError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except AICompanionConflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         except AICompanionUnavailable as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
-        consume_quota(db, scope, QUOTA_METRIC)
-        db.commit()
         return {"schema_version": "1.0", **reply}
 
     @router.get("/usage")
@@ -109,5 +129,17 @@ def build_companion_router(
     ) -> dict[str, Any]:
         require_feature(db, principal.scope, FEATURE)
         return {"schema_version": "1.0", **service.usage_snapshot(db, principal.scope)}
+
+    @router.get("/admin/usage")
+    async def admin_usage(
+        platform_scope: PlatformScope = Depends(require_platform_access),
+        db: Session = Depends(database_dependency),
+        month: str | None = Query(default=None, max_length=7),
+    ) -> dict[str, Any]:
+        try:
+            report = service.admin_usage_report(db, month=month)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"schema_version": "1.0", **report}
 
     return router

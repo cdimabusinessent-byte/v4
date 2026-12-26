@@ -20,6 +20,7 @@ from .macro import MacroSnapshot
 from .ai_credentials import AiCredential
 from .ai_companion import (
     AiConversation,
+    AiIdempotencyKey,
     AiLearningProgress,
     AiMessage,
     AiQuizResult,
@@ -96,6 +97,7 @@ __all__ = [
     "AiCredential",
     # AI Companion
     "AiConversation",
+    "AiIdempotencyKey",
     "AiMessage",
     "AiUserPreference",
     "AiUsageRecord",

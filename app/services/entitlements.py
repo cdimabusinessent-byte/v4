@@ -16,12 +16,13 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import case, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import TenantEntitlement, UsageCounter
 from app.services.plans import PLAN_CATALOG, has_feature, limits_for
-from app.services.tenancy import TenantScope
+from app.services.tenancy import TenantScope, set_database_tenant
 
 
 class PlanRequired(PermissionError):
@@ -129,6 +130,80 @@ def consume_quota(db: Session, scope: TenantScope, metric: str, amount: int = 1)
     row.count = int(row.count or 0) + max(0, amount)
     db.flush()
     return row.count
+
+
+def consume_quota_atomically(
+    db: Session,
+    scope: TenantScope,
+    metric: str,
+    limit: int,
+    amount: int = 1,
+) -> tuple[bool, int, datetime]:
+    """Reserve ``amount`` in the period counter only when it stays within ``limit``.
+
+    One conditional UPDATE does the check and the increment, so two parallel
+    requests cannot both pass the limit. Commits on success; rolls back on
+    refusal. Returns ``(allowed, used, resets_at)``.
+    """
+    set_database_tenant(db, scope.tenant_id)
+    period_start, resets_at = _month_window()
+    amount = max(0, amount)
+    key = {"tenant_id": scope.tenant_id, "metric": metric, "period_start": period_start}
+    if db.get(UsageCounter, key) is None:
+        db.add(UsageCounter(tenant_id=scope.tenant_id, metric=metric, period_start=period_start, count=0))
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+    statement = update(UsageCounter).where(
+        UsageCounter.tenant_id == scope.tenant_id,
+        UsageCounter.metric == metric,
+        UsageCounter.period_start == period_start,
+    )
+    if limit > 0:
+        statement = statement.where(UsageCounter.count + amount <= limit)
+    result = db.execute(
+        statement.values(count=UsageCounter.count + amount, updated_at=datetime.now(UTC))
+    )
+    if result.rowcount == 0:
+        db.rollback()
+        used = db.scalar(
+            select(UsageCounter.count).where(
+                UsageCounter.tenant_id == scope.tenant_id,
+                UsageCounter.metric == metric,
+                UsageCounter.period_start == period_start,
+            )
+        ) or 0
+        return False, int(used), resets_at
+    db.commit()
+    used = db.scalar(
+        select(UsageCounter.count).where(
+            UsageCounter.tenant_id == scope.tenant_id,
+            UsageCounter.metric == metric,
+            UsageCounter.period_start == period_start,
+        )
+    ) or 0
+    return True, int(used), resets_at
+
+
+def refund_quota(db: Session, scope: TenantScope, metric: str, amount: int = 1) -> None:
+    """Give back a reservation when the metered action fails. Commits."""
+    set_database_tenant(db, scope.tenant_id)
+    period_start, _ = _month_window()
+    amount = max(0, amount)
+    db.execute(
+        update(UsageCounter)
+        .where(
+            UsageCounter.tenant_id == scope.tenant_id,
+            UsageCounter.metric == metric,
+            UsageCounter.period_start == period_start,
+        )
+        .values(
+            count=case((UsageCounter.count >= amount, UsageCounter.count - amount), else_=0),
+            updated_at=datetime.now(UTC),
+        )
+    )
+    db.commit()
 
 
 def usage_for(db: Session, scope: TenantScope, metric: str) -> dict[str, int | str]:

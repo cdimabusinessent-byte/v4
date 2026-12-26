@@ -30,6 +30,35 @@ depends_on = None
 
 FEATURE = "ai.companion"
 PLAN_MESSAGES: dict[str, int] = {"TRADER": 3000, "DESK": 12000, "ENTERPRISE": 100000}
+# Full catalog limits per paid plan. A row with an empty ``limits_json`` falls
+# back to the catalog at read time, so writing only the new key would drop the
+# other limits. Copy the catalog first, then overlay stored values.
+PLAN_LIMITS: dict[str, dict[str, int]] = {
+    "TRADER": {
+        "max_profiles": 5,
+        "max_active_workers": 1,
+        "max_members": 1,
+        "research_runs_per_month": 500,
+        "ai_messages_per_month": 3000,
+        "api_requests_per_minute": 0,
+    },
+    "DESK": {
+        "max_profiles": 15,
+        "max_active_workers": 3,
+        "max_members": 5,
+        "research_runs_per_month": 5000,
+        "ai_messages_per_month": 12000,
+        "api_requests_per_minute": 120,
+    },
+    "ENTERPRISE": {
+        "max_profiles": 50,
+        "max_active_workers": 10,
+        "max_members": 50,
+        "research_runs_per_month": 100000,
+        "ai_messages_per_month": 100000,
+        "api_requests_per_minute": 600,
+    },
+}
 
 
 def _features(raw: str | None) -> list[str]:
@@ -69,8 +98,8 @@ def _update(bind: sa.engine.Connection, table: str, key_column: str, key: str) -
     if row is None:
         return
     features = _with_feature(_features(row[0]))
-    limits = _limits(row[1])
-    limits["ai_messages_per_month"] = PLAN_MESSAGES[key]
+    limits = {**PLAN_LIMITS[key], **_limits(row[1])}
+    limits.setdefault("ai_messages_per_month", PLAN_MESSAGES[key])
     bind.execute(
         sa.text(
             f"UPDATE {table} SET features_json = :features, limits_json = :limits "
@@ -83,6 +112,21 @@ def _update(bind: sa.engine.Connection, table: str, key_column: str, key: str) -
 def upgrade() -> None:
     bind = op.get_bind()
     tables = set(sa.inspect(bind).get_table_names())
+    if "ai_messages" in tables:
+        columns = {column["name"] for column in sa.inspect(bind).get_columns("ai_messages")}
+        if "idempotency_key" not in columns:
+            op.add_column(
+                "ai_messages",
+                sa.Column("idempotency_key", sa.String(length=128), nullable=True),
+            )
+        indexes = {index["name"] for index in sa.inspect(bind).get_indexes("ai_messages")}
+        if "uq_ai_messages_tenant_idempotency" not in indexes:
+            op.create_index(
+                "uq_ai_messages_tenant_idempotency",
+                "ai_messages",
+                ["tenant_id", "idempotency_key"],
+                unique=True,
+            )
     if "plans" in tables:
         for code in PLAN_MESSAGES:
             _update(bind, "plans", "code", code)
@@ -95,13 +139,12 @@ def upgrade() -> None:
             if code not in PLAN_MESSAGES:
                 continue
             features = _features(features_json)
-            if not features:
-                # An old row resolves features from the catalog at read time.
-                continue
-            features = _with_feature(features)
-            limits = _limits(limits_json)
-            if limits:
-                limits["ai_messages_per_month"] = PLAN_MESSAGES[code]
+            if features:
+                features = _with_feature(features)
+            # Fill every missing catalog limit, including the new message
+            # limit. An empty limit must never mean unlimited.
+            limits = {**PLAN_LIMITS[code], **_limits(limits_json)}
+            limits.setdefault("ai_messages_per_month", PLAN_MESSAGES[code])
             bind.execute(
                 sa.text(
                     "UPDATE tenant_entitlements SET features_json = :features, limits_json = :limits "
@@ -118,6 +161,13 @@ def upgrade() -> None:
 def downgrade() -> None:
     bind = op.get_bind()
     tables = set(sa.inspect(bind).get_table_names())
+    if "ai_messages" in tables:
+        columns = {column["name"] for column in sa.inspect(bind).get_columns("ai_messages")}
+        indexes = {index["name"] for index in sa.inspect(bind).get_indexes("ai_messages")}
+        if "uq_ai_messages_tenant_idempotency" in indexes:
+            op.drop_index("uq_ai_messages_tenant_idempotency", table_name="ai_messages")
+        if "idempotency_key" in columns:
+            op.drop_column("ai_messages", "idempotency_key")
     targets: list[tuple[str, str, str]] = []
     if "plans" in tables:
         targets.extend(("plans", "code", code) for code in PLAN_MESSAGES)

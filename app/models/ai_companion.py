@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime
 
-from sqlalchemy import Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .tenancy import Base
@@ -36,8 +36,39 @@ class AiConversation(Base):
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
 
 
+class AiIdempotencyKey(Base):
+    """One in-flight or completed request key per tenant and user.
+
+    The unique row is the transaction-level guard for concurrent requests that
+    share an ``X-Idempotency-Key``. A failed request deletes its row so the
+    caller can retry.
+    """
+
+    __tablename__ = "ai_idempotency_keys"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "idempotency_key", name="uq_ai_idempotency_keys_tenant_key"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    idempotency_key: Mapped[str] = mapped_column(String(128))
+    status: Mapped[str] = mapped_column(String(16), default="PENDING")
+    conversation_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    message_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
+        index=True,
+    )
+
+
 class AiMessage(Base):
     __tablename__ = "ai_messages"
+    __table_args__ = (
+        Index("uq_ai_messages_tenant_idempotency", "tenant_id", "idempotency_key", unique=True),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
@@ -50,6 +81,7 @@ class AiMessage(Base):
     tokens_out: Mapped[int] = mapped_column(Integer, default=0)
     tools_used_json: Mapped[str] = mapped_column(Text, default="[]")
     sources_json: Mapped[str] = mapped_column(Text, default="[]")
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
     error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True)
 

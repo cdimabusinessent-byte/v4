@@ -74,6 +74,14 @@ class AiCredentialService:
             return ""
         return self._fernet().decrypt(row.api_key_encrypted.encode("utf-8")).decode("utf-8")
 
+    def is_enabled(self, db: Session, scope: TenantScope) -> bool:
+        """True when the tenant has its own enabled key stored (BYOK)."""
+        try:
+            row = self.get(db, scope)
+        except Exception:
+            return False
+        return bool(row is not None and row.enabled and row.api_key_encrypted)
+
     def resolve(self, db: Session, scope: TenantScope) -> tuple[str, str, str, bool]:
         """Return (api_key, model_id, api_url, enabled). Empty key when disabled."""
         try:
