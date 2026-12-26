@@ -6,6 +6,8 @@
   <path d="M3 17.5 8 11l4 3.5 4.5-6.5L21 12"/><path d="M3 21h18"/>
   {%- elif id == 'signal-dashboard' -%}
   <path d="M13 3 5 13.5h5L10 21l8-10.5h-5L13 3Z"/>
+  {%- elif id == 'companion' -%}
+  <path d="M4 5.5h16v10H9l-4 3.5v-3.5H4v-10Z"/><path d="M8 9h8"/><path d="M8 12h5"/>
   {%- elif id == 'strategies' -%}
   <path d="m12 3 8.5 4.5L12 12 3.5 7.5 12 3Z"/><path d="m3.5 12 8.5 4.5 8.5-4.5"/><path d="m3.5 16.5 8.5 4.5 8.5-4.5"/>
   {%- elif id == 'portfolio-risk' -%}
@@ -230,7 +232,7 @@
       {% endblock %}
     </div>
   </div>
-  {% set more_pages = ['portfolio-risk', 'strategies', 'paper-ledger', 'research-lab', 'operations', 'administration'] %}
+  {% set more_pages = ['portfolio-risk', 'strategies', 'paper-ledger', 'companion', 'research-lab', 'operations', 'administration'] %}
   {% if active_page in ['market-intelligence', 'signal-dashboard'] %}
   <div class="trade-bar" data-trade-bar role="group" aria-label="Trade plan" hidden>
     <button class="btn trade-bar__sell" type="button" data-trade-ticket="sell">Sell</button>

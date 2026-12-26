@@ -41,6 +41,7 @@ class PlanSpec:
 _PAPER_FEATURES = ("exec.paper", "research.backtest", "strategies.run")
 _TRADER_FEATURES = _PAPER_FEATURES + (
     "ai.news",
+    "ai.companion",
     "exec.live",
     "exec.auto",
     "profiles.multi",
@@ -83,6 +84,7 @@ PLAN_CATALOG: dict[str, PlanSpec] = {
             "max_active_workers": 1,
             "max_members": 1,
             "research_runs_per_month": 500,
+            "ai_messages_per_month": 3000,
             "api_requests_per_minute": 0,
         },
         sort_order=20,
@@ -99,6 +101,7 @@ PLAN_CATALOG: dict[str, PlanSpec] = {
             "max_active_workers": 3,
             "max_members": 5,
             "research_runs_per_month": 5000,
+            "ai_messages_per_month": 12000,
             "api_requests_per_minute": 120,
         },
         sort_order=30,
@@ -115,6 +118,7 @@ PLAN_CATALOG: dict[str, PlanSpec] = {
             "max_active_workers": 10,
             "max_members": 50,
             "research_runs_per_month": 100000,
+            "ai_messages_per_month": 100000,
             "api_requests_per_minute": 600,
         },
         sort_order=40,
@@ -124,6 +128,7 @@ PLAN_CATALOG: dict[str, PlanSpec] = {
 PLAN_CODES: tuple[str, ...] = tuple(PLAN_CATALOG)
 
 FEATURE_LABELS: dict[str, str] = {
+    "ai.companion": "Beacon AI companion",
     "exec.paper": "Paper execution",
     "exec.live": "Live broker execution",
     "exec.auto": "Scheduled automation",

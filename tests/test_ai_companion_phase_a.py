@@ -494,7 +494,7 @@ def test_migration_000050_upgrades_and_downgrades_on_sqlite(tmp_path: Path) -> N
     config.set_main_option("script_location", str(PROJECT_ROOT / "alembic"))
     config.set_main_option("sqlalchemy.url", f"sqlite:///{db_path.as_posix()}")
 
-    command.upgrade(config, "head")
+    command.upgrade(config, "20261226_000050_ai_companion")
     engine = create_engine(f"sqlite:///{db_path.as_posix()}")
     tables = set(inspect(engine).get_table_names())
     assert {

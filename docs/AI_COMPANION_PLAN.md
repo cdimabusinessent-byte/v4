@@ -397,10 +397,13 @@ a response or log. Built in `app/services/ai_companion.py`,
 `app/models/ai_companion.py` and `tests/test_ai_companion_phase_a.py`
 (14 tests).
 
-**B. Page and chat**
+**B. Page and chat — built 2026-12-26**
 `/ui/companion`, message endpoint, history, suggested questions, error and
 loading states, usage view. Tests: page 200 and signed-out redirect; message
 persists; another tenant cannot read the conversation; over-limit 429.
+Built in `app/api/companion.py`, `app/templates/pages/companion.html`,
+`app/static/js/companion.js`, migration `20261226_000051_ai_companion_plan`
+and `tests/test_ai_companion_phase_b.py` (7 tests).
 
 **C. Plans and cost**
 `ai.companion` feature, daily and monthly quotas, admin usage report, cache,

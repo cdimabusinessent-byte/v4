@@ -19,7 +19,8 @@ from app.services.api_keys import API_KEY_SCOPES, list_keys
 from app.services.notifications import list_notifications
 from app.services.members import list_invites, list_members
 from app.services.dashboard import DashboardService
-from app.services.entitlements import require_feature, usage_for
+from app.services.entitlements import PlanRequired, require_feature, usage_for
+from app.services.ai_companion import AiCompanionService
 from app.services.plans import FEATURE_LABELS, PLAN_CATALOG, PLAN_NAMES, public_plan_payload, tenant_plan_payload
 from app.services.mt5_profiles import Mt5ProfileService
 from app.services.static_assets import static_url
@@ -290,6 +291,7 @@ def build_dashboard_router(
 
     pages = {
         "/ui/paper-ledger": ("paper-ledger", "pages/paper_ledger.html"),
+        "/ui/companion": ("companion", "pages/companion.html"),
         "/ui/command-center": ("command-center", "pages/command_center.html"),
         "/ui/market-intelligence": ("market-intelligence", "pages/market_intelligence.html"),
         "/ui/strategies": ("strategies", "pages/strategies.html"),
@@ -313,6 +315,33 @@ def build_dashboard_router(
         profile_service: Mt5ProfileService,
     ) -> HTMLResponse:
         context = await _page_context(request, db, trading_service, profile_service, page_id)
+        if page_id == "companion":
+            scope = context["current_principal"].scope
+            companion = AiCompanionService(request.app.state.settings)
+            locked = False
+            try:
+                require_feature(db, scope, "ai.companion")
+            except PlanRequired:
+                locked = True
+            context.update(
+                {
+                    "companion_locked": locked,
+                    "companion_available": companion.is_enabled(),
+                    "companion_usage": usage_for(db, scope, "ai_messages_per_month"),
+                    "companion_enabled_usage": companion.usage_snapshot(db, scope),
+                    "companion_unlock_plans": [
+                        code for code, spec in PLAN_CATALOG.items() if "ai.companion" in spec.features
+                    ],
+                    "companion_suggestions": [
+                        "How much am I risking now?",
+                        "Why did Beacon not take that signal?",
+                        "What is happening with EURUSD?",
+                        "Teach me how position sizing works.",
+                    ],
+                    "companion_modes": ["advice", "market", "education", "chat"],
+                    "companion_personalities": ["mentor", "professional", "friendly", "strategist"],
+                }
+            )
         if page_id == "billing":
             scope = context["current_principal"].scope
             ordered = sorted(PLAN_CATALOG.values(), key=lambda spec: spec.sort_order)

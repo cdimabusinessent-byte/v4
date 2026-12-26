@@ -43,6 +43,7 @@ from app.models import (
 )
 from app.services.ai_client import AIClient, AIClientError
 from app.services.ai_credentials import AiCredentialService
+from app.services.plans import limits_for
 from app.services.tenancy import TenantScope, set_database_tenant
 
 MODES = ("advice", "market", "education", "chat", "events")
@@ -911,9 +912,20 @@ class AiCompanionService:
                 AiUsageRecord.period_month == month,
             )
         ).all()
+        # The enforced gate is the monthly message limit on the entitlement.
+        # An old snapshot without the key falls back to the plan catalog.
+        try:
+            stored_limits = json.loads(entitlement.limits_json or "{}") if entitlement is not None else {}
+        except ValueError:
+            stored_limits = {}
+        monthly_limit = int(stored_limits.get("ai_messages_per_month") or 0)
+        if monthly_limit <= 0:
+            monthly_limit = int(limits_for(plan_code).get("ai_messages_per_month", 0))
         return {
             "plan": plan_code,
             "messages_today": int(today.messages or 0) if today is not None else 0,
+            "messages_month": sum(int(row.messages or 0) for row in month_rows),
+            "messages_per_month": monthly_limit,
             "messages_per_day": self.daily_message_limit(plan_code),
             "tokens_in_month": sum(int(row.tokens_in or 0) for row in month_rows),
             "tokens_out_month": sum(int(row.tokens_out or 0) for row in month_rows),

@@ -154,6 +154,7 @@ class UiProjectionService:
         ("command-center", "Command Center", "/"),
         ("market-intelligence", "Market Intelligence", "/ui/market-intelligence"),
         ("signal-dashboard", "Signal Dashboard", "/ui/signal-dashboard"),
+        ("companion", "Beacon AI", "/ui/companion"),
         ("strategies", "Strategies", "/ui/strategies"),
         ("trading-settings", "Trade management", "/ui/trading-settings"),
         ("paper-ledger", "Paper Ledger", "/ui/paper-ledger"),
@@ -169,7 +170,7 @@ class UiProjectionService:
     NAVIGATION_GROUPS = (
         (
             "Monitor",
-            ("command-center", "market-intelligence", "signal-dashboard", "strategies", "trading-settings", "paper-ledger"),
+            ("command-center", "market-intelligence", "signal-dashboard", "companion", "strategies", "trading-settings", "paper-ledger"),
         ),
         (
             "Operate",
