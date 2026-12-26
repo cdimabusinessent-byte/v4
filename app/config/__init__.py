@@ -279,6 +279,27 @@ class Settings(BaseSettings):
     ai_api_url: str = ""
     ai_http_timeout_seconds: float = 15.0
 
+    # AI Companion (docs/AI_COMPANION_PLAN.md, Phase A). The model name and
+    # endpoint come from configuration; no model name or price is hard-coded.
+    # The companion never trades and never sits on the order path.
+    ai_companion_enabled: bool = False
+    ai_companion_model: str = ""
+    ai_companion_model_fallback: str = ""
+    ai_companion_api_url: str = ""
+    ai_companion_api_key: str = ""
+    ai_companion_timeout_seconds: float = 20.0
+    ai_companion_max_output_tokens: int = 600
+    ai_companion_history_turns: int = 8
+    ai_companion_cache_seconds: int = 60
+    ai_companion_daily_messages_paper: int = 10
+    ai_companion_daily_messages_trader: int = 100
+    ai_companion_daily_messages_desk: int = 400
+    ai_companion_monthly_tokens_paper: int = 20000
+    ai_companion_monthly_tokens_trader: int = 200000
+    ai_companion_monthly_tokens_desk: int = 800000
+    ai_companion_proactive_enabled: bool = False
+    ai_companion_proactive_min_seconds: int = 3600
+
     # ML settings
     ml_enabled: bool = False
     ml_override_strategy: bool = False

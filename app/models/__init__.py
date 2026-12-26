@@ -18,6 +18,14 @@ from .operations import OperationalEvent, DeploymentEvidence, AlertDelivery, Res
 from .push import PushNotification, PushNotificationDelivery, PushSubscription
 from .macro import MacroSnapshot
 from .ai_credentials import AiCredential
+from .ai_companion import (
+    AiConversation,
+    AiLearningProgress,
+    AiMessage,
+    AiQuizResult,
+    AiUsageRecord,
+    AiUserPreference,
+)
 
 __all__ = [
     "Base",
@@ -86,4 +94,11 @@ __all__ = [
     # Macro
     "MacroSnapshot",
     "AiCredential",
+    # AI Companion
+    "AiConversation",
+    "AiMessage",
+    "AiUserPreference",
+    "AiUsageRecord",
+    "AiLearningProgress",
+    "AiQuizResult",
 ]
