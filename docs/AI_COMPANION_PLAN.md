@@ -478,3 +478,393 @@ transport, a cost model and a mute control. Not in the first release.
 4. Should the companion appear on the Command Center as a card in v1, or only
    as its own page?
 5. Voice: which provider and which plan tier?
+
+---
+
+## 13. Visual design direction (discussion draft)
+
+Status: discussion draft, 2026-12-26. Not approved. To be checked against the
+project before any code. The existing Beacon architecture uses FastAPI, Jinja
+templates, plain JavaScript, SQLAlchemy and the existing auth and account
+services. The companion must respect that architecture. It must not introduce
+a new frontend framework, and it must not break existing pages or trading
+functionality.
+
+### 13.1 Goal
+
+Make the Beacon AI page a futuristic, premium AI command centre rather than a
+conventional chatbot. The central attraction is an animated AI presence that
+feels alive. Its visual appearance changes when the AI listens, thinks,
+speaks or interacts with the user.
+
+Recommended visual style: a dark, sophisticated interface with electric-blue
+and violet lighting, subtle particle effects, animated energy waves and a
+central AI orb.
+
+### 13.2 Central AI presence
+
+Make the AI orb the centrepiece of the page. It should have different animated
+states:
+
+| State | Visual behaviour |
+|---|---|
+| Idle | Slowly rotating energy sphere with floating particles. |
+| Listening | Orb expands and contracts with microphone audio input. |
+| Thinking | Faster rotating rings with flowing electric particles. |
+| Speaking | Pulsating light waves synchronized with speech. |
+| Interacting | Electric-blue lightning briefly travels around the orb. |
+| Error | Subtle red/orange warning illumination. |
+
+Special effect: when Beacon AI starts speaking, electric energy should travel
+from the centre of the orb into surrounding circular rings, creating the
+impression that the AI is communicating.
+
+### 13.3 Main page layout
+
+Use a three-section layout:
+
+```text
++----------------------------------------------------------+
+| BEACON AI                         Account | Settings     |
++------------------+-----------------------+---------------+
+|                  |                       |               |
+|  CONVERSATIONS   |       AI PRESENCE     | ACCOUNT       |
+|                  |                       | OVERVIEW      |
+|  + New Chat      |       [AI ORB]         |               |
+|                  |                       | Balance       |
+|  Recent Chats    |    Good morning!       | Equity        |
+|                  |                       |               |
+|  Market Analysis |   How can I help?      | Open Trades   |
+|  Trading Lessons |                       | Daily P/L      |
+|  Trade Reviews   |    [Voice] [Text]      | Risk Exposure |
+|                  |                       |               |
+|                  |                       | MARKET STATUS |
+|                  |                       | EURUSD        |
+|                  |                       | GBPUSD        |
++------------------+-----------------------+---------------+
+|             Ask Beacon anything...                       |
++----------------------------------------------------------+
+```
+
+On mobile, collapse the sidebars into accessible drawers.
+
+### 13.4 Animated interactions
+
+**When listening:**
+- Microphone indicator illuminates.
+- Orb reacts to the user's voice amplitude.
+- Circular audio spectrum responds to speech.
+- Listening status appears underneath.
+
+**When thinking:**
+- Orb develops a brighter core.
+- Particles circulate around it.
+- A subtle lightning effect appears.
+- Status changes to "Thinking".
+
+**When speaking:**
+- Dynamic waveform animation.
+- Light pulses synchronize with generated audio.
+- Orb expands and contracts.
+- Small electrical arcs appear around the energy sphere.
+
+**When idle:**
+- Ambient lighting continues.
+- Particles drift slowly.
+- Orb rotates gently.
+
+Use the Web Audio API for actual audio-reactive animations rather than random
+animation that merely looks synchronized.
+
+### 13.5 Visual technology
+
+For the existing FastAPI, Jinja and JavaScript infrastructure:
+
+| Technology | Purpose |
+|---|---|
+| CSS animations | Smooth transitions and glowing effects |
+| Three.js | 3D animated AI orb |
+| Web Audio API | Audio-reactive visualizations |
+| Canvas API | Particles and lightning effects |
+| GSAP | Advanced animation sequencing |
+| WebSocket | Streaming conversation updates |
+
+Avoid introducing React or another frontend framework just for this feature.
+Keep it compatible with Beacon's existing architecture.
+
+### 13.6 Design prompt for the coding agent
+
+# BEACON AI - FUTURISTIC CONVERSATIONAL INTERFACE
+
+## DESIGN OBJECTIVE
+
+Design and implement a premium, futuristic AI Companion interface for Beacon.
+
+The interface must feel like interacting with an intelligent, living digital
+entity rather than using an ordinary chatbot.
+
+The visual experience should combine:
+
+- Futuristic AI aesthetics.
+- Premium financial technology design.
+- Animated 3D elements.
+- Dynamic lighting.
+- Audio-reactive visualizations.
+- Subtle electrical and energy effects.
+- Smooth transitions.
+- Sophisticated typography.
+- Excellent usability.
+
+The result should feel comparable to a premium AI product, not a generic
+dashboard template.
+
+## 1. VISUAL IDENTITY
+
+Use a sophisticated dark interface.
+
+Recommended visual direction:
+
+- Deep black and midnight backgrounds.
+- Dark navy surfaces.
+- Electric blue illumination.
+- Violet and cyan accent lighting.
+- Subtle gradients.
+- Translucent glass surfaces.
+- Soft glowing borders.
+- Carefully controlled shadows.
+
+Avoid excessive neon, visual clutter and distracting animations.
+
+The interface must remain comfortable for extended use.
+
+## 2. CENTRAL AI VISUALIZATION
+
+Create a prominent animated AI orb as the central visual element.
+
+Use Three.js or an appropriate lightweight alternative.
+
+The orb should feature:
+
+- Glowing spherical core.
+- Multiple rotating energy rings.
+- Floating particles.
+- Dynamic light emissions.
+- Subtle surface movement.
+- Atmospheric glow.
+- Responsive animation states.
+
+The AI visualization should be the primary visual attraction.
+
+## 3. ANIMATION STATES
+
+Implement distinct visual states.
+
+IDLE:
+- Slowly rotating orb.
+- Gentle breathing animation.
+- Floating particles.
+- Ambient illumination.
+
+LISTENING:
+- Orb responds to microphone input.
+- Energy rings expand and contract.
+- Audio-reactive waveform.
+- Illuminated microphone indicator.
+
+THINKING:
+- Increased particle movement.
+- Faster rotating rings.
+- Brighter central core.
+- Subtle electric arcs.
+
+SPEAKING:
+- Orb pulses in synchronization with generated speech.
+- Surrounding energy waves react to audio.
+- Dynamic waveform visualization.
+- Controlled lightning effects.
+- Animated speaking indicator.
+
+ERROR:
+- Subtle warning illumination.
+- Clear visual status.
+- No aggressive flashing.
+
+Animations must be state-driven, not independent random effects.
+
+## 4. LIGHTNING AND ENERGY EFFECTS
+
+Implement sophisticated electrical effects.
+
+When the AI speaks or interacts:
+
+- Small electric arcs travel around the orb.
+- Energy briefly illuminates surrounding rings.
+- Light pulses radiate outward.
+- Particles respond to the interaction.
+- Lightning intensity varies according to interaction state.
+
+Lightning must look elegant and sophisticated.
+
+Avoid constant aggressive lightning or effects that distract from
+conversation.
+
+## 5. PAGE STRUCTURE
+
+Create a responsive three-column desktop layout.
+
+LEFT SIDEBAR:
+- Beacon AI branding.
+- New conversation.
+- Conversation history.
+- Saved conversations.
+- Market analysis conversations.
+- Educational conversations.
+- Trade reviews.
+
+CENTRAL AREA:
+- AI visualization.
+- Greeting and contextual messages.
+- Current AI status.
+- Voice interaction controls.
+- Text conversation interface.
+- Suggested questions.
+- Message history.
+
+RIGHT SIDEBAR:
+- Account balance.
+- Account equity.
+- Daily performance.
+- Open positions.
+- Current risk exposure.
+- Market conditions.
+- Active trading signals.
+
+Use existing Beacon account and market services for all displayed
+information. Do not create mock account figures.
+
+## 6. CONVERSATION EXPERIENCE
+
+Create a modern conversational interface.
+
+Include:
+
+- Streaming AI responses.
+- Message timestamps.
+- Clear user and assistant messages.
+- Typing/thinking indicators.
+- Suggested prompts.
+- Conversation history.
+- New conversation.
+- Message copying.
+- Error handling.
+- Voice playback controls.
+
+Allow the AI visualization to remain prominent without making the
+conversation difficult to read.
+
+## 7. VOICE EXPERIENCE
+
+Integrate with the existing AI Companion architecture.
+
+Support:
+
+- Microphone activation.
+- Push-to-talk.
+- Speech recognition status.
+- AI voice playback.
+- Pause and resume.
+- Interrupt AI speech.
+- Voice selection.
+- Speaking speed.
+- Audio visualization.
+
+Use the Web Audio API to analyze incoming and outgoing audio and synchronize
+the orb, particles and waveform with actual audio amplitude.
+
+Do not simulate audio synchronization using arbitrary animations.
+
+## 8. INTERACTION EFFECTS
+
+Implement subtle feedback when:
+
+- The user sends a message.
+- The AI receives a message.
+- The AI begins thinking.
+- The AI starts speaking.
+- The user interrupts speech.
+- A trading event is received.
+
+Use appropriate transitions, illumination and energy animations.
+
+## 9. PERFORMANCE
+
+The design must remain efficient.
+
+Requirements:
+
+- Optimize Three.js rendering.
+- Use requestAnimationFrame appropriately.
+- Pause or reduce animations when the page is inactive.
+- Support reduced-motion preferences.
+- Avoid unnecessary GPU consumption.
+- Avoid memory leaks.
+- Clean up animation loops and audio resources.
+- Provide graceful fallbacks for unsupported devices.
+
+The AI page must work well on ordinary desktop computers without dedicated
+GPUs.
+
+## 10. RESPONSIVENESS
+
+Support:
+
+- Desktop.
+- Laptop.
+- Tablet.
+- Mobile.
+
+On smaller screens, reorganize the layout without sacrificing the central AI
+experience.
+
+## 11. IMPLEMENTATION CONSTRAINTS
+
+The existing Beacon architecture uses:
+
+- FastAPI.
+- Jinja templates.
+- Plain JavaScript.
+- SQLAlchemy.
+- Existing authentication and account services.
+
+Respect this architecture.
+
+Do not introduce a new frontend framework.
+
+Reuse existing components and design conventions where appropriate.
+
+Do not break existing pages or trading functionality.
+
+## 12. FINAL QUALITY REQUIREMENTS
+
+The finished page should:
+
+- Look premium and professionally designed.
+- Feel responsive and alive.
+- Have smooth, natural animations.
+- Provide clear visual feedback for every AI state.
+- Synchronize voice visualizations with real audio.
+- Maintain excellent readability.
+- Work efficiently on ordinary hardware.
+- Be fully integrated with the real Beacon AI Companion.
+
+Before implementation, inspect the existing project and identify the correct
+integration points.
+
+Implement the complete feature, not merely a static visual mockup.
+
+### 13.7 Strongest design recommendation
+
+Make the animated AI orb the signature identity of Beacon AI. Users should
+immediately recognize when it is listening, thinking or speaking, even without
+reading the status text. That visual identity can become one of Beacon's most
+recognizable product features.
