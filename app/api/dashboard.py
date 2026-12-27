@@ -38,6 +38,9 @@ templates.env.globals["static_url"] = static_url
 # charts do not re-hit providers on every page load. Stored per app instance
 # (app.state) so tests with separate apps stay isolated.
 _CANDLE_CACHE_TTL_SECONDS = 60.0
+# The worker writes 100 bars per symbol and interval to the shared cache.
+SHARED_CACHE_MAX_BARS = 100
+SHARED_CACHE_MAX_AGE_SECONDS = 900
 
 
 def _candle_cache_get(app_state: Any, key: tuple[str, str, int]) -> list[Any] | None:
@@ -61,6 +64,67 @@ def _candle_cache_set(app_state: Any, key: tuple[str, str, int], value: list[Any
     if len(cache) > 500:
         cache.clear()
     cache[key] = (time.monotonic(), value)
+
+
+def _cache_symbol(symbol: str) -> str:
+    """Plain six-letter pair for a broker symbol such as EURUSDz."""
+    from app.services.intelligence.currency_strength import parse_pair
+
+    text = "".join(ch for ch in str(symbol).upper() if ch.isalpha())
+    return text[:6] if parse_pair(symbol) else str(symbol).strip().upper()
+
+
+def _shared_cache_candles(
+    request: Any,
+    db: Session,
+    symbol: str,
+    interval: str,
+    limit: int,
+) -> list[dict[str, Any]] | None:
+    """Read the worker-written candle cache. ``None`` when it cannot serve.
+
+    The shared cache lets a chart load without opening a broker session in the
+    web process. A missing or stale row returns ``None`` and the caller falls
+    back to the live provider.
+    """
+    settings = request.app.state.settings
+    if not bool(getattr(settings, "intelligence_candle_cache_enabled", True)):
+        return None
+    if limit > SHARED_CACHE_MAX_BARS:
+        return None
+    from app.services.intelligence.candle_cache import load_candles
+
+    max_age = int(
+        getattr(settings, "intelligence_candle_cache_max_age_seconds", SHARED_CACHE_MAX_AGE_SECONDS)
+        or SHARED_CACHE_MAX_AGE_SECONDS
+    )
+    candidates = [str(symbol).strip()]
+    alias = _cache_symbol(symbol)
+    if alias and alias != candidates[0]:
+        candidates.append(alias)
+    for key in candidates:
+        loaded = load_candles(db, key, interval, max_age_seconds=max_age)
+        if not loaded.get("ok"):
+            continue
+        rows = list(loaded["candles"])[-max(1, int(limit)) :]
+        candles: list[dict[str, Any]] = []
+        for row in rows:
+            try:
+                candles.append(
+                    {
+                        "time": row[0],
+                        "open": float(row[1]),
+                        "high": float(row[2]),
+                        "low": float(row[3]),
+                        "close": float(row[4]),
+                        "volume": float(row[5]) if len(row) > 5 and row[5] is not None else 0.0,
+                    }
+                )
+            except (TypeError, ValueError, IndexError):
+                continue
+        if candles:
+            return candles
+    return None
 
 # Only these two pages show live market snapshots. Other signed-in pages do
 # not wait on the market-data request. The snapshot has a short time limit
@@ -536,11 +600,18 @@ def build_dashboard_router(
         provider_aware: bool = Query(default=False),
         _: None = Depends(operator_dependency),
         trading_service: TradingService = Depends(trading_dependency),
+        db: Session = Depends(database_dependency),
     ) -> dict[str, Any]:
         settings = request.app.state.settings
         chosen_interval = (interval or "").strip().lower() or settings.effective_strategy_candle_interval
         cache_key = (symbol.strip(), chosen_interval, limit, provider_aware)
         cached = _candle_cache_get(request.app.state, cache_key)
+        if cached is None:
+            # The worker-written shared cache comes before a live provider
+            # read, so a chart load needs no broker session in this process.
+            cached = _shared_cache_candles(request, db, symbol.strip(), chosen_interval, limit)
+            if cached is not None:
+                _candle_cache_set(request.app.state, cache_key, cached)
         if cached is not None:
             candles = cached
         else:
@@ -578,6 +649,7 @@ def build_dashboard_router(
         provider_aware: bool = Query(default=False),
         _: None = Depends(operator_dependency),
         trading_service: TradingService = Depends(trading_dependency),
+        db: Session = Depends(database_dependency),
     ) -> dict[str, Any]:
         settings = request.app.state.settings
         chosen_interval = (interval or "").strip().lower() or settings.effective_strategy_candle_interval
@@ -585,6 +657,10 @@ def build_dashboard_router(
         for symbol in [s.strip() for s in symbols.split(",") if s.strip()]:
             cache_key = (symbol, chosen_interval, limit, provider_aware)
             cached = _candle_cache_get(request.app.state, cache_key)
+            if cached is None:
+                cached = _shared_cache_candles(request, db, symbol, chosen_interval, limit)
+                if cached is not None:
+                    _candle_cache_set(request.app.state, cache_key, cached)
             if cached is not None:
                 results[symbol] = cached
                 continue

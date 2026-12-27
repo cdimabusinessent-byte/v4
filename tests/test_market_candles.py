@@ -7,6 +7,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+import pytest
+
 from app.main import create_app, get_db, get_trading_service
 from app.models import Base
 from app.schemas import MobileAuthRegisterRequest
@@ -71,6 +73,75 @@ def test_candles_success() -> None:
         body = response.json()
         assert body["symbol"] == "EURUSDz"
         assert body["candles"] == canned
+    finally:
+        client.__exit__(None, None, None)
+        db.close()
+
+
+def _cache_rows(now, count: int = 5) -> list[list[float]]:
+    rows: list[list[float]] = []
+    base = int(now.timestamp())
+    for index in range(count):
+        price = 1.1 + 0.001 * index
+        rows.append([base + 3600 * index, price, price + 0.002, price - 0.002, price + 0.001, 100 + index])
+    return rows
+
+
+def test_candles_use_the_shared_cache_before_the_provider() -> None:
+    from datetime import UTC, datetime
+
+    from app.services.intelligence.candle_cache import store_candles
+
+    db, _ = _database()
+    now = datetime.now(UTC)
+    store_candles(db, "EURUSD", "1h", _cache_rows(now), provider="mt5", now=now)
+
+    calls: list[str] = []
+
+    class CountingService:
+        async def get_market_candles(self, symbol, interval, limit, **kwargs):
+            calls.append(symbol)
+            return []
+
+    client = _signed_in_client(db, CountingService())
+    try:
+        # The chart asks for the broker name; the cache holds the plain pair.
+        response = client.get(
+            "/api/market/candles", params={"symbol": "EURUSDz", "interval": "1h", "limit": 5}
+        )
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert calls == []
+        assert len(body["candles"]) == 5
+        assert body["candles"][0]["close"] == pytest.approx(1.101, abs=1e-9)
+        assert set(body["candles"][0]) == {"time", "open", "high", "low", "close", "volume"}
+    finally:
+        client.__exit__(None, None, None)
+        db.close()
+
+
+def test_a_stale_shared_cache_falls_through_to_the_provider() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from app.services.intelligence.candle_cache import store_candles
+
+    db, _ = _database()
+    now = datetime.now(UTC)
+    store_candles(db, "EURUSD", "1h", _cache_rows(now), provider="mt5", now=now - timedelta(hours=1))
+    canned = [{"time": 9, "open": 1.0, "high": 1.1, "low": 0.9, "close": 1.05, "volume": 10.0}]
+    calls: list[str] = []
+
+    class CountingService:
+        async def get_market_candles(self, symbol, interval, limit, **kwargs):
+            calls.append(symbol)
+            return canned
+
+    client = _signed_in_client(db, CountingService())
+    try:
+        response = client.get("/api/market/candles", params={"symbol": "EURUSD", "interval": "1h", "limit": 5})
+        assert response.status_code == 200, response.text
+        assert calls == ["EURUSD"]
+        assert response.json()["candles"] == canned
     finally:
         client.__exit__(None, None, None)
         db.close()

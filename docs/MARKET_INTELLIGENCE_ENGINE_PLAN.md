@@ -384,6 +384,13 @@ Visual rules:
 - The loop writes source health even when it fails.
 - No HTTP request waits for a provider. Page reads use stored rows only.
 - Cache the snapshot and serve it with its `as_of` until the next pass.
+- The chart endpoints `/api/market/candles` and
+  `/api/market/candles-batch` read three layers in order: the 60 s in-process
+  cache, then the shared worker-written `market_candle_cache`, then the live
+  provider. A chart load for a cached pair therefore opens no MT5 session in
+  the web process. A broker name such as `EURUSDz` finds the plain `EURUSD`
+  row. A miss, a stale row or a request for more than 100 bars falls through
+  to the live read.
 - On deployment MT5 is the market data for every broker account. The primary
   source for the analysis is the shared candle cache: the MT5 worker writes
   `market_candle_cache` every `intelligence_candle_cache_interval_seconds`
