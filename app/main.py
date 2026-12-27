@@ -111,6 +111,7 @@ from app.services.bot_runtime import (
     billing_maintenance_enabled,
     macro_refresh_enabled,
     intelligence_refresh_enabled,
+    intelligence_retention_enabled,
     run_intelligence_refresh_once,
     build_bot_state,
     build_deferred_mt5_startup_state,
@@ -269,10 +270,11 @@ async def lifespan(app: FastAPI):
     if startup_runtime_ready and settings.reconciliation_enabled and settings.live_trading_enabled:
         app.state.reconcile_task = asyncio.create_task(_background_reconciliation_loop(app))
 
-    # The trial and dunning job runs on a schedule. It does not wait for an
-    # operator, and it is cleared on shutdown like the other loops. It only
-    # starts when billing is enabled.
-    if billing_maintenance_enabled(settings):
+    # The maintenance job runs on a schedule. It does not wait for an
+    # operator, and it is cleared on shutdown like the other loops. It runs
+    # trial and dunning work when billing is enabled, and intelligence data
+    # retention when the engine is enabled.
+    if billing_maintenance_enabled(settings) or intelligence_retention_enabled(settings):
         app.state.billing_task = asyncio.create_task(_background_billing_maintenance_loop(app))
 
     # Refresh the macro bias snapshot on a schedule so the page is never stale.

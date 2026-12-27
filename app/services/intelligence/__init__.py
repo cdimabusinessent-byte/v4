@@ -22,6 +22,7 @@ from .event_study import (
 from .feeds import parse_feed
 from .news import collect_due_sources, collect_source, news_dedupe_hash
 from .refresh import refresh_enabled, refresh_once
+from .retention import purge_intelligence_data
 from .sources import (
     OFFICIAL_SOURCES,
     SourceNotReviewedError,
@@ -55,6 +56,7 @@ __all__ = [
     "news_dedupe_hash",
     "overlapping_event_times",
     "parse_feed",
+    "purge_intelligence_data",
     "OFFICIAL_SOURCES",
     "SourceNotReviewedError",
     "due_sources",

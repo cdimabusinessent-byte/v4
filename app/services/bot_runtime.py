@@ -520,6 +520,16 @@ def _skipped_billing_result() -> dict[str, int]:
     return {"trials_ended": 0, "dunning_read_only": 0, "periods_closed": 0, "skipped": 1}
 
 
+def intelligence_retention_enabled(settings: Settings) -> bool:
+    """Intelligence data retention runs only when the engine is enabled."""
+    return bool(getattr(settings, "intelligence_enabled", False))
+
+
+def _maintenance_enabled(settings: Settings) -> bool:
+    """The maintenance loop runs for billing, for intelligence retention, or both."""
+    return billing_maintenance_enabled(settings) or intelligence_retention_enabled(settings)
+
+
 def macro_refresh_enabled(settings: Settings) -> bool:
     """The macro snapshot loop runs only when macro bias is enabled."""
     return bool(getattr(settings, "macro_bias_enabled", False))
@@ -678,9 +688,9 @@ async def _background_intelligence_refresh_loop(app: FastAPI) -> None:
 
 
 async def _background_billing_maintenance_loop(app: FastAPI) -> None:
-    """Run trial and dunning maintenance on a schedule in the web process."""
+    """Run trial, dunning and intelligence retention on a schedule."""
     settings: Settings = app.state.settings
-    while billing_maintenance_enabled(settings):
+    while _maintenance_enabled(settings):
         try:
             result = await run_billing_maintenance_once(settings, SessionLocal)
             if result.get("skipped"):
@@ -698,12 +708,17 @@ async def run_billing_maintenance_once(settings: Settings, session_factory: Any)
     Separated from the loop so a test can prove that the scheduled pass ends
     a finished trial. The manual endpoint shares the same counts shape.
 
-    A pass is skipped when billing is disabled, and when another pass is
-    already running. Inside one process a plain lock stops the overlap. On
-    PostgreSQL an advisory lock on a held connection stops a second web
-    process from running the same pass at the same time.
+    A pass is skipped when billing and intelligence retention are both
+    disabled, and when another pass is already running. Inside one process a
+    plain lock stops the overlap. On PostgreSQL an advisory lock on a held
+    connection stops a second web process from running the same pass at the
+    same time.
+
+    The pass also deletes intelligence rows past their retention period when
+    the engine is enabled: news and anomalies after 90 days, source health
+    after 30 days.
     """
-    if not billing_maintenance_enabled(settings):
+    if not _maintenance_enabled(settings):
         return _skipped_billing_result()
     if not _billing_maintenance_run_lock.acquire(blocking=False):
         return _skipped_billing_result()
@@ -719,7 +734,13 @@ async def run_billing_maintenance_once(settings: Settings, session_factory: Any)
             ).scalar()
             if not acquired:
                 return _skipped_billing_result()
-        result = dict(billing_service.run_maintenance(db, settings))
+        result: dict[str, int] = {}
+        if billing_maintenance_enabled(settings):
+            result.update(billing_service.run_maintenance(db, settings))
+        if intelligence_retention_enabled(settings):
+            from app.services.intelligence.retention import purge_intelligence_data
+
+            result.update(purge_intelligence_data(db, settings))
         result["skipped"] = 0
         return result
     finally:

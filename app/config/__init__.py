@@ -137,6 +137,7 @@ class Settings(BaseSettings):
     intelligence_refresh_seconds: int = 300
     intelligence_news_retention_days: int = 90
     intelligence_anomaly_retention_days: int = 90
+    intelligence_source_health_retention_days: int = 30
     intelligence_snapshot_retention_days: int = 30
     intelligence_source_timeout_seconds: float = 15.0
     intelligence_source_max_retries: int = 2

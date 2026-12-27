@@ -397,7 +397,11 @@ Visual rules:
   in `timed_out_pairs`. Pairs left when the budget runs out are reported in
   `skipped_pairs`, and `budget_exceeded` is true.
 - Data retention: news 90 days, anomalies 90 days, source health 30 days,
-  snapshots 30 days, event reactions kept. Settings control each value.
+  snapshots 30 days, event reactions kept. Settings control each value. The
+  built part runs in the maintenance loop: `purge_intelligence_data` deletes
+  news by `collected_at`, anomalies by `detected_at` and source health by
+  `checked_at`. The loop starts when billing or intelligence retention is
+  enabled, so retention does not depend on billing. Event reactions are kept.
 
 ## 13. Configuration
 
@@ -408,6 +412,7 @@ intelligence_enabled: bool = False
 intelligence_refresh_seconds: int = 300
 intelligence_news_retention_days: int = 90
 intelligence_anomaly_retention_days: int = 90
+intelligence_source_health_retention_days: int = 30
 intelligence_snapshot_retention_days: int = 30
 intelligence_source_timeout_seconds: float = 15.0
 intelligence_source_max_retries: int = 2
