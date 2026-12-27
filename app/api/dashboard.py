@@ -289,6 +289,7 @@ async def _page_context(
         snapshot = best_opportunity
 
     macro_snapshot = None
+    candle_cache = None
     if active_page == "market-intelligence":
         try:
             from app.services.macro_data import MacroDataService
@@ -296,6 +297,60 @@ async def _page_context(
             macro_snapshot = MacroDataService(settings).latest(db)
         except Exception:
             macro_snapshot = None
+        try:
+            from datetime import datetime, timezone
+
+            from app.services.intelligence.candle_cache import load_candles
+
+            now = datetime.now(timezone.utc)
+            rows: list[dict[str, Any]] = []
+            fresh_count = stale_count = missing_count = 0
+            oldest_age: float | None = None
+            for sym in (runtime_symbols or []):
+                loaded = None
+                for key in (str(sym).strip(), _cache_symbol(sym)):
+                    candidate = load_candles(
+                        db,
+                        key,
+                        "1h",
+                        max_age_seconds=SHARED_CACHE_MAX_AGE_SECONDS,
+                        now=now,
+                    )
+                    if loaded is None or (not loaded.get("ok") and candidate.get("ok")):
+                        loaded = candidate
+                    if candidate.get("ok"):
+                        break
+                if loaded is None:
+                    loaded = {"ok": False, "reason": "cache_miss", "as_of": None, "age_seconds": None, "candles": []}
+                reason = loaded.get("reason") or ("fresh" if loaded.get("ok") else "cache_miss")
+                if reason == "cache_miss" or not (loaded.get("candles") or []):
+                    missing_count += 1
+                elif loaded.get("ok"):
+                    fresh_count += 1
+                else:
+                    stale_count += 1
+                age = loaded.get("age_seconds")
+                if age is not None and (oldest_age is None or age > oldest_age):
+                    oldest_age = age
+                rows.append(
+                    {
+                        "symbol": sym,
+                        "ok": bool(loaded.get("ok")),
+                        "reason": reason,
+                        "as_of": loaded.get("as_of"),
+                        "age_seconds": age,
+                        "bars": len(loaded.get("candles") or []),
+                    }
+                )
+            candle_cache = {
+                "rows": rows,
+                "fresh": fresh_count,
+                "stale": stale_count,
+                "missing": missing_count,
+                "oldest_age_seconds": oldest_age,
+            }
+        except Exception:
+            candle_cache = None
 
     profiles = profile_service.list_profiles(db, principal.scope)
     active_profile = next((item for item in profiles if item.get("is_active")), None)
@@ -339,6 +394,7 @@ async def _page_context(
             "feature_labels": FEATURE_LABELS,
             "macro_snapshot": macro_snapshot,
             "macro_bias_enabled": bool(getattr(settings, "macro_bias_enabled", False)),
+            "candle_cache": candle_cache,
         }
     )
     return context

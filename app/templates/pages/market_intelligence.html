@@ -22,6 +22,7 @@
       <div class="terminal-stat"><span>Provider</span><b>{{ system_health.market_data_provider|upper }}</b></div>
       <div class="terminal-stat"><span>Reconciliation</span><b>{{ system_health.reconciliation_status }}</b></div>
       <div class="terminal-stat"><span>Snapshot</span><b>{{ 'Available' if snapshot else 'Not available' }}</b></div>
+      <div class="terminal-stat"><span>Candle cache</span><b>{% if candle_cache %}{{ candle_cache.fresh }}/{{ candle_cache.fresh + candle_cache.stale + candle_cache.missing }} fresh{% if candle_cache.oldest_age_seconds is not none %} · {{ candle_cache.oldest_age_seconds|fmt_duration }} old{% endif %}{% if candle_cache.stale %} · {{ candle_cache.stale }} stale{% endif %}{% if candle_cache.missing %} · {{ candle_cache.missing }} missing{% endif %}{% else %}Unavailable{% endif %}</b></div>
     </div>
   </section>
 
