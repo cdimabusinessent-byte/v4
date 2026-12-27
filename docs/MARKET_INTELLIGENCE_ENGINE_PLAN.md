@@ -1,0 +1,507 @@
+# Beacon Market Intelligence Engine — implementation plan
+
+Status: plan, 2026-12-27. No engine code is built yet. This document turns the
+product brief "Beacon — Market Intelligence Engine" into a phased plan for the
+existing Beacon v4 code. Read with `ARCHITECTURE.md`, `SAAS_SECURITY.md`,
+`SAAS_MEMBERSHIP_PLAN.md` and `docs/AI_COMPANION_PLAN.md`.
+
+## 0. Decision summary
+
+| Question | Decision |
+|---|---|
+| New application or new service? | No. Add modules inside `v4/app`, served by the same FastAPI app. |
+| New database? | No. Use the existing SQLAlchemy and Alembic setup. |
+| New queue or scheduler? | No. Reuse the existing background loops in `app/services/bot_runtime.py`. Add one loop with an advisory lock for multi-instance safety. |
+| New trading engine? | No. The signal engine and risk engine stay authoritative. Intelligence is an input only. |
+| Can intelligence place an order? | No. No intelligence module imports an execution or write service. |
+| Where does data live? | Public market data is global. User preferences, saved views and annotations are tenant-scoped. |
+| Can AI invent facts? | No. AI explains stored, verified rows only. Missing data is reported as missing. |
+| Paid news vendor required? | No. Official feeds, official APIs and the existing MT5 data come first. |
+| When does a source go live? | Only after its licence, terms and attribution pass review. A source can stay disabled by config. |
+
+## 1. Architecture assessment
+
+### 1.1 What exists and must be reused
+
+| Need | Existing piece | Use in this plan |
+|---|---|---|
+| Web app and routing | FastAPI app in `app/main.py`, modular routers in `app/api/` | Add `app/api/intelligence.py` and page routes in `app/api/dashboard.py`. |
+| Pages and front end | Jinja templates, `app/static/js`, `app/static/css`, design tokens | Extend `pages/market_intelligence.html`; do not add a framework. |
+| ORM and migrations | SQLAlchemy models in `app/models/`, Alembic in `alembic/versions/` | New global tables plus a small tenant table. Head is `20261227_000053_ai_companion_voice`. |
+| Tenant isolation | `TenantScope`, `set_database_tenant`, `app/services/rls_manifest.py` | Tenant-owned tables go in the RLS manifest. Global data stays outside RLS, like `macro_snapshots`. |
+| MT5 market data | MT5 snapshots, candles and the worker boundary in `app/services/trading.py`, `app/domain/trading/snapshots.py` | Reuse saved candles and snapshots. Never open a second MT5 connection in the web process. |
+| Macro data | `app/services/macro_data.py`, `macro_snapshots`, `macro_events` | Extend this pipeline; do not replace it. |
+| News calendar | `app/services/news_calendar.py`, `macro_events` | Replace the static list with a stored calendar behind a provider interface. Keep the stand-aside API. |
+| AI client and companion | `app/services/ai_client.py`, `app/services/ai_companion.py`, `ai.*` tables, tool registry, plans and quotas | Add read-only intelligence tools to `COMPANION_TOOLS`. |
+| Notifications | `TenantNotification`, `app/services/notifications.py`, `app/services/push.py`, `ai_proactive.py` | Reuse for high-impact event notices. Keep opt-in and throttling. |
+| Plan gates | `app/services/plans.py`, `TenantEntitlement`, `require_feature` | Add feature codes only when the page is gated. |
+| Admin area | `app/templates/pages/administration.html`, admin routers | Add source health and settings blocks. |
+| Background loops | `app/services/bot_runtime.py` (`_background_macro_refresh_loop`, billing loop, reconciliation loop) | Add `_background_intelligence_refresh_loop` with one advisory lock. |
+| Logging and errors | Structured `_log_event` calls and short error codes | Follow the same pattern. |
+
+### 1.2 Gaps this plan fills
+
+- **No source registry.** Official sites are not tracked, polled or health-checked.
+- **No stored news.** `news_bias.py` calls the model on a headline string. There is no news table, no dedupe and no source URL.
+- **Calendar is static.** `news_calendar.py` holds a hard-coded 2026 list in Python.
+- **No currency strength.** No relative strength service over the saved pair set.
+- **No anomaly detection.** No rolling baseline, z-score or spread anomaly record.
+- **No historical event study.** No event-reaction table.
+- **No unified snapshot.** The AI companion reads per-tool data but has no single intelligence package.
+
+### 1.3 Boundary rules
+
+1. The web server never sends an order. Intelligence writes only its own rows.
+2. The intelligence layer never calls the risk engine to change a limit. It may read limits and report them.
+3. The signal engine keeps its current decision path. Intelligence is optional input, disabled by default.
+4. If a provider fails, trading, exits and risk checks continue. Intelligence says "unavailable" or "stale".
+5. No module stores or logs provider keys. Keys live in settings and env only.
+6. Public data is fetched once per refresh, not per tenant or per request.
+
+## 2. Component map
+
+New code lives under `app/services/intelligence/` as small modules. Each module
+has a provider-free interface and a unit test.
+
+```text
+app/services/intelligence/
+  __init__.py
+  contracts.py          # dataclasses: SourceItem, CalendarEvent, Anomaly, Snapshot
+  sources.py            # source registry, fetch policy, health, backoff
+  news_collector.py     # RSS/Atom/API adapters -> MarketNews rows
+  calendar.py           # provider interface + adapters -> EconomicEvent rows
+  classifier.py         # deterministic rules + optional AI fallback
+  currency_impact.py    # transparent score and explanation
+  currency_strength.py  # relative strength from saved candles
+  anomalies.py          # volatility, momentum, volume, spread, correlation
+  event_study.py        # historical reaction windows
+  aggregator.py         # one MarketIntelligenceSnapshot per refresh
+  ai_tools.py           # read-only tool functions for the companion
+  notifications.py      # high-impact event and anomaly notices
+```
+
+HTTP routes:
+
+```text
+app/api/intelligence.py
+  GET  /api/intelligence/snapshot
+  GET  /api/intelligence/currencies
+  GET  /api/intelligence/events?window=...
+  GET  /api/intelligence/news?currency=...&limit=...
+  GET  /api/intelligence/anomalies?symbol=...&limit=...
+  GET  /api/intelligence/instrument/{symbol}
+  GET  /api/intelligence/sources           # admin only
+  POST /api/intelligence/refresh           # admin only, one pass
+```
+
+Page routes stay in `app/api/dashboard.py`:
+
+- Extend `/ui/market-intelligence` with intelligence panels.
+- Add `/ui/market-intelligence/sources` for administrators, or extend the
+  existing Administration page. Prefer the Administration page to avoid a new
+  top-level workspace.
+
+## 3. Data model
+
+All timestamps are UTC. All tables use the existing naming style and
+`Mapped`/`mapped_column`.
+
+### 3.1 Global tables (outside tenant RLS)
+
+These hold public data. They are outside `RLS_TENANT_TABLES`, like
+`macro_snapshots`.
+
+| Table | Key fields | Notes |
+|---|---|---|
+| `intelligence_sources` | `id`, `code`, `name`, `kind` (`rss`,`atom`,`api`,`html`), `url`, `enabled`, `poll_seconds`, `terms_reviewed_at`, `terms_note`, `created_at`, `updated_at` | One row per source. Admin toggles. |
+| `intelligence_source_health` | `source_id`, `checked_at`, `ok`, `http_status`, `items`, `error_code`, `last_success_at`, `next_attempt_at` | Append-only. Retention 30 days. |
+| `market_news` | `id`, `source_id`, `external_id`, `url`, `title`, `summary`, `published_at`, `collected_at`, `currencies_json`, `category`, `sentiment`, `importance`, `confidence`, `facts_json`, `dedupe_hash` | Unique `(source_id, dedupe_hash)` and unique `url` when present. |
+| `economic_events` | `id`, `provider`, `external_id`, `title`, `currency`, `country`, `category`, `importance`, `scheduled_at`, `actual`, `forecast`, `previous`, `revised_previous`, `status`, `source_url`, `collected_at`, `updated_at` | Unique `(provider, external_id)`. |
+| `currency_strength_snapshots` | `id`, `as_of`, `timeframe`, `payload_json` | One row per refresh and timeframe. |
+| `market_anomalies` | `id`, `detected_at`, `symbol`, `timeframe`, `kind`, `severity`, `confidence`, `measurements_json`, `expires_at`, `resolved_at` | Append-only. Dedupe by `(symbol, timeframe, kind, bucket)`. |
+| `historical_event_reactions` | `id`, `event_id`, `symbol`, `window_minutes`, `price_before`, `price_after`, `mfe`, `mae`, `volatility_before`, `volatility_after`, `computed_at` | Unique `(event_id, symbol, window_minutes)`. |
+| `market_intelligence_snapshots` | `id`, `as_of`, `regime`, `payload_json`, `confidence`, `stale`, `created_at` | One per refresh. The page and AI read the newest. |
+
+### 3.2 Tenant tables (inside RLS)
+
+| Table | Key fields |
+|---|---|
+| `intelligence_user_preferences` | `tenant_id`, `user_id`, `watchlist_json`, `notify_events`, `notify_anomalies`, `min_importance`, `updated_at` |
+
+Add `intelligence_user_preferences` to `RLS_TENANT_TABLES` and the migration
+guard. No other tenant table is needed for phase 1.
+
+### 3.3 Migration plan
+
+- `20261228_000054_market_intelligence_core`: global tables plus the tenant
+  preferences table, indexes, unique constraints and RLS policy.
+- Later migrations add only what a phase needs. Do not create empty tables for
+  phases that are not built.
+- Downgrade drops the tables in reverse order and leaves the RLS manifest
+  consistent.
+
+## 4. Provider interfaces and licensing gate
+
+### 4.1 Interfaces
+
+```python
+class NewsProvider(Protocol):
+    code: str
+    async def fetch(self, since: datetime) -> list[SourceItem]: ...
+
+class CalendarProvider(Protocol):
+    code: str
+    async def fetch(self, start: date, end: date) -> list[CalendarEvent]: ...
+```
+
+Adapters:
+
+- `RssNewsProvider` for official RSS/Atom feeds.
+- `HtmlAnnouncementProvider` for official pages with a stable list, only when
+  the terms allow it.
+- `ApiCalendarProvider` for a calendar with documented commercial rights.
+- `ManualCalendarProvider` for a CSV import, as the zero-cost fallback.
+
+### 4.2 Licensing gate
+
+Each source row has `terms_reviewed_at` and `terms_note`. A source stays
+`enabled=false` until an operator records the review. The collector refuses to
+run an enabled source with no review date. This is a hard stop, not a comment.
+
+Rules:
+
+- Store metadata, a short permitted excerpt and the original URL. Do not store
+  full copyrighted articles.
+- Respect `robots.txt`, rate limits and `Retry-After`.
+- One request per source per poll. Exponential backoff on failure.
+- Record the collector user agent and contact.
+- A source that fails three times in a row is disabled until an admin enables
+  it again.
+
+## 5. Classification and scoring
+
+### 5.1 Classification
+
+First pass is deterministic:
+
+- Keyword and phrase rules map a headline to a category and a primary currency.
+- A currency vocabulary covers USD, EUR, GBP, JPY, CHF, CAD, AUD and NZD.
+- Surprise is computed from `actual - forecast`, scaled by the event's
+  historical surprise distribution when enough rows exist.
+- Missing values stay `None`; they never become zero.
+
+Second pass is optional AI:
+
+- Only when the deterministic pass has low confidence and the AI budget allows.
+- Input is the stored title and summary plus the event row. Output is a strict
+  JSON schema.
+- The result is stored with `model` and `prompt_version` so it can be audited
+  and re-run.
+- AI output never changes a number that Beacon computed.
+
+### 5.2 Impact score
+
+```text
+impact = importance_weight
+       * surprise_factor
+       * source_reliability
+       * currency_relevance
+       * market_confirmation
+```
+
+- Each factor is in `[0, 1]`.
+- Weights are settings, documented in `docs/MARKET_INTELLIGENCE_SCORING.md`
+  with the reason for each default.
+- `market_confirmation` comes from observed price reaction, not from the
+  headline.
+- The final score is normalized to `[0, 1]` and stored with every factor so an
+  answer can explain it.
+- A positive number never means "bullish" by itself. Direction is a separate
+  field, and a rate rise below expectation can be bearish for that currency.
+
+## 6. Currency strength
+
+Input: saved MT5 candles for the tenant's pair set, read through the existing
+trading service. The web process does not open MT5.
+
+Method:
+
+1. Build a currency graph from the available pairs.
+2. For each timeframe, compute log return and ATR-normalized return.
+3. Solve relative strength with a least-squares fit over the pair returns.
+4. Add a momentum term and a multi-timeframe agreement term.
+5. Weight each pair by data quality; drop stale or thin instruments.
+6. Report the ranking, the change, confidence, supporting pairs and conflicting
+   pairs.
+
+Output shape:
+
+```json
+{
+  "as_of": "...",
+  "timeframe": "H1",
+  "currencies": {"USD": {"score": 0.72, "rank": 1, "change": 0.12, "confidence": 0.81}},
+  "supporting": ["EURUSD", "GBPUSD"],
+  "conflicting": ["USDJPY"],
+  "missing": ["NZDUSD"]
+}
+```
+
+Missing pairs are reported, never filled with zero.
+
+## 7. Anomaly detection
+
+Use rolling robust baselines, not fixed thresholds.
+
+- Volatility: ATR expansion against a rolling median and MAD.
+- Candle: body and range z-score against the same timeframe.
+- Momentum: return acceleration and divergence across related pairs.
+- Volume: tick-volume z-score, and price move without volume.
+- Spread: current spread against the instrument's rolling median.
+- Correlation: rolling correlation break against a longer window.
+- Currency-wide: the same direction on at least three pairs that share a leg.
+
+Every anomaly stores its measurements, threshold, baseline window, severity,
+confidence, detection time and expiry. An anomaly with no expiry is a bug.
+A minimum cooldown per `(symbol, timeframe, kind)` stops alert floods.
+
+## 8. Historical event study
+
+- Use only data that existed at the event time. No look-ahead.
+- Reaction windows: 1m, 5m, 15m, 30m, 1h, 4h, 1d.
+- Compute only the windows the data supports.
+- Store price before, price after, MFE, MAE and volatility before/after.
+- Keep overlapping events flagged; do not present them as clean single-event
+  reactions.
+- A reproducible run takes an `as_of` date and a fixed input set.
+
+## 9. Aggregator and AI tools
+
+`MarketIntelligenceAggregator.build(db)` returns one JSON-safe snapshot:
+
+- `as_of`, `regime`, `overall_confidence`, `stale`
+- `currencies`: strength, fundamental bias, confirmation, confidence
+- `events`: upcoming and just released
+- `news`: classified items with source URLs
+- `anomalies`: active anomalies
+- `risk_conditions`: event windows and stale flags
+- `sources`: freshness and health summary
+
+Every block carries `source`, `as_of` and `stale`. A missing block says
+`available: false` and a reason. It is never shown as neutral.
+
+Add these read-only tools to `COMPANION_TOOLS`:
+
+- `get_market_intelligence`
+- `get_currency_strength`
+- `get_currency_outlook`
+- `get_upcoming_economic_events`
+- `get_recent_economic_releases`
+- `get_recent_market_news`
+- `get_market_anomalies`
+- `get_instrument_market_context`
+- `get_historical_event_reaction`
+- `get_position_fundamental_exposure`
+
+Each tool returns `{data, as_of, source, stale}` or `{error: "not_available"}`.
+The existing tool-registry test must still prove no write function is
+registered.
+
+## 10. Integration with signals and risk
+
+Intelligence is off by default. When on, each strategy config can choose:
+
+- `off`
+- `informational`
+- `confirmation`
+- `risk_modifier`
+- `eligibility_filter`
+
+Rules:
+
+- The existing risk engine and emergency halt remain authoritative.
+- No intelligence rule can raise a risk limit.
+- A filter is deterministic, logged with its inputs, and backtestable.
+- No filter goes live without the existing strategy lifecycle and
+  out-of-sample evidence.
+- A conflicting signal is flagged, not automatically rejected.
+- The snapshot stores the intelligence version used, so a later review can
+  reproduce the decision.
+
+## 11. Dashboard and admin
+
+Extend `pages/market_intelligence.html` with panels, not a new workspace:
+
+- Market overview: regime, volatility, freshness.
+- Currency strength grid: eight currencies, rank and change.
+- Economic calendar: upcoming, released, importance, actual vs forecast.
+- News intelligence: source, currency, category, sentiment, confidence, link.
+- Anomalies: active, severity, evidence.
+- Instrument panel: fundamental context, events, news, anomalies, signal
+  context.
+- Source health: admin only.
+
+Visual rules:
+
+- Verified fact, analytical interpretation and unconfirmed observation get
+  different labels, not only different colours.
+- Every card shows `as_of` and a stale marker.
+- Missing data says "Not available" with a reason.
+- Mobile uses the existing drawer and table-card behaviour.
+
+## 12. Scheduling and reliability
+
+- One new loop in `bot_runtime.py`: `_background_intelligence_refresh_loop`.
+- It runs only when `intelligence_enabled` is true.
+- A PostgreSQL advisory lock and a process lock stop duplicate passes.
+- Each source poll has a timeout, a retry cap and a circuit breaker.
+- The loop writes source health even when it fails.
+- No HTTP request waits for a provider. Page reads use stored rows only.
+- Cache the snapshot and serve it with its `as_of` until the next pass.
+- Data retention: news 90 days, anomalies 90 days, source health 30 days,
+  snapshots 30 days, event reactions kept. Settings control each value.
+
+## 13. Configuration
+
+Add to `app/config/__init__.py`:
+
+```text
+intelligence_enabled: bool = False
+intelligence_refresh_seconds: int = 300
+intelligence_news_retention_days: int = 90
+intelligence_anomaly_retention_days: int = 90
+intelligence_snapshot_retention_days: int = 30
+intelligence_source_timeout_seconds: float = 15.0
+intelligence_source_max_retries: int = 2
+intelligence_ai_enabled: bool = False
+intelligence_ai_daily_tokens: int = 20000
+intelligence_ai_min_confidence: float = 0.55
+intelligence_event_window_minutes_before: int = 60
+intelligence_event_window_minutes_after: int = 60
+intelligence_anomaly_cooldown_minutes: int = 30
+intelligence_calendar_provider: str = "manual"
+intelligence_news_sources: str = ""   # comma list of source codes
+```
+
+Secrets stay in env only: `INTELLIGENCE_CALENDAR_API_KEY` if a provider needs
+one. No key in the database or in a page.
+
+## 14. Phases
+
+### Phase 1 — Foundation
+
+- Contracts, source registry, health table, config, logging.
+- Migration `000054` with the global tables and tenant preferences.
+- RLS manifest entry.
+- Admin page block to list sources and health.
+- Tests: source registry, disabled-by-default, health write, migration up/down.
+
+### Phase 2 — Collection
+
+- RSS/Atom adapters, manual calendar import, dedupe, normalization.
+- News and event persistence with UTC timestamps and source URLs.
+- Source health and backoff.
+- Tests: feed parsing fixtures, dedupe, bad feed, timeout, retry cap.
+
+### Phase 3 — Intelligence
+
+- Deterministic classifier and currency impact score.
+- Currency strength from saved candles.
+- Anomaly detection.
+- Tests: known headlines, surprise sign, no zero for missing data, strength on
+  synthetic pairs, anomaly thresholds.
+
+### Phase 4 — Historical analysis
+
+- Event reaction table and computation.
+- Repro run with `as_of`.
+- Tests: no look-ahead, missing window skipped, overlap flagged.
+
+### Phase 5 — Integration
+
+- Aggregator and companion tools.
+- Optional signal context fields, off by default.
+- High-impact event notification through the existing notification service.
+- Tests: tool registry read-only, companion answer cites source, notification
+  opt-in and throttle.
+
+### Phase 6 — Dashboard and admin
+
+- Panels on the existing page, source health, filters.
+- Tests: page 200, no external script, missing data text, admin permission.
+
+### Phase 7 — Validation
+
+- Full suite, migration up/down, tenant isolation, provider outage.
+- Backtest comparison only if a strategy filter is enabled.
+- Documentation and licence review.
+
+## 15. Testing plan
+
+Unit:
+
+- Feed and API parsers with fixtures.
+- Event normalization, timezone conversion, dedupe hash.
+- Classifier and score factors.
+- Strength solver on synthetic pairs.
+- Anomaly detection on synthetic series.
+- Event-study windows and no look-ahead.
+
+Integration:
+
+- SQLite and PostgreSQL migrations.
+- RLS on `intelligence_user_preferences`.
+- Collector with a fake fetcher.
+- Aggregator with stale and missing blocks.
+- Companion tools with a fake service.
+- Admin permission checks.
+
+Trading safety:
+
+- Intelligence disabled: signal output is byte-identical to today.
+- Provider outage: risk checks and exits still run.
+- Conflicting intelligence: no automatic order, only a logged context.
+- Emergency halt: intelligence cannot bypass it.
+
+## 16. Acceptance mapping
+
+| Brief item | Plan section |
+|---|---|
+| Official sources | 4, phase 2 |
+| Calendar interface | 4, phase 2 |
+| Normalize and dedupe | 3, phase 2 |
+| Classify by currency | 5, phase 3 |
+| Explainable impact score | 5.2 |
+| Strength from MT5 data | 6 |
+| Anomalies without news | 7 |
+| Historical reactions | 8, phase 4 |
+| AI companion retrieval | 9, phase 5 |
+| Signal engine consumption | 10, phase 5 |
+| Dashboard | 11, phase 6 |
+| Admin source control | 11, phase 6 |
+| Tenant isolation | 3.2, 15 |
+| Trading continues in outage | 12, 15 |
+| Tests and docs | 15 |
+| No unauthorised redistribution | 4.2 |
+| No paid news subscription | 4, 13 |
+
+## 17. Open decisions
+
+1. Calendar provider: manual CSV first, or a licensed free tier first? Default:
+   manual CSV until a provider's commercial terms are reviewed.
+2. Whether the market intelligence page gets its own plan feature code, or
+   stays available on all plans. Default: available on all plans for public
+   data; only AI explanation uses the existing `ai.companion` gate.
+3. How long to keep raw news excerpts. Default: 90 days, metadata kept longer.
+4. Whether the first strength release uses H1 only or H1 and H4. Default: H1
+   and H4, because both are already collected.
+5. Whether event windows are tenant-configurable in phase 5 or global first.
+   Default: global settings first, tenant override later.
+
+## 18. Non-goals
+
+- No new frontend framework.
+- No second MT5 connection or trading engine.
+- No paid news vendor at launch.
+- No automatic trading change from intelligence without lifecycle evidence.
+- No full-text redistribution of copyrighted articles.
