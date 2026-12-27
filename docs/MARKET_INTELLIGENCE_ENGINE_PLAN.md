@@ -26,15 +26,15 @@ existing Beacon v4 code. Read with `ARCHITECTURE.md`, `SAAS_SECURITY.md`,
 | Need | Existing piece | Use in this plan |
 |---|---|---|
 | Web app and routing | FastAPI app in `app/main.py`, modular routers in `app/api/` | Add `app/api/intelligence.py` and page routes in `app/api/dashboard.py`. |
-| Pages and front end | Jinja templates, `app/static/js`, `app/static/css`, design tokens | Extend `pages/market_intelligence.html`; do not add a framework. |
+| Pages and front end | Jinja templates, `app/static/js`, `app/static/css`, design tokens | Extend `app/templates/pages/market_intelligence.html`; do not add a framework. |
 | ORM and migrations | SQLAlchemy models in `app/models/`, Alembic in `alembic/versions/` | New global tables plus a small tenant table. Head is `20261227_000053_ai_companion_voice`. |
 | Tenant isolation | `TenantScope`, `set_database_tenant`, `app/services/rls_manifest.py` | Tenant-owned tables go in the RLS manifest. Global data stays outside RLS, like `macro_snapshots`. |
-| MT5 market data | MT5 snapshots, candles and the worker boundary in `app/services/trading.py`, `app/domain/trading/snapshots.py` | Reuse saved candles and snapshots. Never open a second MT5 connection in the web process. |
+| MT5 market data | MT5 snapshots in `app/domain/trading/snapshots.py`; candle reads through `MT5Service.get_klines` in `app/services/mt5.py`; execution stays in the MT5 worker | Reuse the existing snapshot and candle read paths. Candles are fetched live; there is no candle table today. Never open a second MT5 connection in the web process. |
 | Macro data | `app/services/macro_data.py`, `macro_snapshots`, `macro_events` | Extend this pipeline; do not replace it. |
 | News calendar | `app/services/news_calendar.py`, `macro_events` | Replace the static list with a stored calendar behind a provider interface. Keep the stand-aside API. |
 | AI client and companion | `app/services/ai_client.py`, `app/services/ai_companion.py`, `ai.*` tables, tool registry, plans and quotas | Add read-only intelligence tools to `COMPANION_TOOLS`. |
-| Notifications | `TenantNotification`, `app/services/notifications.py`, `app/services/push.py`, `ai_proactive.py` | Reuse for high-impact event notices. Keep opt-in and throttling. |
-| Plan gates | `app/services/plans.py`, `TenantEntitlement`, `require_feature` | Add feature codes only when the page is gated. |
+| Notifications | `TenantNotification`, `app/services/notifications.py`, `app/services/push.py`, `app/services/ai_proactive.py` | Reuse for high-impact event notices. Keep opt-in and throttling. |
+| Plan gates | `app/services/plans.py`, `TenantEntitlement`, `require_feature` in `app/services/entitlements.py` | Add feature codes only when the page is gated. |
 | Admin area | `app/templates/pages/administration.html`, admin routers | Add source health and settings blocks. |
 | Background loops | `app/services/bot_runtime.py` (`_background_macro_refresh_loop`, billing loop, reconciliation loop) | Add `_background_intelligence_refresh_loop` with one advisory lock. |
 | Logging and errors | Structured `_log_event` calls and short error codes | Follow the same pattern. |
@@ -72,7 +72,7 @@ app/services/intelligence/
   calendar.py           # provider interface + adapters -> EconomicEvent rows
   classifier.py         # deterministic rules + optional AI fallback
   currency_impact.py    # transparent score and explanation
-  currency_strength.py  # relative strength from saved candles
+  currency_strength.py  # relative strength from MT5 candle reads
   anomalies.py          # volatility, momentum, volume, spread, correlation
   event_study.py        # historical reaction windows
   aggregator.py         # one MarketIntelligenceSnapshot per refresh
@@ -81,6 +81,9 @@ app/services/intelligence/
 ```
 
 HTTP routes:
+
+The existing `app/api/market_intelligence.py` holds the professional-analysis
+endpoints only. Add a separate data router so the two concerns stay apart:
 
 ```text
 app/api/intelligence.py
@@ -122,6 +125,10 @@ These hold public data. They are outside `RLS_TENANT_TABLES`, like
 | `historical_event_reactions` | `id`, `event_id`, `symbol`, `window_minutes`, `price_before`, `price_after`, `mfe`, `mae`, `volatility_before`, `volatility_after`, `computed_at` | Unique `(event_id, symbol, window_minutes)`. |
 | `market_intelligence_snapshots` | `id`, `as_of`, `regime`, `payload_json`, `confidence`, `stale`, `created_at` | One per refresh. The page and AI read the newest. |
 
+These tables are global because the data is public. They do not get a
+`tenant_id`. They stay outside `RLS_TENANT_TABLES`, the same rule that
+`macro_snapshots` and `macro_events` follow today.
+
 ### 3.2 Tenant tables (inside RLS)
 
 | Table | Key fields |
@@ -133,8 +140,9 @@ guard. No other tenant table is needed for phase 1.
 
 ### 3.3 Migration plan
 
-- `20261228_000054_market_intelligence_core`: global tables plus the tenant
-  preferences table, indexes, unique constraints and RLS policy.
+- `20261227_000054_market_intelligence_core`: global tables plus the tenant
+  preferences table, indexes, unique constraints and RLS policy. The current
+  head is `20261227_000053_ai_companion_voice`.
 - Later migrations add only what a phase needs. Do not create empty tables for
   phases that are not built.
 - Downgrade drops the tables in reverse order and leaves the RLS manifest
@@ -221,8 +229,12 @@ impact = importance_weight
 
 ## 6. Currency strength
 
-Input: saved MT5 candles for the tenant's pair set, read through the existing
-trading service. The web process does not open MT5.
+Input: MT5 candles from `MT5Service.get_klines` for a platform pair set (the
+eight majors and their crosses), not one tenant's saved pairs. Strength is
+global public data, so it must not change per tenant. Candles are not persisted
+today, so the refresh reads them live or the worker writes a small market-data
+cache first. The web process must not open a second broker session for
+execution.
 
 Method:
 
@@ -317,6 +329,10 @@ Intelligence is off by default. When on, each strategy config can choose:
 - `risk_modifier`
 - `eligibility_filter`
 
+The current `strategy_configs` table has no intelligence field. Phase 5 adds a
+nullable `intelligence_mode` column in a separate migration. Until then, the
+global switch is the only control.
+
 Rules:
 
 - The existing risk engine and emergency halt remain authoritative.
@@ -330,7 +346,7 @@ Rules:
 
 ## 11. Dashboard and admin
 
-Extend `pages/market_intelligence.html` with panels, not a new workspace:
+Extend `app/templates/pages/market_intelligence.html` with panels, not a new workspace:
 
 - Market overview: regime, volatility, freshness.
 - Currency strength grid: eight currencies, rank and change.
@@ -343,6 +359,9 @@ Extend `pages/market_intelligence.html` with panels, not a new workspace:
 
 Visual rules:
 
+- The page already loads `lightweight-charts` from unpkg for the price chart.
+  Phase 6 either vendors that file under `/static/` or the test allows this one
+  existing script. Do not add another external script.
 - Verified fact, analytical interpretation and unconfirmed observation get
   different labels, not only different colours.
 - Every card shows `as_of` and a stale marker.
@@ -391,7 +410,7 @@ one. No key in the database or in a page.
 ### Phase 1 — Foundation
 
 - Contracts, source registry, health table, config, logging.
-- Migration `000054` with the global tables and tenant preferences.
+- Migration `20261227_000054` with the global tables and tenant preferences.
 - RLS manifest entry.
 - Admin page block to list sources and health.
 - Tests: source registry, disabled-by-default, health write, migration up/down.
@@ -406,7 +425,7 @@ one. No key in the database or in a page.
 ### Phase 3 — Intelligence
 
 - Deterministic classifier and currency impact score.
-- Currency strength from saved candles.
+- Currency strength from MT5 candle reads.
 - Anomaly detection.
 - Tests: known headlines, surprise sign, no zero for missing data, strength on
   synthetic pairs, anomaly thresholds.
