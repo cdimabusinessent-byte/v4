@@ -1,19 +1,45 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.models import TenantCommand, TenantRuntimeState
+from app.models import TenantCommand, TenantEntitlement, TenantRuntimeState
 from app.services.tenancy import TenantScope, record_tenant_audit, set_database_tenant
 
 
 class TenantRuntimeService:
     ALLOWED_COMMANDS = {"RUN_CYCLE", "SET_AUTOMATION", "SET_PAIRS", "SET_VOLUME", "EMERGENCY_HALT"}
+    # Finished command receipts stay readable for one day, so the table cannot
+    # grow without bound. The newest rows are always kept so the scheduler
+    # activity lines (last run, last error) still have a source.
+    COMMAND_RETENTION_HOURS = 24
+    RECENT_COMMAND_KEEP = 10
+
+    def purge_stale_commands(self, db: Session, scope: TenantScope, now: datetime | None = None) -> int:
+        set_database_tenant(db, scope.tenant_id)
+        cutoff = (now or datetime.now(UTC)) - timedelta(hours=self.COMMAND_RETENTION_HOURS)
+        newest_ids = (
+            select(TenantCommand.id)
+            .where(TenantCommand.tenant_id == scope.tenant_id)
+            .order_by(TenantCommand.created_at.desc(), TenantCommand.id.desc())
+            .limit(self.RECENT_COMMAND_KEEP)
+        )
+        result = db.execute(
+            delete(TenantCommand).where(
+                TenantCommand.tenant_id == scope.tenant_id,
+                TenantCommand.status.in_(("COMPLETED", "FAILED")),
+                TenantCommand.created_at < cutoff,
+                TenantCommand.id.not_in(newest_ids),
+            )
+        )
+        if result.rowcount:
+            db.commit()
+        return int(result.rowcount or 0)
 
     def get_state(self, db: Session, scope: TenantScope) -> dict[str, Any]:
         set_database_tenant(db, scope.tenant_id)
@@ -71,6 +97,7 @@ class TenantRuntimeService:
         if command_type not in self.ALLOWED_COMMANDS:
             raise ValueError("Unsupported tenant runtime command.")
         key = (idempotency_key or str(uuid4())).strip()
+        self.purge_stale_commands(db, scope)
         existing = db.scalar(select(TenantCommand).where(TenantCommand.tenant_id == scope.tenant_id, TenantCommand.idempotency_key == key))
         if existing is not None:
             return self._command(existing)
@@ -102,6 +129,7 @@ class TenantRuntimeService:
         return self._command(command)
 
     def list_commands(self, db: Session, scope: TenantScope, limit: int = 100) -> list[dict[str, Any]]:
+        self.purge_stale_commands(db, scope)
         rows = db.scalars(select(TenantCommand).where(TenantCommand.tenant_id == scope.tenant_id).order_by(TenantCommand.created_at.desc(), TenantCommand.id.desc()).limit(min(max(limit, 1), 200))).all()
         return [self._command(row) for row in rows]
 
@@ -122,7 +150,7 @@ class TenantRuntimeService:
             if state.emergency_halt_enabled and command.command_type != "EMERGENCY_HALT":
                 raise PermissionError("Tenant emergency halt blocks execution commands until it is released.")
             if command.command_type == "RUN_CYCLE":
-                result = await trading_service.run_cycle(db, request_id=f"tenant-command-{command.id}", scope=scope)
+                result = await self.run_cycle_command(db, scope, state, trading_service, command.id)
             else:
                 if command.command_type == "SET_AUTOMATION":
                     state.auto_trading_enabled = bool(payload.get("enabled", False))
@@ -156,6 +184,63 @@ class TenantRuntimeService:
         db.commit()
         db.refresh(command)
         return self._command(command)
+
+    def live_cycle_symbols(self, db: Session, scope: TenantScope, state: TenantRuntimeState) -> list[str]:
+        """The saved pairs a live plan must trade in one command.
+
+        A live account holds a book of pairs, not one pair. A paper account has
+        no broker risk, so it keeps the single-cycle behaviour and this method
+        returns an empty list for it. A tenant with no entitlement row predates
+        plans (the local desktop tenant) and is treated as not live.
+        """
+        entitlement = db.get(TenantEntitlement, scope.tenant_id)
+        if entitlement is None or not entitlement.live_execution_allowed:
+            return []
+        try:
+            saved = json.loads(state.selected_symbols_json or "[]")
+        except ValueError:
+            return []
+        symbols: list[str] = []
+        for item in saved:
+            value = str(item).strip()
+            if value and value not in symbols:
+                symbols.append(value)
+        return symbols
+
+    async def run_cycle_command(
+        self,
+        db: Session,
+        scope: TenantScope,
+        state: TenantRuntimeState,
+        trading_service: Any,
+        command_id: int,
+    ) -> dict[str, Any]:
+        """Run one cycle per saved pair for a live plan, else one cycle.
+
+        Each pair keeps its own request id and its own symbol lock, the same
+        rule the automation loop uses, so two pairs cannot share an execution
+        request.
+        """
+        request_id = f"tenant-command-{command_id}"
+        symbols = self.live_cycle_symbols(db, scope, state)
+        if not symbols:
+            return await trading_service.run_cycle(db, request_id=request_id, scope=scope)
+        if len(symbols) == 1:
+            return await trading_service.run_cycle_for_symbol(
+                db, symbols[0], request_id=request_id, scope=scope
+            )
+        results: list[dict[str, Any]] = []
+        errors: dict[str, str] = {}
+        for symbol in symbols:
+            try:
+                results.append(
+                    await trading_service.run_cycle_for_symbol(
+                        db, symbol, request_id=f"{request_id}:{symbol}", scope=scope
+                    )
+                )
+            except Exception as exc:
+                errors[symbol] = str(exc)
+        return {"mode": "multi-symbol", "symbols": symbols, "results": results, "errors": errors}
 
     def get_favorite_symbols(self, db: Session, scope: TenantScope) -> list[str]:
         self.get_state(db, scope)

@@ -28,7 +28,7 @@
       <div class="terminal-stat"><span>Freshness</span><b>{% if system_health.freshness_seconds %}{{ system_health.freshness_seconds|fmt_duration }} ago{% elif system_health.last_cycle %}Just now{% else %}No cycle{% endif %}</b></div>
     </div>
     <div class="terminal-actions">
-      <button class="btn btn--primary btn--sm" id="run-now" data-action="run-cycle" data-result="#run-result">Run Strategy Now</button>
+      <button class="btn btn--primary btn--sm" id="run-now" data-action="run-cycle" data-result="#run-result" title="Runs one cycle for each saved pair when your plan includes live execution. Paper plans run the profile's main pair.">Run Strategy Now</button>
       <button class="btn btn--sm" data-action="auto-trading" data-enabled="true" data-result="#run-result">Start automation</button>
       <button class="btn btn--ghost btn--sm" data-action="auto-trading" data-enabled="false" data-result="#run-result">Stop</button>
       <a class="btn btn--ghost btn--sm" href="/ui/positions-execution">Open execution</a>
@@ -45,6 +45,7 @@
   {% endif %}
 
   <section class="workspace workspace--terminal" data-mobile-title="Workspace">
+    <div class="workspace-col workspace-col--watchlist">
     <aside class="panel watchlist" aria-label="Watchlist">
       <header class="panel-header"><div><h2 class="panel-title">Watchlist</h2><div class="panel-subtitle">{{ dashboard_mt5_symbols|length }} pairs</div></div></header>
       <div class="watchlist-search"><input class="input" type="search" data-watchlist-filter placeholder="Filter pairs" aria-label="Filter watchlist"></div>
@@ -62,6 +63,16 @@
         {% endfor %}
       </div>
     </aside>
+
+    <article class="panel" aria-label="Emergency entry control">
+      <header class="panel-header"><div><h2 class="panel-title">Emergency entry control</h2></div></header>
+      <div class="panel-body stack">
+        <div class="field"><label for="emergency-reason">Reason (required)</label><textarea class="textarea" id="emergency-reason" placeholder="Write what you saw"></textarea></div>
+        <div class="button-row"><button class="btn btn--danger" data-action="emergency-halt" data-enabled="true" data-result="#emergency-result">Activate entry halt</button><button class="btn" data-action="emergency-halt" data-enabled="false" data-result="#emergency-result">Release halt</button></div>
+        <div class="result-panel" id="emergency-result" role="status"></div>
+      </div>
+    </article>
+    </div>
 
     <div class="workspace-main">
       <article class="panel market-panel">
@@ -113,6 +124,7 @@
       </article>
     </div>
 
+    <div class="workspace-col workspace-col--ticket">
     <aside class="panel order-ticket" aria-label="Trade plan">
       <header class="panel-header"><div><h2 class="panel-title">Trade plan</h2><div class="panel-subtitle">Read-only plan for this account.</div></div></header>
       <div class="panel-body">
@@ -135,6 +147,8 @@
         </div>
       </div>
     </aside>
+    <article class="panel" aria-label="MT5 profile"><header class="panel-header"><div><h2 class="panel-title">MT5 profile</h2></div></header><div class="panel-body"><strong>Primary broker symbol:</strong> <span class="mono">{{ dashboard_mt5_primary_symbol }}</span> · <a href="/ui/administration">Open profile administration</a></div></article>
+    </div>
   </section>
 
   <section class="panel panel--dock dock" data-dock data-mobile-title="Activity" aria-label="Positions, orders and attention">
@@ -164,24 +178,15 @@
           <div><span class="muted">Last error</span><div class="danger-text" id="last-error" data-last-error data-recheck="last-error">{{ bot_state.last_error or 'None' }}</div></div>
         </div>
       </article>
-      <article class="panel" data-panel="command-receipts">
-        <header class="panel-header"><div><h2 class="panel-title">Recent commands</h2></div></header>
-        <div class="panel-body"><ul class="attention-list" data-command-receipts><li class="muted">Loading the command list…</li></ul></div>
-      </article>
     </div>
     <div class="stack">
-      <article class="panel">
-        <header class="panel-header"><div><h2 class="panel-title">Emergency entry control</h2></div></header>
-        <div class="panel-body stack">
-          <div class="field"><label for="emergency-reason">Reason (required)</label><textarea class="textarea" id="emergency-reason" placeholder="Write what you saw"></textarea></div>
-          <div class="button-row"><button class="btn btn--danger" data-action="emergency-halt" data-enabled="true" data-result="#emergency-result">Activate entry halt</button><button class="btn" data-action="emergency-halt" data-enabled="false" data-result="#emergency-result">Release halt</button></div>
-          <div class="result-panel" id="emergency-result" role="status"></div>
-        </div>
+      <article class="panel" data-panel="command-receipts">
+        <header class="panel-header"><div><h2 class="panel-title">Recent commands</h2><div class="panel-subtitle">Finished commands are removed after 24 hours.</div></div></header>
+        <div class="panel-body"><ul class="attention-list" data-command-receipts><li class="muted">Loading the command list…</li></ul></div>
       </article>
       {% if current_principal.role == 'PLATFORM_ADMIN' and settings.saas_platform_admin_enabled %}
       <article class="panel"><header class="panel-header"><div><h2 class="panel-title">London / New York overlap</h2></div></header><div class="panel-body stack"><div><span class="muted">Status</span><div class="mono" data-overlap-status>{{ 'Enabled' if bot_state.pro_analysis_overlap_enabled else 'Disabled' }}</div></div><div class="button-row"><button class="btn" data-action="save-overlap" data-disabled="{{ 'false' if bot_state.pro_analysis_overlap_enabled else 'true' }}" data-result="#overlap-result">{{ 'Disable overlap' if bot_state.pro_analysis_overlap_enabled else 'Enable overlap' }}</button></div><div class="result-panel" id="overlap-result" role="status"></div></div></article>
       {% endif %}
-      <article class="panel"><header class="panel-header"><div><h2 class="panel-title">MT5 profile</h2></div></header><div class="panel-body"><strong>Primary broker symbol:</strong> <span class="mono">{{ dashboard_mt5_primary_symbol }}</span> · <a href="/ui/administration">Open profile administration</a></div></article>
     </div>
   </section>
 
