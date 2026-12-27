@@ -219,6 +219,9 @@ class Settings(BaseSettings):
     mt5_operation_timeout_seconds: float = 12.0
     mt5_operation_max_retries: int = 2
     mt5_operation_retry_backoff_seconds: float = 1.0
+    # How long a read waits for the shared MT5 session. 0 means auto:
+    # twice the operation timeout, between 1 and 30 seconds.
+    mt5_session_lock_timeout_seconds: float = 0.0
 
     mt5_login: int = 0
     mt5_password: str = ""

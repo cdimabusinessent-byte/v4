@@ -1,13 +1,17 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import threading
+import time
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
 from app.config import Settings
 from app.services.binance import SymbolRules
+
+logger = logging.getLogger("beacon.mt5")
 
 try:
     import MetaTrader5 as mt5
@@ -20,6 +24,37 @@ except ImportError:  # pragma: no cover
 # a read is running can break that read. The chart endpoint, the intelligence
 # pass and any other reader in the web process share this lock.
 _MT5_OPERATION_LOCK = threading.Lock()
+
+# A session held longer than this is reported as stuck. A hung terminal keeps
+# its thread, so later reads fail fast with Mt5SessionBusyError instead of
+# waiting for ever. Only a process restart clears a truly hung call.
+MT5_SESSION_STUCK_SECONDS = 60.0
+
+_session_started_at: float | None = None
+_session_thread: str | None = None
+
+
+class Mt5SessionBusyError(RuntimeError):
+    """Another MT5 call in this process held the session too long."""
+
+
+def mt5_session_state() -> dict[str, Any]:
+    """Describe the shared MT5 session for logs and health checks."""
+    started = _session_started_at
+    age = None if started is None else round(time.monotonic() - started, 3)
+    return {
+        "busy": _MT5_OPERATION_LOCK.locked(),
+        "age_seconds": age,
+        "thread": _session_thread,
+        "stuck": bool(age is not None and age > MT5_SESSION_STUCK_SECONDS),
+    }
+
+
+def reset_mt5_session_state() -> None:
+    """Clear the session marker. Used by tests and by a recovery path."""
+    global _session_started_at, _session_thread
+    _session_started_at = None
+    _session_thread = None
 
 MT5_TIMEFRAME_MAP = {
     "1m": "TIMEFRAME_M1",
@@ -73,13 +108,51 @@ class Mt5TradingClient:
     def _shutdown(self, mt5_lib: Any) -> None:
         mt5_lib.shutdown()
 
+    @property
+    def session_lock_timeout_seconds(self) -> float:
+        """How long a read waits for the shared session before it fails.
+
+        Zero or less means auto: half the operation timeout, between 0.5 and
+        30 seconds. The wait therefore ends before the caller's own timeout,
+        so the caller sees a clear busy error and not a vague timeout. A hung
+        terminal costs one bounded wait, not a permanent block of every later
+        read.
+        """
+        configured = float(getattr(self.settings, "mt5_session_lock_timeout_seconds", 0.0) or 0.0)
+        if configured > 0:
+            return configured
+        return min(30.0, max(0.5, 0.5 * self.operation_timeout_seconds))
+
     def _execute_with_connection(self, operation: Any) -> Any:
-        with _MT5_OPERATION_LOCK:
+        global _session_started_at, _session_thread
+        wait_seconds = self.session_lock_timeout_seconds
+        if not _MT5_OPERATION_LOCK.acquire(timeout=wait_seconds):
+            state = mt5_session_state()
+            held = state["age_seconds"]
+            detail = f"held {held:.1f}s" if held is not None else "held for an unknown time"
+            logger.warning(
+                "mt5_session_busy wait_seconds=%.1f held_seconds=%s thread=%s stuck=%s",
+                wait_seconds,
+                held,
+                state["thread"],
+                state["stuck"],
+            )
+            raise Mt5SessionBusyError(
+                f"MT5 session busy for more than {wait_seconds:.1f}s ({detail}). "
+                "The previous MT5 call is stuck; restart the web process if it does not clear."
+            )
+        _session_started_at = time.monotonic()
+        _session_thread = threading.current_thread().name
+        try:
             mt5_lib = self._connect()
             try:
                 return operation(mt5_lib)
             finally:
                 self._shutdown(mt5_lib)
+        finally:
+            _session_started_at = None
+            _session_thread = None
+            _MT5_OPERATION_LOCK.release()
 
     async def _run_operation(self, label: str, operation: Any) -> Any:
         attempts = self.operation_max_retries + 1
@@ -99,6 +172,10 @@ class Mt5TradingClient:
                     ) from exc
                 if backoff > 0:
                     await asyncio.sleep(backoff * attempt)
+            except Mt5SessionBusyError:
+                # A stuck session is not retried: every retry would just wait
+                # the same bounded time again.
+                raise
             except RuntimeError as exc:
                 if attempt >= attempts or not self._is_transient_mt5_error(exc):
                     raise

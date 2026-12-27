@@ -405,6 +405,14 @@ Visual rules:
   never open two sessions at the same time. An operator can turn it off with
   `intelligence_analysis_allow_mt5=false`; the pass then reads the cache only
   and reports `live_read: mt5_read_disabled`.
+- The shared MT5 session lock has a bounded wait. A waiting read takes the
+  lock for `mt5_session_lock_timeout_seconds`, or half the operation timeout
+  when that value is 0, between 0.5 and 30 s. After that it raises
+  `Mt5SessionBusyError` and logs `mt5_session_busy`, so one hung terminal read
+  cannot block market data for ever. `mt5_session_state()` reports `busy`,
+  `age_seconds`, `thread` and `stuck` (held longer than 60 s). A truly hung
+  MT5 call keeps its thread, so a process restart is the only recovery that
+  clears it; every reader fails fast until then.
 - A slow provider cannot stall the pass. Each pair read has
   `intelligence_analysis_pair_timeout_seconds`, and the whole read has
   `intelligence_analysis_budget_seconds`. A pair that times out is reported
