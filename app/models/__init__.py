@@ -17,7 +17,13 @@ from .notifications import TenantNotification
 from .operations import OperationalEvent, DeploymentEvidence, AlertDelivery, RestoreDrillRecord, SecretRotationRecord
 from .push import PushNotification, PushNotificationDelivery, PushSubscription
 from .macro import MacroSnapshot
-from .intelligence import IntelligenceSource, IntelligenceSourceHealth, IntelligenceUserPreference
+from .intelligence import (
+    EconomicEvent,
+    IntelligenceSource,
+    IntelligenceSourceHealth,
+    IntelligenceUserPreference,
+    MarketNews,
+)
 from .ai_credentials import AiCredential
 from .ai_companion import (
     AiConversation,
@@ -98,6 +104,8 @@ __all__ = [
     "IntelligenceSource",
     "IntelligenceSourceHealth",
     "IntelligenceUserPreference",
+    "MarketNews",
+    "EconomicEvent",
     "AiCredential",
     # AI Companion
     "AiConversation",

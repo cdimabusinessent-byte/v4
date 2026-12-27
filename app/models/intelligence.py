@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .tenancy import Base
@@ -63,6 +63,71 @@ class IntelligenceSourceHealth(Base):
     next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class MarketNews(Base):
+    """One stored news or announcement item.
+
+    Global table. ``dedupe_hash`` is unique per source, so a repeated feed item
+    is skipped. The full article is never stored; only metadata and a short
+    summary are kept.
+    """
+
+    __tablename__ = "market_news"
+    __table_args__ = (
+        UniqueConstraint("source_id", "dedupe_hash", name="uq_market_news_source_hash"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("intelligence_sources.id"), index=True)
+    external_id: Mapped[str] = mapped_column(String(200), default="")
+    url: Mapped[str] = mapped_column(String(1000), default="")
+    title: Mapped[str] = mapped_column(String(500))
+    summary: Mapped[str] = mapped_column(Text, default="")
+    published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    collected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True)
+    currencies_json: Mapped[str] = mapped_column(Text, default="[]")
+    category: Mapped[str] = mapped_column(String(40), default="", index=True)
+    sentiment: Mapped[str] = mapped_column(String(20), default="neutral")
+    importance: Mapped[str] = mapped_column(String(20), default="medium", index=True)
+    confidence: Mapped[float] = mapped_column(Float, default=0.0)
+    facts_json: Mapped[str] = mapped_column(Text, default="{}")
+    dedupe_hash: Mapped[str] = mapped_column(String(64), index=True)
+
+
+class EconomicEvent(Base):
+    """One economic calendar event.
+
+    Global table. ``(provider, external_id)`` is the dedupe key.
+    """
+
+    __tablename__ = "economic_events"
+    __table_args__ = (
+        UniqueConstraint("provider", "external_id", name="uq_economic_events_provider_external"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    provider: Mapped[str] = mapped_column(String(40), default="manual", index=True)
+    external_id: Mapped[str] = mapped_column(String(200))
+    title: Mapped[str] = mapped_column(String(500))
+    currency: Mapped[str] = mapped_column(String(8), default="", index=True)
+    country: Mapped[str] = mapped_column(String(80), default="")
+    category: Mapped[str] = mapped_column(String(40), default="", index=True)
+    importance: Mapped[str] = mapped_column(String(20), default="medium", index=True)
+    scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    actual: Mapped[float | None] = mapped_column(Float, nullable=True)
+    forecast: Mapped[float | None] = mapped_column(Float, nullable=True)
+    previous: Mapped[float | None] = mapped_column(Float, nullable=True)
+    revised_previous: Mapped[float | None] = mapped_column(Float, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="upcoming", index=True)
+    source_url: Mapped[str] = mapped_column(String(1000), default="")
+    collected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
+        index=True,
+    )
+
+
 class IntelligenceUserPreference(Base):
     """Per-user saved view and notice settings.
 
@@ -91,7 +156,9 @@ class IntelligenceUserPreference(Base):
 
 
 __all__ = [
+    "EconomicEvent",
     "IntelligenceSource",
     "IntelligenceSourceHealth",
     "IntelligenceUserPreference",
+    "MarketNews",
 ]

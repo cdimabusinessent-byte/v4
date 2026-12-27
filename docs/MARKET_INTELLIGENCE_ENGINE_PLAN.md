@@ -1,8 +1,9 @@
 # Beacon Market Intelligence Engine — implementation plan
 
-Status: Phase 1 built, 2026-12-27. Config, contracts, source registry, source
-health, migration `20261227_000054` and Phase 1 tests are in place. The rest of
-the engine is not built. This document turns the
+Status: Phase 1 and Phase 2 built, 2026-12-27. Config, contracts, source
+registry, source health, RSS/Atom collection, manual calendar import,
+deduplication, migrations `000054`/`000055` and their tests are in place. The
+rest of the engine is not built. This document turns the
 product brief "Beacon — Market Intelligence Engine" into a phased plan for the
 existing Beacon v4 code. Read with `ARCHITECTURE.md`, `SAAS_SECURITY.md`,
 `SAAS_MEMBERSHIP_PLAN.md` and `docs/AI_COMPANION_PLAN.md`.
@@ -29,7 +30,7 @@ existing Beacon v4 code. Read with `ARCHITECTURE.md`, `SAAS_SECURITY.md`,
 |---|---|---|
 | Web app and routing | FastAPI app in `app/main.py`, modular routers in `app/api/` | Add `app/api/intelligence.py` and page routes in `app/api/dashboard.py`. |
 | Pages and front end | Jinja templates, `app/static/js`, `app/static/css`, design tokens | Extend `app/templates/pages/market_intelligence.html`; do not add a framework. |
-| ORM and migrations | SQLAlchemy models in `app/models/`, Alembic in `alembic/versions/` | New global tables plus a small tenant table. Head is now `20261227_000054_market_intelligence_core`. |
+| ORM and migrations | SQLAlchemy models in `app/models/`, Alembic in `alembic/versions/` | New global tables plus a small tenant table. Head is now `20261227_000055_market_intelligence_collection`. |
 | Tenant isolation | `TenantScope`, `set_database_tenant`, `app/services/rls_manifest.py` | Tenant-owned tables go in the RLS manifest. Global data stays outside RLS, like `macro_snapshots`. |
 | MT5 market data | MT5 snapshots in `app/domain/trading/snapshots.py`; candle reads through `MT5Service.get_klines` in `app/services/mt5.py`; execution stays in the MT5 worker | Reuse the existing snapshot and candle read paths. Candles are fetched live; there is no candle table today. Never open a second MT5 connection in the web process. |
 | Macro data | `app/services/macro_data.py`, `macro_snapshots`, `macro_events` | Extend this pipeline; do not replace it. |
@@ -422,12 +423,22 @@ one. No key in the database or in a page.
   `tests/test_market_intelligence_phase_1.py` (8 tests). The admin page block
   is deferred to Phase 6; Phase 1 exposes `source_status()` for it.
 
-### Phase 2 — Collection
+### Phase 2 — Collection (built 2026-12-27)
 
 - RSS/Atom adapters, manual calendar import, dedupe, normalization.
 - News and event persistence with UTC timestamps and source URLs.
 - Source health and backoff.
 - Tests: feed parsing fixtures, dedupe, bad feed, timeout, retry cap.
+- Built in `app/services/intelligence/feeds.py` (RSS/Atom parser),
+  `app/services/intelligence/news.py` (collector, dedupe, health),
+  `app/services/intelligence/calendar.py` (CSV import),
+  `app/models/intelligence.py` (news and event tables),
+  `alembic/versions/20261227_000055_market_intelligence_collection.py` and
+  `tests/test_market_intelligence_phase_2.py` (11 tests).
+- The collector never raises a provider error to the caller. A failed fetch,
+  bad status or bad XML writes a health row and returns an error code.
+- A repeated feed item is skipped by `(source_id, dedupe_hash)`. A calendar row
+  is upserted by `(provider, external_id)`.
 
 ### Phase 3 — Intelligence
 
