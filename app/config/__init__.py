@@ -342,7 +342,9 @@ class Settings(BaseSettings):
     # Voice is off by default. Models, voices and limits are configurable; the
     # provider key stays on the server and never reaches the browser.
     ai_companion_voice_enabled: bool = False
+    ai_companion_voice_provider: str = "openai"
     ai_companion_voice_api_url: str = ""
+    ai_companion_voice_api_key: str = ""
     ai_companion_voice_stt_model: str = ""
     ai_companion_voice_tts_model: str = ""
     ai_companion_voice_timeout_seconds: float = 30.0

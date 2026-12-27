@@ -1,11 +1,18 @@
-"""OpenAI Audio API client for the Beacon AI companion (Phase G).
+"""Voice client for the Beacon AI companion (Phase G).
 
 Speech-to-text and text-to-speech run on the Beacon server. The provider key
 stays in server settings and never reaches the browser. Errors carry a short
 safe message only; no key, prompt or audio bytes are logged or returned.
+
+Two providers are supported:
+
+* ``openai`` (default): OpenAI Audio API endpoints.
+* ``deepgram``: Deepgram STT/TTS endpoints.
 """
 
 from __future__ import annotations
+
+import urllib.parse
 
 import httpx
 
@@ -26,8 +33,17 @@ class VoiceClient:
         self._transport = transport
 
     @property
+    def provider(self) -> str:
+        return str(getattr(self.settings, "ai_companion_voice_provider", "openai") or "openai").strip().lower()
+
+    @property
     def api_key(self) -> str:
-        return str(self.settings.ai_companion_api_key or "").strip()
+        key = str(getattr(self.settings, "ai_companion_voice_api_key", "") or "").strip()
+        if key:
+            return key
+        if self.provider == "openai":
+            return str(self.settings.ai_companion_api_key or "").strip()
+        return ""
 
     def base_url(self) -> str:
         """Provider API base. Use the explicit voice URL, else derive it from
@@ -35,6 +51,8 @@ class VoiceClient:
         explicit = str(getattr(self.settings, "ai_companion_voice_api_url", "") or "").strip().rstrip("/")
         if explicit:
             return explicit
+        if self.provider == "deepgram":
+            return "https://api.deepgram.com"
         chat = str(self.settings.ai_companion_api_url or "").strip().rstrip("/")
         for suffix in ("/chat/completions", "/responses"):
             if chat.endswith(suffix):
@@ -62,6 +80,19 @@ class VoiceClient:
             raise VoiceError("Voice provider URL is not valid.") from exc
         return base + path
 
+    def _deepgram_url(self, path: str, params: dict[str, str]) -> str:
+        base = self.base_url()
+        if not base:
+            raise VoiceError("Voice is not configured.")
+        try:
+            validate_ai_url(base, resolve=self._transport is None)
+        except AIUrlError as exc:
+            raise VoiceError("Voice provider URL is not valid.") from exc
+        query = urllib.parse.urlencode({key: value for key, value in params.items() if str(value).strip()})
+        if query:
+            return base + path + "?" + query
+        return base + path
+
     def _client(self) -> httpx.AsyncClient:
         timeout = float(getattr(self.settings, "ai_companion_voice_timeout_seconds", 30.0) or 30.0)
         kwargs: dict[str, object] = {
@@ -83,6 +114,17 @@ class VoiceClient:
         """Send one recorded clip to the provider and return its text."""
         if not self.is_configured():
             raise VoiceError("Voice is not configured.")
+        if self.provider == "deepgram":
+            return await self._transcribe_deepgram(audio, content_type=content_type)
+        return await self._transcribe_openai(audio, filename=filename, content_type=content_type)
+
+    async def _transcribe_openai(
+        self,
+        audio: bytes,
+        *,
+        filename: str,
+        content_type: str,
+    ) -> str:
         url = self._endpoint("/audio/transcriptions")
         headers = {
             "Authorization": f"Bearer {self.api_key}",
@@ -104,10 +146,43 @@ class VoiceClient:
             raise VoiceError(NO_SPEECH_MESSAGE)
         return text
 
+    async def _transcribe_deepgram(self, audio: bytes, *, content_type: str) -> str:
+        url = self._deepgram_url("/v1/listen", {"model": self.stt_model})
+        headers = {
+            "Authorization": f"Token {self.api_key}",
+            "Content-Type": content_type or "application/octet-stream",
+            "Accept": "application/json",
+        }
+        try:
+            async with self._client() as client:
+                response = await client.post(url, headers=headers, content=audio)
+            response.raise_for_status()
+            payload = response.json()
+        except VoiceError:
+            raise
+        except Exception as exc:
+            raise VoiceError(VOICE_ERROR_MESSAGE) from exc
+        transcript = ""
+        if isinstance(payload, dict):
+            try:
+                transcript = str(
+                    payload["results"]["channels"][0]["alternatives"][0].get("transcript") or ""
+                ).strip()
+            except (KeyError, IndexError, TypeError, AttributeError):
+                transcript = ""
+        if not transcript:
+            raise VoiceError(NO_SPEECH_MESSAGE)
+        return transcript
+
     async def speak(self, text: str, *, voice: str, speed: float) -> tuple[bytes, str]:
-        """Convert text to MP3 audio through the provider."""
+        """Convert text to audio through the provider."""
         if not self.is_configured():
             raise VoiceError("Voice is not configured.")
+        if self.provider == "deepgram":
+            return await self._speak_deepgram(text, speed=speed)
+        return await self._speak_openai(text, voice=voice, speed=speed)
+
+    async def _speak_openai(self, text: str, *, voice: str, speed: float) -> tuple[bytes, str]:
         url = self._endpoint("/audio/speech")
         headers = {
             "Authorization": f"Bearer {self.api_key}",
@@ -134,3 +209,46 @@ class VoiceClient:
             raise VoiceError(VOICE_ERROR_MESSAGE)
         content_type = str(response.headers.get("content-type") or "audio/mpeg").split(";")[0].strip() or "audio/mpeg"
         return audio, content_type
+
+    async def _speak_deepgram(self, text: str, *, speed: float) -> tuple[bytes, str]:
+        params = {"model": self.tts_model}
+        try:
+            params["speed"] = str(float(speed))
+        except (TypeError, ValueError):
+            pass
+        url = self._deepgram_url("/v1/speak", params)
+        headers = {
+            "Authorization": f"Token {self.api_key}",
+            "Content-Type": "application/json",
+            "Accept": "audio/mpeg",
+        }
+        payload = {"text": text}
+        try:
+            async with self._client() as client:
+                response = await client.post(url, headers=headers, json=payload)
+            response.raise_for_status()
+            audio = response.content
+        except VoiceError:
+            raise
+        except Exception as exc:
+            raise VoiceError(VOICE_ERROR_MESSAGE) from exc
+        if not audio:
+            raise VoiceError(VOICE_ERROR_MESSAGE)
+        content_type = str(response.headers.get("content-type") or "audio/mpeg").split(";")[0].strip() or "audio/mpeg"
+        return audio, content_type
+
+
+class OpenAIVoiceClient(VoiceClient):
+    """Voice client pinned to the OpenAI Audio API."""
+
+    @property
+    def provider(self) -> str:  # type: ignore[override]
+        return "openai"
+
+
+class DeepgramVoiceClient(VoiceClient):
+    """Voice client pinned to the Deepgram STT/TTS API."""
+
+    @property
+    def provider(self) -> str:  # type: ignore[override]
+        return "deepgram"
