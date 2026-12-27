@@ -383,6 +383,19 @@ Visual rules:
 - The loop writes source health even when it fails.
 - No HTTP request waits for a provider. Page reads use stored rows only.
 - Cache the snapshot and serve it with its `as_of` until the next pass.
+- The analysis part of a pass never reads MT5 candles in the web process.
+  `Mt5TradingClient.get_klines` calls `initialize` and `shutdown` on every
+  read, so 28 pairs would open 28 sessions and can drop the worker's terminal
+  connection. `analysis_block_reason` refuses the analysis when the
+  market-data provider is `mt5`, or when `mt5` is anywhere in the auto
+  priority list, and the reason is reported as
+  `mt5_read_not_allowed_in_web`. A worker-written candle cache can lift this
+  guard later.
+- A slow provider cannot stall the pass. Each pair read has
+  `intelligence_analysis_pair_timeout_seconds`, and the whole read has
+  `intelligence_analysis_budget_seconds`. A pair that times out is reported
+  in `timed_out_pairs`. Pairs left when the budget runs out are reported in
+  `skipped_pairs`, and `budget_exceeded` is true.
 - Data retention: news 90 days, anomalies 90 days, source health 30 days,
   snapshots 30 days, event reactions kept. Settings control each value.
 
@@ -405,6 +418,10 @@ intelligence_event_window_minutes_before: int = 60
 intelligence_event_window_minutes_after: int = 60
 intelligence_anomaly_cooldown_minutes: int = 30
 intelligence_calendar_provider: str = "manual"
+intelligence_analysis_enabled: bool = True
+intelligence_analysis_pair_timeout_seconds: float = 4.0
+intelligence_analysis_budget_seconds: float = 45.0
+intelligence_analysis_max_pairs: int = 28
 intelligence_news_sources: str = ""   # comma list of source codes
 ```
 
@@ -482,7 +499,8 @@ one. No key in the database or in a page.
   `compute_reactions`, `usable_candles`, `overlapping_event_times`,
   `save_reactions`, `run_event_study`), `app/models/intelligence.py`
   (`historical_event_reactions`), `alembic/versions/20261227_000057_market_intelligence_event_study.py`
-  and `tests/test_market_intelligence_phase_4.py` (11 tests).
+  and `tests/test_market_intelligence_phase_4.py` (17 tests, including the
+  MT5 read guard and the read timeout and budget).
 - No look-ahead: a candle after `as_of` is never read. A window is computed
   only when the candles reach its end and `as_of` is at or after it. A thin
   baseline leaves `volatility_before` as `None`.

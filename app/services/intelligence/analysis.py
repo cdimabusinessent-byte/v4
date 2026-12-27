@@ -10,8 +10,10 @@ reader. A read error is missing data and is reported, never filled with zero.
 
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import UTC, datetime
+from time import monotonic
 from typing import Any
 
 from sqlalchemy import select
@@ -32,6 +34,32 @@ from .currency_strength import (
 ANALYSIS_TIMEFRAME = "H1"
 ANALYSIS_INTERVAL = "1h"
 ANALYSIS_CANDLE_LIMIT = 100
+
+# Limits so a slow or dead provider cannot block the refresh pass.
+DEFAULT_PAIR_TIMEOUT_SECONDS = 4.0
+DEFAULT_BUDGET_SECONDS = 45.0
+
+
+def analysis_block_reason(settings: Any) -> str | None:
+    """Why the analysis must not read candles, or ``None`` when it may.
+
+    The web process must never open an MT5 session. The MT5 candle client
+    calls ``initialize`` and ``shutdown`` on every read, so one pass would
+    open 28 sessions and can drop the worker's terminal connection. When MT5
+    is the market-data provider, or is anywhere in the auto priority list,
+    the analysis is skipped. A worker-written candle cache can lift this
+    guard later.
+    """
+    if not bool(getattr(settings, "intelligence_analysis_enabled", True)):
+        return "analysis_disabled"
+    provider = str(getattr(settings, "effective_market_data_provider", "auto") or "auto").lower()
+    if provider == "mt5":
+        return "mt5_read_not_allowed_in_web"
+    if provider == "auto":
+        priority = getattr(settings, "auto_market_data_priority", ()) or ()
+        if any(str(item).lower() == "mt5" for item in priority):
+            return "mt5_read_not_allowed_in_web"
+    return None
 
 
 def _parse_stamp(value: Any) -> datetime | None:
@@ -145,19 +173,39 @@ async def collect_analysis(
 ) -> dict[str, Any]:
     """Read candles once, save the strength snapshot and the anomalies.
 
-    One bad pair never stops the pass. The returned summary says what was
-    saved and which pairs failed.
+    One bad pair never stops the pass. Each read has a timeout and the whole
+    read has a time budget, so a slow provider cannot stall the loop. The
+    returned summary says what was saved and which pairs failed, timed out or
+    were skipped.
     """
     stamp = now or datetime.now(UTC)
-    pair_symbols = tuple(symbols or DEFAULT_STRENGTH_SYMBOLS)
+    all_symbols = tuple(symbols or DEFAULT_STRENGTH_SYMBOLS)
+    max_pairs = max(1, int(getattr(settings, "intelligence_analysis_max_pairs", len(all_symbols)) or len(all_symbols)))
+    pair_symbols = all_symbols[:max_pairs]
+    pair_timeout = max(0.1, float(getattr(settings, "intelligence_analysis_pair_timeout_seconds", DEFAULT_PAIR_TIMEOUT_SECONDS) or DEFAULT_PAIR_TIMEOUT_SECONDS))
+    budget = max(0.1, float(getattr(settings, "intelligence_analysis_budget_seconds", DEFAULT_BUDGET_SECONDS) or DEFAULT_BUDGET_SECONDS))
     cooldown = max(1, int(getattr(settings, "intelligence_anomaly_cooldown_minutes", 30) or 30))
     returns: dict[str, float | None] = {}
     candles_by_symbol: dict[str, Any] = {}
     failed: list[str] = []
+    timed_out: list[str] = []
+    skipped: list[str] = []
+    started = monotonic()
 
-    for symbol in pair_symbols:
+    for position, symbol in enumerate(pair_symbols):
+        remaining = budget - (monotonic() - started)
+        if remaining <= 0:
+            skipped = list(pair_symbols[position:])
+            break
         try:
-            candles = await read_candles(symbol, ANALYSIS_INTERVAL, ANALYSIS_CANDLE_LIMIT)
+            candles = await asyncio.wait_for(
+                read_candles(symbol, ANALYSIS_INTERVAL, ANALYSIS_CANDLE_LIMIT),
+                timeout=min(pair_timeout, remaining),
+            )
+        except asyncio.TimeoutError:
+            timed_out.append(symbol)
+            returns[symbol] = None
+            continue
         except Exception:  # noqa: BLE001 - a read error is missing data
             failed.append(symbol)
             returns[symbol] = None
@@ -188,7 +236,12 @@ async def collect_analysis(
         "reason": strength.get("reason"),
         "timeframe": ANALYSIS_TIMEFRAME,
         "pairs": len(pair_symbols),
+        "pairs_read": len(candles_by_symbol),
         "failed_pairs": failed,
+        "timed_out_pairs": timed_out,
+        "skipped_pairs": skipped,
+        "budget_exceeded": bool(skipped),
+        "elapsed_seconds": round(monotonic() - started, 3),
         "strength_saved": strength_saved,
         "anomalies_found": len(detections),
         "anomalies_saved": anomalies_saved,
@@ -200,6 +253,9 @@ __all__ = [
     "ANALYSIS_CANDLE_LIMIT",
     "ANALYSIS_INTERVAL",
     "ANALYSIS_TIMEFRAME",
+    "DEFAULT_BUDGET_SECONDS",
+    "DEFAULT_PAIR_TIMEOUT_SECONDS",
+    "analysis_block_reason",
     "collect_analysis",
     "save_anomalies",
     "save_strength",

@@ -39,7 +39,12 @@ from app.services.intelligence import (
     run_event_study,
     save_strength,
 )
-from app.services.intelligence.analysis import ANALYSIS_CANDLE_LIMIT, ANALYSIS_INTERVAL
+from app.services.bot_runtime import build_intelligence_candle_reader
+from app.services.intelligence.analysis import (
+    ANALYSIS_CANDLE_LIMIT,
+    ANALYSIS_INTERVAL,
+    analysis_block_reason,
+)
 from app.services.rls_manifest import RLS_TENANT_TABLES
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -60,7 +65,7 @@ def settings_for(**overrides: object) -> SimpleNamespace:
     return SimpleNamespace(**values)
 
 
-def _calm_candles(count: int, *, bar_minutes: int = 60, start: datetime | None = None) -> list[list[float]]:
+def _calm_candles(count: int = 60, *, bar_minutes: int = 60, start: datetime | None = None) -> list[list[float]]:
     origin = start or datetime(2026, 12, 20, tzinfo=UTC)
     rows: list[list[float]] = []
     for index in range(count):
@@ -137,6 +142,98 @@ def test_refresh_pass_without_a_reader_reports_missing_analysis() -> None:
     assert result["analysis"]["available"] is False
     assert result["analysis"]["reason"] == "no_candle_reader"
     assert result["analysis"]["strength_saved"] is False
+    db.close()
+
+
+def test_analysis_is_blocked_when_the_market_data_provider_is_mt5() -> None:
+    db = make_db()
+
+    async def read_candles(symbol: str, interval: str, limit: int) -> list[list[float]]:  # pragma: no cover
+        raise AssertionError("the web process must not read MT5 candles")
+
+    for overrides in (
+        {"effective_market_data_provider": "mt5"},
+        {"effective_market_data_provider": "auto", "auto_market_data_priority": ["mt5", "okx"]},
+    ):
+        settings = settings_for(**overrides)
+        assert analysis_block_reason(settings) == "mt5_read_not_allowed_in_web"
+        result = asyncio.run(refresh_once(db, settings, read_candles=read_candles))
+        assert result["analysis"]["available"] is False
+        assert result["analysis"]["reason"] == "mt5_read_not_allowed_in_web"
+        assert result["analysis"]["strength_saved"] is False
+    assert db.scalar(select(func.count()).select_from(CurrencyStrengthSnapshot)) == 0
+    db.close()
+
+
+def test_analysis_can_be_disabled_by_setting() -> None:
+    db = make_db()
+
+    async def read_candles(symbol: str, interval: str, limit: int) -> list[list[float]]:  # pragma: no cover
+        raise AssertionError("a disabled analysis must not read")
+
+    result = asyncio.run(refresh_once(db, settings_for(intelligence_analysis_enabled=False), read_candles=read_candles))
+    assert result["analysis"]["reason"] == "analysis_disabled"
+    db.close()
+
+
+def test_candle_reader_is_not_built_for_mt5() -> None:
+    async def reader(symbol: str, interval: str, limit: int) -> list[list[float]]:  # pragma: no cover
+        raise AssertionError("the web process must not read MT5 candles")
+
+    def app_for(settings: object) -> SimpleNamespace:
+        return SimpleNamespace(
+            state=SimpleNamespace(settings=settings, trading_service=SimpleNamespace(get_market_candles=reader))
+        )
+
+    assert build_intelligence_candle_reader(app_for(settings_for(effective_market_data_provider="mt5"))) is None
+    allowed = build_intelligence_candle_reader(app_for(settings_for(effective_market_data_provider="binance")))
+    assert callable(allowed)
+    assert build_intelligence_candle_reader(SimpleNamespace(state=SimpleNamespace(settings=settings_for(), trading_service=None))) is None
+
+
+def test_a_slow_pair_times_out_and_the_pass_still_finishes() -> None:
+    db = make_db()
+
+    async def read_candles(symbol: str, interval: str, limit: int) -> list[list[float]]:
+        if symbol == "EURUSD":
+            await asyncio.sleep(0.5)
+        return _calm_candles()
+
+    settings = settings_for(
+        effective_market_data_provider="binance",
+        intelligence_analysis_pair_timeout_seconds=0.05,
+        intelligence_analysis_budget_seconds=5.0,
+    )
+    result = asyncio.run(refresh_once(db, settings, read_candles=read_candles))
+    analysis = result["analysis"]
+    assert analysis["timed_out_pairs"] == ["EURUSD"]
+    assert analysis["pairs_read"] == 27
+    assert analysis["budget_exceeded"] is False
+    assert analysis["elapsed_seconds"] < 5.0
+    assert analysis["strength_saved"] is True
+    db.close()
+
+
+def test_a_slow_provider_stops_at_the_time_budget() -> None:
+    db = make_db()
+    calls: list[str] = []
+
+    async def read_candles(symbol: str, interval: str, limit: int) -> list[list[float]]:
+        calls.append(symbol)
+        await asyncio.sleep(0.05)
+        return _calm_candles()
+
+    settings = settings_for(
+        effective_market_data_provider="binance",
+        intelligence_analysis_pair_timeout_seconds=1.0,
+        intelligence_analysis_budget_seconds=0.08,
+    )
+    result = asyncio.run(refresh_once(db, settings, read_candles=read_candles))
+    analysis = result["analysis"]
+    assert analysis["budget_exceeded"] is True
+    assert analysis["skipped_pairs"] + analysis["timed_out_pairs"]
+    assert len(calls) < 28
+    assert analysis["elapsed_seconds"] < 1.0
     db.close()
 
 

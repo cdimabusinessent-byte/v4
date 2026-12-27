@@ -577,8 +577,15 @@ def build_intelligence_candle_reader(app: FastAPI) -> Any:
 
     It uses the existing market-data read path on the app. When no read path
     is available the reader is ``None``, and the pass reports that the
-    analysis could not run instead of inventing prices.
+    analysis could not run instead of inventing prices. It is also ``None``
+    when the analysis may not read candles, for example when the market-data
+    provider is MT5: the web process must not open an MT5 session.
     """
+    from app.services.intelligence.analysis import analysis_block_reason
+
+    settings = getattr(app.state, "settings", None)
+    if settings is not None and analysis_block_reason(settings) is not None:
+        return None
     service = getattr(app.state, "trading_service", None)
     getter = getattr(service, "get_market_candles", None)
     if getter is None:

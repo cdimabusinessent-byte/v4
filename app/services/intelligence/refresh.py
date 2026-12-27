@@ -14,7 +14,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from .analysis import collect_analysis
+from .analysis import analysis_block_reason, collect_analysis
 from .currency_strength import CandleReader
 from .news import Fetcher, collect_due_sources
 from .sources import due_sources
@@ -31,7 +31,11 @@ def _empty_analysis(reason: str) -> dict[str, Any]:
         "reason": reason,
         "timeframe": "H1",
         "pairs": 0,
+        "pairs_read": 0,
         "failed_pairs": [],
+        "timed_out_pairs": [],
+        "skipped_pairs": [],
+        "budget_exceeded": False,
         "strength_saved": False,
         "anomalies_found": 0,
         "anomalies_saved": 0,
@@ -72,7 +76,10 @@ async def refresh_once(
     skipped_items = sum(int(item.get("skipped") or 0) for item in results)
     failed = sum(1 for item in results if not item.get("ok"))
 
-    if read_candles is None:
+    blocked = analysis_block_reason(settings)
+    if blocked is not None:
+        analysis = _empty_analysis(blocked)
+    elif read_candles is None:
         analysis = _empty_analysis("no_candle_reader")
     else:
         try:
