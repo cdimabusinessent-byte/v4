@@ -201,6 +201,7 @@ async def collect_analysis(
     candles_by_symbol: dict[str, Any] = {}
     failed: list[str] = []
     timed_out: list[str] = []
+    missing: list[str] = []
     skipped: list[str] = []
     stopped_early = False
     streak = 0
@@ -226,6 +227,12 @@ async def collect_analysis(
             streak += 1
         else:
             rows = candle_rows(candles)
+            if not rows:
+                # An empty series is missing data, not a provider failure.
+                missing.append(symbol)
+                returns[symbol] = None
+                streak = 0
+                continue
             candles_by_symbol[symbol] = rows
             returns[symbol] = log_return(rows)
             streak = 0
@@ -261,6 +268,7 @@ async def collect_analysis(
         "pairs": len(pair_symbols),
         "pairs_read": len(candles_by_symbol),
         "failed_pairs": failed,
+        "missing_pairs": missing,
         "timed_out_pairs": timed_out,
         "skipped_pairs": skipped,
         "budget_exceeded": bool(skipped) and not stopped_early,

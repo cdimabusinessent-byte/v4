@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import socket
+import time
 from uuid import uuid4
 
 from app.config import get_settings
@@ -55,6 +56,8 @@ async def run_worker_loop(*, tenant_id: str, profile_id: int, worker_id: str | N
     trading_service = TradingService(worker_settings)
     runtime_service = TenantRuntimeService()
     poll_seconds = max(1, int(base_settings.mt5_worker_poll_seconds))
+    cache_interval = max(60, int(getattr(base_settings, "intelligence_candle_cache_interval_seconds", 240) or 240))
+    next_cache_at = 0.0
     current_settings = worker_settings
     try:
         while True:
@@ -140,6 +143,25 @@ async def run_worker_loop(*, tenant_id: str, profile_id: int, worker_id: str | N
                         tenant_id,
                         profile_id,
                     )
+                # Write the shared candle cache. The web process reads it, so
+                # the intelligence analysis needs no broker session of its own.
+                if (
+                    bool(getattr(current_settings, "intelligence_enabled", False))
+                    and bool(getattr(current_settings, "intelligence_candle_cache_enabled", True))
+                    and time.monotonic() >= next_cache_at
+                ):
+                    next_cache_at = time.monotonic() + cache_interval
+                    try:
+                        from app.services.intelligence.candle_cache import refresh_candle_cache
+
+                        written = await refresh_candle_cache(
+                            db, current_settings, trading_service.get_market_candles
+                        )
+                        logger.info(
+                            "Candle cache refreshed: %s/%s pairs", written["stored"], written["pairs"]
+                        )
+                    except Exception:
+                        logger.exception("Candle cache refresh failed")
             finally:
                 db.close()
             await asyncio.sleep(poll_seconds)

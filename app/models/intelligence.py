@@ -197,6 +197,36 @@ class MarketAnomaly(Base):
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class MarketCandleCache(Base):
+    """Newest candle series per symbol and interval.
+
+    Global table. The MT5 worker writes it and the web process reads it, so
+    the intelligence analysis needs no broker session of its own. One row per
+    ``(symbol, interval)``. ``as_of`` is the write time and decides freshness.
+    """
+
+    __tablename__ = "market_candle_cache"
+    __table_args__ = (
+        UniqueConstraint("symbol", "interval", name="uq_market_candle_cache_key"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    symbol: Mapped[str] = mapped_column(String(40), index=True)
+    interval: Mapped[str] = mapped_column(String(8), index=True)
+    provider: Mapped[str] = mapped_column(String(20), default="")
+    bars: Mapped[int] = mapped_column(Integer, default=0)
+    payload_json: Mapped[str] = mapped_column(Text, default="[]")
+    first_candle_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_candle_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    as_of: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
+        index=True,
+    )
+
+
 class HistoricalEventReaction(Base):
     """One measured price reaction to one economic event.
 
@@ -232,6 +262,7 @@ __all__ = [
     "CurrencyStrengthSnapshot",
     "EconomicEvent",
     "HistoricalEventReaction",
+    "MarketCandleCache",
     "IntelligenceSource",
     "IntelligenceSourceHealth",
     "IntelligenceUserPreference",

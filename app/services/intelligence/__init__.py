@@ -8,6 +8,13 @@ aggregator.
 from .analysis import collect_analysis, save_anomalies, save_strength
 from .anomalies import detect_anomalies, robust_z
 from .calendar import import_calendar_csv
+from .candle_cache import (
+    CachedCandleReader,
+    build_cached_reader,
+    load_candles,
+    refresh_candle_cache,
+    store_candles,
+)
 from .classifier import Classification, classify_text
 from .contracts import CalendarEvent, HealthResult, SourceItem
 from .currency_impact import impact_score, surprise, surprise_sign
@@ -21,7 +28,7 @@ from .event_study import (
 )
 from .feeds import parse_feed
 from .news import collect_due_sources, collect_source, news_dedupe_hash
-from .refresh import refresh_enabled, refresh_once
+from .refresh import candle_cache_enabled, refresh_enabled, refresh_once
 from .retention import purge_intelligence_data
 from .sources import (
     OFFICIAL_SOURCES,
@@ -43,6 +50,9 @@ __all__ = [
     "SourceItem",
     "Classification",
     "REACTION_WINDOWS",
+    "CachedCandleReader",
+    "build_cached_reader",
+    "candle_cache_enabled",
     "candle_rows",
     "classify_text",
     "collect_analysis",
@@ -53,6 +63,7 @@ __all__ = [
     "detect_anomalies",
     "impact_score",
     "import_calendar_csv",
+    "load_candles",
     "log_return",
     "news_dedupe_hash",
     "overlapping_event_times",
@@ -65,6 +76,7 @@ __all__ = [
     "health_history",
     "list_sources",
     "record_health",
+    "refresh_candle_cache",
     "refresh_enabled",
     "refresh_once",
     "robust_z",
@@ -75,6 +87,7 @@ __all__ = [
     "seed_sources",
     "seed_sources_if_enabled",
     "solve_strength",
+    "store_candles",
     "surprise",
     "surprise_sign",
     "set_source_enabled",

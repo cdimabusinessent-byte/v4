@@ -154,6 +154,11 @@ class Settings(BaseSettings):
     # MT5 is the market data on deployment, so the analysis may read it. The
     # client holds one process lock around each session.
     intelligence_analysis_allow_mt5: bool = True
+    # The worker writes candles here and the web process reads them, so the
+    # analysis needs no broker session of its own.
+    intelligence_candle_cache_enabled: bool = True
+    intelligence_candle_cache_max_age_seconds: int = 900
+    intelligence_candle_cache_interval_seconds: int = 240
     intelligence_analysis_pair_timeout_seconds: float = 4.0
     intelligence_analysis_budget_seconds: float = 45.0
     intelligence_analysis_max_pairs: int = 28

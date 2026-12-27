@@ -4,9 +4,9 @@ Status: Phases 1 to 4 built, 2026-12-27. Config, contracts, source registry,
 source health, RSS/Atom collection, manual calendar import, deduplication, the
 scheduled refresh loop with a manual admin endpoint, the classifier, the impact
 score, currency strength, anomaly detection, the saved strength snapshot and
-anomalies of one pass, the historical event study, migrations
-`000054`/`000055`/`000056`/`000057` and their tests are in place. The rest of
-the engine is not built. This document turns the
+anomalies of one pass, the shared worker-written candle cache, the historical
+event study, migrations `000054` to `000058` and their tests are in place. The
+rest of the engine is not built. This document turns the
 product brief "Beacon — Market Intelligence Engine" into a phased plan for the
 existing Beacon v4 code. Read with `ARCHITECTURE.md`, `SAAS_SECURITY.md`,
 `SAAS_MEMBERSHIP_PLAN.md` and `docs/AI_COMPANION_PLAN.md`.
@@ -128,6 +128,7 @@ These hold public data. They are outside `RLS_TENANT_TABLES`, like
 | `economic_events` | `id`, `provider`, `external_id`, `title`, `currency`, `country`, `category`, `importance`, `scheduled_at`, `actual`, `forecast`, `previous`, `revised_previous`, `status`, `source_url`, `collected_at`, `updated_at` | Unique `(provider, external_id)`. |
 | `currency_strength_snapshots` | `id`, `as_of`, `timeframe`, `payload_json` | One row per refresh and timeframe. |
 | `market_anomalies` | `id`, `detected_at`, `symbol`, `timeframe`, `kind`, `severity`, `confidence`, `measurements_json`, `expires_at`, `resolved_at` | Append-only. Dedupe by `(symbol, timeframe, kind, bucket)`. |
+| `market_candle_cache` | `symbol`, `interval`, `provider`, `bars`, `payload_json`, `first_candle_at`, `last_candle_at`, `as_of`, `updated_at` | Written by the MT5 worker, read by the web process. Unique `(symbol, interval)`. |
 | `historical_event_reactions` | `id`, `event_id`, `symbol`, `window_minutes`, `price_before`, `price_after`, `mfe`, `mae`, `volatility_before`, `volatility_after`, `computed_at` | Unique `(event_id, symbol, window_minutes)`. |
 | `market_intelligence_snapshots` | `id`, `as_of`, `regime`, `payload_json`, `confidence`, `stale`, `created_at` | One per refresh. The page and AI read the newest. |
 
@@ -383,13 +384,20 @@ Visual rules:
 - The loop writes source health even when it fails.
 - No HTTP request waits for a provider. Page reads use stored rows only.
 - Cache the snapshot and serve it with its `as_of` until the next pass.
-- On deployment MT5 is the market data for every broker account, so the
-  analysis reads it through the normal market-data path. The read is safe for
-  the web process: `Mt5TradingClient` holds one module lock around each
-  `initialize`/`shutdown` session, so the chart endpoint and the pass never
-  open two sessions at the same time. An operator can turn MT5 reads off with
-  `intelligence_analysis_allow_mt5=false`; the pass then reports
-  `mt5_read_disabled`.
+- On deployment MT5 is the market data for every broker account. The primary
+  source for the analysis is the shared candle cache: the MT5 worker writes
+  `market_candle_cache` every `intelligence_candle_cache_interval_seconds`
+  (240 s) and the web process reads it with
+  `intelligence_candle_cache_max_age_seconds` (900 s). The pass then runs with
+  no broker session of its own. A cache miss or a stale row is reported in
+  `analysis.cache` (`missed`, `stale`, `fresh`, `live`), never filled with
+  zero.
+- A live read is only a fallback. It uses the normal market-data path, which
+  is safe for the web process: `Mt5TradingClient` holds one module lock around
+  each `initialize`/`shutdown` session, so the chart endpoint and the pass
+  never open two sessions at the same time. An operator can turn it off with
+  `intelligence_analysis_allow_mt5=false`; the pass then reads the cache only
+  and reports `live_read: mt5_read_disabled`.
 - A slow provider cannot stall the pass. Each pair read has
   `intelligence_analysis_pair_timeout_seconds`, and the whole read has
   `intelligence_analysis_budget_seconds`. A pair that times out is reported
@@ -397,7 +405,8 @@ Visual rules:
   `skipped_pairs`, and `budget_exceeded` is true. When five pairs in a row
   fail or time out, the pass stops early: the rest go to `skipped_pairs` and
   `stopped_early` is true. A live 28-pair H1 read on the local terminal took
-  0.4 s in total.
+  0.4 s in total. An empty series is reported in `missing_pairs`, not as a
+  provider failure.
 - Data retention: news 90 days, anomalies 90 days, source health 30 days,
   snapshots 30 days, event reactions kept. Settings control each value. The
   built part runs in the maintenance loop: `purge_intelligence_data` deletes
@@ -427,6 +436,9 @@ intelligence_anomaly_cooldown_minutes: int = 30
 intelligence_calendar_provider: str = "manual"
 intelligence_analysis_enabled: bool = True
 intelligence_analysis_allow_mt5: bool = True
+intelligence_candle_cache_enabled: bool = True
+intelligence_candle_cache_max_age_seconds: int = 900
+intelligence_candle_cache_interval_seconds: int = 240
 intelligence_analysis_pair_timeout_seconds: float = 4.0
 intelligence_analysis_budget_seconds: float = 45.0
 intelligence_analysis_max_pairs: int = 28

@@ -139,7 +139,13 @@ def test_refresh_pass_saves_strength_snapshot_and_anomalies() -> None:
 
 def test_refresh_pass_without_a_reader_reports_missing_analysis() -> None:
     db = make_db()
-    result = asyncio.run(refresh_once(db, settings_for(), now=datetime(2026, 12, 27, 12, 5, tzinfo=UTC)))
+    result = asyncio.run(
+        refresh_once(
+            db,
+            settings_for(intelligence_candle_cache_enabled=False),
+            now=datetime(2026, 12, 27, 12, 5, tzinfo=UTC),
+        )
+    )
     assert result["enabled"] is True
     assert result["analysis"]["available"] is False
     assert result["analysis"]["reason"] == "no_candle_reader"
@@ -166,8 +172,11 @@ def test_mt5_is_allowed_by_default_and_can_be_turned_off() -> None:
     blocked = settings_for(effective_market_data_provider="mt5", intelligence_analysis_allow_mt5=False)
     assert analysis_block_reason(blocked) == "mt5_read_disabled"
     result = asyncio.run(refresh_once(db, blocked, read_candles=read_candles))
-    assert result["analysis"]["reason"] == "mt5_read_disabled"
-    assert result["analysis"]["strength_saved"] is False
+    analysis = result["analysis"]
+    # The live reader is never called. The pass reads the empty cache only.
+    assert analysis["live_read"] == "mt5_read_disabled"
+    assert analysis["cache"]["missed"] == 28
+    assert analysis["strength_saved"] is False
     assert db.scalar(select(func.count()).select_from(CurrencyStrengthSnapshot)) == 0
     db.close()
 

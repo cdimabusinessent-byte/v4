@@ -15,6 +15,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from .analysis import analysis_block_reason, collect_analysis
+from .candle_cache import build_cached_reader
 from .currency_strength import CandleReader
 from .news import Fetcher, collect_due_sources
 from .sources import due_sources
@@ -25,14 +26,21 @@ def refresh_enabled(settings: Any) -> bool:
     return bool(getattr(settings, "intelligence_enabled", False))
 
 
+def candle_cache_enabled(settings: Any) -> bool:
+    """The analysis reads the shared candle cache unless it is turned off."""
+    return bool(getattr(settings, "intelligence_candle_cache_enabled", True))
+
+
 def _empty_analysis(reason: str) -> dict[str, Any]:
     return {
         "available": False,
         "reason": reason,
+        "cache": {},
         "timeframe": "H1",
         "pairs": 0,
         "pairs_read": 0,
         "failed_pairs": [],
+        "missing_pairs": [],
         "timed_out_pairs": [],
         "skipped_pairs": [],
         "budget_exceeded": False,
@@ -77,17 +85,35 @@ async def refresh_once(
     skipped_items = sum(int(item.get("skipped") or 0) for item in results)
     failed = sum(1 for item in results if not item.get("ok"))
 
+    # A turned-off live read is not a turned-off analysis: the shared candle
+    # cache can still supply the data. Only the analysis switch stops it.
     blocked = analysis_block_reason(settings)
-    if blocked is not None:
-        analysis = _empty_analysis(blocked)
-    elif read_candles is None:
-        analysis = _empty_analysis("no_candle_reader")
+    if blocked == "analysis_disabled":
+        analysis = _empty_analysis("analysis_disabled")
     else:
-        try:
-            analysis = await collect_analysis(db, read_candles, settings=settings, now=stamp)
-        except Exception as exc:  # noqa: BLE001 - the loop must keep running
-            analysis = _empty_analysis("analysis_failed")
-            analysis["error"] = str(exc)
+        reader = read_candles
+        live_blocked: str | None = None
+        if blocked is not None:
+            # The live path is off (for example MT5 reads are disabled). The
+            # pass reads the cache only and never calls the live reader.
+            live_blocked = blocked
+            reader = None
+        cache_stats: dict[str, Any] | None = None
+        if candle_cache_enabled(settings):
+            cached = build_cached_reader(db, settings, fallback=reader, now=stamp)
+            reader = cached
+            cache_stats = cached.stats
+        if reader is None:
+            analysis = _empty_analysis("no_candle_reader")
+        else:
+            try:
+                analysis = await collect_analysis(db, reader, settings=settings, now=stamp)
+            except Exception as exc:  # noqa: BLE001 - the loop must keep running
+                analysis = _empty_analysis("analysis_failed")
+                analysis["error"] = str(exc)
+        analysis["cache"] = cache_stats or {}
+        if live_blocked is not None:
+            analysis["live_read"] = live_blocked
 
     return {
         "enabled": True,
@@ -103,4 +129,4 @@ async def refresh_once(
     }
 
 
-__all__ = ["refresh_enabled", "refresh_once"]
+__all__ = ["candle_cache_enabled", "refresh_enabled", "refresh_once"]
