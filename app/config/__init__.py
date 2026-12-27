@@ -159,9 +159,6 @@ class Settings(BaseSettings):
     intelligence_candle_cache_enabled: bool = True
     intelligence_candle_cache_max_age_seconds: int = 900
     intelligence_candle_cache_interval_seconds: int = 240
-    # Comma-separated timeframes the worker caches for the chart. Keep the list
-    # short: each entry multiplies the number of MT5 reads per cache cycle.
-    intelligence_candle_cache_intervals: str = "1m,5m,15m,1h,4h,1d"
     intelligence_analysis_pair_timeout_seconds: float = 4.0
     intelligence_analysis_budget_seconds: float = 45.0
     intelligence_analysis_max_pairs: int = 28

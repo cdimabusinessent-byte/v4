@@ -265,8 +265,12 @@ def test_worker_loop_writes_the_cache_when_intelligence_is_on() -> None:
         )
     )
     assert written is not None
-    assert written["stored"] == len(DEFAULT_STRENGTH_SYMBOLS)
-    assert db.scalar(select(func.count()).select_from(MarketCandleCache)) == len(DEFAULT_STRENGTH_SYMBOLS)
+    from app.config import STRATEGY_TIMEFRAMES
+
+    expected = len(DEFAULT_STRENGTH_SYMBOLS) * len(STRATEGY_TIMEFRAMES)
+    assert written["stored"] == expected
+    assert written["pairs"] == expected
+    assert db.scalar(select(func.count()).select_from(MarketCandleCache)) == expected
     db.close()
 
 

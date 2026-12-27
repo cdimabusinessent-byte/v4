@@ -52,10 +52,11 @@ async def maybe_refresh_candle_cache(
         from app.services.intelligence.candle_cache import refresh_candle_cache
         from app.services.intelligence.currency_strength import DEFAULT_STRENGTH_SYMBOLS
 
+        from app.config import STRATEGY_TIMEFRAMES
+
         symbols = list(getattr(settings, "effective_mt5_symbols", []) or [])
         symbols = list(dict.fromkeys([*symbols, *DEFAULT_STRENGTH_SYMBOLS]))
-        raw = getattr(settings, "intelligence_candle_cache_intervals", "1h") or "1h"
-        intervals = [item.strip() for item in str(raw).split(",") if item.strip()] or ["1h"]
+        intervals = list(STRATEGY_TIMEFRAMES)
 
         written = await refresh_candle_cache(
             db,
