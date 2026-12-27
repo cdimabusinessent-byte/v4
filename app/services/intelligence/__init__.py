@@ -5,6 +5,7 @@ collectors, classification, currency strength, anomalies, event study and the
 aggregator.
 """
 
+from .aggregator import MarketIntelligenceAggregator
 from .analysis import collect_analysis, save_anomalies, save_strength
 from .anomalies import detect_anomalies, robust_z
 from .calendar import import_calendar_csv
@@ -28,6 +29,7 @@ from .event_study import (
 )
 from .feeds import parse_feed
 from .news import collect_due_sources, collect_source, news_dedupe_hash
+from .notifications import notify_high_impact_events
 from .refresh import candle_cache_enabled, refresh_enabled, refresh_once
 from .retention import purge_intelligence_data
 from .sources import (
@@ -45,6 +47,7 @@ from .sources import (
 )
 
 __all__ = [
+    "MarketIntelligenceAggregator",
     "CalendarEvent",
     "HealthResult",
     "SourceItem",
@@ -66,6 +69,7 @@ __all__ = [
     "load_candles",
     "log_return",
     "news_dedupe_hash",
+    "notify_high_impact_events",
     "overlapping_event_times",
     "parse_feed",
     "purge_intelligence_data",

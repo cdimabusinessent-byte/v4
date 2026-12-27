@@ -148,6 +148,7 @@ class Settings(BaseSettings):
     intelligence_event_window_minutes_before: int = 60
     intelligence_event_window_minutes_after: int = 60
     intelligence_anomaly_cooldown_minutes: int = 30
+    intelligence_notification_throttle_minutes: int = 60
     intelligence_calendar_provider: str = "manual"
     # Analysis limits: one slow pair read cannot block the refresh pass.
     intelligence_analysis_enabled: bool = True

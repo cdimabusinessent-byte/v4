@@ -235,6 +235,31 @@ COMPANION_TOOLS: tuple[ToolSpec, ...] = (
         "Latest price, RSI, regime, gates and signal-engine view for one symbol.",
         {"symbol": {"type": "string"}},
     ),
+    _tool("get_market_intelligence", "Stored market intelligence snapshot with regime, currencies, events, news, anomalies and sources."),
+    _tool("get_currency_strength", "Stored relative currency strength ranking."),
+    _tool(
+        "get_currency_outlook",
+        "Stored fundamental and technical outlook for one currency.",
+        {"currency": {"type": "string"}},
+    ),
+    _tool("get_upcoming_economic_events", "Stored upcoming economic events."),
+    _tool("get_recent_economic_releases", "Stored recently released economic events."),
+    _tool("get_recent_market_news", "Stored classified market news items."),
+    _tool("get_market_anomalies", "Stored active market anomalies."),
+    _tool(
+        "get_instrument_market_context",
+        "Stored market context for one instrument.",
+        {"symbol": {"type": "string"}},
+    ),
+    _tool(
+        "get_historical_event_reaction",
+        "Stored historical reaction to one economic event.",
+        {"event_id": {"type": "integer"}, "symbol": {"type": "string"}},
+    ),
+    _tool(
+        "get_position_fundamental_exposure",
+        "Stored fundamental exposure for a tenant's open positions.",
+    ),
     _tool(
         "get_education_topic",
         "Static lesson on a trading topic. Depth follows the user's stored knowledge level; facts do not change.",
@@ -392,6 +417,16 @@ class AiCompanionService:
             "explain_signal_rejection": self._tool_signal_rejection,
             "get_strategy_status": self._tool_strategy_status,
             "get_market_snapshot": self._tool_market_snapshot,
+            "get_market_intelligence": self._tool_market_intelligence,
+            "get_currency_strength": self._tool_currency_strength,
+            "get_currency_outlook": self._tool_currency_outlook,
+            "get_upcoming_economic_events": self._tool_upcoming_economic_events,
+            "get_recent_economic_releases": self._tool_recent_economic_releases,
+            "get_recent_market_news": self._tool_recent_market_news,
+            "get_market_anomalies": self._tool_market_anomalies,
+            "get_instrument_market_context": self._tool_instrument_market_context,
+            "get_historical_event_reaction": self._tool_historical_event_reaction,
+            "get_position_fundamental_exposure": self._tool_position_fundamental_exposure,
             "get_education_topic": self._tool_education_topic,
             "get_quiz": self._tool_quiz,
         }
@@ -984,6 +1019,202 @@ class AiCompanionService:
             "source": "market_snapshot",
             "as_of": block.get("as_of"),
             "stale": bool(block.get("stale", True)),
+        }
+
+    def _tool_market_intelligence(self, db: Session, scope: TenantScope, args: dict[str, Any]) -> dict[str, Any]:
+        from app.services.intelligence import MarketIntelligenceAggregator
+
+        snapshot = MarketIntelligenceAggregator.build(db)
+        return {
+            "data": snapshot,
+            "source": "market_intelligence",
+            "as_of": snapshot.get("as_of"),
+            "stale": bool(snapshot.get("stale", False)),
+        }
+
+    def _tool_currency_strength(self, db: Session, scope: TenantScope, args: dict[str, Any]) -> dict[str, Any]:
+        from app.services.intelligence import MarketIntelligenceAggregator
+
+        snapshot = MarketIntelligenceAggregator.build(db)
+        block = snapshot.get("currencies") or {}
+        return {
+            "data": block,
+            "source": "currency_strength_snapshots",
+            "as_of": block.get("as_of") or snapshot.get("as_of"),
+            "stale": bool(block.get("stale", True)),
+        }
+
+    def _tool_currency_outlook(self, db: Session, scope: TenantScope, args: dict[str, Any]) -> dict[str, Any]:
+        from app.services.intelligence import MarketIntelligenceAggregator
+
+        currency = str(args.get("currency") or "").strip().upper()
+        snapshot = MarketIntelligenceAggregator.build(db)
+        block = snapshot.get("currencies") or {}
+        currencies = block.get("currencies") if isinstance(block.get("currencies"), dict) else {}
+        data = currencies.get(currency) if currency else None
+        if data is None:
+            return {
+                "error": "not_available",
+                "data": None,
+                "reason": "No stored outlook for that currency.",
+                "source": "currency_strength_snapshots",
+                "as_of": snapshot.get("as_of"),
+                "stale": True,
+            }
+        return {
+            "data": {"currency": currency, **data},
+            "source": "currency_strength_snapshots",
+            "as_of": block.get("as_of") or snapshot.get("as_of"),
+            "stale": bool(block.get("stale", False)),
+        }
+
+    def _tool_upcoming_economic_events(self, db: Session, scope: TenantScope, args: dict[str, Any]) -> dict[str, Any]:
+        from app.services.intelligence import MarketIntelligenceAggregator
+
+        snapshot = MarketIntelligenceAggregator.build(db)
+        block = snapshot.get("events") or {}
+        return {
+            "data": block.get("upcoming", []),
+            "source": "economic_events",
+            "as_of": block.get("as_of") or snapshot.get("as_of"),
+            "stale": bool(block.get("stale", False)),
+        }
+
+    def _tool_recent_economic_releases(self, db: Session, scope: TenantScope, args: dict[str, Any]) -> dict[str, Any]:
+        from app.services.intelligence import MarketIntelligenceAggregator
+
+        snapshot = MarketIntelligenceAggregator.build(db)
+        block = snapshot.get("events") or {}
+        return {
+            "data": block.get("recent", []),
+            "source": "economic_events",
+            "as_of": block.get("as_of") or snapshot.get("as_of"),
+            "stale": bool(block.get("stale", False)),
+        }
+
+    def _tool_recent_market_news(self, db: Session, scope: TenantScope, args: dict[str, Any]) -> dict[str, Any]:
+        from app.services.intelligence import MarketIntelligenceAggregator
+
+        snapshot = MarketIntelligenceAggregator.build(db)
+        block = snapshot.get("news") or {}
+        return {
+            "data": block.get("items", []),
+            "source": "market_news",
+            "as_of": block.get("as_of") or snapshot.get("as_of"),
+            "stale": bool(block.get("stale", False)),
+        }
+
+    def _tool_market_anomalies(self, db: Session, scope: TenantScope, args: dict[str, Any]) -> dict[str, Any]:
+        from app.services.intelligence import MarketIntelligenceAggregator
+
+        snapshot = MarketIntelligenceAggregator.build(db)
+        block = snapshot.get("anomalies") or {}
+        return {
+            "data": block.get("items", []),
+            "source": "market_anomalies",
+            "as_of": block.get("as_of") or snapshot.get("as_of"),
+            "stale": bool(block.get("stale", False)),
+        }
+
+    def _tool_instrument_market_context(self, db: Session, scope: TenantScope, args: dict[str, Any]) -> dict[str, Any]:
+        from app.services.intelligence import MarketIntelligenceAggregator
+
+        symbol = str(args.get("symbol") or "").strip().upper()
+        snapshot = MarketIntelligenceAggregator.build(db)
+        if not symbol:
+            return {
+                "error": "not_available",
+                "data": None,
+                "reason": "Symbol is required.",
+                "source": "market_intelligence",
+                "as_of": snapshot.get("as_of"),
+                "stale": True,
+            }
+        events = (snapshot.get("events") or {}).get("upcoming", [])
+        relevant_events = [item for item in events if item.get("currency") and symbol.startswith(item["currency"][:3])]
+        anomalies = [item for item in ((snapshot.get("anomalies") or {}).get("items", [])) if item.get("symbol") == symbol]
+        news = [item for item in ((snapshot.get("news") or {}).get("items", [])) if symbol[:3] in (item.get("currencies") or [])]
+        return {
+            "data": {
+                "symbol": symbol,
+                "events": relevant_events,
+                "anomalies": anomalies,
+                "news": news,
+            },
+            "source": "market_intelligence",
+            "as_of": snapshot.get("as_of"),
+            "stale": bool(snapshot.get("stale", False)),
+        }
+
+    def _tool_historical_event_reaction(self, db: Session, scope: TenantScope, args: dict[str, Any]) -> dict[str, Any]:
+        from app.models.intelligence import HistoricalEventReaction
+
+        event_id = args.get("event_id")
+        symbol = str(args.get("symbol") or "").strip().upper()
+        statement = db.query(HistoricalEventReaction)
+        if event_id is not None:
+            statement = statement.filter(HistoricalEventReaction.event_id == int(event_id))
+        if symbol:
+            statement = statement.filter(HistoricalEventReaction.symbol == symbol)
+        rows = statement.order_by(HistoricalEventReaction.computed_at.desc()).all()
+        if not rows:
+            return {
+                "error": "not_available",
+                "data": None,
+                "reason": "No stored reaction for that event.",
+                "source": "historical_event_reactions",
+                "as_of": None,
+                "stale": True,
+            }
+        data = [
+            {
+                "event_id": row.event_id,
+                "symbol": row.symbol,
+                "window_minutes": row.window_minutes,
+                "price_before": row.price_before,
+                "price_after": row.price_after,
+                "mfe": row.mfe,
+                "mae": row.mae,
+                "overlapping": row.overlapping,
+                "as_of": row.as_of.isoformat() if row.as_of else None,
+            }
+            for row in rows
+        ]
+        return {
+            "data": data,
+            "source": "historical_event_reactions",
+            "as_of": rows[0].as_of.isoformat() if rows[0].as_of else None,
+            "stale": False,
+        }
+
+    def _tool_position_fundamental_exposure(self, db: Session, scope: TenantScope, args: dict[str, Any]) -> dict[str, Any]:
+        from app.models import PositionManagementState
+        from app.services.intelligence import MarketIntelligenceAggregator
+
+        positions = db.query(PositionManagementState).filter(
+            PositionManagementState.tenant_id == scope.tenant_id,
+            PositionManagementState.closed_at.is_(None),
+        ).all()
+        snapshot = MarketIntelligenceAggregator.build(db)
+        currency_block = snapshot.get("currencies") or {}
+        currencies = currency_block.get("currencies") if isinstance(currency_block.get("currencies"), dict) else {}
+        exposure = []
+        for pos in positions:
+            symbol = str(pos.execution_symbol or "")
+            base = symbol[:3].upper() if len(symbol) >= 6 else ""
+            quote = symbol[3:6].upper() if len(symbol) >= 6 else ""
+            exposure.append(
+                {
+                    "symbol": symbol,
+                    "base_strength": (currencies.get(base) or {}).get("score"),
+                    "quote_strength": (currencies.get(quote) or {}).get("score"),
+                }
+            )
+        return {
+            "data": exposure,
+            "source": "position_management_state",
+            "as_of": snapshot.get("as_of"),
+            "stale": bool(snapshot.get("stale", False)),
         }
 
     def _tool_active_signals(self, db: Session, scope: TenantScope, args: dict[str, Any]) -> dict[str, Any]:

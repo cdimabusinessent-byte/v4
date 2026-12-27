@@ -55,6 +55,7 @@ class StrategyConfig(Base):
     status: Mapped[str] = mapped_column(String(20), default=STATUS_ACTIVE, index=True)
     strategy_names: Mapped[str] = mapped_column(Text, default="[]")
     parameters_json: Mapped[str] = mapped_column(Text, default="{}")
+    intelligence_mode: Mapped[str | None] = mapped_column(String(40), nullable=True)
     version: Mapped[int] = mapped_column(Integer, default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True)
     updated_at: Mapped[datetime] = mapped_column(
