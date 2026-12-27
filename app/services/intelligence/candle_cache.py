@@ -265,6 +265,44 @@ async def refresh_candle_cache(
     }
 
 
+def candle_cache_status(
+    db: Session,
+    *,
+    max_age_seconds: int = CACHE_MAX_AGE_SECONDS,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Summarise the shared candle cache for an operator status view.
+
+    Reports row counts, fresh vs stale rows, the oldest age and the latest
+    write time. A stuck or stale cache shows up here without reading logs.
+    """
+    stamp = _stamp(now)
+    limit = max(1, int(max_age_seconds))
+    rows = db.scalars(select(MarketCandleCache)).all()
+    fresh = 0
+    stale = 0
+    oldest_age: float | None = None
+    latest: datetime | None = None
+    for row in rows:
+        written = _stamp(row.as_of) if row.as_of is not None else _stamp(row.updated_at)
+        age = (stamp - written).total_seconds()
+        if age <= limit:
+            fresh += 1
+        else:
+            stale += 1
+        if oldest_age is None or age > oldest_age:
+            oldest_age = age
+        if latest is None or written > latest:
+            latest = written
+    return {
+        "rows": len(rows),
+        "fresh": fresh,
+        "stale": stale,
+        "oldest_age_seconds": round(oldest_age, 1) if oldest_age is not None else None,
+        "latest_as_of": latest.isoformat() if latest is not None else None,
+    }
+
+
 def cache_expiry(minutes: int) -> datetime:
     """Helper for a caller that wants an explicit expiry time."""
     return datetime.now(UTC) + timedelta(minutes=max(1, int(minutes)))
@@ -281,4 +319,5 @@ __all__ = [
     "load_candles",
     "refresh_candle_cache",
     "store_candles",
+    "candle_cache_status",
 ]

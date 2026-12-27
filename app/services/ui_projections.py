@@ -22,6 +22,8 @@ from app.models import (
     Trade,
 )
 from app.services.execution_costs import ExecutionCostService
+from app.services.intelligence.candle_cache import candle_cache_status
+from app.services.mt5 import mt5_session_state
 from app.services.tenancy import PlatformScope, TenantScope
 
 EvidenceStatus = Literal["HEALTHY", "DEGRADED", "CRITICAL", "UNAVAILABLE", "INSUFFICIENT_EVIDENCE"]
@@ -47,6 +49,8 @@ class SystemHealthSummary(ProjectionBase):
     last_cycle: str | None = None
     last_error: str | None = None
     critical_messages: list[str] = Field(default_factory=list)
+    mt5_session: dict[str, Any] = Field(default_factory=dict)
+    candle_cache: dict[str, Any] = Field(default_factory=dict)
 
 
 class PortfolioRiskSummary(ProjectionBase):
@@ -267,6 +271,13 @@ class UiProjectionService:
             last_cycle=bot_state.get("last_run"),
             last_error=bot_state.get("last_error"),
             critical_messages=critical_messages,
+            mt5_session=mt5_session_state(),
+            candle_cache=candle_cache_status(
+                db,
+                max_age_seconds=int(
+                    getattr(settings, "intelligence_candle_cache_max_age_seconds", 900) or 900
+                ),
+            ),
         )
         recent_rejections = sum(1 for item in risk_decisions if not item["approved"])
         risk = PortfolioRiskSummary(
@@ -384,6 +395,13 @@ class UiProjectionService:
             last_cycle=bot_state.get("last_run"),
             last_error=bot_state.get("last_error"),
             critical_messages=critical_messages,
+            mt5_session=mt5_session_state(),
+            candle_cache=candle_cache_status(
+                db,
+                max_age_seconds=int(
+                    getattr(settings, "intelligence_candle_cache_max_age_seconds", 900) or 900
+                ),
+            ),
         )
         recent_rejections = sum(1 for item in risk_decisions if not item["approved"])
         risk = PortfolioRiskSummary(
