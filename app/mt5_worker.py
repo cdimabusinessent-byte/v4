@@ -64,13 +64,16 @@ async def maybe_refresh_candle_cache(
     *,
     next_cache_at: float,
     cache_interval: int,
+    symbols: Any = None,
+    intervals: Any = None,
     now: float | None = None,
 ) -> tuple[Any, float]:
     """Write the shared candle cache when intelligence is on and the timer is due.
 
     Returns the refresh result (or ``None`` when nothing ran) and the next
     cache time. Extracted from ``run_worker_loop`` so the worker cache path can
-    be tested without an MT5 terminal.
+    be tested without an MT5 terminal. ``symbols`` and ``intervals`` default to
+    the worker's chart-facing set when not given.
     """
     if now is None:
         now = time.monotonic()
@@ -83,9 +86,23 @@ async def maybe_refresh_candle_cache(
     next_cache_at = now + cache_interval
     try:
         from app.services.intelligence.candle_cache import refresh_candle_cache
+        from app.services.intelligence.currency_strength import DEFAULT_STRENGTH_SYMBOLS
+
+        if symbols is None:
+            symbols = list(getattr(settings, "effective_mt5_symbols", []) or [])
+            symbols = list(dict.fromkeys([*symbols, *DEFAULT_STRENGTH_SYMBOLS]))
+        if intervals is None:
+            raw = getattr(settings, "intelligence_candle_cache_intervals", "1h") or "1h"
+            intervals = [item.strip() for item in str(raw).split(",") if item.strip()]
+            if not intervals:
+                intervals = ["1h"]
 
         written = await refresh_candle_cache(
-            db, settings, trading_service.get_market_candles
+            db,
+            settings,
+            trading_service.get_market_candles,
+            symbols=symbols,
+            intervals=intervals,
         )
         logger.info("Candle cache refreshed: %s/%s pairs", written["stored"], written["pairs"])
         return written, next_cache_at

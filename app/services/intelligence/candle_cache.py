@@ -226,31 +226,43 @@ async def refresh_candle_cache(
     read_candles: CandleReader,
     *,
     symbols: Sequence[str] | None = None,
+    intervals: Sequence[str] | None = None,
     interval: str = CACHE_INTERVAL,
     limit: int = CACHE_LIMIT,
     provider: str = "mt5",
     now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Worker side: read each pair and write the cache. Return the counts.
+    """Worker side: read each pair and interval and write the cache.
 
     One bad pair never stops the write. An empty read leaves the old row in
-    place.
+    place. ``intervals`` (when given) replaces the single ``interval``.
     """
     stamp = _stamp(now)
     pairs = tuple(symbols or DEFAULT_STRENGTH_SYMBOLS)
+    ivs = tuple(intervals if intervals is not None else (interval,))
     stored = 0
     failed: list[str] = []
-    for symbol in pairs:
-        try:
-            candles = await read_candles(symbol, interval, limit)
-        except Exception:  # noqa: BLE001 - a read error is missing data
-            failed.append(symbol)
-            continue
-        if store_candles(db, symbol, interval, candles, provider=provider, now=stamp):
-            stored += 1
-        else:
-            failed.append(symbol)
-    return {"pairs": len(pairs), "stored": stored, "failed": failed, "interval": interval}
+    total = 0
+    for iv in ivs:
+        for symbol in pairs:
+            total += 1
+            try:
+                candles = await read_candles(symbol, iv, limit)
+            except Exception:  # noqa: BLE001 - a read error is missing data
+                failed.append(symbol)
+                continue
+            if store_candles(db, symbol, iv, candles, provider=provider, now=stamp):
+                stored += 1
+            else:
+                failed.append(symbol)
+    primary = ivs[0] if ivs else interval
+    return {
+        "pairs": total,
+        "stored": stored,
+        "failed": failed,
+        "interval": primary,
+        "intervals": list(ivs),
+    }
 
 
 def cache_expiry(minutes: int) -> datetime:
