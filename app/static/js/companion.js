@@ -7,6 +7,7 @@
     conversations: [],
     messages: [],
     sending: false,
+    lastEventId: 0,
   };
   const app = document.getElementById("companion-app");
   const transcript = document.getElementById("companion-transcript");
@@ -15,7 +16,22 @@
   const sendButton = document.getElementById("companion-send");
   const messageInput = document.getElementById("companion-message");
   const modeFilter = document.getElementById("companion-mode-filter");
+  const personalitySelect = document.getElementById("companion-personality");
+  const knowledgeSelect = document.getElementById("companion-knowledge-level");
+  const proactiveToggle = document.getElementById("companion-proactive-enabled");
   const contextStatus = document.getElementById("companion-context-status");
+  const orbPresence = document.getElementById("companion-presence");
+  const orbCanvas = document.getElementById("companion-orb");
+  const orbLabel = document.getElementById("companion-orb-label");
+  const ORB_LABELS = { idle: "Idle", thinking: "Thinking", error: "Error", event: "Event" };
+  let orb = null;
+  const setOrbState = (next) => {
+    const state = next === "thinking" || next === "error" || next === "event" ? next : "idle";
+    if (orbPresence) orbPresence.dataset.state = state;
+    if (orbLabel) orbLabel.textContent = ORB_LABELS[state];
+    if (orbCanvas) orbCanvas.setAttribute("aria-label", "Beacon AI presence: " + state);
+    if (orb) orb.setState(state);
+  };
 
   const escapeHtml = (value) => {
     const div = document.createElement("div");
@@ -25,11 +41,12 @@
 
   const hasValue = (value) => value !== null && value !== undefined && value !== "";
 
-  const setStatus = (text, kind = "") => {
+  const setStatus = (text, kind = "", orbState = null) => {
     status.textContent = text || "";
     status.dataset.kind = kind;
     status.classList.toggle("is-visible", Boolean(text));
     status.classList.toggle("is-error", kind === "error");
+    setOrbState(orbState || (kind === "error" ? "error" : "idle"));
   };
 
   const timeLabel = (value) => (value ? String(value).slice(0, 16).replace("T", " ") : "");
@@ -128,7 +145,7 @@
     } else if (!data.positions.length) {
       setBlock("positions", '<p class="companion-missing">No open positions.</p>', {
         asOf: data.as_of,
-        stale: false,
+        stale: Boolean(data.stale),
       });
     } else {
       setBlock(
@@ -153,7 +170,7 @@
             )
             .join("") +
           "</ul>",
-        { asOf: data.as_of, stale: false }
+        { asOf: data.as_of, stale: Boolean(data.stale) }
       );
     }
 
@@ -210,7 +227,7 @@
     } else if (!data.signals.length) {
       setBlock("signals", '<p class="companion-missing">No active signals.</p>', {
         asOf: data.as_of,
-        stale: false,
+        stale: Boolean(data.stale),
       });
     } else {
       setBlock(
@@ -231,7 +248,7 @@
             )
             .join("") +
           "</ul>",
-        { asOf: data.as_of, stale: false }
+        { asOf: data.as_of, stale: Boolean(data.stale) }
       );
     }
   }
@@ -260,23 +277,37 @@
     }
   }
 
+  const legacyCopy = (text) => {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    try {
+      area.select();
+      return document.execCommand("copy");
+    } finally {
+      area.remove();
+    }
+  };
+
   async function copyAnswer(index) {
     const item = state.messages[index];
     if (!item) return;
     try {
+      let copied = false;
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(item.content);
+        try {
+          await navigator.clipboard.writeText(item.content);
+          copied = true;
+        } catch (error) {
+          copied = legacyCopy(item.content);
+        }
       } else {
-        const area = document.createElement("textarea");
-        area.value = item.content;
-        area.setAttribute("readonly", "");
-        area.style.position = "fixed";
-        area.style.opacity = "0";
-        document.body.appendChild(area);
-        area.select();
-        document.execCommand("copy");
-        area.remove();
+        copied = legacyCopy(item.content);
       }
+      if (!copied) throw new Error("Copy failed.");
       setStatus("Answer copied.");
     } catch (error) {
       setStatus("Could not copy the answer.", "error");
@@ -361,7 +392,10 @@
       )
       .join("");
     list.querySelectorAll("[data-conversation-id]").forEach((button) => {
-      button.addEventListener("click", () => openConversation(Number(button.dataset.conversationId)));
+      button.addEventListener("click", () => {
+        closeDrawers(false);
+        openConversation(Number(button.dataset.conversationId));
+      });
     });
   }
 
@@ -375,13 +409,60 @@
     }
   }
 
+  async function loadPreferences() {
+    try {
+      const data = await window.BeaconApi.request("/api/companion/preferences");
+      if (personalitySelect && data && data.personality) personalitySelect.value = data.personality;
+      if (knowledgeSelect && data && data.knowledge_level) knowledgeSelect.value = data.knowledge_level;
+      if (proactiveToggle && data) proactiveToggle.checked = Boolean(data.proactive_enabled);
+    } catch (error) {
+      // Keep the server-rendered defaults when preferences cannot be read.
+    }
+  }
+
+  async function savePreferences() {
+    if (!personalitySelect || !knowledgeSelect) return;
+    try {
+      await window.BeaconApi.request("/api/companion/preferences", {
+        method: "PUT",
+        body: {
+          personality: personalitySelect.value,
+          knowledge_level: knowledgeSelect.value,
+          proactive_enabled: proactiveToggle ? proactiveToggle.checked : false,
+        },
+      });
+    } catch (error) {
+      setStatus(error.message || "Could not save preferences.", "error");
+    }
+  }
+
+  async function loadEvents() {
+    try {
+      const query = state.lastEventId ? "?after_id=" + encodeURIComponent(state.lastEventId) : "";
+      const data = await window.BeaconApi.request("/api/companion/events" + query);
+      const events = data && Array.isArray(data.events) ? data.events : [];
+      if (!events.length) return;
+      const newest = events[0];
+      const newestId = Number(newest.id) || 0;
+      if (!newestId || newestId <= state.lastEventId) return;
+      state.lastEventId = newestId;
+      if (state.sending) return;
+      const text = newest.title
+        ? newest.title + (newest.body ? ": " + newest.body : "")
+        : newest.body || "New companion event.";
+      setStatus(text, "", "event");
+    } catch (error) {
+      // Keep the current state when events cannot be read.
+    }
+  }
+
   async function sendMessage() {
     const message = messageInput.value.trim();
     if (!message || state.sending) return;
     state.sending = true;
     sendButton.disabled = true;
     sendButton.textContent = "Thinking…";
-    setStatus("Beacon AI is reading your data.");
+    setStatus("Beacon AI is reading your data.", "", "thinking");
     try {
       const data = await window.BeaconApi.request("/api/companion/messages", {
         method: "POST",
@@ -390,7 +471,8 @@
           message,
           conversation_id: state.conversationId,
           mode: document.getElementById("companion-mode").value,
-          personality: document.getElementById("companion-personality").value,
+          personality: personalitySelect ? personalitySelect.value : "mentor",
+          knowledge_level: knowledgeSelect ? knowledgeSelect.value : "beginner",
         },
       });
       state.conversationId = data.conversation_id;
@@ -489,6 +571,13 @@
   });
 
   if (modeFilter) modeFilter.addEventListener("change", renderConversations);
+  if (personalitySelect) personalitySelect.addEventListener("change", savePreferences);
+  if (knowledgeSelect) knowledgeSelect.addEventListener("change", savePreferences);
+  if (proactiveToggle) proactiveToggle.addEventListener("change", savePreferences);
+  window.addEventListener("focus", loadEvents);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) loadEvents();
+  });
 
   const newButton = document.getElementById("companion-new");
   if (newButton) {
@@ -502,6 +591,16 @@
     });
   }
 
+  if (orbCanvas) {
+    if (window.BeaconCompanionOrb && typeof window.BeaconCompanionOrb.create === "function") {
+      orb = window.BeaconCompanionOrb.create(orbCanvas);
+    }
+    if (!orb) orbCanvas.hidden = true;
+  }
+  setOrbState(app && app.dataset.companionAvailable === "false" ? "error" : "idle");
+
+  loadPreferences();
   loadConversations();
   loadContext();
+  loadEvents();
 })();

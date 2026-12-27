@@ -1,7 +1,10 @@
 {% extends "base.html" %}
 {% from "partials/locked_panel.html" import locked_panel %}
 {% block title %}Beacon AI · {{ settings.app_name }}{% endblock %}
-{% block scripts %}<script src="{{ static_url('js/companion.js') }}" defer></script>{% endblock %}
+{% block scripts %}
+<script src="{{ static_url('js/companion-orb.js') }}" defer></script>
+<script src="{{ static_url('js/companion.js') }}" defer></script>
+{% endblock %}
 {% block content %}
 <header class="page-heading">
   <div>
@@ -20,7 +23,7 @@
 ) }}
 {% else %}
 <div class="companion-drawer-backdrop" id="companion-drawer-backdrop" hidden></div>
-<section class="companion-layout" id="companion-app" data-mobile-title="Companion" data-companion-context-url="/api/companion/context" data-companion-symbol="{{ dashboard_mt5_primary_symbol or '' }}">
+<section class="companion-layout" id="companion-app" data-mobile-title="Companion" data-companion-context-url="/api/companion/context" data-companion-symbol="{{ dashboard_mt5_primary_symbol or '' }}" data-companion-available="{{ 'true' if companion_available else 'false' }}">
   <div class="companion-mobile-bar" role="group" aria-label="Companion panels">
     <button class="btn btn--sm" type="button" id="companion-open-conversations" aria-controls="companion-conversations-panel" aria-expanded="false">Conversations</button>
     <button class="btn btn--sm" type="button" id="companion-open-context" aria-controls="companion-context-panel" aria-expanded="false">Context</button>
@@ -58,8 +61,12 @@
       </div>
     </header>
     <div class="panel-body stack">
+      <div class="companion-presence" id="companion-presence" data-state="{{ 'idle' if companion_available else 'error' }}">
+        <canvas class="companion-orb" id="companion-orb" width="288" height="288" role="img" aria-label="Beacon AI presence: {{ 'idle' if companion_available else 'error' }}"></canvas>
+        <p class="companion-orb-label" id="companion-orb-label">{{ 'Idle' if companion_available else 'Error' }}</p>
+      </div>
       {% if not companion_available %}
-      <div class="result-panel is-visible is-error" role="status"><strong>Companion unavailable</strong><span>The companion is switched off on this server. An administrator must enable it.</span></div>
+      <div class="result-panel is-visible is-error" role="status"><strong>Companion unavailable</strong> <span>The companion is switched off on this server. An administrator must enable it.</span></div>
       {% endif %}
       <div id="companion-transcript" class="stack" aria-live="polite">
         <p class="muted">No messages yet. Ask a question to start.</p>
@@ -99,6 +106,19 @@
               <option value="strategist">Strategist</option>
             </select>
           </div>
+          <div class="field">
+            <label for="companion-knowledge-level">Knowledge level</label>
+            <select class="select" id="companion-knowledge-level">
+              <option value="beginner">Beginner</option>
+              <option value="intermediate">Intermediate</option>
+              <option value="advanced">Advanced</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="companion-proactive-enabled">Proactive event notices</label>
+          <input type="checkbox" id="companion-proactive-enabled" name="proactive_enabled">
+          <span class="muted">Opt in. Beacon sends at most one notice per hour. No notices during a halt or between 22:00 and 07:00 local time.</span>
         </div>
         <div class="button-row">
           <button class="btn btn--primary" type="submit" id="companion-send">Send</button>

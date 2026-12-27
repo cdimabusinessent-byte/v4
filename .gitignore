@@ -10,6 +10,9 @@ env/
 ENV/
 .pytest_cache/
 
+# Node
+node_modules/
+
 # Environment files (SECRETS - never commit)
 .env
 .env.local

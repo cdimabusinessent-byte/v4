@@ -303,6 +303,7 @@ registered in `main.py` next to the other `include_router` calls:
 | POST | `/api/companion/messages` | `ai.companion` + daily quota |
 | GET | `/api/companion/usage` | signed in |
 | GET/PUT | `/api/companion/preferences` | signed in |
+| GET | `/api/companion/events` | `ai.companion` |
 | POST | `/api/companion/feedback` | signed in |
 
 All mutating routes use `require_scoped_write` and CSRF, like the rest of the
@@ -519,7 +520,7 @@ labels; keyboard order works. Built in `tests/test_ai_companion_phase_v1.py`
 symbol. Drawers use buttons with `aria-expanded`, close on Escape and show no
 archive label because no archive control exists yet.
 
-**V2. Animated AI presence**
+**V2. Animated AI presence** (built)
 Add the orb as the one focal point, driven by real request state:
 - States: idle, thinking, error. Listening and speaking come in phase G.
 - Use Canvas 2D and CSS, or a library vendored under `/static/`. Do not load
@@ -531,18 +532,89 @@ Add the orb as the one focal point, driven by real request state:
 - If canvas is unsupported, the page works without the orb.
 Tests: no external script in the page; no CSP error; orb state matches
 request state; reduced-motion rule exists in CSS; page works with the orb
-script removed.
+script removed. Built in `tests/test_ai_companion_phase_v2.py` (7 tests).
+The orb uses Canvas 2D in `app/static/js/companion-orb.js`, has idle,
+thinking and error states with text labels, caps DPR at 2 and frames at 30
+fps, pauses when hidden, stops on page unload and draws a static frame under
+`prefers-reduced-motion`. `companion.js` hides the canvas and keeps the page
+usable when the orb script or canvas is missing. The jsdom DOM test in
+`tests/companion_orb.test.mjs` checks idle, thinking, error, hidden-tab pause,
+reduced motion and missing-orb fallback. Run it with `npm run test:companion-orb`
+after `npm install`; the pytest wrapper runs it when jsdom is installed.
 
-**E. Education and engagement**
+**E. Education and engagement** (built 2026-12-27)
 Lesson catalog, question bank, knowledge level, progress and quiz tables,
 modes and personalities. Tests: level changes depth, not facts; quiz scoring
 persists; an answer never claims an untested strategy is profitable.
+Built in `app/services/ai_education.py`, `app/services/ai_companion.py`,
+`app/api/companion.py`, `app/templates/pages/companion.html` and
+`app/static/js/companion.js`:
+- Static catalog (`position_sizing`, `stop_loss`, `risk_reward`, `testing`)
+  with the same `facts` at every level and longer `explanation` at each
+  higher level. The question bank grades answers on the server and returns
+  public questions without the correct key.
+- New read-only tools `get_education_topic(topic)` and
+  `get_quiz(topic, level?)` return `education` source labels and sources
+  `education_catalog` / `quiz_bank`. The lesson tool always uses the stored
+  knowledge level.
+- `AiUserPreference`, `AiLearningProgress` and `AiQuizResult` are used by
+  `GET/PUT /api/companion/preferences`, `GET /api/companion/lessons`,
+  `GET /api/companion/lessons/{topic}`, `GET /api/companion/quiz`,
+  `POST /api/companion/quiz/answer` and `GET /api/companion/progress`.
+  Preferences and quiz progress are tenant- and user-scoped. `ask` reads the
+  stored knowledge level when the request omits it; lessons and quiz tools
+  use the stored level by default.
+- The page has a labelled knowledge-level selector. `companion.js` loads
+  preferences, saves changes with PUT, and sends `knowledge_level` with each
+  message.
+- The prompt forbids profit claims for untested strategies. A post-filter
+  replaces any answer that promises profit, says a strategy will win, or
+  suggests revenge trading, increasing risk to recover, or removing a stop.
+  The replacement makes no profit claim.
+Tests: `tests/test_ai_companion_phase_e.py` (5 tests).
 
-**F. Event companion and proactive messages**
+**F. Event companion and proactive messages** (built 2026-12-27)
 Event hooks, throttle, opt-in, quiet hours, notification and push reuse.
 Add the orb "event" pulse only when a real event arrives. Tests: no proactive
 message during halt; one per hour maximum; opt-out makes zero; an event pulse
 fires only with a stored event.
+Built in `app/services/ai_proactive.py`, `app/services/ai_companion.py`,
+`app/services/position_management.py`, `app/api/companion.py`,
+`app/templates/pages/companion.html`, `app/static/js/companion.js`,
+`app/static/js/companion-orb.js` and `app/static/css/pages.css`:
+- `AiProactiveService.emit_event` accepts the allowed triggers (position
+  opened, partial target, near stop, target hit, stopped out, daily loss
+  limit, halt set). It writes a `TenantNotification` with kind
+  `AI_EVENT_<type>` and queues a short generic `PushNotification` through the
+  existing notification service. If the user has a live push subscription,
+  it adds a dispatch job to a background worker with its own database
+  session. No push network call runs on the risk or trading path. It never
+  calls the model.
+- A notice is skipped when the global proactive switch is off, the user did
+  not opt in (`AiUserPreference.proactive_enabled`), the tenant is in an
+  emergency halt or risk emergency stop, the local hour is 22:00 to 07:00,
+  or the tenant received a proactive notice within
+  `ai_companion_proactive_min_seconds`. Throttle is per tenant and uses one
+  fixed key per tenant in `ai_idempotency_keys`: insert or a conditional
+  update claims the slot, so simultaneous events allow only one notice.
+- Position management hooks emit the event at entry, target hit, near stop,
+  stop reached and partial target. `RiskLedgerService.evaluate_entry` emits
+  `daily_loss_limit` when the stored daily loss reaches the limit or kill
+  switch. Hooks run only when proactive is enabled; the default is off, so
+  trading behaviour is unchanged.
+- `PUT /api/companion/preferences` now accepts `proactive_enabled`, and the
+  page has a labelled opt-in checkbox. `GET /api/companion/events` returns
+  stored `AI_EVENT_*` notices for the tenant, with optional `after_id`. A
+  signed-in user who is not opted in receives an empty list, so an opt-out
+  user gets no pulse from old notices.
+- `companion.js` loads stored events on page open, focus and tab return. It
+  pulses the orb only when the API returns a stored event id it has not seen.
+  The orb has an `event` state with an `Event` text label and a pulse; no
+  timer starts a pulse without a stored event.
+Tests: `tests/test_ai_companion_phase_f.py` (10 tests) and the event pulse case
+in `tests/companion_orb.test.mjs`. The slow-push test blocks the push request
+and checks that the risk check returns first, then releases the push and
+checks that the device receives it.
 
 **V3. Streaming replies**
 - Add a streaming variant of the message route (SSE on the same origin;

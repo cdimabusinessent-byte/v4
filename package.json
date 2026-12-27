@@ -1,0 +1,10 @@
+{
+  "name": "beacon-companion-tests",
+  "private": true,
+  "scripts": {
+    "test:companion-orb": "node --test tests/companion_orb.test.mjs"
+  },
+  "devDependencies": {
+    "jsdom": "^26.0.0"
+  }
+}

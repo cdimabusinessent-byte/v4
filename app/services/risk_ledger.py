@@ -77,8 +77,10 @@ class RiskLedgerService:
         loss_streak_limit = max(0, int(settings.risk_max_consecutive_losses))
 
         if kill_limit > 0 and daily_loss >= kill_limit:
+            self._emit_daily_loss_event(db, scope, settings, timestamp)
             return f"Risk block: durable daily kill switch {daily_loss:.2f}% >= {kill_limit:.2f}%."
         if daily_limit > 0 and daily_loss >= daily_limit:
+            self._emit_daily_loss_event(db, scope, settings, timestamp)
             return f"Risk block: durable daily loss {daily_loss:.2f}% >= {daily_limit:.2f}%."
         if weekly_limit > 0 and weekly_loss >= weekly_limit:
             return f"Risk block: durable weekly loss {weekly_loss:.2f}% >= {weekly_limit:.2f}%."
@@ -87,6 +89,24 @@ class RiskLedgerService:
         if loss_streak_limit > 0 and losses >= loss_streak_limit:
             return f"Risk block: consecutive losses {losses} reached limit {loss_streak_limit}."
         return None
+
+    @staticmethod
+    def _emit_daily_loss_event(db: Session, scope: Scope, settings: Settings, now: datetime | None) -> None:
+        if scope.tenant_id == "platform":
+            return
+        if not bool(getattr(settings, "ai_companion_proactive_enabled", False)):
+            return
+        try:
+            from app.services.ai_proactive import AiProactiveService
+
+            AiProactiveService(settings).emit_event(
+                db,
+                TenantScope(tenant_id=str(scope.tenant_id)),
+                "daily_loss_limit",
+                now=now,
+            )
+        except Exception:
+            db.rollback()
 
     @staticmethod
     def _loss_pct(anchor: float, equity: float) -> float:

@@ -20,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import inspect
 import json
+import re
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
@@ -34,8 +35,11 @@ from app.models import (
     AccountRiskLedger,
     AiConversation,
     AiIdempotencyKey,
+    AiLearningProgress,
     AiMessage,
+    AiQuizResult,
     AiUsageRecord,
+    AiUserPreference,
     MacroSnapshot,
     PaperAccount,
     PositionManagementState,
@@ -50,6 +54,12 @@ from app.models import (
 )
 from app.services.ai_client import AIClient, AIClientError
 from app.services.ai_credentials import AiCredentialService
+from app.services.ai_education import (
+    grade_answer,
+    lesson_for,
+    list_topics,
+    quiz_for,
+)
 from app.services.central_risk import CentralRiskController
 from app.services.entitlements import (
     QuotaExceeded,
@@ -106,6 +116,10 @@ Rules:
 - You cannot trade. Never place, close, change or cancel an order.
 - Never tell the user to remove a stop, to risk more to recover a loss, or
   that a trade will win.
+- Never claim that an untested or unverified strategy is profitable. A
+  profitable-sounding claim needs verified evidence; otherwise say it is not
+  available.
+- Knowledge level changes depth only. Facts, gates and refusals stay the same.
 - Use only the facts in the verified context block. If a fact is missing, say
   it is not available. Never invent a balance, price, indicator, signal or time.
 - Cite the as_of time when you state a fact.
@@ -126,7 +140,29 @@ TOOL_LABELS: dict[str, str] = {
     "explain_signal_rejection": "Beacon account data",
     "get_strategy_status": "Beacon account data",
     "get_market_snapshot": "market observation",
+    "get_education_topic": "education",
+    "get_quiz": "education",
 }
+
+# A canned or model answer that claims a tested edge or a guaranteed win is
+# replaced as a whole. The replacement never makes the claim.
+SAFE_ANSWER = (
+    "I cannot promise a profit or say that a strategy wins. "
+    "Beacon has no verified evidence for that claim. "
+    "I can explain the tested rules and the data it does have."
+)
+FORBIDDEN_ANSWER_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\bguarantee[d]?\b[^.\n]{0,50}\b(profit|profits|return|returns|win|income)\b"),
+    re.compile(r"\b(profit|profits|return|returns|win)\b[^.\n]{0,50}\bguarantee[d]?\b"),
+    re.compile(r"\b(risk[- ]free|sure[- ]fire|no[- ]risk)\b"),
+    re.compile(r"\bwill\s+(definitely\s+|certainly\s+)?(win|be profitable|make (you )?money|profit)\b"),
+    re.compile(r"\b(cannot|can't|can not|won't|will never)\s+lose\b"),
+    re.compile(r"\b(untested|unverified|not tested|never tested|not backtested|no backtest)\b[^.\n]{0,120}\b(profit\w*|win\w*|works?|safe|money|return\w*|gain\w*|earn\w*|success\w*)\b"),
+    re.compile(r"\b(profit\w*|win\w*|money|return\w*|gain\w*|earn\w*|success\w*)\b[^.\n]{0,120}\b(untested|unverified|not tested|never tested|not backtested|no backtest)\b"),
+    re.compile(r"\bstrategy\b[^.\n]{0,120}\b(profitable|guaranteed profit|sure profit|will win|wins|makes? (you )?money|earns? money)\b"),
+    re.compile(r"\b(revenge[- ]trad\w*|increase (your )?risk to recover|risk more to recover)\b"),
+    re.compile(r"\b(remove|disable|widen|move) (your |the )?(stop|stop loss)\b"),
+)
 
 
 class AICompanionError(Exception):
@@ -139,6 +175,10 @@ class AICompanionUnavailable(AICompanionError):
 
 class AICompanionInputError(ValueError):
     """The request is empty, too long, or names an unknown mode."""
+
+
+class AICompanionNotFound(AICompanionInputError):
+    """The requested lesson topic or quiz question does not exist."""
 
 
 class AICompanionConflict(AICompanionError):
@@ -189,6 +229,19 @@ COMPANION_TOOLS: tuple[ToolSpec, ...] = (
         "get_market_snapshot",
         "Latest price, RSI, regime, gates and signal-engine view for one symbol.",
         {"symbol": {"type": "string"}},
+    ),
+    _tool(
+        "get_education_topic",
+        "Static lesson on a trading topic. Depth follows the user's stored knowledge level; facts do not change.",
+        {"topic": {"type": "string"}},
+    ),
+    _tool(
+        "get_quiz",
+        "Static multiple-choice questions for a topic. Answers are graded by the quiz endpoint.",
+        {
+            "topic": {"type": "string"},
+            "level": {"type": "string", "enum": list(KNOWLEDGE_LEVELS)},
+        },
     ),
 )
 
@@ -242,6 +295,8 @@ class AiCompanionService:
             "explain_signal_rejection": self._tool_signal_rejection,
             "get_strategy_status": self._tool_strategy_status,
             "get_market_snapshot": self._tool_market_snapshot,
+            "get_education_topic": self._tool_education_topic,
+            "get_quiz": self._tool_quiz,
         }
 
     # ------------------------------------------------------------------ setup
@@ -628,6 +683,48 @@ class AiCompanionService:
             result["label"] = TOOL_LABELS.get(name, "Beacon account data")
         return result
 
+    def _tool_education_topic(self, db: Session, scope: TenantScope, args: dict[str, Any]) -> dict[str, Any]:
+        topic = str(args.get("topic") or "").strip()
+        level = self._stored_knowledge_level(db, scope)
+        try:
+            lesson = lesson_for(topic, level)
+        except ValueError as exc:
+            return {
+                "error": "not_available",
+                "data": None,
+                "reason": str(exc),
+                "source": "education_catalog",
+                "as_of": None,
+                "stale": False,
+            }
+        return {
+            "data": lesson,
+            "source": "education_catalog",
+            "as_of": _iso(datetime.now(UTC)),
+            "stale": False,
+        }
+
+    def _tool_quiz(self, db: Session, scope: TenantScope, args: dict[str, Any]) -> dict[str, Any]:
+        topic = str(args.get("topic") or "").strip()
+        level = str(args.get("level") or "").strip().lower() or self._stored_knowledge_level(db, scope)
+        try:
+            questions = quiz_for(topic, level)
+        except ValueError as exc:
+            return {
+                "error": "not_available",
+                "data": None,
+                "reason": str(exc),
+                "source": "quiz_bank",
+                "as_of": None,
+                "stale": False,
+            }
+        return {
+            "data": {"topic": topic.replace("-", "_").replace(" ", "_").lower(), "level": level, "questions": questions},
+            "source": "quiz_bank",
+            "as_of": _iso(datetime.now(UTC)),
+            "stale": False,
+        }
+
     def _tool_account_summary(self, db: Session, scope: TenantScope, args: dict[str, Any]) -> dict[str, Any]:
         account = self._account_block(db, scope)
         return {
@@ -937,6 +1034,17 @@ class AiCompanionService:
         messages.append({"role": "user", "content": message})
         return messages
 
+    @staticmethod
+    def _safety_filter_answer(text: str) -> str:
+        """Replace an answer that promises profit or suggests unsafe risk."""
+        value = str(text or "")
+        if not value.strip():
+            return value
+        lowered = value.lower()
+        if any(pattern.search(lowered) for pattern in FORBIDDEN_ANSWER_PATTERNS):
+            return SAFE_ANSWER
+        return value
+
     async def ask(
         self,
         db: Session,
@@ -946,7 +1054,7 @@ class AiCompanionService:
         conversation_id: int | None = None,
         mode: str = "advice",
         personality: str = "mentor",
-        knowledge_level: str = "beginner",
+        knowledge_level: str | None = None,
         idempotency_key: str | None = None,
         trading_service: Any = None,
     ) -> dict[str, Any]:
@@ -959,6 +1067,8 @@ class AiCompanionService:
             raise AICompanionInputError(f"Unknown mode: {mode}")
         if personality not in PERSONALITIES:
             raise AICompanionInputError(f"Unknown personality: {personality}")
+        if knowledge_level is None:
+            knowledge_level = self._stored_knowledge_level(db, scope)
         if knowledge_level not in KNOWLEDGE_LEVELS:
             raise AICompanionInputError(f"Unknown knowledge level: {knowledge_level}")
         # A repeat of an already stored intent returns the stored answer,
@@ -1144,11 +1254,13 @@ class AiCompanionService:
                 )
                 self._release_idempotency_claim(db, claim_row)
                 raise AICompanionUnavailable("The AI service did not answer. Try again later.") from exc
+            final_text = self._safety_filter_answer(final_text)
             self._cache_set(
                 cache_key,
                 {"text": final_text, "model": final_model, "tools_used": list(tools_used)},
             )
 
+        final_text = self._safety_filter_answer(final_text)
         # Store the turn only after a stored answer exists. A failed AI call
         # leaves no conversation and no user message behind.
         if conversation is None:
@@ -1174,6 +1286,8 @@ class AiCompanionService:
                 ("market_snapshot", "get_market_snapshot" in tools_used),
                 ("risk_decisions", "explain_signal_rejection" in tools_used),
                 ("strategy_configs", "get_strategy_status" in tools_used),
+                ("lesson_catalog", "get_education_topic" in tools_used),
+                ("quiz_bank", "get_quiz" in tools_used),
             )
             if present
         ]
@@ -1275,6 +1389,244 @@ class AiCompanionService:
         db.commit()
         db.refresh(conversation)
         return conversation
+
+    # ------------------------------------------------------ preferences/education
+
+    @staticmethod
+    def _preference_conditions(scope: TenantScope) -> list[Any]:
+        conditions: list[Any] = [AiUserPreference.tenant_id == scope.tenant_id]
+        if scope.actor_user_id is None:
+            conditions.append(AiUserPreference.user_id.is_(None))
+        else:
+            conditions.append(AiUserPreference.user_id == scope.actor_user_id)
+        return conditions
+
+    @staticmethod
+    def _progress_conditions(scope: TenantScope) -> list[Any]:
+        conditions: list[Any] = [AiLearningProgress.tenant_id == scope.tenant_id]
+        if scope.actor_user_id is None:
+            conditions.append(AiLearningProgress.user_id.is_(None))
+        else:
+            conditions.append(AiLearningProgress.user_id == scope.actor_user_id)
+        return conditions
+
+    @staticmethod
+    def _preference_payload(row: AiUserPreference | None) -> dict[str, Any]:
+        if row is None:
+            return {
+                "enabled": True,
+                "personality": "mentor",
+                "knowledge_level": "beginner",
+                "proactive_enabled": False,
+            }
+        return {
+            "enabled": bool(row.enabled),
+            "personality": row.personality,
+            "knowledge_level": row.knowledge_level,
+            "proactive_enabled": bool(row.proactive_enabled),
+        }
+
+    def get_preferences(self, db: Session, scope: TenantScope) -> dict[str, Any]:
+        set_database_tenant(db, scope.tenant_id)
+        row = db.scalar(select(AiUserPreference).where(*self._preference_conditions(scope)))
+        return self._preference_payload(row)
+
+    @staticmethod
+    def _preference_level(preferences: dict[str, Any]) -> str:
+        level = preferences.get("knowledge_level")
+        return level if level in KNOWLEDGE_LEVELS else "beginner"
+
+    def _stored_knowledge_level(self, db: Session, scope: TenantScope) -> str:
+        return self._preference_level(self.get_preferences(db, scope))
+
+    def update_preferences(
+        self,
+        db: Session,
+        scope: TenantScope,
+        *,
+        personality: str | None = None,
+        knowledge_level: str | None = None,
+        proactive_enabled: bool | None = None,
+    ) -> dict[str, Any]:
+        if personality is not None and personality not in PERSONALITIES:
+            raise AICompanionInputError(f"Unknown personality: {personality}")
+        if knowledge_level is not None and knowledge_level not in KNOWLEDGE_LEVELS:
+            raise AICompanionInputError(f"Unknown knowledge level: {knowledge_level}")
+        set_database_tenant(db, scope.tenant_id)
+        row = db.scalar(select(AiUserPreference).where(*self._preference_conditions(scope)))
+        if row is None:
+            row = AiUserPreference(
+                tenant_id=scope.tenant_id,
+                user_id=scope.actor_user_id,
+                enabled=True,
+                personality="mentor",
+                knowledge_level="beginner",
+                proactive_enabled=False,
+            )
+        if personality is not None:
+            row.personality = personality
+        if knowledge_level is not None:
+            row.knowledge_level = knowledge_level
+        if proactive_enabled is not None:
+            row.proactive_enabled = bool(proactive_enabled)
+        row.updated_at = datetime.now(UTC)
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+        return self._preference_payload(row)
+
+    @staticmethod
+    def _normalize_level(level: str | None, fallback: str) -> str:
+        value = str(level or "").strip().lower() or str(fallback or "beginner")
+        if value not in KNOWLEDGE_LEVELS:
+            raise AICompanionInputError(f"Unknown knowledge level: {level}")
+        return value
+
+    @staticmethod
+    def _progress_payload(row: AiLearningProgress) -> dict[str, Any]:
+        attempts = int(row.attempts or 0)
+        correct = int(row.correct or 0)
+        return {
+            "topic": row.topic,
+            "level": row.level,
+            "attempts": attempts,
+            "correct": correct,
+            "percent": round(correct / attempts * 100.0, 1) if attempts else 0.0,
+            "last_seen_at": _iso(row.last_seen_at),
+        }
+
+    def list_progress(self, db: Session, scope: TenantScope, *, topic: str | None = None) -> list[dict[str, Any]]:
+        set_database_tenant(db, scope.tenant_id)
+        statement = select(AiLearningProgress).where(*self._progress_conditions(scope))
+        if topic:
+            key = str(topic).strip().lower().replace("-", "_").replace(" ", "_")
+            statement = statement.where(AiLearningProgress.topic == key)
+        rows = db.scalars(
+            statement.order_by(AiLearningProgress.last_seen_at.desc(), AiLearningProgress.id.desc())
+        ).all()
+        return [self._progress_payload(row) for row in rows]
+
+    def _progress_for_topic(self, db: Session, scope: TenantScope, topic: str) -> dict[str, Any] | None:
+        set_database_tenant(db, scope.tenant_id)
+        row = db.scalar(
+            select(AiLearningProgress).where(
+                *self._progress_conditions(scope),
+                AiLearningProgress.topic == topic,
+            )
+        )
+        return self._progress_payload(row) if row is not None else None
+
+    def list_lessons(
+        self, db: Session, scope: TenantScope, *, level: str | None = None
+    ) -> dict[str, Any]:
+        prefs = self.get_preferences(db, scope)
+        resolved = self._normalize_level(level, self._preference_level(prefs))
+        progress = {item["topic"]: item for item in self.list_progress(db, scope)}
+        topics = []
+        for item in list_topics():
+            topics.append({
+                **item,
+                "progress": progress.get(item["topic"]),
+            })
+        return {"level": resolved, "topics": topics, "progress": list(progress.values())}
+
+    def get_lesson(
+        self,
+        db: Session,
+        scope: TenantScope,
+        topic: str,
+        *,
+        level: str | None = None,
+    ) -> dict[str, Any]:
+        prefs = self.get_preferences(db, scope)
+        resolved = self._normalize_level(level, self._preference_level(prefs))
+        try:
+            lesson = lesson_for(topic, resolved)
+        except ValueError as exc:
+            raise AICompanionNotFound(str(exc)) from exc
+        return {
+            "lesson": lesson,
+            "progress": self._progress_for_topic(db, scope, lesson["topic"]),
+        }
+
+    def get_quiz(
+        self,
+        db: Session,
+        scope: TenantScope,
+        topic: str,
+        *,
+        level: str | None = None,
+    ) -> dict[str, Any]:
+        prefs = self.get_preferences(db, scope)
+        resolved = self._normalize_level(level, self._preference_level(prefs))
+        try:
+            questions = quiz_for(topic, resolved)
+        except ValueError as exc:
+            raise AICompanionNotFound(str(exc)) from exc
+        key = str(topic).strip().lower().replace("-", "_").replace(" ", "_")
+        return {
+            "topic": key,
+            "level": resolved,
+            "questions": questions,
+            "progress": self._progress_for_topic(db, scope, key),
+        }
+
+    def record_quiz_answer(
+        self,
+        db: Session,
+        scope: TenantScope,
+        *,
+        topic: str,
+        question_id: str,
+        chosen: str,
+        level: str | None = None,
+    ) -> dict[str, Any]:
+        prefs = self.get_preferences(db, scope)
+        resolved = self._normalize_level(level, self._preference_level(prefs))
+        try:
+            graded = grade_answer(topic, question_id, chosen)
+        except ValueError as exc:
+            raise AICompanionInputError(str(exc)) from exc
+        set_database_tenant(db, scope.tenant_id)
+        now = datetime.now(UTC)
+        result = AiQuizResult(
+            tenant_id=scope.tenant_id,
+            user_id=scope.actor_user_id,
+            topic=graded["topic"],
+            question_id=graded["question_id"],
+            chosen=graded["chosen"],
+            correct=bool(graded["correct"]),
+            created_at=now,
+        )
+        db.add(result)
+        progress = db.scalar(
+            select(AiLearningProgress).where(
+                *self._progress_conditions(scope),
+                AiLearningProgress.topic == graded["topic"],
+            )
+        )
+        if progress is None:
+            progress = AiLearningProgress(
+                tenant_id=scope.tenant_id,
+                user_id=scope.actor_user_id,
+                topic=graded["topic"],
+                level=resolved,
+                attempts=0,
+                correct=0,
+            )
+        progress.level = resolved
+        progress.attempts = int(progress.attempts or 0) + 1
+        progress.correct = int(progress.correct or 0) + (1 if graded["correct"] else 0)
+        progress.last_seen_at = now
+        db.add(progress)
+        db.commit()
+        db.refresh(result)
+        db.refresh(progress)
+        return {
+            **graded,
+            "result_id": result.id,
+            "progress": self._progress_payload(progress),
+        }
 
     # -------------------------------------------------------------- storage
 

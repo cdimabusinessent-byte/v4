@@ -17,9 +17,14 @@ from app.api.dependencies import get_trading_service, require_platform_access
 from app.services.ai_companion import (
     AICompanionConflict,
     AICompanionInputError,
+    AICompanionNotFound,
     AICompanionUnavailable,
     AiCompanionService,
+    KNOWLEDGE_LEVELS,
+    MODES,
+    PERSONALITIES,
 )
+from app.services.ai_proactive import list_stored_events
 from app.services.entitlements import require_feature, require_write_allowed
 from app.services.tenancy import CurrentPrincipal, PlatformScope
 
@@ -31,7 +36,20 @@ class MessageRequest(BaseModel):
     conversation_id: int | None = None
     mode: str = Field(default="advice", max_length=20)
     personality: str = Field(default="mentor", max_length=20)
-    knowledge_level: str = Field(default="beginner", max_length=20)
+    knowledge_level: str | None = Field(default=None, max_length=20)
+
+
+class PreferencesRequest(BaseModel):
+    personality: str | None = Field(default=None, max_length=20)
+    knowledge_level: str | None = Field(default=None, max_length=20)
+    proactive_enabled: bool | None = None
+
+
+class QuizAnswerRequest(BaseModel):
+    topic: str = Field(min_length=1, max_length=80)
+    question_id: str = Field(min_length=1, max_length=80)
+    chosen: str = Field(min_length=1, max_length=80)
+    level: str | None = Field(default=None, max_length=20)
 
 
 def build_companion_router(
@@ -121,6 +139,138 @@ def build_companion_router(
         except AICompanionUnavailable as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         return {"schema_version": "1.0", **reply}
+
+    @router.get("/preferences")
+    async def preferences(
+        principal: CurrentPrincipal = Depends(operator_dependency),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        saved = service.get_preferences(db, principal.scope)
+        return {
+            "schema_version": "1.0",
+            **saved,
+            "modes": list(MODES),
+            "personalities": list(PERSONALITIES),
+            "knowledge_levels": list(KNOWLEDGE_LEVELS),
+        }
+
+    @router.put("/preferences")
+    async def save_preferences(
+        payload: PreferencesRequest,
+        principal: CurrentPrincipal = Depends(write_dependency),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        scope = principal.scope
+        require_write_allowed(db, scope)
+        try:
+            saved = service.update_preferences(
+                db,
+                scope,
+                personality=payload.personality,
+                knowledge_level=payload.knowledge_level,
+                proactive_enabled=payload.proactive_enabled,
+            )
+        except AICompanionInputError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {
+            "schema_version": "1.0",
+            **saved,
+            "modes": list(MODES),
+            "personalities": list(PERSONALITIES),
+            "knowledge_levels": list(KNOWLEDGE_LEVELS),
+        }
+
+    @router.get("/lessons")
+    async def lessons(
+        principal: CurrentPrincipal = Depends(operator_dependency),
+        db: Session = Depends(database_dependency),
+        level: str | None = Query(default=None, max_length=20),
+    ) -> dict[str, Any]:
+        require_feature(db, principal.scope, FEATURE)
+        try:
+            data = service.list_lessons(db, principal.scope, level=level)
+        except AICompanionInputError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"schema_version": "1.0", **data}
+
+    @router.get("/lessons/{topic}")
+    async def lesson(
+        topic: str,
+        principal: CurrentPrincipal = Depends(operator_dependency),
+        db: Session = Depends(database_dependency),
+        level: str | None = Query(default=None, max_length=20),
+    ) -> dict[str, Any]:
+        require_feature(db, principal.scope, FEATURE)
+        try:
+            data = service.get_lesson(db, principal.scope, topic, level=level)
+        except AICompanionNotFound as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except AICompanionInputError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"schema_version": "1.0", **data}
+
+    @router.get("/quiz")
+    async def quiz(
+        principal: CurrentPrincipal = Depends(operator_dependency),
+        db: Session = Depends(database_dependency),
+        topic: str = Query(min_length=1, max_length=80),
+        level: str | None = Query(default=None, max_length=20),
+    ) -> dict[str, Any]:
+        require_feature(db, principal.scope, FEATURE)
+        try:
+            data = service.get_quiz(db, principal.scope, topic, level=level)
+        except AICompanionNotFound as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except AICompanionInputError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"schema_version": "1.0", **data}
+
+    @router.post("/quiz/answer")
+    async def answer_quiz(
+        payload: QuizAnswerRequest,
+        principal: CurrentPrincipal = Depends(write_dependency),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        scope = principal.scope
+        require_write_allowed(db, scope)
+        require_feature(db, scope, FEATURE)
+        try:
+            data = service.record_quiz_answer(
+                db,
+                scope,
+                topic=payload.topic,
+                question_id=payload.question_id,
+                chosen=payload.chosen,
+                level=payload.level,
+            )
+        except AICompanionInputError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"schema_version": "1.0", **data}
+
+    @router.get("/progress")
+    async def progress(
+        principal: CurrentPrincipal = Depends(operator_dependency),
+        db: Session = Depends(database_dependency),
+        topic: str | None = Query(default=None, max_length=80),
+    ) -> dict[str, Any]:
+        require_feature(db, principal.scope, FEATURE)
+        return {
+            "schema_version": "1.0",
+            "progress": service.list_progress(db, principal.scope, topic=topic),
+        }
+
+    @router.get("/events")
+    async def events(
+        principal: CurrentPrincipal = Depends(operator_dependency),
+        db: Session = Depends(database_dependency),
+        after_id: int = Query(default=0, ge=0),
+        limit: int = Query(default=20, ge=1, le=50),
+    ) -> dict[str, Any]:
+        require_feature(db, principal.scope, FEATURE)
+        return {
+            "schema_version": "1.0",
+            **list_stored_events(db, principal.scope, after_id=after_id, limit=limit),
+        }
 
     @router.get("/usage")
     async def usage(

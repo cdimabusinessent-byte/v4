@@ -58,6 +58,22 @@ class PositionManagementService:
             raise ValueError("maximum_holding_minutes must be at least 1.")
         return policy
 
+    def _emit_proactive(self, db: Session, tenant_id: str, event_type: str, *, symbol: str | None = None) -> None:
+        if not bool(getattr(self.settings, "ai_companion_proactive_enabled", False)):
+            return
+        try:
+            from app.services.ai_proactive import AiProactiveService
+            from app.services.tenancy import TenantScope
+
+            AiProactiveService(self.settings).emit_event(
+                db,
+                TenantScope(tenant_id=str(tenant_id)),
+                event_type,
+                symbol=symbol,
+            )
+        except Exception:
+            db.rollback()
+
     def register_entry(
         self,
         db: Session,
@@ -120,6 +136,8 @@ class PositionManagementService:
         db.add(state)
         db.commit()
         db.refresh(state)
+        if state.stage == "OPEN":
+            self._emit_proactive(db, trade.tenant_id, "position_opened", symbol=state.execution_symbol)
         return state
 
     def observe(self, db: Session, state: PositionManagementState, price: float, tenant_id: str) -> PositionManagementState:
@@ -141,19 +159,34 @@ class PositionManagementService:
             state.lowest_price = price
             changed = True
         is_short = state.initial_stop > state.entry_price
+        target_new = False
+        stop_new = False
+        near_stop = False
         if state.take_profit is not None and state.target_reached_at is None:
             if (is_short and price <= state.take_profit) or (not is_short and price >= state.take_profit):
                 state.target_reached_at = now
+                target_new = True
                 changed = True
         if state.stop_reached_at is None:
             if (is_short and price >= state.current_stop) or (not is_short and price <= state.current_stop):
                 state.stop_reached_at = now
+                stop_new = True
                 changed = True
+            elif abs(price - state.current_stop) <= abs(state.entry_price - state.initial_stop) * 0.1:
+                near_stop = True
         if changed:
             state.updated_at = now
             db.add(state)
             db.commit()
             db.refresh(state)
+            if stop_new:
+                self._emit_proactive(db, tenant_id, "stopped_out", symbol=state.execution_symbol)
+            elif target_new:
+                self._emit_proactive(db, tenant_id, "target_hit", symbol=state.execution_symbol)
+            elif near_stop:
+                self._emit_proactive(db, tenant_id, "near_stop", symbol=state.execution_symbol)
+        elif near_stop:
+            self._emit_proactive(db, tenant_id, "near_stop", symbol=state.execution_symbol)
         return state
 
     def activate(self, db: Session, entry_trade_id: int, tenant_id: str) -> None:
@@ -318,6 +351,10 @@ class PositionManagementService:
         state.updated_at = datetime.now(UTC)
         db.commit()
         db.refresh(state)
+        if action.action == "PARTIAL_AND_AMEND":
+            self._emit_proactive(db, tenant_id, "partial_target", symbol=state.execution_symbol)
+        elif action.action == "EXIT_ALL" and str(action.reason or "").lower().startswith("stop invalidation"):
+            self._emit_proactive(db, tenant_id, "stopped_out", symbol=state.execution_symbol)
         return state
 
     def close_symbol(self, db: Session, execution_symbol: str, tenant_id: str) -> None:
