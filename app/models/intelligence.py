@@ -155,10 +155,54 @@ class IntelligenceUserPreference(Base):
     )
 
 
+class CurrencyStrengthSnapshot(Base):
+    """One stored currency strength result per refresh and timeframe.
+
+    Global table. The page and the AI read the newest row; nothing here is
+    tenant data.
+    """
+
+    __tablename__ = "currency_strength_snapshots"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    as_of: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    timeframe: Mapped[str] = mapped_column(String(8), default="H1", index=True)
+    payload_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True)
+
+
+class MarketAnomaly(Base):
+    """One detected market anomaly.
+
+    Global table. Append-only. A row is deduplicated by
+    ``(symbol, timeframe, kind, bucket)`` so a cooldown stops alert floods.
+    Every row has an ``expires_at``.
+    """
+
+    __tablename__ = "market_anomalies"
+    __table_args__ = (
+        UniqueConstraint("symbol", "timeframe", "kind", "bucket", name="uq_market_anomalies_key"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True)
+    symbol: Mapped[str] = mapped_column(String(40), index=True)
+    timeframe: Mapped[str] = mapped_column(String(8), default="H1", index=True)
+    kind: Mapped[str] = mapped_column(String(40), index=True)
+    severity: Mapped[str] = mapped_column(String(20), default="low", index=True)
+    confidence: Mapped[float] = mapped_column(Float, default=0.0)
+    measurements_json: Mapped[str] = mapped_column(Text, default="{}")
+    bucket: Mapped[str] = mapped_column(String(40), default="")
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 __all__ = [
+    "CurrencyStrengthSnapshot",
     "EconomicEvent",
     "IntelligenceSource",
     "IntelligenceSourceHealth",
     "IntelligenceUserPreference",
+    "MarketAnomaly",
     "MarketNews",
 ]

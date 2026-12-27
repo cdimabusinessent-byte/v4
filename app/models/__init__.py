@@ -18,10 +18,12 @@ from .operations import OperationalEvent, DeploymentEvidence, AlertDelivery, Res
 from .push import PushNotification, PushNotificationDelivery, PushSubscription
 from .macro import MacroSnapshot
 from .intelligence import (
+    CurrencyStrengthSnapshot,
     EconomicEvent,
     IntelligenceSource,
     IntelligenceSourceHealth,
     IntelligenceUserPreference,
+    MarketAnomaly,
     MarketNews,
 )
 from .ai_credentials import AiCredential

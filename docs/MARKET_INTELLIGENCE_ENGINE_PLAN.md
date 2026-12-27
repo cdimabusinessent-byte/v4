@@ -1,9 +1,11 @@
 # Beacon Market Intelligence Engine — implementation plan
 
-Status: Phase 1 and Phase 2 built, 2026-12-27. Config, contracts, source
-registry, source health, RSS/Atom collection, manual calendar import,
-deduplication, migrations `000054`/`000055` and their tests are in place. The
-rest of the engine is not built. This document turns the
+Status: Phases 1 to 3 built, 2026-12-27. Config, contracts, source registry,
+source health, RSS/Atom collection, manual calendar import, deduplication, the
+scheduled refresh loop with a manual admin endpoint, the classifier, the impact
+score, currency strength, anomaly detection, migrations
+`000054`/`000055`/`000056` and their tests are in place. The rest of the engine
+is not built. This document turns the
 product brief "Beacon — Market Intelligence Engine" into a phased plan for the
 existing Beacon v4 code. Read with `ARCHITECTURE.md`, `SAAS_SECURITY.md`,
 `SAAS_MEMBERSHIP_PLAN.md` and `docs/AI_COMPANION_PLAN.md`.
@@ -440,13 +442,29 @@ one. No key in the database or in a page.
 - A repeated feed item is skipped by `(source_id, dedupe_hash)`. A calendar row
   is upserted by `(provider, external_id)`.
 
-### Phase 3 — Intelligence
+### Phase 3 — Intelligence (built 2026-12-27)
 
 - Deterministic classifier and currency impact score.
 - Currency strength from MT5 candle reads.
 - Anomaly detection.
 - Tests: known headlines, surprise sign, no zero for missing data, strength on
   synthetic pairs, anomaly thresholds.
+- Built in `app/services/intelligence/classifier.py` (phrase rules, currency
+  vocabulary, confidence, `ai_recommended`), `currency_impact.py` (the five
+  factors, every factor stored), `currency_strength.py` (ridge least-squares
+  over pair returns, missing pairs reported), `anomalies.py` (robust median and
+  MAD baselines, expiry and cooldown bucket), `app/models/intelligence.py`
+  (`currency_strength_snapshots`, `market_anomalies`),
+  `alembic/versions/20261227_000056_market_intelligence_analysis.py` and
+  `tests/test_market_intelligence_phase_3.py` (18 tests).
+- The scheduled loop and the manual run are also built:
+  `app/services/intelligence/refresh.py` (`refresh_once`),
+  `run_intelligence_refresh_once` and `_background_intelligence_refresh_loop`
+  in `app/services/bot_runtime.py` (process lock plus PostgreSQL advisory lock),
+  and `POST /api/intelligence/refresh` for a platform administrator in
+  `app/api/intelligence.py`. Both paths run the same function.
+- Currency strength is not persisted by the loop yet: the loop collects feeds
+  only. Persisting strength and anomalies comes with the aggregator in Phase 5.
 
 ### Phase 4 — Historical analysis
 

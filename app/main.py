@@ -61,6 +61,7 @@ from app.api.dependencies import (
 from app.api.dashboard import build_dashboard_router
 from app.api.execution import build_execution_router
 from app.api.market_intelligence import build_market_intelligence_router
+from app.api.intelligence import build_intelligence_router
 from app.api.operations import build_operations_router
 from app.api.positions import build_positions_router
 from app.api.research import build_research_router
@@ -99,6 +100,7 @@ from app.services.bot_runtime import (
     _BILLING_MAINTENANCE_LOCK_KEY,
     NoStoreMiddleware,
     _background_billing_maintenance_loop,
+    _background_intelligence_refresh_loop,
     _background_macro_refresh_loop,
     _background_reconciliation_loop,
     _background_trading_loop,
@@ -108,6 +110,8 @@ from app.services.bot_runtime import (
     _skipped_billing_result,
     billing_maintenance_enabled,
     macro_refresh_enabled,
+    intelligence_refresh_enabled,
+    run_intelligence_refresh_once,
     build_bot_state,
     build_deferred_mt5_startup_state,
     build_mt5_position_fallback,
@@ -174,6 +178,7 @@ async def lifespan(app: FastAPI):
     app.state.reconcile_task = None
     app.state.billing_task = None
     app.state.macro_task = None
+    app.state.intelligence_task = None
     app.state.telegram_notifier = TelegramNotifier(settings)
     app.state.observability = ObservabilityStore()
     app.state.operations = OperationsService()
@@ -274,6 +279,11 @@ async def lifespan(app: FastAPI):
     if macro_refresh_enabled(settings):
         app.state.macro_task = asyncio.create_task(_background_macro_refresh_loop(app))
 
+    # Collect due intelligence sources on a schedule. The engine is off by
+    # default, so this loop does not start unless an operator enables it.
+    if intelligence_refresh_enabled(settings):
+        app.state.intelligence_task = asyncio.create_task(_background_intelligence_refresh_loop(app))
+
     try:
         yield
     finally:
@@ -297,6 +307,11 @@ async def lifespan(app: FastAPI):
             macro_task.cancel()
             with suppress(asyncio.CancelledError):
                 await macro_task
+        intelligence_task = getattr(app.state, "intelligence_task", None)
+        if intelligence_task:
+            intelligence_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await intelligence_task
 
 
 
@@ -487,6 +502,12 @@ def create_app() -> FastAPI:
     app.include_router(
         build_market_intelligence_router(
             trading_dependency=get_trading_service,
+        )
+    )
+    app.include_router(
+        build_intelligence_router(
+            database_dependency=get_db,
+            refresh_runner=run_intelligence_refresh_once,
         )
     )
     app.include_router(

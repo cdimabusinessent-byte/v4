@@ -547,6 +547,109 @@ async def _background_macro_refresh_loop(app: FastAPI) -> None:
         await asyncio.sleep(max(60, int(getattr(settings, "macro_refresh_interval_seconds", 21600) or 21600)))
 
 
+# Intelligence collection: one pass at a time inside this process. Across
+# processes on PostgreSQL, the advisory lock in run_intelligence_refresh_once
+# does the same job.
+_intelligence_refresh_run_lock = threading.Lock()
+_INTELLIGENCE_REFRESH_LOCK_KEY = 912_607_412
+
+
+def intelligence_refresh_enabled(settings: Settings) -> bool:
+    """The intelligence loop runs only when the engine is enabled."""
+    return bool(getattr(settings, "intelligence_enabled", False))
+
+
+def _skipped_intelligence_result(reason: str) -> dict[str, Any]:
+    return {
+        "enabled": reason != "intelligence_disabled",
+        "sources": [],
+        "due": 0,
+        "stored": 0,
+        "skipped_items": 0,
+        "failed": 0,
+        "skipped": 1,
+        "reason": reason,
+    }
+
+
+async def run_intelligence_refresh_once(
+    settings: Settings,
+    session_factory: Any,
+    *,
+    fetcher: Any = None,
+) -> dict[str, Any]:
+    """Run one collection pass over every due source.
+
+    The scheduled loop and the admin endpoint share this function, so a manual
+    run does exactly what the schedule does. A provider error is written to a
+    health row and never raised to the caller. A pass is skipped when the
+    engine is off, and when another pass is already running.
+    """
+    if not intelligence_refresh_enabled(settings):
+        return _skipped_intelligence_result("intelligence_disabled")
+    if not _intelligence_refresh_run_lock.acquire(blocking=False):
+        return _skipped_intelligence_result("refresh_already_running")
+    db = session_factory()
+    lock_connection = None
+    try:
+        bind = db.get_bind()
+        if bind.dialect.name == "postgresql":
+            lock_connection = bind.connect()
+            acquired = lock_connection.execute(
+                text("SELECT pg_try_advisory_lock(:key)"),
+                {"key": _INTELLIGENCE_REFRESH_LOCK_KEY},
+            ).scalar()
+            if not acquired:
+                return _skipped_intelligence_result("refresh_locked_elsewhere")
+        from app.services.intelligence.refresh import refresh_once
+
+        try:
+            result = await refresh_once(db, settings, fetcher=fetcher)
+        except Exception as exc:  # noqa: BLE001 - the loop must keep running
+            _log_event("intelligence_refresh_failed", error=str(exc))
+            result = {
+                "enabled": True,
+                "sources": [],
+                "due": 0,
+                "stored": 0,
+                "skipped_items": 0,
+                "failed": 1,
+                "reason": "refresh_failed",
+            }
+        result["skipped"] = 0
+        return result
+    finally:
+        if lock_connection is not None:
+            try:
+                lock_connection.execute(
+                    text("SELECT pg_advisory_unlock(:key)"),
+                    {"key": _INTELLIGENCE_REFRESH_LOCK_KEY},
+                )
+            except Exception:  # pragma: no cover - unlock is best effort
+                pass
+            finally:
+                lock_connection.close()
+        db.close()
+        _intelligence_refresh_run_lock.release()
+
+
+async def _background_intelligence_refresh_loop(app: FastAPI) -> None:
+    """Collect due intelligence sources on a schedule in the web process."""
+    settings: Settings = app.state.settings
+    while intelligence_refresh_enabled(settings):
+        result = await run_intelligence_refresh_once(settings, SessionLocal)
+        if result.get("skipped"):
+            _log_event("intelligence_refresh_skipped", reason=result.get("reason"))
+        else:
+            _log_event(
+                "intelligence_refresh_ok",
+                due=result.get("due"),
+                stored=result.get("stored"),
+                failed=result.get("failed"),
+            )
+        await asyncio.sleep(max(30, int(getattr(settings, "intelligence_refresh_seconds", 300) or 300)))
+
+
 async def _background_billing_maintenance_loop(app: FastAPI) -> None:
     """Run trial and dunning maintenance on a schedule in the web process."""
     settings: Settings = app.state.settings
