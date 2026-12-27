@@ -662,12 +662,20 @@ Tests: no mic request on page load; header still blocks mic by default; no
 audio leaves the browser except to the Beacon server; voice off hides all
 voice controls.
 
-**V5. Visual QA and hardening**
+**V5. Visual QA and hardening** (QA run 2026-12-27)
 - Check dark and light theme, desktop, laptop, tablet and mobile.
 - Check reduced motion, hidden tab pause, low-power laptop frame time.
 - Check that the service worker and static file list need no external asset.
 - Confirm acceptance items 9 to 11 in section 10.
 - No new dependency unless a recorded decision approves it.
+Visual QA ran with a copy of the database and a seeded TRADER user.
+- Themes: dark and light at 1440×1000 and 1280×800; dark at 768×1024; light at 390×844. The theme toggle saved the choice and reload restored it. No page had horizontal overflow.
+- Layout: three columns at 1440 and 1280; drawers at 768 and 390. The Context and Conversations drawers opened, set `aria-expanded="true"`, showed a backdrop and closed on Escape. No overflow while open.
+- Orb: idle, thinking, error and event states showed the labels `Idle`, `Thinking`, `Error` and `Event`. With an intercepted SSE response, thinking showed the typing indicator and disabled Send; done returned to idle and cleared the indicator. Reduced motion held the canvas still; normal motion changed it. A forced hidden tab held the canvas still; showing the tab resumed motion. At 4× CPU throttle the orb drew 23 frames in one second; `clearRect` averaged 0.04 ms (max 0.4 ms).
+- Context rail: values matched `GET /api/companion/context`; cards showed `as_of`; missing balance showed "Not available". Equity 1,180.00, day P&L -70.00, loss streak 1 and used risk 5.60% matched the seeded ledger.
+- Static assets: `tests/test_static_assets.py`, `tests/test_pwa.py` and `tests/test_ai_companion_phase_v2.py` passed (20 tests). Service worker precache paths exist locally and contain no external URL. The companion template has no external script or CSS reference.
+- Acceptance 9 to 11 pass in the app code. The preview proxy injected a Cloudflare insights script and returned 403 for the manifest; CSP blocked the script. No new dependency was added.
+Not checked: a live provider stream (the QA server used a fake provider key; stream states used a routed SSE response); voice states (Phase G is not built); managed staging.
 
 ---
 
