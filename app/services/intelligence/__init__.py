@@ -14,6 +14,7 @@ from .sources import (
     list_sources,
     record_health,
     seed_sources,
+    seed_sources_if_enabled,
     set_source_enabled,
     source_status,
 )
@@ -30,6 +31,7 @@ __all__ = [
     "list_sources",
     "record_health",
     "seed_sources",
+    "seed_sources_if_enabled",
     "set_source_enabled",
     "source_status",
 ]

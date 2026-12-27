@@ -119,6 +119,13 @@ def _aware(value: datetime | None) -> datetime | None:
     return value if value.tzinfo else value.replace(tzinfo=UTC)
 
 
+def seed_sources_if_enabled(db: Session, settings: Any) -> int:
+    """Seed the registry on startup only when the engine is enabled."""
+    if not bool(getattr(settings, "intelligence_enabled", False)):
+        return 0
+    return seed_sources(db)
+
+
 def seed_sources(db: Session) -> int:
     """Insert any missing official source. Return the number added.
 
@@ -198,7 +205,23 @@ def is_due(source: IntelligenceSource, now: datetime | None = None) -> bool:
 
 
 def due_sources(db: Session, now: datetime | None = None) -> list[IntelligenceSource]:
-    return [source for source in list_sources(db, enabled=True) if is_due(source, now)]
+    """Enabled sources whose poll interval and backoff both allow a poll."""
+    current = _now(now)
+    due: list[IntelligenceSource] = []
+    for source in list_sources(db, enabled=True):
+        if not is_due(source, current):
+            continue
+        latest = db.scalar(
+            select(IntelligenceSourceHealth)
+            .where(IntelligenceSourceHealth.source_id == source.id)
+            .order_by(IntelligenceSourceHealth.checked_at.desc(), IntelligenceSourceHealth.id.desc())
+            .limit(1)
+        )
+        next_attempt = _aware(latest.next_attempt_at) if latest is not None else None
+        if next_attempt is not None and next_attempt > current:
+            continue
+        due.append(source)
+    return due
 
 
 def record_health(
@@ -286,6 +309,7 @@ __all__ = [
     "list_sources",
     "record_health",
     "seed_sources",
+    "seed_sources_if_enabled",
     "set_source_enabled",
     "source_status",
 ]

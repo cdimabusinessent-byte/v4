@@ -77,6 +77,7 @@ from app.schemas import EmergencyStopUpdateRequest, MLPredictRequest, MLTrainReq
 from app.services.auth import MobileAuthService
 from app.services import billing as billing_service
 from app.services.dashboard import DashboardService
+from app.services.intelligence.sources import seed_sources_if_enabled
 from app.services.observability import ObservabilityStore
 from app.services.operations import OperationsService
 from app.services.mt5_profiles import Mt5ProfileService
@@ -142,7 +143,18 @@ async def lifespan(app: FastAPI):
         assert_rls_ready(db, settings)
     finally:
         db.close()
-    
+
+    # An enabled intelligence engine needs the official source rows. The seed
+    # is idempotent and never overwrites an operator's edits.
+    if settings.intelligence_enabled:
+        db = SessionLocal()
+        try:
+            seed_sources_if_enabled(db, settings)
+        except Exception as exc:  # startup must not depend on public data
+            _log_event("intelligence_source_seed_failed", error=str(exc))
+        finally:
+            db.close()
+
     startup_runtime_ready = True
     app.state.settings = settings
     app.state.trading_service = TradingService(settings)

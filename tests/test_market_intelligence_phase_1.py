@@ -31,6 +31,7 @@ from app.services.intelligence import (
     list_sources,
     record_health,
     seed_sources,
+    seed_sources_if_enabled,
     set_source_enabled,
     source_status,
 )
@@ -118,6 +119,34 @@ def test_due_sources_respect_the_poll_interval() -> None:
     assert due_sources(db, now) == []
     assert [item.code for item in due_sources(db, now + timedelta(seconds=299))] == []
     assert [item.code for item in due_sources(db, now + timedelta(seconds=300))] == ["federal_reserve"]
+    db.close()
+
+
+def test_due_sources_honor_backoff_after_a_failed_poll() -> None:
+    db = make_db()
+    seed_sources(db)
+    reviewed = datetime(2026, 12, 27, 12, 0, tzinfo=UTC)
+    set_source_enabled(db, "ecb", True, reviewed_at=reviewed, poll_seconds=300)
+    source = get_source(db, "ecb")
+    assert source is not None
+
+    failed_at = datetime(2026, 12, 27, 12, 5, tzinfo=UTC)
+    record_health(db, source, ok=False, error_code="provider_unavailable", now=failed_at)
+
+    # The poll interval has passed, but the failure backoff still blocks a retry.
+    assert due_sources(db, failed_at + timedelta(seconds=300)) == []
+    assert due_sources(db, failed_at + timedelta(seconds=599)) == []
+    assert [item.code for item in due_sources(db, failed_at + timedelta(seconds=600))] == ["ecb"]
+    db.close()
+
+
+def test_seed_sources_runs_only_when_intelligence_is_enabled() -> None:
+    db = make_db()
+    assert seed_sources_if_enabled(db, Settings(intelligence_enabled=False)) == 0
+    assert list_sources(db) == []
+
+    assert seed_sources_if_enabled(db, Settings(intelligence_enabled=True)) == len(OFFICIAL_SOURCES)
+    assert len(list_sources(db)) == len(OFFICIAL_SOURCES)
     db.close()
 
 
