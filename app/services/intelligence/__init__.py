@@ -1,15 +1,24 @@
 """Market Intelligence Engine services.
 
 Phase 1 exposes the shared contracts and the source registry. Later phases add
-collectors, classification, currency strength, anomalies and the aggregator.
+collectors, classification, currency strength, anomalies, event study and the
+aggregator.
 """
 
+from .analysis import collect_analysis, save_anomalies, save_strength
 from .anomalies import detect_anomalies, robust_z
 from .calendar import import_calendar_csv
 from .classifier import Classification, classify_text
 from .contracts import CalendarEvent, HealthResult, SourceItem
 from .currency_impact import impact_score, surprise, surprise_sign
 from .currency_strength import collect_strength, log_return, solve_strength
+from .event_study import (
+    REACTION_WINDOWS,
+    compute_reactions,
+    overlapping_event_times,
+    run_event_study,
+    save_reactions,
+)
 from .feeds import parse_feed
 from .news import collect_due_sources, collect_source, news_dedupe_hash
 from .refresh import refresh_enabled, refresh_once
@@ -32,15 +41,19 @@ __all__ = [
     "HealthResult",
     "SourceItem",
     "Classification",
+    "REACTION_WINDOWS",
     "classify_text",
+    "collect_analysis",
     "collect_due_sources",
     "collect_source",
     "collect_strength",
+    "compute_reactions",
     "detect_anomalies",
     "impact_score",
     "import_calendar_csv",
     "log_return",
     "news_dedupe_hash",
+    "overlapping_event_times",
     "parse_feed",
     "OFFICIAL_SOURCES",
     "SourceNotReviewedError",
@@ -52,6 +65,10 @@ __all__ = [
     "refresh_enabled",
     "refresh_once",
     "robust_z",
+    "run_event_study",
+    "save_anomalies",
+    "save_reactions",
+    "save_strength",
     "seed_sources",
     "seed_sources_if_enabled",
     "solve_strength",

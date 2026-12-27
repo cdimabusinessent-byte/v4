@@ -506,7 +506,7 @@ def create_app() -> FastAPI:
     )
     app.include_router(
         build_intelligence_router(
-            database_dependency=get_db,
+            session_factory=SessionLocal,
             refresh_runner=run_intelligence_refresh_once,
         )
     )

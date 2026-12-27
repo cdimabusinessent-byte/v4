@@ -20,6 +20,7 @@ from .macro import MacroSnapshot
 from .intelligence import (
     CurrencyStrengthSnapshot,
     EconomicEvent,
+    HistoricalEventReaction,
     IntelligenceSource,
     IntelligenceSourceHealth,
     IntelligenceUserPreference,
@@ -108,6 +109,9 @@ __all__ = [
     "IntelligenceUserPreference",
     "MarketNews",
     "EconomicEvent",
+    "HistoricalEventReaction",
+    "CurrencyStrengthSnapshot",
+    "MarketAnomaly",
     "AiCredential",
     # AI Companion
     "AiConversation",

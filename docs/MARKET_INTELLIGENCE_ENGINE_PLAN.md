@@ -1,11 +1,12 @@
 # Beacon Market Intelligence Engine — implementation plan
 
-Status: Phases 1 to 3 built, 2026-12-27. Config, contracts, source registry,
+Status: Phases 1 to 4 built, 2026-12-27. Config, contracts, source registry,
 source health, RSS/Atom collection, manual calendar import, deduplication, the
 scheduled refresh loop with a manual admin endpoint, the classifier, the impact
-score, currency strength, anomaly detection, migrations
-`000054`/`000055`/`000056` and their tests are in place. The rest of the engine
-is not built. This document turns the
+score, currency strength, anomaly detection, the saved strength snapshot and
+anomalies of one pass, the historical event study, migrations
+`000054`/`000055`/`000056`/`000057` and their tests are in place. The rest of
+the engine is not built. This document turns the
 product brief "Beacon — Market Intelligence Engine" into a phased plan for the
 existing Beacon v4 code. Read with `ARCHITECTURE.md`, `SAAS_SECURITY.md`,
 `SAAS_MEMBERSHIP_PLAN.md` and `docs/AI_COMPANION_PLAN.md`.
@@ -463,14 +464,33 @@ one. No key in the database or in a page.
   in `app/services/bot_runtime.py` (process lock plus PostgreSQL advisory lock),
   and `POST /api/intelligence/refresh` for a platform administrator in
   `app/api/intelligence.py`. Both paths run the same function.
-- Currency strength is not persisted by the loop yet: the loop collects feeds
-  only. Persisting strength and anomalies comes with the aggregator in Phase 5.
+- One pass now saves its analysis too. `app/services/intelligence/analysis.py`
+  reads candles once with the caller's reader, fits the strength, stores one
+  `currency_strength_snapshots` row and stores the new `market_anomalies`
+  rows. An unavailable result is not stored, and a repeated save of the same
+  `as_of` and timeframe adds no duplicate. The pass reports the analysis block
+  (`available`, `strength_saved`, `anomalies_saved`, `failed_pairs`).
+- `POST /api/intelligence/refresh` gets its own database session from
+  `SessionLocal`, so the pass never closes the request's session.
 
-### Phase 4 — Historical analysis
+### Phase 4 — Historical analysis (built 2026-12-27)
 
 - Event reaction table and computation.
 - Repro run with `as_of`.
 - Tests: no look-ahead, missing window skipped, overlap flagged.
+- Built in `app/services/intelligence/event_study.py` (windows 1m to 1d,
+  `compute_reactions`, `usable_candles`, `overlapping_event_times`,
+  `save_reactions`, `run_event_study`), `app/models/intelligence.py`
+  (`historical_event_reactions`), `alembic/versions/20261227_000057_market_intelligence_event_study.py`
+  and `tests/test_market_intelligence_phase_4.py` (11 tests).
+- No look-ahead: a candle after `as_of` is never read. A window is computed
+  only when the candles reach its end and `as_of` is at or after it. A thin
+  baseline leaves `volatility_before` as `None`.
+- Overlap: `overlapping` is stored per row, and `overlapping_event_times`
+  reports the nearby events. An overlapping reaction is never shown as a clean
+  single-event reaction.
+- Reproducible run: `as_of` is stored with each row, and the unique key
+  `(event_id, symbol, window_minutes)` updates a row on a rerun.
 
 ### Phase 5 — Integration
 

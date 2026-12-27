@@ -197,9 +197,41 @@ class MarketAnomaly(Base):
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class HistoricalEventReaction(Base):
+    """One measured price reaction to one economic event.
+
+    Global table. Unique by ``(event_id, symbol, window_minutes)`` so a rerun
+    updates a row instead of adding a duplicate. ``overlapping`` flags a
+    reaction that shares its window with another event. ``as_of`` records the
+    run time, so a result can be reproduced.
+    """
+
+    __tablename__ = "historical_event_reactions"
+    __table_args__ = (
+        UniqueConstraint("event_id", "symbol", "window_minutes", name="uq_historical_event_reactions_key"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    event_id: Mapped[int] = mapped_column(ForeignKey("economic_events.id"), index=True)
+    symbol: Mapped[str] = mapped_column(String(40), index=True)
+    window_minutes: Mapped[int] = mapped_column(Integer, index=True)
+    price_before: Mapped[float | None] = mapped_column(Float, nullable=True)
+    price_after: Mapped[float | None] = mapped_column(Float, nullable=True)
+    mfe: Mapped[float | None] = mapped_column(Float, nullable=True)
+    mae: Mapped[float | None] = mapped_column(Float, nullable=True)
+    volatility_before: Mapped[float | None] = mapped_column(Float, nullable=True)
+    volatility_after: Mapped[float | None] = mapped_column(Float, nullable=True)
+    overlapping: Mapped[bool] = mapped_column(default=False, index=True)
+    as_of: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    computed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True
+    )
+
+
 __all__ = [
     "CurrencyStrengthSnapshot",
     "EconomicEvent",
+    "HistoricalEventReaction",
     "IntelligenceSource",
     "IntelligenceSourceHealth",
     "IntelligenceUserPreference",
