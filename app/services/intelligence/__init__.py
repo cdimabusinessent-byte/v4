@@ -32,6 +32,7 @@ from .news import collect_due_sources, collect_source, news_dedupe_hash
 from .notifications import notify_high_impact_events
 from .refresh import candle_cache_enabled, refresh_enabled, refresh_once
 from .retention import purge_intelligence_data
+from .signal_context import VALID_MODES, build_signal_context, resolve_intelligence_mode
 from .sources import (
     OFFICIAL_SOURCES,
     SourceNotReviewedError,
@@ -96,4 +97,7 @@ __all__ = [
     "surprise_sign",
     "set_source_enabled",
     "source_status",
+    "VALID_MODES",
+    "build_signal_context",
+    "resolve_intelligence_mode",
 ]

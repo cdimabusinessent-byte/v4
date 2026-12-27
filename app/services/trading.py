@@ -370,8 +370,10 @@ class TradingService:
             "signal_engine_direction": snapshot.signal_engine_direction,
             "signal_engine_confidence": snapshot.signal_engine_confidence,
             "strategy_session_allowed": snapshot.strategy_session_allowed,
-            "macro_bias": snapshot.macro_bias,
+                        "macro_bias": snapshot.macro_bias,
             "macro_bias_available": snapshot.macro_bias_available,
+            "intelligence_mode": getattr(snapshot, "intelligence_mode", None),
+            "intelligence_context": getattr(snapshot, "intelligence_context", None),
         }
         return json.dumps(payload, default=str)
 
@@ -1757,6 +1759,33 @@ class TradingService:
         confidence_gate_blocked = "CONFIDENCE_BELOW_THRESHOLD" in policy_result.blocked_reasons
         candle_close_gate_blocked = "CANDLE_NOT_CLOSED" in policy_result.blocked_reasons
 
+        intelligence_mode = None
+        intelligence_context = None
+        if bool(getattr(self.settings, "intelligence_enabled", False)):
+            try:
+                strategy_config = None
+                config_id = getattr(self.settings, "strategy_config_id", None)
+                if config_id is not None:
+                    try:
+                        from app.models import StrategyConfig
+
+                        strategy_config = db.get(StrategyConfig, int(config_id))
+                    except Exception:
+                        strategy_config = None
+                from app.services.intelligence import build_signal_context, resolve_intelligence_mode
+
+                intelligence_mode = resolve_intelligence_mode(self.settings, strategy_config)
+                if intelligence_mode is not None:
+                    intelligence_context = build_signal_context(
+                        db,
+                        self.settings,
+                        mode=intelligence_mode,
+                        strategy_config=strategy_config,
+                    )
+            except Exception:
+                intelligence_mode = None
+                intelligence_context = None
+
         return MarketSnapshot(
             signal_symbol=signal_symbol,
             market_data_symbol=market_data_symbol,
@@ -1819,6 +1848,8 @@ class TradingService:
             macro_proxy=str((macro_latest or {}).get("proxy_label") or ""),
             signal_engine_direction=signal_hint,
             signal_engine_confidence=signal_conf,
+            intelligence_mode=intelligence_mode,
+            intelligence_context=intelligence_context,
         )
 
     async def _get_authoritative_live_position_quantity(self, execution_symbol: str) -> float:
@@ -1960,6 +1991,8 @@ class TradingService:
             "pro_analysis_session_allowed": snapshot.pro_analysis_session_allowed,
             "pro_analysis_quality_gate_passed": snapshot.pro_analysis_quality_gate_passed,
             "pro_analysis_rr": snapshot.pro_analysis_rr,
+            "intelligence_mode": getattr(snapshot, "intelligence_mode", None),
+            "intelligence_context": getattr(snapshot, "intelligence_context", None),
             "trade": None,
         }
 
