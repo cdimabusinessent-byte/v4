@@ -616,15 +616,34 @@ in `tests/companion_orb.test.mjs`. The slow-push test blocks the push request
 and checks that the risk check returns first, then releases the push and
 checks that the device receives it.
 
-**V3. Streaming replies**
+**V3. Streaming replies** (built 2026-12-27)
 - Add a streaming variant of the message route (SSE on the same origin;
   `connect-src 'self'` already allows it). Keep the JSON route.
 - Quota and failure cleanup must stay correct: count one use only when the
   stream completes; a broken stream leaves no partial stored answer.
 - Typing indicator and incremental text. Orb state comes from real stream
   events, not a timer.
-Tests: quota counted once on a completed stream; failed stream leaves no
-charge and no orphan row; CSP tests still pass.
+Built as `POST /api/companion/messages/stream` in `app/api/companion.py`,
+with provider SSE reading in `AIClient.respond_stream`. The route keeps the
+JSON endpoint and shares `prepare_ask`, the tool round, reply storage and
+failure cleanup with the JSON route. Quota is reserved before the stream; a
+completed stream stores one user and one assistant message and counts one
+use. A failed or closed stream refunds the quota, records one failed request,
+releases the idempotency key and stores no conversation or message. Each
+provider sentence is checked by the safety filter before it is sent. If a
+later sentence fails, the server sends a `reset` event, clears the bubble and
+sends the safe answer instead. `companion.js` reads SSE with `fetch`, shows a
+typing indicator and appends checked text in small chunks; the orb stays in
+`thinking` until a real `done` event returns it to `idle`, and an `error`
+event sets the error state.
+Streaming requests set `stream_options.include_usage` so the provider sends
+usage; a provider that omits usage still completes with zero token counts.
+Tests: `tests/test_ai_companion_phase_v3.py` (8 tests): one use on a completed
+stream; failed stream leaves no charge or orphan row; a closed stream after
+a partial delta cleans up; checked text arrives before the provider finishes;
+a later unsafe sentence resets to the safe answer; provider stream parser;
+streamed usage is recorded and missing usage still works; CSP and page stream
+events.
 
 **G. Optional: voice**
 Do not start until open decision 5 (provider) is made. Separate later step

@@ -275,15 +275,107 @@ def _json_safe(value: Any) -> Any:
     return str(value)
 
 
+def _chunk_text(text: str, size: int = 24) -> list[str]:
+    value = str(text or "")
+    return [value[index:index + size] for index in range(0, len(value), size)]
+
+
+def _take_sentences(buffer: str) -> tuple[list[str], str]:
+    """Split complete sentences so each piece can be safety-checked live."""
+    segments: list[str] = []
+    start = 0
+    index = 0
+    length = len(buffer)
+    while index < length:
+        char = buffer[index]
+        if char == "\n":
+            segments.append(buffer[start:index + 1])
+            start = index + 1
+        elif char in ".!?" and index + 1 < length and buffer[index + 1].isspace():
+            segments.append(buffer[start:index + 2])
+            start = index + 2
+            index += 1
+        index += 1
+    return segments, buffer[start:]
+
+
+class _LiveAnswer:
+    """Send checked sentences as they arrive and replace the whole answer if unsafe.
+
+    The forbidden-answer patterns do not cross a sentence end or newline. A
+    sentence is checked before any of its text leaves the server. If a later
+    sentence fails, a ``reset`` event clears the bubble before the safe answer.
+    """
+
+    def __init__(self, checker: Callable[[str], str]) -> None:
+        self.checker = checker
+        self.raw_parts: list[str] = []
+        self.pending = ""
+        self.emitted = False
+        self.unsafe = False
+
+    def _replace_events(self) -> list[dict[str, Any]]:
+        events: list[dict[str, Any]] = []
+        if self.emitted:
+            events.append({"event": "reset"})
+        for chunk in _chunk_text(SAFE_ANSWER):
+            events.append({"event": "delta", "text": chunk})
+        self.emitted = True
+        return events
+
+    def _drain(self, *, flush: bool) -> list[dict[str, Any]]:
+        if self.unsafe:
+            self.pending = ""
+            return []
+        if flush:
+            segments = [self.pending] if self.pending else []
+            self.pending = ""
+        else:
+            segments, self.pending = _take_sentences(self.pending)
+        events: list[dict[str, Any]] = []
+        for segment in segments:
+            checked = self.checker(segment)
+            if checked == SAFE_ANSWER and segment != SAFE_ANSWER:
+                self.unsafe = True
+                self.pending = ""
+                return events + self._replace_events()
+            if segment:
+                for chunk in _chunk_text(segment):
+                    events.append({"event": "delta", "text": chunk})
+                self.emitted = True
+        return events
+
+    def feed(self, piece: str) -> list[dict[str, Any]]:
+        if piece:
+            self.raw_parts.append(piece)
+            self.pending += piece
+        return self._drain(flush=False)
+
+    def finish(self) -> tuple[str, list[dict[str, Any]]]:
+        events = self._drain(flush=True)
+        raw = "".join(self.raw_parts)
+        final_text = self.checker(raw)
+        if final_text == SAFE_ANSWER and not self.unsafe:
+            self.unsafe = True
+            events = self._replace_events()
+        elif self.unsafe:
+            final_text = SAFE_ANSWER
+        if final_text != SAFE_ANSWER:
+            final_text = final_text.strip()
+        return final_text, events
+
+
 class AiCompanionService:
     def __init__(
         self,
         settings: Settings,
         *,
         fetcher: Callable[[str, dict[str, str], dict[str, Any]], Awaitable[Any]] | None = None,
+        stream_fetcher: Callable[[str, dict[str, str], dict[str, Any]], Any] | None = None,
     ) -> None:
         self.settings = settings
         self._fetcher = fetcher
+        self._stream_fetcher = stream_fetcher
         self._cache: dict[str, tuple[float, dict[str, Any]]] = {}
         self._handlers: dict[str, Callable[[Session, TenantScope, dict[str, Any]], dict[str, Any]]] = {
             "get_account_summary": self._tool_account_summary,
@@ -343,6 +435,7 @@ class AiCompanionService:
             api_url=url,
             timeout_seconds=self.settings.ai_companion_timeout_seconds,
             fetcher=self._fetcher,
+            stream_fetcher=self._stream_fetcher,
         )
         return client, byok
 
@@ -1045,7 +1138,7 @@ class AiCompanionService:
             return SAFE_ANSWER
         return value
 
-    async def ask(
+    async def prepare_ask(
         self,
         db: Session,
         scope: TenantScope,
@@ -1056,8 +1149,8 @@ class AiCompanionService:
         personality: str = "mentor",
         knowledge_level: str | None = None,
         idempotency_key: str | None = None,
-        trading_service: Any = None,
     ) -> dict[str, Any]:
+        """Validate, reserve quota and build the prompt for a JSON or stream reply."""
         text = (message or "").strip()
         if not text:
             raise AICompanionInputError("Write a question first.")
@@ -1071,12 +1164,10 @@ class AiCompanionService:
             knowledge_level = self._stored_knowledge_level(db, scope)
         if knowledge_level not in KNOWLEDGE_LEVELS:
             raise AICompanionInputError(f"Unknown knowledge level: {knowledge_level}")
-        # A repeat of an already stored intent returns the stored answer,
-        # even when the AI provider is off or not configured right now.
         if idempotency_key:
             existing = self._find_reply_by_key(db, scope, idempotency_key)
             if existing is not None:
-                return self._reply_payload(existing)
+                return {"existing_reply": self._reply_payload(existing)}
         if not self.is_enabled():
             raise AICompanionUnavailable("The AI companion is not enabled.")
         client, byok = self._client_and_source(db, scope)
@@ -1091,21 +1182,15 @@ class AiCompanionService:
         if conversation_id is not None and conversation is None:
             raise AICompanionInputError("Conversation not found.")
 
-        # Claim the key before the quota and model call. The unique row is the
-        # guard: a second concurrent request cannot pass this point.
         claim_row: AiIdempotencyKey | None = None
         if idempotency_key:
             claimed, claim_row = self._claim_idempotency_key(db, scope, idempotency_key)
             if not claimed:
                 existing = self._find_reply_by_key(db, scope, idempotency_key)
                 if existing is not None:
-                    return self._reply_payload(existing)
+                    return {"existing_reply": self._reply_payload(existing)}
                 raise AICompanionConflict("This request is already in progress.")
 
-        # Reserve before the cache check. A cached answer is still a user
-        # message and counts toward the allowance.
-        # BYOK skips the platform allowance. It still records tokens in the
-        # usage table so the admin report shows the real cost.
         reserved = False
         try:
             if not byok:
@@ -1150,13 +1235,6 @@ class AiCompanionService:
             history=history,
             summary=summary_text,
         )
-
-        total_in = 0
-        total_out = 0
-        final_text = ""
-        final_model = ""
-        tools_used: list[str] = []
-        tool_payload = self.tool_payload()
         cache_key = self._cache_key(
             scope,
             conversation_id=conversation.id if conversation is not None else None,
@@ -1168,101 +1246,129 @@ class AiCompanionService:
             history=history,
             summary=summary_text,
         )
-        cached = self._cache_get(cache_key)
-        if cached is not None:
-            final_text = str(cached.get("text") or "")
-            final_model = str(cached.get("model") or "")
-            tools_used = list(cached.get("tools_used") or [])
-        else:
-            try:
-                for round_index in range(MAX_TOOL_ROUNDS + 1):
-                    allow_tools = round_index < MAX_TOOL_ROUNDS
-                    response = await client.respond(
-                        messages,
-                        tools=tool_payload if allow_tools else None,
-                        max_output_tokens=self.settings.ai_companion_max_output_tokens,
-                    )
-                    total_in += response.tokens_in
-                    total_out += response.tokens_out
-                    final_model = response.model
-                    if response.tool_calls and allow_tools:
-                        normalized_calls: list[dict[str, Any]] = []
-                        for index, call in enumerate(response.tool_calls):
-                            item = dict(call)
-                            item.setdefault("type", "function")
-                            if not item.get("id"):
-                                item["id"] = f"call_{round_index}_{index}"
-                            normalized_calls.append(item)
-                        messages.append(
-                            {
-                                "role": "assistant",
-                                "content": response.text,
-                                "tool_calls": normalized_calls,
-                            }
-                        )
-                        for call in normalized_calls:
-                            function = call.get("function") or {}
-                            name = str(function.get("name") or "")
-                            raw_arguments = function.get("arguments")
-                            arguments: dict[str, Any] = {}
-                            if isinstance(raw_arguments, str) and raw_arguments.strip():
-                                try:
-                                    parsed = json.loads(raw_arguments)
-                                except ValueError:
-                                    parsed = None
-                                if isinstance(parsed, dict):
-                                    arguments = parsed
-                            elif isinstance(raw_arguments, dict):
-                                arguments = raw_arguments
-                            if name in self._handlers:
-                                # Only a registered read-only tool can run here.
-                                tools_used.append(name)
-                                result = await self._invoke_tool(
-                                    db,
-                                    scope,
-                                    name,
-                                    arguments,
-                                    trading_service=trading_service,
-                                )
-                            else:
-                                result = {
-                                    "error": "unknown_tool",
-                                    "data": None,
-                                    "source": "companion",
-                                    "as_of": None,
-                                    "stale": False,
-                                }
-                            messages.append(
-                                {
-                                    "role": "tool",
-                                    "tool_call_id": str(call["id"]),
-                                    "content": json.dumps({"tool": name, "result": result}, default=str),
-                                }
-                            )
-                        continue
-                    final_text = response.text
-                    break
-            except AIClientError as exc:
-                if reserved:
-                    refund_quota(db, scope, "ai_messages_per_month", 1)
-                self._release_failed(
+        return {
+            "text": text,
+            "mode": mode,
+            "personality": personality,
+            "knowledge_level": knowledge_level,
+            "conversation": conversation,
+            "context": context,
+            "messages": messages,
+            "client": client,
+            "byok": byok,
+            "reserved": reserved,
+            "claim_row": claim_row,
+            "idempotency_key": idempotency_key,
+            "cache_key": cache_key,
+            "cached": self._cache_get(cache_key),
+            "tools_used": [],
+            "tokens_in": 0,
+            "tokens_out": 0,
+        }
+
+    def _cleanup_failed_ask(
+        self,
+        db: Session,
+        scope: TenantScope,
+        prep: dict[str, Any],
+        *,
+        tokens_in: int = 0,
+        tokens_out: int = 0,
+    ) -> None:
+        if prep.get("reserved"):
+            refund_quota(db, scope, "ai_messages_per_month", 1)
+        self._release_failed(
+            db,
+            scope,
+            reserved=bool(prep.get("reserved")),
+            tokens_in=tokens_in,
+            tokens_out=tokens_out,
+        )
+        self._release_idempotency_claim(db, prep.get("claim_row"))
+
+    async def _run_tool_round(
+        self,
+        db: Session,
+        scope: TenantScope,
+        prep: dict[str, Any],
+        response: AIResponse,
+        round_index: int,
+        *,
+        trading_service: Any = None,
+    ) -> None:
+        messages = prep["messages"]
+        normalized_calls: list[dict[str, Any]] = []
+        for index, call in enumerate(response.tool_calls):
+            item = dict(call)
+            item.setdefault("type", "function")
+            if not item.get("id"):
+                item["id"] = f"call_{round_index}_{index}"
+            normalized_calls.append(item)
+        messages.append(
+            {
+                "role": "assistant",
+                "content": response.text,
+                "tool_calls": normalized_calls,
+            }
+        )
+        for call in normalized_calls:
+            function = call.get("function") or {}
+            name = str(function.get("name") or "")
+            raw_arguments = function.get("arguments")
+            arguments: dict[str, Any] = {}
+            if isinstance(raw_arguments, str) and raw_arguments.strip():
+                try:
+                    parsed = json.loads(raw_arguments)
+                except ValueError:
+                    parsed = None
+                if isinstance(parsed, dict):
+                    arguments = parsed
+            elif isinstance(raw_arguments, dict):
+                arguments = raw_arguments
+            if name in self._handlers:
+                prep["tools_used"].append(name)
+                result = await self._invoke_tool(
                     db,
                     scope,
-                    reserved=reserved,
-                    tokens_in=total_in,
-                    tokens_out=total_out,
+                    name,
+                    arguments,
+                    trading_service=trading_service,
                 )
-                self._release_idempotency_claim(db, claim_row)
-                raise AICompanionUnavailable("The AI service did not answer. Try again later.") from exc
-            final_text = self._safety_filter_answer(final_text)
-            self._cache_set(
-                cache_key,
-                {"text": final_text, "model": final_model, "tools_used": list(tools_used)},
+            else:
+                result = {
+                    "error": "unknown_tool",
+                    "data": None,
+                    "source": "companion",
+                    "as_of": None,
+                    "stale": False,
+                }
+            messages.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": str(call["id"]),
+                    "content": json.dumps({"tool": name, "result": result}, default=str),
+                }
             )
 
+    def _store_ask_reply(
+        self,
+        db: Session,
+        scope: TenantScope,
+        prep: dict[str, Any],
+        *,
+        final_text: str,
+        final_model: str,
+    ) -> dict[str, Any]:
         final_text = self._safety_filter_answer(final_text)
-        # Store the turn only after a stored answer exists. A failed AI call
-        # leaves no conversation and no user message behind.
+        conversation = prep["conversation"]
+        context = prep["context"]
+        tools_used = list(prep["tools_used"])
+        total_in = int(prep["tokens_in"])
+        total_out = int(prep["tokens_out"])
+        text = prep["text"]
+        mode = prep["mode"]
+        personality = prep["personality"]
+        idempotency_key = prep.get("idempotency_key")
         if conversation is None:
             conversation = self.create_conversation(
                 db, scope, mode=mode, personality=personality, title=text[:80]
@@ -1307,7 +1413,7 @@ class AiCompanionService:
         )
         self._record_success(db, scope, tokens_in=total_in, tokens_out=total_out)
         self._complete_idempotency_claim(
-            db, claim_row, conversation_id=conversation.id, message_id=assistant.id
+            db, prep.get("claim_row"), conversation_id=conversation.id, message_id=assistant.id
         )
         return {
             "conversation_id": conversation.id,
@@ -1321,6 +1427,218 @@ class AiCompanionService:
             "sources_json": json.dumps(sources),
             "as_of": context["generated_at"],
         }
+
+    @staticmethod
+    def _text_chunks(text: str, size: int = 24) -> list[str]:
+        return _chunk_text(text, size=size)
+
+    async def stream_prepared(
+        self,
+        db: Session,
+        scope: TenantScope,
+        prep: dict[str, Any],
+        *,
+        trading_service: Any = None,
+    ) -> Any:
+        """Yield SSE events for a prepared answer, or a stored duplicate reply."""
+        if "existing_reply" in prep:
+            reply = prep["existing_reply"]
+            yield {"event": "start"}
+            for chunk in self._text_chunks(reply["answer"]):
+                yield {"event": "delta", "text": chunk}
+            yield {"event": "done", **reply}
+            return
+
+        yield {"event": "start"}
+        cleaned = False
+        try:
+            cached = prep.get("cached")
+            if cached is not None:
+                final_text = self._safety_filter_answer(str(cached.get("text") or ""))
+                final_model = str(cached.get("model") or "")
+                prep["tools_used"] = list(cached.get("tools_used") or [])
+                for chunk in self._text_chunks(final_text):
+                    yield {"event": "delta", "text": chunk}
+            else:
+                client = prep["client"]
+                messages = prep["messages"]
+                tool_payload = self.tool_payload()
+                final_text = ""
+                final_model = ""
+                for round_index in range(MAX_TOOL_ROUNDS + 1):
+                    allow_tools = round_index < MAX_TOOL_ROUNDS
+                    response: AIResponse | None = None
+                    answer = _LiveAnswer(self._safety_filter_answer)
+                    async for item in client.respond_stream(
+                        messages,
+                        tools=tool_payload if allow_tools else None,
+                        max_output_tokens=self.settings.ai_companion_max_output_tokens,
+                    ):
+                        if item.get("type") == "delta":
+                            for event in answer.feed(str(item.get("text") or "")):
+                                yield event
+                        elif item.get("type") == "done":
+                            response = item.get("response")
+                    if response is None:
+                        raise AIClientError("AI response had no content.")
+                    prep["tokens_in"] = int(prep["tokens_in"]) + int(response.tokens_in)
+                    prep["tokens_out"] = int(prep["tokens_out"]) + int(response.tokens_out)
+                    final_model = response.model
+                    if response.tool_calls and allow_tools:
+                        if answer.emitted:
+                            yield {"event": "reset"}
+                        await self._run_tool_round(
+                            db,
+                            scope,
+                            prep,
+                            response,
+                            round_index,
+                            trading_service=trading_service,
+                        )
+                        continue
+                    if not answer.raw_parts and response.text:
+                        for event in answer.feed(response.text):
+                            yield event
+                    final_text, tail_events = answer.finish()
+                    for event in tail_events:
+                        yield event
+                    break
+                self._cache_set(
+                    prep["cache_key"],
+                    {
+                        "text": final_text,
+                        "model": final_model,
+                        "tools_used": list(prep["tools_used"]),
+                    },
+                )
+            payload = self._store_ask_reply(
+                db,
+                scope,
+                prep,
+                final_text=final_text,
+                final_model=final_model,
+            )
+            yield {"event": "done", **payload}
+        except AIClientError:
+            self._cleanup_failed_ask(
+                db,
+                scope,
+                prep,
+                tokens_in=int(prep.get("tokens_in") or 0),
+                tokens_out=int(prep.get("tokens_out") or 0),
+            )
+            cleaned = True
+            yield {
+                "event": "error",
+                "status": 503,
+                "code": "AI_UNAVAILABLE",
+                "detail": "The AI service did not answer. Try again later.",
+            }
+        except BaseException:
+            if not cleaned:
+                self._cleanup_failed_ask(
+                    db,
+                    scope,
+                    prep,
+                    tokens_in=int(prep.get("tokens_in") or 0),
+                    tokens_out=int(prep.get("tokens_out") or 0),
+                )
+            raise
+
+    async def ask(
+        self,
+        db: Session,
+        scope: TenantScope,
+        *,
+        message: str,
+        conversation_id: int | None = None,
+        mode: str = "advice",
+        personality: str = "mentor",
+        knowledge_level: str | None = None,
+        idempotency_key: str | None = None,
+        trading_service: Any = None,
+    ) -> dict[str, Any]:
+        prep = await self.prepare_ask(
+            db,
+            scope,
+            message=message,
+            conversation_id=conversation_id,
+            mode=mode,
+            personality=personality,
+            knowledge_level=knowledge_level,
+            idempotency_key=idempotency_key,
+        )
+        if "existing_reply" in prep:
+            return prep["existing_reply"]
+
+        cached = prep.get("cached")
+        final_text = ""
+        final_model = ""
+        try:
+            if cached is not None:
+                final_text = self._safety_filter_answer(str(cached.get("text") or ""))
+                final_model = str(cached.get("model") or "")
+                prep["tools_used"] = list(cached.get("tools_used") or [])
+            else:
+                client = prep["client"]
+                messages = prep["messages"]
+                tool_payload = self.tool_payload()
+                for round_index in range(MAX_TOOL_ROUNDS + 1):
+                    allow_tools = round_index < MAX_TOOL_ROUNDS
+                    response = await client.respond(
+                        messages,
+                        tools=tool_payload if allow_tools else None,
+                        max_output_tokens=self.settings.ai_companion_max_output_tokens,
+                    )
+                    prep["tokens_in"] = int(prep["tokens_in"]) + int(response.tokens_in)
+                    prep["tokens_out"] = int(prep["tokens_out"]) + int(response.tokens_out)
+                    final_model = response.model
+                    if response.tool_calls and allow_tools:
+                        await self._run_tool_round(
+                            db,
+                            scope,
+                            prep,
+                            response,
+                            round_index,
+                            trading_service=trading_service,
+                        )
+                        continue
+                    final_text = response.text
+                    break
+                final_text = self._safety_filter_answer(final_text)
+                self._cache_set(
+                    prep["cache_key"],
+                    {
+                        "text": final_text,
+                        "model": final_model,
+                        "tools_used": list(prep["tools_used"]),
+                    },
+                )
+        except AIClientError as exc:
+            self._cleanup_failed_ask(
+                db,
+                scope,
+                prep,
+                tokens_in=int(prep["tokens_in"]),
+                tokens_out=int(prep["tokens_out"]),
+            )
+            raise AICompanionUnavailable("The AI service did not answer. Try again later.") from exc
+        except BaseException:
+            self._cleanup_failed_ask(
+                db,
+                scope,
+                prep,
+                tokens_in=int(prep["tokens_in"]),
+                tokens_out=int(prep["tokens_out"]),
+            )
+            raise
+        return self._store_ask_reply(
+            db,
+            scope,
+            prep,
+            final_text=final_text,
+            final_model=final_model,
+        )
 
     # ------------------------------------------------------------ summary
 

@@ -680,6 +680,8 @@ kbd { display: inline-block; min-width: 24px; padding: 2px 6px; color: var(--tex
 .companion-presence[data-state="thinking"] .companion-orb-label { color: var(--blue); }
 .companion-presence[data-state="error"] .companion-orb-label { color: var(--red); }
 .companion-presence[data-state="event"] .companion-orb-label { color: var(--green); }
+.companion-typing { margin: 0.25rem 0 0; font-size: 0.875rem; }
+.companion-typing[hidden] { display: none; }
 
 @media (max-width: 1023px) {
   .companion-layout { grid-template-columns: 1fr; }

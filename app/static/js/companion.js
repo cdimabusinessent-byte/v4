@@ -23,6 +23,7 @@
   const orbPresence = document.getElementById("companion-presence");
   const orbCanvas = document.getElementById("companion-orb");
   const orbLabel = document.getElementById("companion-orb-label");
+  const typingIndicator = document.getElementById("companion-typing");
   const ORB_LABELS = { idle: "Idle", thinking: "Thinking", error: "Error", event: "Event" };
   let orb = null;
   const setOrbState = (next) => {
@@ -456,9 +457,115 @@
     }
   }
 
-  async function sendMessage() {
+  let streamBubble = null;
+
+  function setTyping(visible) {
+    if (typingIndicator) typingIndicator.hidden = !visible;
+  }
+
+  function beginStreamingMessage(userText) {
+    const now = new Date().toISOString();
+    state.messages = [
+      ...state.messages,
+      { role: "user", content: userText, created_at: now, streaming: true },
+      { role: "assistant", content: "", created_at: now, streaming: true },
+    ];
+    renderMessages(state.messages);
+    const bubbles = transcript.querySelectorAll(".chat-bubble--assistant");
+    streamBubble = bubbles.length ? bubbles[bubbles.length - 1] : null;
+    if (streamBubble) {
+      streamBubble.dataset.streaming = "true";
+      const body = streamBubble.querySelector("p");
+      if (body) body.textContent = "";
+    }
+    setTyping(true);
+  }
+
+  function appendStreamingText(text) {
+    if (!streamBubble || !text) return;
+    setTyping(false);
+    const body = streamBubble.querySelector("p");
+    if (body) body.textContent += text;
+    transcript.scrollTop = transcript.scrollHeight;
+  }
+
+  function resetStreamingMessage() {
+    if (!streamBubble) return;
+    const body = streamBubble.querySelector("p");
+    if (body) body.textContent = "";
+    setTyping(true);
+  }
+
+  function dropStreamingMessages() {
+    state.messages = state.messages.filter((item) => !item.streaming);
+    streamBubble = null;
+    renderMessages(state.messages);
+  }
+
+  function handleSseBlock(block, onEvent) {
+    let eventName = "message";
+    const dataLines = [];
+    block.split("\n").forEach((rawLine) => {
+      const line = rawLine.replace(/\r$/, "");
+      if (line.startsWith("event:")) eventName = line.slice(6).trim();
+      else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+    });
+    if (!dataLines.length) return;
+    let data;
+    try {
+      data = JSON.parse(dataLines.join("\n"));
+    } catch (error) {
+      return;
+    }
+    onEvent(eventName, data || {});
+  }
+
+  async function consumeSse(response, onEvent) {
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let index = buffer.indexOf("\n\n");
+        while (index >= 0) {
+          const block = buffer.slice(0, index);
+          buffer = buffer.slice(index + 2);
+          handleSseBlock(block, onEvent);
+          index = buffer.indexOf("\n\n");
+        }
+      }
+      buffer += decoder.decode();
+      if (buffer.trim()) handleSseBlock(buffer, onEvent);
+    } catch (error) {
+      try {
+        await reader.cancel();
+      } catch (cancelError) {
+        // The stream is already closed.
+      }
+      throw error;
+    }
+  }
+
+  async function ensureCsrfToken() {
+    let token = window.BeaconApi && typeof window.BeaconApi.csrfToken === "function" ? window.BeaconApi.csrfToken() : "";
+    if (token) return token;
+    try {
+      const response = await fetch("/api/me/csrf", { credentials: "same-origin" });
+      if (!response.ok) return "";
+      const data = await response.json();
+      token = data && data.csrf_token ? data.csrf_token : "";
+      if (token && window.sessionStorage) window.sessionStorage.setItem("beacon.csrfToken", token);
+    } catch (error) {
+      token = "";
+    }
+    return token;
+  }
+
+  async function sendMessageJson() {
     const message = messageInput.value.trim();
-    if (!message || state.sending) return;
     state.sending = true;
     sendButton.disabled = true;
     sendButton.textContent = "Thinking…";
@@ -495,6 +602,108 @@
       sendButton.disabled = false;
       sendButton.textContent = "Send";
     }
+  }
+
+  async function sendMessageStream(message) {
+    state.sending = true;
+    sendButton.disabled = true;
+    sendButton.textContent = "Thinking…";
+    setStatus("Beacon AI is reading your data.", "", "thinking");
+    beginStreamingMessage(message);
+    let completed = false;
+    try {
+      const csrf = await ensureCsrfToken();
+      const requestId = window.crypto && window.crypto.randomUUID ? window.crypto.randomUUID() : String(Date.now()) + "-" + Math.random().toString(16).slice(2);
+      const response = await fetch("/api/companion/messages/stream", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-Token": csrf,
+          "X-Idempotency-Key": "companion-stream-" + requestId,
+          "X-Request-Id": requestId,
+        },
+        body: JSON.stringify({
+          message,
+          conversation_id: state.conversationId,
+          mode: document.getElementById("companion-mode").value,
+          personality: personalitySelect ? personalitySelect.value : "mentor",
+          knowledge_level: knowledgeSelect ? knowledgeSelect.value : "beginner",
+        }),
+      });
+      if (!response.ok) {
+        const type = response.headers.get("content-type") || "";
+        const body = type.includes("application/json") ? await response.json() : await response.text();
+        const raw = body && typeof body === "object" ? body.detail || body.message || "The request failed." : body;
+        const detail = Array.isArray(raw) ? raw.map((item) => (typeof item === "string" ? item : item && item.msg ? item.msg : JSON.stringify(item))).join("; ") : raw;
+        const error = new Error(detail || "Request failed (" + response.status + ")");
+        error.status = response.status;
+        error.payload = body && typeof body === "object" ? body : null;
+        throw error;
+      }
+      if (!response.body || typeof response.body.getReader !== "function") {
+        throw new Error("Streaming is not available in this browser.");
+      }
+      let ended = false;
+      await consumeSse(response, (name, data) => {
+        if (name === "delta") {
+          appendStreamingText(data.text || "");
+        } else if (name === "reset") {
+          resetStreamingMessage();
+        } else if (name === "done") {
+          ended = true;
+          completed = true;
+          state.conversationId = data.conversation_id;
+          messageInput.value = "";
+          setTyping(false);
+          setStatus("", "", "idle");
+        } else if (name === "error") {
+          const error = new Error(data.detail || "The AI service did not answer. Try again later.");
+          error.status = data.status || 503;
+          throw error;
+        }
+      });
+      if (!ended) {
+        const error = new Error("The AI stream ended early.");
+        error.status = 503;
+        throw error;
+      }
+      await openConversation(state.conversationId);
+      await loadConversations();
+      loadContext();
+    } catch (error) {
+      setTyping(false);
+      if (!completed) dropStreamingMessages();
+      const text = error.message || "The companion did not answer.";
+      const unavailable = !error.status || error.status === 503;
+      await loadConversations();
+      if (!state.conversationId) {
+        const first = list.querySelector("[data-conversation-id]");
+        if (first) await openConversation(Number(first.dataset.conversationId));
+      }
+      setStatus(unavailable ? "Companion unavailable. " + text : text, "error");
+    } finally {
+      setTyping(false);
+      state.sending = false;
+      sendButton.disabled = false;
+      sendButton.textContent = "Send";
+      streamBubble = null;
+    }
+  }
+
+  async function sendMessage() {
+    const message = messageInput.value.trim();
+    if (!message || state.sending) return;
+    const canStream =
+      typeof window.fetch === "function" &&
+      typeof window.TextDecoder === "function" &&
+      window.BeaconApi &&
+      typeof window.BeaconApi.csrfToken === "function";
+    if (!canStream) {
+      await sendMessageJson();
+      return;
+    }
+    await sendMessageStream(message);
   }
 
   const drawerPairs = [

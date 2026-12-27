@@ -7,9 +7,11 @@ gives it back on failure. The AI never trades and never sits on the order path.
 
 from __future__ import annotations
 
+import json
 from typing import Any, Callable
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -139,6 +141,52 @@ def build_companion_router(
         except AICompanionUnavailable as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         return {"schema_version": "1.0", **reply}
+
+    @router.post("/messages/stream")
+    async def send_message_stream(
+        payload: MessageRequest,
+        principal: CurrentPrincipal = Depends(write_dependency),
+        db: Session = Depends(database_dependency),
+        x_idempotency_key: str | None = Header(default=None, alias="X-Idempotency-Key"),
+        trading_service: Any = Depends(get_trading_service),
+    ) -> StreamingResponse:
+        scope = principal.scope
+        require_write_allowed(db, scope)
+        require_feature(db, scope, FEATURE)
+        try:
+            prep = await service.prepare_ask(
+                db,
+                scope,
+                message=payload.message,
+                conversation_id=payload.conversation_id,
+                mode=payload.mode,
+                personality=payload.personality,
+                knowledge_level=payload.knowledge_level,
+                idempotency_key=x_idempotency_key,
+            )
+        except AICompanionInputError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except AICompanionConflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except AICompanionUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+        async def _events():
+            async for event in service.stream_prepared(
+                db, scope, prep, trading_service=trading_service
+            ):
+                name = str(event.get("event") or "message")
+                data = json.dumps(event, default=str)
+                yield f"event: {name}\ndata: {data}\n\n"
+
+        return StreamingResponse(
+            _events(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no",
+            },
+        )
 
     @router.get("/preferences")
     async def preferences(
