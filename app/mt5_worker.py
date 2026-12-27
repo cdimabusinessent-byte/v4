@@ -7,6 +7,7 @@ import logging
 import os
 import socket
 import time
+from typing import Any
 from uuid import uuid4
 
 from app.config import get_settings
@@ -54,6 +55,43 @@ async def run_worker_loop(*, tenant_id: str, profile_id: int, worker_id: str | N
 
     execution_service = Mt5ExecutionService(worker_settings)
     trading_service = TradingService(worker_settings)
+
+
+async def maybe_refresh_candle_cache(
+    db: Any,
+    settings: Any,
+    trading_service: Any,
+    *,
+    next_cache_at: float,
+    cache_interval: int,
+    now: float | None = None,
+) -> tuple[Any, float]:
+    """Write the shared candle cache when intelligence is on and the timer is due.
+
+    Returns the refresh result (or ``None`` when nothing ran) and the next
+    cache time. Extracted from ``run_worker_loop`` so the worker cache path can
+    be tested without an MT5 terminal.
+    """
+    if now is None:
+        now = time.monotonic()
+    if not (
+        bool(getattr(settings, "intelligence_enabled", False))
+        and bool(getattr(settings, "intelligence_candle_cache_enabled", True))
+        and now >= next_cache_at
+    ):
+        return None, next_cache_at
+    next_cache_at = now + cache_interval
+    try:
+        from app.services.intelligence.candle_cache import refresh_candle_cache
+
+        written = await refresh_candle_cache(
+            db, settings, trading_service.get_market_candles
+        )
+        logger.info("Candle cache refreshed: %s/%s pairs", written["stored"], written["pairs"])
+        return written, next_cache_at
+    except Exception:
+        logger.exception("Candle cache refresh failed")
+        return None, next_cache_at
     runtime_service = TenantRuntimeService()
     poll_seconds = max(1, int(base_settings.mt5_worker_poll_seconds))
     cache_interval = max(60, int(getattr(base_settings, "intelligence_candle_cache_interval_seconds", 240) or 240))
@@ -145,23 +183,13 @@ async def run_worker_loop(*, tenant_id: str, profile_id: int, worker_id: str | N
                     )
                 # Write the shared candle cache. The web process reads it, so
                 # the intelligence analysis needs no broker session of its own.
-                if (
-                    bool(getattr(current_settings, "intelligence_enabled", False))
-                    and bool(getattr(current_settings, "intelligence_candle_cache_enabled", True))
-                    and time.monotonic() >= next_cache_at
-                ):
-                    next_cache_at = time.monotonic() + cache_interval
-                    try:
-                        from app.services.intelligence.candle_cache import refresh_candle_cache
-
-                        written = await refresh_candle_cache(
-                            db, current_settings, trading_service.get_market_candles
-                        )
-                        logger.info(
-                            "Candle cache refreshed: %s/%s pairs", written["stored"], written["pairs"]
-                        )
-                    except Exception:
-                        logger.exception("Candle cache refresh failed")
+                written, next_cache_at = await maybe_refresh_candle_cache(
+                    db,
+                    current_settings,
+                    trading_service,
+                    next_cache_at=next_cache_at,
+                    cache_interval=cache_interval,
+                )
             finally:
                 db.close()
             await asyncio.sleep(poll_seconds)

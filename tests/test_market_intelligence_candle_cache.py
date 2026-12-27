@@ -32,6 +32,7 @@ from app.services.intelligence import (
     store_candles,
 )
 from app.services.intelligence.currency_strength import DEFAULT_STRENGTH_SYMBOLS
+from app.mt5_worker import maybe_refresh_candle_cache
 from app.services.rls_manifest import RLS_TENANT_TABLES
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -210,6 +211,62 @@ def test_worker_write_fills_the_cache_and_skips_a_bad_pair() -> None:
     # A second write refreshes the same rows.
     asyncio.run(refresh_candle_cache(db, settings_for(), reader, now=NOW + timedelta(minutes=4)))
     assert db.scalar(select(func.count()).select_from(MarketCandleCache)) == len(DEFAULT_STRENGTH_SYMBOLS) - 2
+    db.close()
+
+
+def test_worker_loop_writes_the_cache_when_intelligence_is_on() -> None:
+    db = make_db()
+
+    class FakeTradingService:
+        async def get_market_candles(self, symbol: str, interval: str, limit: int) -> list[list[float]]:
+            return candles(NOW - timedelta(hours=30))
+
+    service = FakeTradingService()
+    settings = settings_for()
+
+    # Not due yet: nothing is written.
+    written, nxt = asyncio.run(
+        maybe_refresh_candle_cache(
+            db,
+            settings,
+            service,
+            next_cache_at=NOW.timestamp() + 1000,
+            cache_interval=240,
+            now=NOW.timestamp(),
+        )
+    )
+    assert written is None
+    assert db.scalar(select(func.count()).select_from(MarketCandleCache)) == 0
+
+    # Intelligence off: nothing is written even when due.
+    off_settings = settings_for(intelligence_enabled=False)
+    written, nxt = asyncio.run(
+        maybe_refresh_candle_cache(
+            db,
+            off_settings,
+            service,
+            next_cache_at=0.0,
+            cache_interval=240,
+            now=NOW.timestamp(),
+        )
+    )
+    assert written is None
+    assert db.scalar(select(func.count()).select_from(MarketCandleCache)) == 0
+
+    # Due and enabled: the worker path writes the cache.
+    written, nxt = asyncio.run(
+        maybe_refresh_candle_cache(
+            db,
+            settings,
+            service,
+            next_cache_at=0.0,
+            cache_interval=240,
+            now=NOW.timestamp(),
+        )
+    )
+    assert written is not None
+    assert written["stored"] == len(DEFAULT_STRENGTH_SYMBOLS)
+    assert db.scalar(select(func.count()).select_from(MarketCandleCache)) == len(DEFAULT_STRENGTH_SYMBOLS)
     db.close()
 
 
