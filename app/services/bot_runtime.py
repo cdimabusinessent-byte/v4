@@ -299,7 +299,12 @@ def _configure_http_middleware(app: FastAPI, settings: Settings) -> None:
         response = await call_next(request)
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        path = request.url.path
+        if path == "/ui/companion" and bool(getattr(settings, "ai_companion_voice_enabled", False)):
+            policy = "camera=(), microphone=(self), geolocation=()"
+        else:
+            policy = "camera=(), microphone=(), geolocation=()"
+        response.headers.setdefault("Permissions-Policy", policy)
         response.headers.setdefault(
             "Content-Security-Policy",
             "default-src 'self'; script-src 'self' https://unpkg.com; style-src 'self' 'unsafe-inline'; "

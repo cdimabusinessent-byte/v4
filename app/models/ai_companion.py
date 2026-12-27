@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime
 
-from sqlalchemy import Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Date, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .tenancy import Base
@@ -99,6 +99,10 @@ class AiUserPreference(Base):
     proactive_enabled: Mapped[bool] = mapped_column(default=False)
     proactive_kinds_json: Mapped[str] = mapped_column(Text, default="[]")
     daily_message_limit_override: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    voice_enabled: Mapped[bool] = mapped_column(default=True)
+    voice_name: Mapped[str] = mapped_column(String(40), default="")
+    voice_speed: Mapped[float] = mapped_column(Float, default=1.0)
+    voice_muted: Mapped[bool] = mapped_column(default=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(UTC),
@@ -120,6 +124,8 @@ class AiUsageRecord(Base):
     tokens_in: Mapped[int] = mapped_column(Integer, default=0)
     tokens_out: Mapped[int] = mapped_column(Integer, default=0)
     failed_requests: Mapped[int] = mapped_column(Integer, default=0)
+    voice_seconds: Mapped[int] = mapped_column(Integer, default=0)
+    voice_characters: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

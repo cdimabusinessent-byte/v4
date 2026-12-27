@@ -23,7 +23,7 @@
 ) }}
 {% else %}
 <div class="companion-drawer-backdrop" id="companion-drawer-backdrop" hidden></div>
-<section class="companion-layout" id="companion-app" data-mobile-title="Companion" data-companion-context-url="/api/companion/context" data-companion-symbol="{{ dashboard_mt5_primary_symbol or '' }}" data-companion-available="{{ 'true' if companion_available else 'false' }}">
+<section class="companion-layout" id="companion-app" data-mobile-title="Companion" data-companion-context-url="/api/companion/context" data-companion-symbol="{{ dashboard_mt5_primary_symbol or '' }}" data-companion-available="{{ 'true' if companion_available else 'false' }}" data-companion-voice-available="{{ 'true' if companion_voice_available else 'false' }}">
   <div class="companion-mobile-bar" role="group" aria-label="Companion panels">
     <button class="btn btn--sm" type="button" id="companion-open-conversations" aria-controls="companion-conversations-panel" aria-expanded="false">Conversations</button>
     <button class="btn btn--sm" type="button" id="companion-open-context" aria-controls="companion-context-panel" aria-expanded="false">Context</button>
@@ -121,6 +121,30 @@
           <input type="checkbox" id="companion-proactive-enabled" name="proactive_enabled">
           <span class="muted">Opt in. Beacon sends at most one notice per hour. No notices during a halt or between 22:00 and 07:00 local time.</span>
         </div>
+        {% if companion_voice_available %}
+        <div class="companion-voice" id="companion-voice">
+          <div class="button-row">
+            <button class="btn btn--sm" type="button" id="companion-voice-record">Hold to talk</button>
+            <button class="btn btn--sm" type="button" id="companion-voice-stop" disabled>Stop</button>
+            <button class="btn btn--sm" type="button" id="companion-voice-interrupt">Interrupt</button>
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="companion-voice-name">Voice</label>
+              <select class="select" id="companion-voice-name">
+                {% for voice in companion_voice_options.voices %}
+                <option value="{{ voice }}" {% if voice == companion_voice_prefs.voice_name %}selected{% endif %}>{{ voice }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="field">
+              <label for="companion-voice-speed">Speed</label>
+              <input class="input" type="number" id="companion-voice-speed" min="{{ companion_voice_options.speed_min }}" max="{{ companion_voice_options.speed_max }}" step="0.05" value="{{ companion_voice_prefs.voice_speed }}">
+            </div>
+          </div>
+          <p class="muted" id="companion-voice-status" role="status" aria-live="polite"></p>
+        </div>
+        {% endif %}
         <div class="button-row">
           <button class="btn btn--primary" type="submit" id="companion-send">Send</button>
         </div>

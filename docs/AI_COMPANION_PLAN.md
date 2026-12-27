@@ -645,8 +645,11 @@ a later unsafe sentence resets to the safe answer; provider stream parser;
 streamed usage is recorded and missing usage still works; CSP and page stream
 events.
 
-**G. Optional: voice**
-Do not start until open decision 5 (provider) is made. Separate later step
+**G. Optional: voice** (built 2026-12-27)
+Provider: OpenAI Audio API through the Beacon server. Voice is off by default
+and turns on with `AI_COMPANION_VOICE_ENABLED=true` plus STT/TTS model
+settings. PAPER accounts get a daily voice trial; TRADER and above get full
+voice. Separate later step
 with the provider's real-time voice API. It needs a transport, a cost model
 and a mute control. Not in the first release. Required work:
 - Speech-to-text and speech-to-playback go through the Beacon server; no
@@ -731,7 +734,7 @@ Not checked: a live provider stream (the QA server used a fake provider key; str
 3. Default retention for conversations: 30, 90 or 365 days?
 4. Should the companion appear on the Command Center as a card in v1, or only
    as its own page?
-5. Voice: which provider and which plan tier?
+5. Voice: OpenAI Audio API, TRADER and above, with a PAPER daily trial. Decided 2026-12-27.
 6. Orb implementation: Canvas 2D with no library (recommended), or a vendored
    Three.js under `/static/`?
 7. Streaming transport: SSE on the existing route (recommended), or WebSocket?

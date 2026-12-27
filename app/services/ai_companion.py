@@ -17,16 +17,18 @@ Phase A adds no page and no route. No trading behaviour changes.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import inspect
 import json
+import math
 import re
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Awaitable, Callable
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -60,13 +62,16 @@ from app.services.ai_education import (
     list_topics,
     quiz_for,
 )
+from app.services.ai_voice import NO_SPEECH_MESSAGE, VoiceClient, VoiceError
 from app.services.central_risk import CentralRiskController
 from app.services.entitlements import (
+    PlanRequired,
     QuotaExceeded,
     consume_quota_atomically,
     refund_quota,
+    required_plans_for,
 )
-from app.services.plans import limits_for
+from app.services.plans import has_feature, limits_for
 from app.services.tenancy import TenantScope, set_database_tenant
 
 MODES = ("advice", "market", "education", "chat", "events")
@@ -1728,20 +1733,31 @@ class AiCompanionService:
             conditions.append(AiLearningProgress.user_id == scope.actor_user_id)
         return conditions
 
-    @staticmethod
-    def _preference_payload(row: AiUserPreference | None) -> dict[str, Any]:
+    def _preference_payload(self, row: AiUserPreference | None) -> dict[str, Any]:
+        default_voice = self.voice_default()
         if row is None:
             return {
                 "enabled": True,
                 "personality": "mentor",
                 "knowledge_level": "beginner",
                 "proactive_enabled": False,
+                "voice_enabled": True,
+                "voice_name": default_voice,
+                "voice_speed": 1.0,
+                "voice_muted": False,
             }
+        voice_speed = float(row.voice_speed or 1.0)
+        minimum, maximum = self.voice_speed_bounds()
+        voice_speed = min(maximum, max(minimum, voice_speed))
         return {
             "enabled": bool(row.enabled),
             "personality": row.personality,
             "knowledge_level": row.knowledge_level,
             "proactive_enabled": bool(row.proactive_enabled),
+            "voice_enabled": bool(row.voice_enabled),
+            "voice_name": str(row.voice_name or "").strip() or default_voice,
+            "voice_speed": voice_speed,
+            "voice_muted": bool(row.voice_muted),
         }
 
     def get_preferences(self, db: Session, scope: TenantScope) -> dict[str, Any]:
@@ -1765,11 +1781,19 @@ class AiCompanionService:
         personality: str | None = None,
         knowledge_level: str | None = None,
         proactive_enabled: bool | None = None,
+        voice_enabled: bool | None = None,
+        voice_name: str | None = None,
+        voice_speed: float | None = None,
+        voice_muted: bool | None = None,
     ) -> dict[str, Any]:
         if personality is not None and personality not in PERSONALITIES:
             raise AICompanionInputError(f"Unknown personality: {personality}")
         if knowledge_level is not None and knowledge_level not in KNOWLEDGE_LEVELS:
             raise AICompanionInputError(f"Unknown knowledge level: {knowledge_level}")
+        if voice_name is not None:
+            voice_name = self._resolve_voice(voice_name)
+        if voice_speed is not None:
+            voice_speed = self._resolve_speed(voice_speed)
         set_database_tenant(db, scope.tenant_id)
         row = db.scalar(select(AiUserPreference).where(*self._preference_conditions(scope)))
         if row is None:
@@ -1780,6 +1804,10 @@ class AiCompanionService:
                 personality="mentor",
                 knowledge_level="beginner",
                 proactive_enabled=False,
+                voice_enabled=True,
+                voice_name="",
+                voice_speed=1.0,
+                voice_muted=False,
             )
         if personality is not None:
             row.personality = personality
@@ -1787,6 +1815,14 @@ class AiCompanionService:
             row.knowledge_level = knowledge_level
         if proactive_enabled is not None:
             row.proactive_enabled = bool(proactive_enabled)
+        if voice_enabled is not None:
+            row.voice_enabled = bool(voice_enabled)
+        if voice_name is not None:
+            row.voice_name = voice_name
+        if voice_speed is not None:
+            row.voice_speed = float(voice_speed)
+        if voice_muted is not None:
+            row.voice_muted = bool(voice_muted)
         row.updated_at = datetime.now(UTC)
         db.add(row)
         db.commit()
@@ -2375,6 +2411,423 @@ class AiCompanionService:
         db.add(row)
         db.commit()
 
+    # --------------------------------------------------------------- voice
+
+    def voice_flag_enabled(self) -> bool:
+        return bool(getattr(self.settings, "ai_companion_voice_enabled", False))
+
+    def voice_client(self) -> VoiceClient:
+        return VoiceClient(self.settings)
+
+    def voice_available(self) -> bool:
+        return bool(self.is_enabled() and self.voice_flag_enabled() and self.voice_client().is_configured())
+
+    def _plan_code_for(self, db: Session, scope: TenantScope) -> str:
+        set_database_tenant(db, scope.tenant_id)
+        entitlement = db.get(TenantEntitlement, scope.tenant_id)
+        return str(entitlement.plan_code or "PAPER").upper() if entitlement is not None else "PAPER"
+
+    def _voice_access(self, db: Session, scope: TenantScope) -> str | None:
+        if not self.voice_available():
+            return None
+        set_database_tenant(db, scope.tenant_id)
+        entitlement = db.get(TenantEntitlement, scope.tenant_id)
+        if entitlement is None:
+            return "full"
+        if has_feature(entitlement, "ai.companion"):
+            return "full"
+        if str(entitlement.plan_code or "PAPER").upper() == "PAPER":
+            return "trial"
+        return None
+
+    def _require_voice_access(self, db: Session, scope: TenantScope, *, allow_trial: bool = True) -> str:
+        if not self.voice_available():
+            raise AICompanionUnavailable("Voice is not enabled.")
+        access = self._voice_access(db, scope)
+        if access == "full":
+            return "full"
+        if access == "trial" and allow_trial:
+            return "trial"
+        raise PlanRequired("ai.companion", required_plans_for("ai.companion"))
+
+    def voice_voices(self) -> list[str]:
+        raw = str(getattr(self.settings, "ai_companion_voice_voices", "") or "").replace("\n", ",")
+        voices = [item.strip() for item in raw.split(",") if item.strip()]
+        return list(dict.fromkeys(voices)) or ["alloy"]
+
+    def voice_default(self) -> str:
+        voices = self.voice_voices()
+        chosen = str(getattr(self.settings, "ai_companion_voice_default", "") or "").strip()
+        return chosen if chosen in voices else voices[0]
+
+    def voice_speed_bounds(self) -> tuple[float, float]:
+        minimum = max(0.25, float(getattr(self.settings, "ai_companion_voice_speed_min", 0.5) or 0.5))
+        maximum = min(4.0, float(getattr(self.settings, "ai_companion_voice_speed_max", 2.0) or 2.0))
+        if maximum < minimum:
+            maximum = minimum
+        return minimum, maximum
+
+    def voice_daily_seconds_limit(self, plan_code: str) -> int:
+        code = (plan_code or "PAPER").upper()
+        if code in {"DESK", "ENTERPRISE"}:
+            return int(getattr(self.settings, "ai_companion_voice_daily_seconds_desk", 900))
+        if code == "TRADER":
+            return int(getattr(self.settings, "ai_companion_voice_daily_seconds_trader", 300))
+        return int(getattr(self.settings, "ai_companion_voice_daily_seconds_paper", 60))
+
+    def voice_monthly_character_limit(self, plan_code: str) -> int:
+        code = (plan_code or "PAPER").upper()
+        if code in {"DESK", "ENTERPRISE"}:
+            return int(getattr(self.settings, "ai_companion_voice_monthly_characters_desk", 90000))
+        if code == "TRADER":
+            return int(getattr(self.settings, "ai_companion_voice_monthly_characters_trader", 30000))
+        return int(getattr(self.settings, "ai_companion_voice_monthly_characters_paper", 3000))
+
+    def voice_options(self, db: Session, scope: TenantScope) -> dict[str, Any]:
+        plan_code = self._plan_code_for(db, scope)
+        access = self._voice_access(db, scope)
+        minimum, maximum = self.voice_speed_bounds()
+        return {
+            "available": bool(access),
+            "access": access or "none",
+            "trial": access == "trial",
+            "voices": self.voice_voices(),
+            "default_voice": self.voice_default(),
+            "speed_min": minimum,
+            "speed_max": maximum,
+            "max_audio_seconds": int(getattr(self.settings, "ai_companion_voice_max_audio_seconds", 60)),
+            "daily_seconds_limit": int(self.voice_daily_seconds_limit(plan_code)),
+            "monthly_characters_limit": int(self.voice_monthly_character_limit(plan_code)),
+        }
+
+    def _resolve_voice(self, voice_name: str | None) -> str:
+        voices = self.voice_voices()
+        chosen = str(voice_name or "").strip() or self.voice_default()
+        if chosen not in voices:
+            raise AICompanionInputError("Unknown voice choice.")
+        return chosen
+
+    def _resolve_speed(self, speed: float | int | str | None) -> float:
+        minimum, maximum = self.voice_speed_bounds()
+        if speed is None or str(speed).strip() == "":
+            return 1.0
+        try:
+            value = float(speed)
+        except (TypeError, ValueError) as exc:
+            raise AICompanionInputError("Speaking speed must be a number.") from exc
+        if not math.isfinite(value) or value < minimum - 1e-9 or value > maximum + 1e-9:
+            raise AICompanionInputError(f"Speaking speed must be between {minimum:g} and {maximum:g}.")
+        return round(value, 2)
+
+    def _validate_voice_audio(self, audio: bytes, content_type: str | None, filename: str | None) -> tuple[str, str]:
+        if not audio:
+            raise AICompanionInputError("Record a voice clip first.")
+        max_bytes = int(getattr(self.settings, "ai_companion_voice_max_audio_bytes", 10_000_000))
+        if len(audio) > max_bytes:
+            raise AICompanionInputError("Voice clip is too large.")
+        mime = str(content_type or "").split(";")[0].strip().lower()
+        extensions = {
+            "audio/webm": ".webm",
+            "audio/ogg": ".ogg",
+            "audio/wav": ".wav",
+            "audio/x-wav": ".wav",
+            "audio/mpeg": ".mp3",
+            "audio/mp3": ".mp3",
+            "audio/mp4": ".m4a",
+            "audio/m4a": ".m4a",
+            "audio/flac": ".flac",
+        }
+        extension = extensions.get(mime)
+        if extension is None:
+            raise AICompanionInputError("Use a WebM, OGG, WAV, MP3, M4A or FLAC voice clip.")
+        return mime, "voice" + extension
+
+    def _voice_clip_seconds(self, duration_ms: int | str | None) -> int:
+        max_seconds = max(1, int(getattr(self.settings, "ai_companion_voice_max_audio_seconds", 60)))
+        try:
+            milliseconds = int(duration_ms or 0)
+        except (TypeError, ValueError) as exc:
+            raise AICompanionInputError("Voice clip duration is missing.") from exc
+        if milliseconds <= 0:
+            raise AICompanionInputError("Voice clip duration is missing.")
+        if milliseconds > max_seconds * 1000 + 500:
+            raise AICompanionInputError(f"Keep each voice clip under {max_seconds} seconds.")
+        return max(1, min(max_seconds, math.ceil(milliseconds / 1000)))
+
+    def _voice_today_row(self, db: Session, scope: TenantScope, *, create: bool = False) -> AiUsageRecord | None:
+        row = self._today_usage(db, scope)
+        if row is not None or not create:
+            return row
+        set_database_tenant(db, scope.tenant_id)
+        today = datetime.now(UTC).date()
+        row = AiUsageRecord(
+            tenant_id=scope.tenant_id,
+            user_id=scope.actor_user_id,
+            period_day=today,
+            period_month=today.strftime("%Y-%m"),
+            messages=0,
+            tokens_in=0,
+            tokens_out=0,
+            failed_requests=0,
+            voice_seconds=0,
+            voice_characters=0,
+        )
+        db.add(row)
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+        return self._today_usage(db, scope)
+
+    def _reserve_voice_seconds(
+        self, db: Session, scope: TenantScope, seconds: int, limit: int
+    ) -> tuple[bool, int, datetime]:
+        set_database_tenant(db, scope.tenant_id)
+        now = datetime.now(UTC)
+        today = now.date()
+        resets_at = datetime.combine(today + timedelta(days=1), datetime.min.time(), tzinfo=UTC)
+        amount = max(0, int(seconds))
+        row = self._voice_today_row(db, scope, create=True)
+        if row is None:
+            return False, 0, resets_at
+        row_id = row.id
+        statement = update(AiUsageRecord).where(AiUsageRecord.id == row_id)
+        if limit > 0:
+            statement = statement.where(func.coalesce(AiUsageRecord.voice_seconds, 0) + amount <= limit)
+        result = db.execute(
+            statement.values(
+                voice_seconds=func.coalesce(AiUsageRecord.voice_seconds, 0) + amount,
+                updated_at=now,
+            )
+        )
+        if result.rowcount == 0:
+            db.rollback()
+            used = db.scalar(select(AiUsageRecord.voice_seconds).where(AiUsageRecord.id == row_id)) or 0
+            return False, int(used), resets_at
+        db.commit()
+        used = db.scalar(select(AiUsageRecord.voice_seconds).where(AiUsageRecord.id == row_id)) or 0
+        return True, int(used), resets_at
+
+    def _refund_voice_seconds(self, db: Session, scope: TenantScope, seconds: int) -> None:
+        set_database_tenant(db, scope.tenant_id)
+        row = self._today_usage(db, scope)
+        if row is None:
+            return
+        row.voice_seconds = max(0, int(row.voice_seconds or 0) - max(0, int(seconds)))
+        row.updated_at = datetime.now(UTC)
+        db.add(row)
+        db.commit()
+
+    def _voice_month_characters_used(self, db: Session, scope: TenantScope) -> int:
+        set_database_tenant(db, scope.tenant_id)
+        month = datetime.now(UTC).strftime("%Y-%m")
+        return int(
+            db.scalar(
+                select(func.coalesce(func.sum(AiUsageRecord.voice_characters), 0)).where(
+                    AiUsageRecord.tenant_id == scope.tenant_id,
+                    AiUsageRecord.period_month == month,
+                )
+            )
+            or 0
+        )
+
+    def _reserve_voice_characters(
+        self, db: Session, scope: TenantScope, characters: int, limit: int
+    ) -> tuple[bool, int, datetime]:
+        set_database_tenant(db, scope.tenant_id)
+        now = datetime.now(UTC)
+        if now.month == 12:
+            resets_at = datetime(now.year + 1, 1, 1, tzinfo=UTC)
+        else:
+            resets_at = datetime(now.year, now.month + 1, 1, tzinfo=UTC)
+        amount = max(0, int(characters))
+        used = self._voice_month_characters_used(db, scope)
+        if limit > 0 and used + amount > limit:
+            return False, used, resets_at
+        row = self._voice_today_row(db, scope, create=True)
+        if row is None:
+            return False, used, resets_at
+        row.voice_characters = int(row.voice_characters or 0) + amount
+        row.updated_at = now
+        db.add(row)
+        db.commit()
+        return True, used + amount, resets_at
+
+    def _refund_voice_characters(self, db: Session, scope: TenantScope, characters: int) -> None:
+        set_database_tenant(db, scope.tenant_id)
+        row = self._today_usage(db, scope)
+        if row is None:
+            return
+        row.voice_characters = max(0, int(row.voice_characters or 0) - max(0, int(characters)))
+        row.updated_at = datetime.now(UTC)
+        db.add(row)
+        db.commit()
+
+    def _record_voice_failure(self, db: Session, scope: TenantScope) -> None:
+        set_database_tenant(db, scope.tenant_id)
+        row = self._voice_today_row(db, scope, create=True)
+        if row is None:
+            return
+        row.failed_requests = int(row.failed_requests or 0) + 1
+        row.updated_at = datetime.now(UTC)
+        db.add(row)
+        db.commit()
+
+    def voice_usage_snapshot(self, db: Session, scope: TenantScope) -> dict[str, Any]:
+        plan_code = self._plan_code_for(db, scope)
+        today = self._today_usage(db, scope)
+        now = datetime.now(UTC)
+        seconds_today = int(today.voice_seconds or 0) if today is not None else 0
+        seconds_limit = self.voice_daily_seconds_limit(plan_code)
+        characters_month = self._voice_month_characters_used(db, scope)
+        characters_limit = self.voice_monthly_character_limit(plan_code)
+        if now.month == 12:
+            month_reset = datetime(now.year + 1, 1, 1, tzinfo=UTC)
+        else:
+            month_reset = datetime(now.year, now.month + 1, 1, tzinfo=UTC)
+        day_reset = datetime.combine(now.date() + timedelta(days=1), datetime.min.time(), tzinfo=UTC)
+        return {
+            "plan": plan_code,
+            "seconds_today": seconds_today,
+            "seconds_per_day": seconds_limit,
+            "seconds_left_today": max(0, seconds_limit - seconds_today) if seconds_limit > 0 else 0,
+            "seconds_resets_at": _iso(day_reset),
+            "characters_month": characters_month,
+            "characters_per_month": characters_limit,
+            "characters_left_month": max(0, characters_limit - characters_month) if characters_limit > 0 else 0,
+            "characters_resets_at": _iso(month_reset),
+        }
+
+    async def voice_ask(
+        self,
+        db: Session,
+        scope: TenantScope,
+        *,
+        audio: bytes,
+        content_type: str | None,
+        filename: str | None,
+        duration_ms: int | str | None,
+        conversation_id: int | None = None,
+        mode: str = "advice",
+        personality: str = "mentor",
+        knowledge_level: str | None = None,
+        voice_name: str | None = None,
+        speed: float | None = None,
+        idempotency_key: str | None = None,
+        trading_service: Any = None,
+    ) -> dict[str, Any]:
+        """One full voice turn through the Beacon server: STT, companion ask, TTS."""
+        access = self._require_voice_access(db, scope, allow_trial=True)
+        plan_code = self._plan_code_for(db, scope)
+        mime, clean_filename = self._validate_voice_audio(audio, content_type, filename)
+        seconds = self._voice_clip_seconds(duration_ms)
+        chosen_voice = self._resolve_voice(voice_name)
+        chosen_speed = self._resolve_speed(speed)
+        daily_limit = self.voice_daily_seconds_limit(plan_code)
+        allowed, used, resets_at = self._reserve_voice_seconds(db, scope, seconds, daily_limit)
+        if not allowed:
+            raise QuotaExceeded("ai_voice_seconds_per_day", daily_limit, used, resets_at)
+        client = self.voice_client()
+        try:
+            transcript = await client.transcribe(audio, filename=clean_filename, content_type=mime)
+        except Exception as exc:
+            self._refund_voice_seconds(db, scope, seconds)
+            self._record_voice_failure(db, scope)
+            if isinstance(exc, VoiceError) and str(exc) == NO_SPEECH_MESSAGE:
+                raise AICompanionInputError(NO_SPEECH_MESSAGE) from exc
+            raise AICompanionUnavailable("The speech service did not answer. Try again later.") from exc
+        try:
+            reply = await self.ask(
+                db,
+                scope,
+                message=transcript,
+                conversation_id=conversation_id,
+                mode=mode,
+                personality=personality,
+                knowledge_level=knowledge_level,
+                idempotency_key=idempotency_key,
+                trading_service=trading_service,
+            )
+        except BaseException:
+            self._refund_voice_seconds(db, scope, seconds)
+            raise
+        answer = str(reply.get("answer") or "")
+        characters = len(answer)
+        character_limit = self.voice_monthly_character_limit(plan_code)
+        chars_allowed, _chars_used, _chars_reset = self._reserve_voice_characters(
+            db, scope, characters, character_limit
+        )
+        audio_base64 = ""
+        audio_mime = ""
+        speech_error = ""
+        if not chars_allowed:
+            speech_error = "Voice playback limit reached for this month."
+        else:
+            try:
+                audio_bytes, audio_mime = await client.speak(answer, voice=chosen_voice, speed=chosen_speed)
+                audio_base64 = base64.b64encode(audio_bytes).decode("ascii")
+            except Exception:
+                self._refund_voice_characters(db, scope, characters)
+                self._record_voice_failure(db, scope)
+                speech_error = "The speech service did not answer. Try again later."
+        return {
+            **reply,
+            "transcript": transcript,
+            "audio_base64": audio_base64,
+            "audio_mime": audio_mime,
+            "voice": chosen_voice,
+            "speed": chosen_speed,
+            "voice_seconds": seconds,
+            "voice_characters": characters if chars_allowed else 0,
+            "speech_error": speech_error,
+            "voice_access": access,
+            "voice_usage": self.voice_usage_snapshot(db, scope),
+        }
+
+    async def speak_text(
+        self,
+        db: Session,
+        scope: TenantScope,
+        *,
+        text: str,
+        voice_name: str | None = None,
+        speed: float | None = None,
+    ) -> dict[str, Any]:
+        """Speak a text answer through the provider for a paid voice plan."""
+        access = self._require_voice_access(db, scope, allow_trial=False)
+        if access != "full":
+            raise PlanRequired("ai.companion", required_plans_for("ai.companion"))
+        clean = (text or "").strip()
+        max_chars = int(getattr(self.settings, "ai_companion_voice_max_text_chars", 4096))
+        if not clean:
+            raise AICompanionInputError("Write a message before speaking.")
+        if len(clean) > max_chars:
+            raise AICompanionInputError(f"Keep the spoken text under {max_chars} characters.")
+        chosen_voice = self._resolve_voice(voice_name)
+        chosen_speed = self._resolve_speed(speed)
+        plan_code = self._plan_code_for(db, scope)
+        character_limit = self.voice_monthly_character_limit(plan_code)
+        allowed, used, resets_at = self._reserve_voice_characters(
+            db, scope, len(clean), character_limit
+        )
+        if not allowed:
+            raise QuotaExceeded("ai_voice_characters_per_month", character_limit, used, resets_at)
+        client = self.voice_client()
+        try:
+            audio, audio_mime = await client.speak(clean, voice=chosen_voice, speed=chosen_speed)
+        except Exception as exc:
+            self._refund_voice_characters(db, scope, len(clean))
+            self._record_voice_failure(db, scope)
+            raise AICompanionUnavailable("The speech service did not answer. Try again later.") from exc
+        return {
+            "audio": audio,
+            "audio_mime": audio_mime,
+            "voice": chosen_voice,
+            "speed": chosen_speed,
+            "characters": len(clean),
+            "voice_usage": self.voice_usage_snapshot(db, scope),
+        }
+
     # ---------------------------------------------------------------- usage
 
     def usage_snapshot(self, db: Session, scope: TenantScope) -> dict[str, Any]:
@@ -2394,8 +2847,15 @@ class AiCompanionService:
         tokens_month = tokens_in_month + tokens_out_month
         tokens_per_month = self.monthly_token_limit(plan_code)
         byok = self.byok_active(db, scope)
+        voice_usage = self.voice_usage_snapshot(db, scope)
         return {
             "plan": plan_code,
+            "voice_seconds_today": voice_usage["seconds_today"],
+            "voice_seconds_per_day": voice_usage["seconds_per_day"],
+            "voice_seconds_left_today": voice_usage["seconds_left_today"],
+            "voice_characters_month": voice_usage["characters_month"],
+            "voice_characters_per_month": voice_usage["characters_per_month"],
+            "voice_characters_left_month": voice_usage["characters_left_month"],
             "messages_today": messages_today,
             "messages_month": sum(int(row.messages or 0) for row in month_rows),
             "messages_per_month": monthly_limit,
@@ -2446,6 +2906,8 @@ class AiCompanionService:
                 ).all()
                 tokens_in = sum(int(row.tokens_in or 0) for row in records)
                 tokens_out = sum(int(row.tokens_out or 0) for row in records)
+                voice_seconds = sum(int(row.voice_seconds or 0) for row in records)
+                voice_characters = sum(int(row.voice_characters or 0) for row in records)
                 quota_used = db.scalar(
                     select(UsageCounter.count).where(
                         UsageCounter.tenant_id == tenant_id,
@@ -2466,6 +2928,8 @@ class AiCompanionService:
                         "tokens_in_month": tokens_in,
                         "tokens_out_month": tokens_out,
                         "tokens_month": tokens_in + tokens_out,
+                        "voice_seconds_month": voice_seconds,
+                        "voice_characters_month": voice_characters,
                         "failed_requests": sum(int(row.failed_requests or 0) for row in records),
                         "messages_per_day": self.daily_message_limit(plan_code),
                         "messages_per_month": self._monthly_limit(db, scope)[1],
@@ -2486,6 +2950,8 @@ class AiCompanionService:
             "tokens_in_month": sum(int(item["tokens_in_month"]) for item in items),
             "tokens_out_month": sum(int(item["tokens_out_month"]) for item in items),
             "tokens_month": sum(int(item["tokens_month"]) for item in items),
+            "voice_seconds_month": sum(int(item["voice_seconds_month"]) for item in items),
+            "voice_characters_month": sum(int(item["voice_characters_month"]) for item in items),
             "failed_requests": sum(int(item["failed_requests"]) for item in items),
             "byok_tenants": sum(1 for item in items if item["byok"]),
         }

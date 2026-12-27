@@ -323,10 +323,21 @@ def build_dashboard_router(
                 require_feature(db, scope, "ai.companion")
             except PlanRequired:
                 locked = True
+            voice_options = companion.voice_options(db, scope)
+            voice_usage = companion.voice_usage_snapshot(db, scope)
+            voice_prefs = companion.get_preferences(db, scope)
+            voice_available = bool(voice_options.get("available")) and (
+                not locked or bool(voice_options.get("trial"))
+            )
             context.update(
                 {
                     "companion_locked": locked,
                     "companion_available": companion.is_enabled(),
+                    "companion_voice_available": voice_available,
+                    "companion_voice_trial": bool(locked and voice_options.get("trial")),
+                    "companion_voice_options": voice_options,
+                    "companion_voice_usage": voice_usage,
+                    "companion_voice_prefs": voice_prefs,
                     "companion_usage": usage_for(db, scope, "ai_messages_per_month"),
                     "companion_enabled_usage": companion.usage_snapshot(db, scope),
                     "companion_unlock_plans": [

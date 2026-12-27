@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const STATES = new Set(["idle", "thinking", "error", "event"]);
+  const STATES = new Set(["idle", "listening", "thinking", "speaking", "error", "event"]);
   const MAX_DPR = 2;
   const FPS = 30;
   const FRAME_MS = 1000 / FPS;
@@ -279,5 +279,5 @@
     };
   }
 
-  window.BeaconCompanionOrb = { create, states: ["idle", "thinking", "error", "event"] };
+  window.BeaconCompanionOrb = { create, states: ["idle", "listening", "thinking", "speaking", "error", "event"] };
 })();

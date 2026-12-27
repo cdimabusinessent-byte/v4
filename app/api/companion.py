@@ -10,8 +10,8 @@ from __future__ import annotations
 import json
 from typing import Any, Callable
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, UploadFile
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -45,6 +45,16 @@ class PreferencesRequest(BaseModel):
     personality: str | None = Field(default=None, max_length=20)
     knowledge_level: str | None = Field(default=None, max_length=20)
     proactive_enabled: bool | None = None
+    voice_enabled: bool | None = None
+    voice_name: str | None = Field(default=None, max_length=40)
+    voice_speed: float | None = None
+    voice_muted: bool | None = None
+
+
+class VoiceSpeakRequest(BaseModel):
+    text: str = Field(min_length=1)
+    voice: str | None = Field(default=None, max_length=40)
+    speed: float | None = None
 
 
 class QuizAnswerRequest(BaseModel):
@@ -200,6 +210,8 @@ def build_companion_router(
             "modes": list(MODES),
             "personalities": list(PERSONALITIES),
             "knowledge_levels": list(KNOWLEDGE_LEVELS),
+            "voice": service.voice_options(db, principal.scope),
+            "voice_usage": service.voice_usage_snapshot(db, principal.scope),
         }
 
     @router.put("/preferences")
@@ -217,6 +229,10 @@ def build_companion_router(
                 personality=payload.personality,
                 knowledge_level=payload.knowledge_level,
                 proactive_enabled=payload.proactive_enabled,
+                voice_enabled=payload.voice_enabled,
+                voice_name=payload.voice_name,
+                voice_speed=payload.voice_speed,
+                voice_muted=payload.voice_muted,
             )
         except AICompanionInputError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -226,7 +242,87 @@ def build_companion_router(
             "modes": list(MODES),
             "personalities": list(PERSONALITIES),
             "knowledge_levels": list(KNOWLEDGE_LEVELS),
+            "voice": service.voice_options(db, scope),
+            "voice_usage": service.voice_usage_snapshot(db, scope),
         }
+
+    @router.post("/voice/ask")
+    async def voice_ask(
+        audio: UploadFile = File(...),
+        duration_ms: int = Form(...),
+        conversation_id: int | None = Form(default=None),
+        mode: str = Form(default="advice"),
+        personality: str = Form(default="mentor"),
+        knowledge_level: str | None = Form(default=None),
+        voice_name: str | None = Form(default=None),
+        speed: float | None = Form(default=None),
+        principal: CurrentPrincipal = Depends(write_dependency),
+        db: Session = Depends(database_dependency),
+        x_idempotency_key: str | None = Header(default=None, alias="X-Idempotency-Key"),
+        trading_service: Any = Depends(get_trading_service),
+    ) -> dict[str, Any]:
+        scope = principal.scope
+        require_write_allowed(db, scope)
+        max_bytes = int(getattr(settings, "ai_companion_voice_max_audio_bytes", 10_000_000))
+        data = await audio.read(max_bytes + 1)
+        if len(data) > max_bytes:
+            raise HTTPException(status_code=413, detail="Voice clip is too large.")
+        try:
+            result = await service.voice_ask(
+                db,
+                scope,
+                audio=data,
+                content_type=audio.content_type,
+                filename=audio.filename,
+                duration_ms=duration_ms,
+                conversation_id=conversation_id,
+                mode=mode,
+                personality=personality,
+                knowledge_level=knowledge_level,
+                voice_name=voice_name,
+                speed=speed,
+                idempotency_key=x_idempotency_key,
+                trading_service=trading_service,
+            )
+        except AICompanionInputError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except AICompanionConflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except AICompanionUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return {"schema_version": "1.0", **result}
+
+    @router.post("/voice/speak")
+    async def voice_speak(
+        payload: VoiceSpeakRequest,
+        principal: CurrentPrincipal = Depends(write_dependency),
+        db: Session = Depends(database_dependency),
+    ) -> Response:
+        scope = principal.scope
+        require_write_allowed(db, scope)
+        try:
+            result = await service.speak_text(
+                db,
+                scope,
+                text=payload.text,
+                voice_name=payload.voice,
+                speed=payload.speed,
+            )
+        except AICompanionInputError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except AICompanionUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        usage = result["voice_usage"]
+        return Response(
+            content=result["audio"],
+            media_type=result["audio_mime"],
+            headers={
+                "Cache-Control": "no-store",
+                "X-Voice-Char-Count": str(result["characters"]),
+                "X-Voice-Name": result["voice"],
+                "X-Voice-Characters-Left": str(usage["characters_left_month"]),
+            },
+        )
 
     @router.get("/lessons")
     async def lessons(

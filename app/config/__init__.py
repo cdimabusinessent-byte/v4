@@ -300,6 +300,28 @@ class Settings(BaseSettings):
     ai_companion_proactive_enabled: bool = False
     ai_companion_proactive_min_seconds: int = 3600
 
+    # AI Companion voice (Phase G, OpenAI Audio API through the Beacon server).
+    # Voice is off by default. Models, voices and limits are configurable; the
+    # provider key stays on the server and never reaches the browser.
+    ai_companion_voice_enabled: bool = False
+    ai_companion_voice_api_url: str = ""
+    ai_companion_voice_stt_model: str = ""
+    ai_companion_voice_tts_model: str = ""
+    ai_companion_voice_timeout_seconds: float = 30.0
+    ai_companion_voice_default: str = "alloy"
+    ai_companion_voice_voices: str = "alloy,ash,ballad,coral,echo,fable,onyx,nova,sage,shimmer,verse,marin,cedar"
+    ai_companion_voice_speed_min: float = 0.5
+    ai_companion_voice_speed_max: float = 2.0
+    ai_companion_voice_max_audio_bytes: int = 10_000_000
+    ai_companion_voice_max_audio_seconds: int = 60
+    ai_companion_voice_max_text_chars: int = 4096
+    ai_companion_voice_daily_seconds_paper: int = 60
+    ai_companion_voice_daily_seconds_trader: int = 300
+    ai_companion_voice_daily_seconds_desk: int = 900
+    ai_companion_voice_monthly_characters_paper: int = 3000
+    ai_companion_voice_monthly_characters_trader: int = 30000
+    ai_companion_voice_monthly_characters_desk: int = 90000
+
     # ML settings
     ml_enabled: bool = False
     ml_override_strategy: bool = False

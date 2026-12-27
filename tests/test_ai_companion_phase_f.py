@@ -347,7 +347,7 @@ def test_event_pulse_fires_only_with_stored_event() -> None:
         orb = (PROJECT_ROOT / "app" / "static" / "js" / "companion-orb.js").read_text(
             encoding="utf-8"
         )
-        assert 'Set(["idle", "thinking", "error", "event"])' in orb
+        assert 'Set(["idle", "listening", "thinking", "speaking", "error", "event"])' in orb
         app.state.settings.ai_companion_proactive_enabled = previous_proactive
         app.state.settings.ai_companion_proactive_min_seconds = previous_min_seconds
 

@@ -24,10 +24,13 @@
   const orbCanvas = document.getElementById("companion-orb");
   const orbLabel = document.getElementById("companion-orb-label");
   const typingIndicator = document.getElementById("companion-typing");
-  const ORB_LABELS = { idle: "Idle", thinking: "Thinking", error: "Error", event: "Event" };
+  const ORB_LABELS = { idle: "Idle", listening: "Listening", thinking: "Thinking", speaking: "Speaking", error: "Error", event: "Event" };
   let orb = null;
   const setOrbState = (next) => {
-    const state = next === "thinking" || next === "error" || next === "event" ? next : "idle";
+    const state =
+      next === "listening" || next === "thinking" || next === "speaking" || next === "error" || next === "event"
+        ? next
+        : "idle";
     if (orbPresence) orbPresence.dataset.state = state;
     if (orbLabel) orbLabel.textContent = ORB_LABELS[state];
     if (orbCanvas) orbCanvas.setAttribute("aria-label", "Beacon AI presence: " + state);
@@ -416,6 +419,8 @@
       if (personalitySelect && data && data.personality) personalitySelect.value = data.personality;
       if (knowledgeSelect && data && data.knowledge_level) knowledgeSelect.value = data.knowledge_level;
       if (proactiveToggle && data) proactiveToggle.checked = Boolean(data.proactive_enabled);
+      if (voiceNameSelect && data && data.voice_name) voiceNameSelect.value = data.voice_name;
+      if (voiceSpeedInput && data && data.voice_speed) voiceSpeedInput.value = data.voice_speed;
     } catch (error) {
       // Keep the server-rendered defaults when preferences cannot be read.
     }
@@ -430,6 +435,10 @@
           personality: personalitySelect.value,
           knowledge_level: knowledgeSelect.value,
           proactive_enabled: proactiveToggle ? proactiveToggle.checked : false,
+          voice_enabled: true,
+          voice_name: voiceNameSelect ? voiceNameSelect.value : null,
+          voice_speed: voiceSpeedInput ? Number(voiceSpeedInput.value) : null,
+          voice_muted: false,
         },
       });
     } catch (error) {
@@ -807,6 +816,153 @@
     if (!orb) orbCanvas.hidden = true;
   }
   setOrbState(app && app.dataset.companionAvailable === "false" ? "error" : "idle");
+
+  const voiceAvailable = app && app.dataset.companionVoiceAvailable === "true";
+  const voiceRecordButton = document.getElementById("companion-voice-record");
+  const voiceStopButton = document.getElementById("companion-voice-stop");
+  const voiceInterruptButton = document.getElementById("companion-voice-interrupt");
+  const voiceNameSelect = document.getElementById("companion-voice-name");
+  const voiceSpeedInput = document.getElementById("companion-voice-speed");
+  const voiceStatus = document.getElementById("companion-voice-status");
+
+  let mediaRecorder = null;
+  let recordedChunks = [];
+  let recordingStream = null;
+  let audioContext = null;
+  let currentAudio = null;
+
+  const setVoiceStatus = (text) => {
+    if (voiceStatus) voiceStatus.textContent = text || "";
+  };
+
+  async function startRecording() {
+    if (!voiceAvailable || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setVoiceStatus("Voice is not available in this browser.");
+      return;
+    }
+    try {
+      recordingStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      recordedChunks = [];
+      mediaRecorder = new MediaRecorder(recordingStream);
+      mediaRecorder.addEventListener("dataavailable", (event) => {
+        if (event.data && event.data.size) recordedChunks.push(event.data);
+      });
+      mediaRecorder.addEventListener("stop", sendRecordedAudio);
+      mediaRecorder.start();
+      setOrbState("listening");
+      setVoiceStatus("Listening…");
+      if (voiceRecordButton) voiceRecordButton.textContent = "Release to send";
+    } catch (error) {
+      setVoiceStatus("Microphone access was not granted.");
+      setOrbState("idle");
+    }
+  }
+
+  function stopRecording() {
+    if (mediaRecorder && mediaRecorder.state !== "inactive") mediaRecorder.stop();
+    if (recordingStream) {
+      recordingStream.getTracks().forEach((track) => track.stop());
+      recordingStream = null;
+    }
+    if (voiceRecordButton) voiceRecordButton.textContent = "Hold to talk";
+  }
+
+  async function sendRecordedAudio() {
+    if (!recordedChunks.length) {
+      setVoiceStatus("No speech was recorded.");
+      setOrbState("idle");
+      return;
+    }
+    const blob = new Blob(recordedChunks, { type: recordedChunks[0].type || "audio/webm" });
+    recordedChunks = [];
+    const csrf = await ensureCsrfToken();
+    const form = new FormData();
+    form.append("audio", blob, "voice.webm");
+    form.append("duration_ms", "500");
+    form.append("mode", document.getElementById("companion-mode").value);
+    form.append("personality", personalitySelect ? personalitySelect.value : "mentor");
+    if (knowledgeSelect) form.append("knowledge_level", knowledgeSelect.value);
+    if (voiceNameSelect) form.append("voice_name", voiceNameSelect.value);
+    if (voiceSpeedInput) form.append("speed", voiceSpeedInput.value);
+    if (state.conversationId) form.append("conversation_id", String(state.conversationId));
+    setOrbState("thinking");
+    setTyping(true);
+    try {
+      const response = await fetch("/api/companion/voice/ask", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "X-CSRF-Token": csrf },
+        body: form,
+      });
+      if (!response.ok) throw new Error("Voice request failed.");
+      const data = await response.json();
+      state.conversationId = data.conversation_id || state.conversationId;
+      if (data.transcript) {
+        messageInput.value = data.transcript;
+      }
+      if (data.answer) {
+        transcript.innerHTML += '<div class="chat-bubble chat-bubble--assistant"><div class="chat-bubble__head"><span class="chat-role">Beacon AI</span></div><p>' + escapeHtml(data.answer) + '</p></div>';
+      }
+      await openConversation(state.conversationId);
+      await loadConversations();
+      loadContext();
+      if (data.audio_base64) {
+        const binary = atob(data.audio_base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+        const audioBlob = new Blob([bytes], { type: data.audio_mime || "audio/mpeg" });
+        const url = URL.createObjectURL(audioBlob);
+        if (currentAudio) currentAudio.pause();
+        currentAudio = new Audio(url);
+        currentAudio.addEventListener("ended", () => {
+          setOrbState("idle");
+          URL.revokeObjectURL(url);
+        });
+        setOrbState("speaking");
+        await currentAudio.play();
+      } else {
+        setOrbState("idle");
+      }
+      if (data.speech_error) setVoiceStatus(data.speech_error);
+      else setVoiceStatus("Done.");
+    } catch (error) {
+      setVoiceStatus(error.message || "Voice failed.");
+      setOrbState("error");
+    } finally {
+      setTyping(false);
+    }
+  }
+
+  if (voiceRecordButton) {
+    voiceRecordButton.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+      startRecording();
+    });
+    voiceRecordButton.addEventListener("pointerup", stopRecording);
+    voiceRecordButton.addEventListener("pointerleave", stopRecording);
+  }
+  if (voiceStopButton) {
+    voiceStopButton.addEventListener("click", () => {
+      stopRecording();
+      if (currentAudio) currentAudio.pause();
+      setOrbState("idle");
+      setVoiceStatus("Stopped.");
+    });
+  }
+  if (voiceInterruptButton) {
+    voiceInterruptButton.addEventListener("click", () => {
+      if (currentAudio) currentAudio.pause();
+      setOrbState("idle");
+      setVoiceStatus("Interrupted.");
+    });
+  }
+  if (voiceNameSelect) {
+    voiceNameSelect.addEventListener("change", savePreferences);
+  }
+  if (voiceSpeedInput) {
+    voiceSpeedInput.addEventListener("change", savePreferences);
+  }
+
 
   loadPreferences();
   loadConversations();

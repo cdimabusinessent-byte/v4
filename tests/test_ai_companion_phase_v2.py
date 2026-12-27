@@ -103,18 +103,18 @@ def test_companion_page_loads_local_orb_script_only() -> None:
 
 def test_orb_state_follows_request_state_and_text_status() -> None:
     script = COMPANION_SCRIPT_PATH.read_text(encoding="utf-8")
-    assert 'const ORB_LABELS = { idle: "Idle", thinking: "Thinking", error: "Error", event: "Event" };' in script
+    assert 'const ORB_LABELS = { idle: "Idle", listening: "Listening", thinking: "Thinking", speaking: "Speaking", error: "Error", event: "Event" };' in script
     assert "function setOrbState" in script or "const setOrbState" in script
     assert "setOrbState(orbState || (kind === \"error\" ? \"error\" : \"idle\"));" in script
     assert 'setStatus("Beacon AI is reading your data.", "", "thinking");' in script
     assert 'orbLabel.textContent = ORB_LABELS[state];' in script
 
     orb = ORB_SCRIPT_PATH.read_text(encoding="utf-8")
-    assert 'const STATES = new Set(["idle", "thinking", "error", "event"]);' in orb
+    assert 'const STATES = new Set(["idle", "listening", "thinking", "speaking", "error", "event"]);' in orb
     assert "BeaconCompanionOrb" in orb
-    # Listening and speaking are intentionally not part of phase V2.
-    assert "listening" not in orb.lower()
-    assert "speaking" not in orb.lower()
+    # Phase G adds listening and speaking states to the orb.
+    assert "listening" in orb.lower()
+    assert "speaking" in orb.lower()
 
 
 def test_orb_pauses_caps_and_stops_on_unload() -> None:
