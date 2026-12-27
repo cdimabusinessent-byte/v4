@@ -14,6 +14,8 @@ VALID_MODES = {"informational", "confirmation", "risk_modifier", "eligibility_fi
 
 
 def resolve_intelligence_mode(settings: Any, strategy_config: Any = None) -> str | None:
+    if not bool(getattr(settings, "intelligence_enabled", False)):
+        return None
     mode = getattr(strategy_config, "intelligence_mode", None) if strategy_config is not None else None
     if mode is None:
         mode = getattr(settings, "intelligence_mode", None)
