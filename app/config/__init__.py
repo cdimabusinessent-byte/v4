@@ -130,6 +130,27 @@ class Settings(BaseSettings):
     macro_fed_change_window_bars: int = 90
     macro_fomc_stand_aside_hours: float = 24.0
 
+    # Market Intelligence Engine (docs/MARKET_INTELLIGENCE_ENGINE_PLAN.md).
+    # Disabled by default. The engine writes only its own rows and never sits
+    # on the order path. Secrets stay in env only.
+    intelligence_enabled: bool = False
+    intelligence_refresh_seconds: int = 300
+    intelligence_news_retention_days: int = 90
+    intelligence_anomaly_retention_days: int = 90
+    intelligence_snapshot_retention_days: int = 30
+    intelligence_source_timeout_seconds: float = 15.0
+    intelligence_source_max_retries: int = 2
+    intelligence_source_poll_seconds: int = 900
+    intelligence_ai_enabled: bool = False
+    intelligence_ai_daily_tokens: int = 20000
+    intelligence_ai_min_confidence: float = 0.55
+    intelligence_event_window_minutes_before: int = 60
+    intelligence_event_window_minutes_after: int = 60
+    intelligence_anomaly_cooldown_minutes: int = 30
+    intelligence_calendar_provider: str = "manual"
+    intelligence_news_sources: str = ""
+    intelligence_calendar_api_key: str = ""
+
     # Position exit plan. These values are read when a position opens and saved
     # in position_management_state.policy_json. An open position keeps the values
     # it started with when these settings change later.

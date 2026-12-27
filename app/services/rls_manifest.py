@@ -16,9 +16,12 @@ Keep this manifest in sync with the migrations that enable row-level security:
 * ``20261215_000037_tenant_strategy_scorecards`` - per-tenant scorecards
 * ``20261226_000050_ai_companion`` - AI companion conversations and usage
 * ``20261226_000052_ai_companion_idempotency`` - AI companion request keys
+* ``20261227_000054_market_intelligence_core`` - intelligence user preferences
 
 ``macro_snapshots`` (migration ``20261217_000039_macro_snapshots``) is a global
-public-data table and is intentionally outside tenant RLS.
+public-data table and is intentionally outside tenant RLS. The intelligence
+source registry, source health and future public intelligence tables follow
+the same rule.
 
 Every table in this tuple must have a ``tenant_id`` column, ``ENABLE ROW LEVEL
 SECURITY``, ``FORCE ROW LEVEL SECURITY``, and at least one policy. Tables that
@@ -49,6 +52,7 @@ RLS_TENANT_TABLES: tuple[str, ...] = (
     "execution_cost_observations",
     "execution_cost_profiles",
     "execution_requests",
+    "intelligence_user_preferences",
     "invoices",
     "mt5_execution_jobs",
     "mt5_profiles",

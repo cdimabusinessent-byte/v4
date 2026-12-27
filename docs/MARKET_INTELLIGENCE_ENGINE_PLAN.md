@@ -1,6 +1,8 @@
 # Beacon Market Intelligence Engine — implementation plan
 
-Status: plan, 2026-12-27. No engine code is built yet. This document turns the
+Status: Phase 1 built, 2026-12-27. Config, contracts, source registry, source
+health, migration `20261227_000054` and Phase 1 tests are in place. The rest of
+the engine is not built. This document turns the
 product brief "Beacon — Market Intelligence Engine" into a phased plan for the
 existing Beacon v4 code. Read with `ARCHITECTURE.md`, `SAAS_SECURITY.md`,
 `SAAS_MEMBERSHIP_PLAN.md` and `docs/AI_COMPANION_PLAN.md`.
@@ -27,7 +29,7 @@ existing Beacon v4 code. Read with `ARCHITECTURE.md`, `SAAS_SECURITY.md`,
 |---|---|---|
 | Web app and routing | FastAPI app in `app/main.py`, modular routers in `app/api/` | Add `app/api/intelligence.py` and page routes in `app/api/dashboard.py`. |
 | Pages and front end | Jinja templates, `app/static/js`, `app/static/css`, design tokens | Extend `app/templates/pages/market_intelligence.html`; do not add a framework. |
-| ORM and migrations | SQLAlchemy models in `app/models/`, Alembic in `alembic/versions/` | New global tables plus a small tenant table. Head is `20261227_000053_ai_companion_voice`. |
+| ORM and migrations | SQLAlchemy models in `app/models/`, Alembic in `alembic/versions/` | New global tables plus a small tenant table. Head is now `20261227_000054_market_intelligence_core`. |
 | Tenant isolation | `TenantScope`, `set_database_tenant`, `app/services/rls_manifest.py` | Tenant-owned tables go in the RLS manifest. Global data stays outside RLS, like `macro_snapshots`. |
 | MT5 market data | MT5 snapshots in `app/domain/trading/snapshots.py`; candle reads through `MT5Service.get_klines` in `app/services/mt5.py`; execution stays in the MT5 worker | Reuse the existing snapshot and candle read paths. Candles are fetched live; there is no candle table today. Never open a second MT5 connection in the web process. |
 | Macro data | `app/services/macro_data.py`, `macro_snapshots`, `macro_events` | Extend this pipeline; do not replace it. |
@@ -407,13 +409,18 @@ one. No key in the database or in a page.
 
 ## 14. Phases
 
-### Phase 1 — Foundation
+### Phase 1 — Foundation (built 2026-12-27)
 
 - Contracts, source registry, health table, config, logging.
 - Migration `20261227_000054` with the global tables and tenant preferences.
 - RLS manifest entry.
 - Admin page block to list sources and health.
 - Tests: source registry, disabled-by-default, health write, migration up/down.
+- Built in `app/models/intelligence.py`, `app/services/intelligence/`,
+  `app/config/__init__.py`, `app/services/rls_manifest.py`,
+  `alembic/versions/20261227_000054_market_intelligence_core.py` and
+  `tests/test_market_intelligence_phase_1.py` (8 tests). The admin page block
+  is deferred to Phase 6; Phase 1 exposes `source_status()` for it.
 
 ### Phase 2 — Collection
 

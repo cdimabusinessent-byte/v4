@@ -1,0 +1,97 @@
+"""Market Intelligence Engine core tables (docs/MARKET_INTELLIGENCE_ENGINE_PLAN.md).
+
+Phase 1 adds the source registry, source health and one tenant-owned table
+for per-user preferences. The public market data tables arrive in later phases.
+
+The source and health tables are global: they hold public provider metadata,
+not tenant data. They stay outside ``RLS_TENANT_TABLES``, like ``macro_snapshots``.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column
+
+from .tenancy import Base
+
+
+class IntelligenceSource(Base):
+    """One external news, calendar or data source.
+
+    A source is disabled until an operator records the licence review date.
+    ``terms_reviewed_at`` is the hard gate; the collector refuses an enabled
+    source with no review.
+    """
+
+    __tablename__ = "intelligence_sources"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    code: Mapped[str] = mapped_column(String(80), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(160))
+    kind: Mapped[str] = mapped_column(String(20), default="rss", index=True)
+    url: Mapped[str] = mapped_column(String(500))
+    enabled: Mapped[bool] = mapped_column(default=False, index=True)
+    poll_seconds: Mapped[int] = mapped_column(Integer, default=900)
+    terms_reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    terms_note: Mapped[str] = mapped_column(Text, default="")
+    last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
+        index=True,
+    )
+
+
+class IntelligenceSourceHealth(Base):
+    """One append-only health record for one source poll."""
+
+    __tablename__ = "intelligence_source_health"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("intelligence_sources.id"), index=True)
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True)
+    ok: Mapped[bool] = mapped_column(default=False, index=True)
+    http_status: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    items: Mapped[int] = mapped_column(Integer, default=0)
+    error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class IntelligenceUserPreference(Base):
+    """Per-user saved view and notice settings.
+
+    This is the only tenant-owned table in Phase 1, so it is the only one in
+    ``RLS_TENANT_TABLES``. The public intelligence tables stay global.
+    """
+
+    __tablename__ = "intelligence_user_preferences"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "user_id", name="uq_intelligence_user_preferences_tenant_user"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("app_users.id"), nullable=True, index=True)
+    watchlist_json: Mapped[str] = mapped_column(Text, default="[]")
+    notify_events: Mapped[bool] = mapped_column(default=True)
+    notify_anomalies: Mapped[bool] = mapped_column(default=True)
+    min_importance: Mapped[str] = mapped_column(String(20), default="high")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
+        index=True,
+    )
+
+
+__all__ = [
+    "IntelligenceSource",
+    "IntelligenceSourceHealth",
+    "IntelligenceUserPreference",
+]
