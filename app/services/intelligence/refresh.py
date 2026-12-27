@@ -36,6 +36,7 @@ def _empty_analysis(reason: str) -> dict[str, Any]:
         "timed_out_pairs": [],
         "skipped_pairs": [],
         "budget_exceeded": False,
+        "stopped_early": False,
         "strength_saved": False,
         "anomalies_found": 0,
         "anomalies_saved": 0,

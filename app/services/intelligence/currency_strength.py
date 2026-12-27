@@ -11,6 +11,7 @@ from the existing MT5 read path, or synthetic candles in a test.
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any, Awaitable, Callable, Iterable, Sequence
 
@@ -62,6 +63,33 @@ def parse_pair(symbol: str) -> tuple[str, str] | None:
         if base in CURRENCIES and quote in CURRENCIES:
             return base, quote
     return None
+
+
+def candle_rows(candles: Sequence[Any]) -> list[Any]:
+    """Normalise candles to ``[time, open, high, low, close, volume]`` rows.
+
+    ``TradingService.get_market_candles`` returns dicts. MT5 and the tests
+    return sequences. Both are accepted, so one reader feeds every module.
+    """
+    rows: list[Any] = []
+    for row in candles or ():
+        if isinstance(row, Mapping):
+            try:
+                rows.append(
+                    [
+                        row.get("time"),
+                        float(row["open"]),
+                        float(row["high"]),
+                        float(row["low"]),
+                        float(row["close"]),
+                        row.get("volume"),
+                    ]
+                )
+            except (KeyError, TypeError, ValueError):
+                continue
+        else:
+            rows.append(row)
+    return rows
 
 
 def closes_from_candles(candles: Sequence[Sequence[Any]]) -> list[float]:
@@ -276,7 +304,7 @@ async def collect_strength(
             failed.append(symbol)
             returns[symbol] = None
             continue
-        returns[symbol] = log_return(candles)
+        returns[symbol] = log_return(candle_rows(candles))
     result = solve_strength(returns, timeframe=timeframe, as_of=as_of)
     result["failed_pairs"] = failed
     return result
@@ -285,6 +313,7 @@ async def collect_strength(
 __all__ = [
     "CURRENCIES",
     "DEFAULT_STRENGTH_SYMBOLS",
+    "candle_rows",
     "collect_strength",
     "closes_from_candles",
     "log_return",

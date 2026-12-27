@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -43,6 +44,7 @@ from app.services.bot_runtime import build_intelligence_candle_reader
 from app.services.intelligence.analysis import (
     ANALYSIS_CANDLE_LIMIT,
     ANALYSIS_INTERVAL,
+    FAILURE_STREAK_LIMIT,
     analysis_block_reason,
 )
 from app.services.rls_manifest import RLS_TENANT_TABLES
@@ -145,22 +147,27 @@ def test_refresh_pass_without_a_reader_reports_missing_analysis() -> None:
     db.close()
 
 
-def test_analysis_is_blocked_when_the_market_data_provider_is_mt5() -> None:
+def test_mt5_is_allowed_by_default_and_can_be_turned_off() -> None:
+    # On deployment MT5 is the market data. The analysis may read it.
+    assert analysis_block_reason(settings_for(effective_market_data_provider="mt5")) is None
+    assert (
+        analysis_block_reason(
+            settings_for(effective_market_data_provider="auto", auto_market_data_priority=["mt5", "okx"])
+        )
+        is None
+    )
+    assert analysis_block_reason(settings_for(effective_market_data_provider="binance")) is None
+
     db = make_db()
 
     async def read_candles(symbol: str, interval: str, limit: int) -> list[list[float]]:  # pragma: no cover
-        raise AssertionError("the web process must not read MT5 candles")
+        raise AssertionError("a turned-off MT5 read must not run")
 
-    for overrides in (
-        {"effective_market_data_provider": "mt5"},
-        {"effective_market_data_provider": "auto", "auto_market_data_priority": ["mt5", "okx"]},
-    ):
-        settings = settings_for(**overrides)
-        assert analysis_block_reason(settings) == "mt5_read_not_allowed_in_web"
-        result = asyncio.run(refresh_once(db, settings, read_candles=read_candles))
-        assert result["analysis"]["available"] is False
-        assert result["analysis"]["reason"] == "mt5_read_not_allowed_in_web"
-        assert result["analysis"]["strength_saved"] is False
+    blocked = settings_for(effective_market_data_provider="mt5", intelligence_analysis_allow_mt5=False)
+    assert analysis_block_reason(blocked) == "mt5_read_disabled"
+    result = asyncio.run(refresh_once(db, blocked, read_candles=read_candles))
+    assert result["analysis"]["reason"] == "mt5_read_disabled"
+    assert result["analysis"]["strength_saved"] is False
     assert db.scalar(select(func.count()).select_from(CurrencyStrengthSnapshot)) == 0
     db.close()
 
@@ -176,18 +183,23 @@ def test_analysis_can_be_disabled_by_setting() -> None:
     db.close()
 
 
-def test_candle_reader_is_not_built_for_mt5() -> None:
+def test_candle_reader_is_built_for_mt5_unless_it_is_turned_off() -> None:
     async def reader(symbol: str, interval: str, limit: int) -> list[list[float]]:  # pragma: no cover
-        raise AssertionError("the web process must not read MT5 candles")
+        raise AssertionError("the fake reader must not run here")
 
     def app_for(settings: object) -> SimpleNamespace:
         return SimpleNamespace(
             state=SimpleNamespace(settings=settings, trading_service=SimpleNamespace(get_market_candles=reader))
         )
 
-    assert build_intelligence_candle_reader(app_for(settings_for(effective_market_data_provider="mt5"))) is None
-    allowed = build_intelligence_candle_reader(app_for(settings_for(effective_market_data_provider="binance")))
-    assert callable(allowed)
+    assert callable(build_intelligence_candle_reader(app_for(settings_for(effective_market_data_provider="mt5"))))
+    assert (
+        build_intelligence_candle_reader(
+            app_for(settings_for(effective_market_data_provider="mt5", intelligence_analysis_allow_mt5=False))
+        )
+        is None
+    )
+    assert callable(build_intelligence_candle_reader(app_for(settings_for(effective_market_data_provider="binance"))))
     assert build_intelligence_candle_reader(SimpleNamespace(state=SimpleNamespace(settings=settings_for(), trading_service=None))) is None
 
 
@@ -237,6 +249,93 @@ def test_a_slow_provider_stops_at_the_time_budget() -> None:
     db.close()
 
 
+def test_a_dead_provider_stops_after_the_failure_streak() -> None:
+    db = make_db()
+
+    async def read_candles(symbol: str, interval: str, limit: int) -> list[list[float]]:  # pragma: no cover
+        raise RuntimeError("terminal down")
+
+    result = asyncio.run(refresh_once(db, settings_for(effective_market_data_provider="mt5"), read_candles=read_candles))
+    analysis = result["analysis"]
+    assert analysis["stopped_early"] is True
+    assert len(analysis["failed_pairs"]) == FAILURE_STREAK_LIMIT
+    assert len(analysis["skipped_pairs"]) == 28 - FAILURE_STREAK_LIMIT
+    assert analysis["budget_exceeded"] is False
+    assert analysis["elapsed_seconds"] < 1.0
+    db.close()
+
+
+def test_two_mt5_reads_never_open_a_session_at_the_same_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    import threading
+
+    from app.services import mt5 as mt5_module
+    from app.services.mt5 import Mt5TradingClient
+
+    class FakeLib:
+        def __init__(self) -> None:
+            self.active = 0
+            self.max_active = 0
+            self.guard = threading.Lock()
+
+        def initialize(self, **kwargs: object) -> bool:
+            with self.guard:
+                self.active += 1
+                self.max_active = max(self.max_active, self.active)
+            time.sleep(0.02)
+            return True
+
+        def shutdown(self) -> None:
+            with self.guard:
+                self.active -= 1
+
+    fake = FakeLib()
+    monkeypatch.setattr(mt5_module, "mt5", fake)
+    client = Mt5TradingClient(
+        SimpleNamespace(
+            mt5_terminal_path="C:/Program Files/MetaTrader 5/terminal64.exe",
+            mt5_login=0,
+            mt5_password="",
+            mt5_server="",
+            mt5_operation_timeout_seconds=5.0,
+        )
+    )
+
+    def read() -> None:
+        client._execute_with_connection(lambda lib: time.sleep(0.02))
+
+    threads = [threading.Thread(target=read) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert fake.max_active == 1
+    assert fake.active == 0
+
+
+def test_market_data_dict_candles_are_accepted() -> None:
+    # TradingService.get_market_candles returns dicts, not rows.
+    db = make_db()
+
+    def as_dicts(rows: list[list[float]]) -> list[dict[str, float]]:
+        return [
+            {"time": row[0], "open": row[1], "high": row[2], "low": row[3], "close": row[4], "volume": row[5]}
+            for row in rows
+        ]
+
+    async def read_candles(symbol: str, interval: str, limit: int) -> list[dict[str, float]]:
+        return as_dicts(_spiked_candles() if symbol == "EURUSD" else _calm_candles())
+
+    result = asyncio.run(
+        refresh_once(db, settings_for(effective_market_data_provider="mt5"), read_candles=read_candles)
+    )
+    analysis = result["analysis"]
+    assert analysis["available"] is True
+    assert analysis["pairs_read"] == 28
+    assert analysis["strength_saved"] is True
+    assert analysis["anomalies_saved"] >= 1
+    db.close()
+
+
 def test_refresh_pass_reports_analysis_available_false_when_all_pairs_fail() -> None:
     db = make_db()
 
@@ -245,7 +344,8 @@ def test_refresh_pass_reports_analysis_available_false_when_all_pairs_fail() -> 
 
     result = asyncio.run(refresh_once(db, settings_for(), read_candles=read_candles))
     assert result["analysis"]["available"] is False
-    assert len(result["analysis"]["failed_pairs"]) == 28
+    assert len(result["analysis"]["failed_pairs"]) == FAILURE_STREAK_LIMIT
+    assert len(result["analysis"]["skipped_pairs"]) == 28 - FAILURE_STREAK_LIMIT
     assert db.scalar(select(func.count()).select_from(CurrencyStrengthSnapshot)) == 0
     db.close()
 
@@ -335,6 +435,14 @@ def test_reaction_windows_respect_as_of_and_skip_future_data() -> None:
         assert item["mfe"] < 0.2
         assert item["as_of"] == cutoff.isoformat()
         assert item["overlapping"] is False
+
+    # Dict candles from the market-data path give the same windows.
+    dict_candles = [
+        {"time": row[0], "open": row[1], "high": row[2], "low": row[3], "close": row[4], "volume": row[5]}
+        for row in candles
+    ]
+    from_dicts = compute_reactions(event_time, dict_candles, symbol="EURUSD", as_of=cutoff)
+    assert [item["window_minutes"] for item in from_dicts] == [1, 5, 15]
 
 
 def test_reaction_windows_skip_a_window_the_data_does_not_support() -> None:

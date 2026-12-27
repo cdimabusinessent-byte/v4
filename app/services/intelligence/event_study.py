@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 
 from app.models.intelligence import EconomicEvent, HistoricalEventReaction
 
-from .currency_strength import CandleReader
+from .currency_strength import CandleReader, candle_rows
 
 # Reaction windows in minutes: 1m, 5m, 15m, 30m, 1h, 4h, 1d.
 REACTION_WINDOWS: tuple[int, ...] = (1, 5, 15, 30, 60, 240, 1440)
@@ -127,7 +127,7 @@ def compute_reactions(
     """
     moment = event_time if event_time.tzinfo else event_time.replace(tzinfo=UTC)
     cutoff = as_of or datetime.now(UTC)
-    rows = usable_candles(candles, cutoff)
+    rows = usable_candles(candle_rows(candles), cutoff)
     if not rows:
         return []
 

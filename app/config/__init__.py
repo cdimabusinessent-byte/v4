@@ -151,6 +151,9 @@ class Settings(BaseSettings):
     intelligence_calendar_provider: str = "manual"
     # Analysis limits: one slow pair read cannot block the refresh pass.
     intelligence_analysis_enabled: bool = True
+    # MT5 is the market data on deployment, so the analysis may read it. The
+    # client holds one process lock around each session.
+    intelligence_analysis_allow_mt5: bool = True
     intelligence_analysis_pair_timeout_seconds: float = 4.0
     intelligence_analysis_budget_seconds: float = 45.0
     intelligence_analysis_max_pairs: int = 28

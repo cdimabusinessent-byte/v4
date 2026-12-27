@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -13,6 +14,12 @@ try:
 except ImportError:  # pragma: no cover
     mt5 = None
 
+
+# One MT5 session per process at a time. The MT5 Python API keeps its
+# connection state in the process, so a second initialize/shutdown pair while
+# a read is running can break that read. The chart endpoint, the intelligence
+# pass and any other reader in the web process share this lock.
+_MT5_OPERATION_LOCK = threading.Lock()
 
 MT5_TIMEFRAME_MAP = {
     "1m": "TIMEFRAME_M1",
@@ -67,11 +74,12 @@ class Mt5TradingClient:
         mt5_lib.shutdown()
 
     def _execute_with_connection(self, operation: Any) -> Any:
-        mt5_lib = self._connect()
-        try:
-            return operation(mt5_lib)
-        finally:
-            self._shutdown(mt5_lib)
+        with _MT5_OPERATION_LOCK:
+            mt5_lib = self._connect()
+            try:
+                return operation(mt5_lib)
+            finally:
+                self._shutdown(mt5_lib)
 
     async def _run_operation(self, label: str, operation: Any) -> Any:
         attempts = self.operation_max_retries + 1

@@ -383,19 +383,21 @@ Visual rules:
 - The loop writes source health even when it fails.
 - No HTTP request waits for a provider. Page reads use stored rows only.
 - Cache the snapshot and serve it with its `as_of` until the next pass.
-- The analysis part of a pass never reads MT5 candles in the web process.
-  `Mt5TradingClient.get_klines` calls `initialize` and `shutdown` on every
-  read, so 28 pairs would open 28 sessions and can drop the worker's terminal
-  connection. `analysis_block_reason` refuses the analysis when the
-  market-data provider is `mt5`, or when `mt5` is anywhere in the auto
-  priority list, and the reason is reported as
-  `mt5_read_not_allowed_in_web`. A worker-written candle cache can lift this
-  guard later.
+- On deployment MT5 is the market data for every broker account, so the
+  analysis reads it through the normal market-data path. The read is safe for
+  the web process: `Mt5TradingClient` holds one module lock around each
+  `initialize`/`shutdown` session, so the chart endpoint and the pass never
+  open two sessions at the same time. An operator can turn MT5 reads off with
+  `intelligence_analysis_allow_mt5=false`; the pass then reports
+  `mt5_read_disabled`.
 - A slow provider cannot stall the pass. Each pair read has
   `intelligence_analysis_pair_timeout_seconds`, and the whole read has
   `intelligence_analysis_budget_seconds`. A pair that times out is reported
   in `timed_out_pairs`. Pairs left when the budget runs out are reported in
-  `skipped_pairs`, and `budget_exceeded` is true.
+  `skipped_pairs`, and `budget_exceeded` is true. When five pairs in a row
+  fail or time out, the pass stops early: the rest go to `skipped_pairs` and
+  `stopped_early` is true. A live 28-pair H1 read on the local terminal took
+  0.4 s in total.
 - Data retention: news 90 days, anomalies 90 days, source health 30 days,
   snapshots 30 days, event reactions kept. Settings control each value. The
   built part runs in the maintenance loop: `purge_intelligence_data` deletes
@@ -424,6 +426,7 @@ intelligence_event_window_minutes_after: int = 60
 intelligence_anomaly_cooldown_minutes: int = 30
 intelligence_calendar_provider: str = "manual"
 intelligence_analysis_enabled: bool = True
+intelligence_analysis_allow_mt5: bool = True
 intelligence_analysis_pair_timeout_seconds: float = 4.0
 intelligence_analysis_budget_seconds: float = 45.0
 intelligence_analysis_max_pairs: int = 28

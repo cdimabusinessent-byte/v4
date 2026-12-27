@@ -11,7 +11,7 @@ from .calendar import import_calendar_csv
 from .classifier import Classification, classify_text
 from .contracts import CalendarEvent, HealthResult, SourceItem
 from .currency_impact import impact_score, surprise, surprise_sign
-from .currency_strength import collect_strength, log_return, solve_strength
+from .currency_strength import candle_rows, collect_strength, log_return, solve_strength
 from .event_study import (
     REACTION_WINDOWS,
     compute_reactions,
@@ -43,6 +43,7 @@ __all__ = [
     "SourceItem",
     "Classification",
     "REACTION_WINDOWS",
+    "candle_rows",
     "classify_text",
     "collect_analysis",
     "collect_due_sources",

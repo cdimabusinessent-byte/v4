@@ -25,6 +25,7 @@ from .anomalies import anomaly_bucket, detect_anomalies
 from .currency_strength import (
     DEFAULT_STRENGTH_SYMBOLS,
     CandleReader,
+    candle_rows,
     log_return,
     solve_strength,
 )
@@ -38,27 +39,38 @@ ANALYSIS_CANDLE_LIMIT = 100
 # Limits so a slow or dead provider cannot block the refresh pass.
 DEFAULT_PAIR_TIMEOUT_SECONDS = 4.0
 DEFAULT_BUDGET_SECONDS = 45.0
+# Stop reading after this many pairs in a row fail or time out. A dead
+# terminal then costs a few pair timeouts, not the whole budget.
+FAILURE_STREAK_LIMIT = 5
+
+
+def mt5_in_market_data_path(settings: Any) -> bool:
+    """True when a candle read can reach MT5 on this deployment."""
+    provider = str(getattr(settings, "effective_market_data_provider", "auto") or "auto").lower()
+    if provider == "mt5":
+        return True
+    if provider == "auto":
+        priority = getattr(settings, "auto_market_data_priority", ()) or ()
+        return any(str(item).lower() == "mt5" for item in priority)
+    return False
 
 
 def analysis_block_reason(settings: Any) -> str | None:
     """Why the analysis must not read candles, or ``None`` when it may.
 
-    The web process must never open an MT5 session. The MT5 candle client
-    calls ``initialize`` and ``shutdown`` on every read, so one pass would
-    open 28 sessions and can drop the worker's terminal connection. When MT5
-    is the market-data provider, or is anywhere in the auto priority list,
-    the analysis is skipped. A worker-written candle cache can lift this
-    guard later.
+    On deployment MT5 is the market data, so the analysis reads it through
+    the normal market-data path. That path is safe for the web process:
+    ``Mt5TradingClient`` holds one process lock around each session, and the
+    analysis limits every read with a timeout, a time budget and a failure
+    streak. An operator can still turn MT5 reads off with
+    ``intelligence_analysis_allow_mt5``.
     """
     if not bool(getattr(settings, "intelligence_analysis_enabled", True)):
         return "analysis_disabled"
-    provider = str(getattr(settings, "effective_market_data_provider", "auto") or "auto").lower()
-    if provider == "mt5":
-        return "mt5_read_not_allowed_in_web"
-    if provider == "auto":
-        priority = getattr(settings, "auto_market_data_priority", ()) or ()
-        if any(str(item).lower() == "mt5" for item in priority):
-            return "mt5_read_not_allowed_in_web"
+    if mt5_in_market_data_path(settings) and not bool(
+        getattr(settings, "intelligence_analysis_allow_mt5", True)
+    ):
+        return "mt5_read_disabled"
     return None
 
 
@@ -190,6 +202,8 @@ async def collect_analysis(
     failed: list[str] = []
     timed_out: list[str] = []
     skipped: list[str] = []
+    stopped_early = False
+    streak = 0
     started = monotonic()
 
     for position, symbol in enumerate(pair_symbols):
@@ -205,13 +219,22 @@ async def collect_analysis(
         except asyncio.TimeoutError:
             timed_out.append(symbol)
             returns[symbol] = None
-            continue
+            streak += 1
         except Exception:  # noqa: BLE001 - a read error is missing data
             failed.append(symbol)
             returns[symbol] = None
+            streak += 1
+        else:
+            rows = candle_rows(candles)
+            candles_by_symbol[symbol] = rows
+            returns[symbol] = log_return(rows)
+            streak = 0
             continue
-        candles_by_symbol[symbol] = candles
-        returns[symbol] = log_return(candles)
+        if streak >= FAILURE_STREAK_LIMIT:
+            # The provider is down. Do not spend the rest of the budget on it.
+            skipped = list(pair_symbols[position + 1 :])
+            stopped_early = True
+            break
 
     strength = solve_strength(returns, timeframe=ANALYSIS_TIMEFRAME, as_of=stamp)
     strength["failed_pairs"] = failed
@@ -240,7 +263,8 @@ async def collect_analysis(
         "failed_pairs": failed,
         "timed_out_pairs": timed_out,
         "skipped_pairs": skipped,
-        "budget_exceeded": bool(skipped),
+        "budget_exceeded": bool(skipped) and not stopped_early,
+        "stopped_early": stopped_early,
         "elapsed_seconds": round(monotonic() - started, 3),
         "strength_saved": strength_saved,
         "anomalies_found": len(detections),
@@ -255,7 +279,9 @@ __all__ = [
     "ANALYSIS_TIMEFRAME",
     "DEFAULT_BUDGET_SECONDS",
     "DEFAULT_PAIR_TIMEOUT_SECONDS",
+    "FAILURE_STREAK_LIMIT",
     "analysis_block_reason",
+    "mt5_in_market_data_path",
     "collect_analysis",
     "save_anomalies",
     "save_strength",
