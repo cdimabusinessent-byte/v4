@@ -394,3 +394,33 @@ def test_source_status_exposes_admin_health_fields() -> None:
     assert status["poll_seconds"] >= 30
     assert "terms_note" in status
     db.close()
+
+
+def test_admin_refresh_reports_skipped_when_engine_is_off() -> None:
+    db = make_db()
+    admin_headers = register_and_login(db, email="admin@example.com", platform_admin=True)
+    client = make_client(db)
+    app = client.app  # type: ignore[attr-defined]
+    original = app.state.settings.saas_platform_admin_enabled
+    original_legacy = app.state.settings.legacy_control_api_enabled
+    original_intelligence = app.state.settings.intelligence_enabled
+    try:
+        app.state.settings.saas_platform_admin_enabled = True
+        app.state.settings.legacy_control_api_enabled = False
+        app.state.settings.intelligence_enabled = False
+        response = client.post("/api/intelligence/refresh", headers=admin_headers)
+        assert response.status_code == 200, response.text
+        refresh = response.json()["refresh"]
+        assert refresh["skipped"] == 1
+        assert refresh["enabled"] is False
+        assert refresh["reason"] == "intelligence_disabled"
+        assert refresh["sources"] == []
+        assert refresh["due"] == 0
+        assert refresh["stored"] == 0
+        assert refresh["failed"] == 0
+    finally:
+        app.state.settings.saas_platform_admin_enabled = original
+        app.state.settings.legacy_control_api_enabled = original_legacy
+        app.state.settings.intelligence_enabled = original_intelligence
+        client.__exit__(None, None, None)
+        db.close()

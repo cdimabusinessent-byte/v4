@@ -203,6 +203,13 @@
     try {
       const response = await window.BeaconApi.request("/api/intelligence/refresh", { method: "POST", body: {}, write: true });
       const refresh = response?.refresh || {};
+      if (refresh.skipped || refresh.enabled === false) {
+        const message = refresh.reason === "intelligence_disabled"
+          ? "Refresh skipped. The intelligence engine is off. No sources ran."
+          : "Refresh skipped. No sources ran.";
+        showSourceResult(message);
+        return;
+      }
       showSourceResult(`Refresh complete. Due ${refresh.due ?? 0}, stored ${refresh.stored ?? 0}, failed ${refresh.failed ?? 0}.`);
       reloadAfterSourceMessage();
     } catch (error) {

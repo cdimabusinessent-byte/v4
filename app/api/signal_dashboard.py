@@ -235,7 +235,7 @@ def build_signal_dashboard_router(
     ) -> dict[str, Any]:
         settings = request.app.state.settings
         symbol = payload.symbol.strip()
-        if not _SYMBOL_RE.match(symbol) or symbol not in _signal_symbols(settings):
+        if not _SYMBOL_RE.match(symbol) or symbol not in _signal_symbols(settings, db):
             raise HTTPException(status_code=404, detail="Unknown pair.")
         chosen_timeframe = _default_timeframe(settings)
         if payload.timeframe is not None and payload.timeframe.strip():

@@ -1,12 +1,12 @@
 # Beacon Market Intelligence Engine — implementation plan
 
-Status: Phases 1 to 6 built, 2026-12-28. Config, contracts, source registry,
-source health, RSS/Atom collection, manual calendar import, deduplication, the
-scheduled refresh loop with a manual admin endpoint, the classifier, the impact
-score, currency strength, anomaly detection, the saved strength snapshot and
-anomalies of one pass, the shared worker-written candle cache, the historical
-event study, migrations `000054` to `000058` and their tests are in place. The
-rest of the engine is not built. This document turns the
+Status: Phases 1 to 6 built and Phase 7 validation passed, 2026-12-28. Config,
+contracts, source registry, source health, RSS/Atom collection, manual calendar
+import, deduplication, the scheduled refresh loop with a manual admin endpoint,
+the classifier, the impact score, currency strength, anomaly detection, the
+saved strength snapshot and anomalies of one pass, the shared worker-written
+candle cache, the historical event study, migrations `000054` to `000060` and
+their tests are in place. No further engine phase is planned. This document turns the
 product brief "Beacon — Market Intelligence Engine" into a phased plan for the
 existing Beacon v4 code. Read with `ARCHITECTURE.md`, `SAAS_SECURITY.md`,
 `SAAS_MEMBERSHIP_PLAN.md` and `docs/AI_COMPANION_PLAN.md`.
@@ -563,19 +563,39 @@ one. No key in the database or in a page.
   `app/templates/pages/market_intelligence.html` (overview, currency strength,
   calendar, news, anomalies, instrument and source-health panels),
   `app/templates/pages/administration.html` plus
-  `app/static/js/administration.js` (source health and controls), and
-  `tests/test_market_intelligence_phase_6.py` (5 tests).
+  `app/static/js/administration.js` (source health, controls, and a clear
+  skipped-pass message when the engine is off), and
+  `tests/test_market_intelligence_phase_6.py` (6 tests).
 - The page keeps the one existing `lightweight-charts` script and adds no other
   external script. Source health and source controls appear only for a platform
   administrator when `SAAS_PLATFORM_ADMIN_ENABLED=true`.
 - Filters use URL query parameters: `currency`, `importance`, `event_window`
   and `anomaly_severity`. A missing block shows "Not available" with its reason.
 
-### Phase 7 — Validation
+### Phase 7 — Validation (passed 2026-12-28)
 
 - Full suite, migration up/down, tenant isolation, provider outage.
 - Backtest comparison only if a strategy filter is enabled.
 - Documentation and licence review.
+- Validated on SQLite: the full test suite passes; Alembic upgrades from the
+  base schema to `20261227_000060_strategy_intelligence_mode`, downgrades to
+  `20261227_000053_ai_companion_voice`, and upgrades again. The SQLite
+  migration tests cover `000054` to `000060`; PostgreSQL RLS tests cover
+  `intelligence_user_preferences` and remain gated by `RUN_POSTGRES_TESTS=1`.
+- Provider outage: a failed fetch writes a `fetch_failed` health row and no
+  news row; a failed aggregator read returns no signal context, so signal and
+  risk logic continue without intelligence.
+- Disabled by default: `intelligence_enabled=false` returns no mode and no
+  signal context. Context attachment is informational only and adds no action
+  or order field. High-impact notices are opt-in and throttled.
+- No strategy filter is enabled by default (`intelligence_mode` stays null or
+  off), so the backtest comparison gate does not apply yet.
+- Licence review: official sources stay disabled until an operator records
+  `terms_reviewed_at`; the manual calendar stays the default provider; no paid
+  news vendor is required; stored rows keep metadata, a short excerpt and the
+  original URL only.
+- Validation tests live in `tests/test_market_intelligence_phase_7.py`, with
+  RLS checks in `tests/test_rls_manifest.py` and `tests/test_postgres_rls.py`.
 
 ## 15. Testing plan
 

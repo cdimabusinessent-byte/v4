@@ -12,7 +12,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.domain.trading.snapshots import MarketSnapshot
 from app.main import create_app, get_db, get_trading_service
-from app.models import AppUser, Base
+from app.models import AppUser, Base, Mt5Profile
 from app.schemas import MobileAuthRegisterRequest
 from app.services.auth import MobileAuthService
 from app.services.binance import SymbolRules
@@ -97,6 +97,22 @@ def _signed_in_client(db: Session):
         db,
         MobileAuthRegisterRequest(email=EMAIL, password=PASSWORD, display_name="owner", device_name="test"),
     )
+    user = db.scalar(select(AppUser).where(AppUser.email == EMAIL))
+    assert user is not None
+    db.add(
+        Mt5Profile(
+            tenant_id=user.tenant_id,
+            owner_id=user.owner_id,
+            label="Test account",
+            login=123456,
+            password_encrypted="test-ciphertext",
+            server="Broker-Test",
+            symbols_csv="EURUSDz,XAUUSDz",
+            volume_lots=0.01,
+            is_active=True,
+        )
+    )
+    db.commit()
     app = create_app()
     app.dependency_overrides[get_db] = lambda: db
     app.dependency_overrides[get_trading_service] = lambda: FakeTradingService()

@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.models import Mt5Profile, Tenant, TenantAuditEvent
+from app.models.intelligence import IntelligenceUserPreference
 from app.services.rls import assert_rls_ready
 from app.services.rls_manifest import RLS_TENANT_TABLES
 from app.services.tenancy import set_database_tenant
@@ -86,6 +87,38 @@ def test_cross_tenant_insert_is_rejected(postgres_db):
     with pytest.raises(DBAPIError):
         postgres_db.commit()
     postgres_db.rollback()
+
+
+@pytest.mark.postgres
+def test_intelligence_preferences_rls(postgres_db):
+    """Tenant preferences are isolated by forced RLS."""
+    tenant_a = _create_tenant(postgres_db, "Tenant A")
+    tenant_b = _create_tenant(postgres_db, "Tenant B")
+
+    set_database_tenant(postgres_db, tenant_a.id)
+    postgres_db.add(IntelligenceUserPreference(tenant_id=tenant_a.id, watchlist_json='["EURUSD"]'))
+    postgres_db.commit()
+
+    set_database_tenant(postgres_db, tenant_b.id)
+    postgres_db.add(IntelligenceUserPreference(tenant_id=tenant_b.id, watchlist_json='["GBPUSD"]'))
+    postgres_db.commit()
+
+    set_database_tenant(postgres_db, tenant_a.id)
+    rows_a = postgres_db.scalars(select(IntelligenceUserPreference)).all()
+    assert [row.tenant_id for row in rows_a] == [tenant_a.id]
+
+    set_database_tenant(postgres_db, tenant_b.id)
+    rows_b = postgres_db.scalars(select(IntelligenceUserPreference)).all()
+    assert [row.tenant_id for row in rows_b] == [tenant_b.id]
+
+    set_database_tenant(postgres_db, tenant_a.id)
+    postgres_db.add(IntelligenceUserPreference(tenant_id=tenant_b.id, watchlist_json='["USDJPY"]'))
+    with pytest.raises(DBAPIError):
+        postgres_db.commit()
+    postgres_db.rollback()
+
+    _clear_tenant(postgres_db)
+    assert postgres_db.scalars(select(IntelligenceUserPreference)).all() == []
 
 
 @pytest.mark.postgres

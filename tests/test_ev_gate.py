@@ -50,9 +50,15 @@ def test_low_cost_keeps_the_ev_positive() -> None:
     entries = [decision for decision in decisions if decision.action in {"BUY", "SELL"}]
 
     assert entries
+    gated_entries = 0
     for decision in entries:
-        assert decision.ev_bps is not None and decision.ev_bps > 0
         assert decision.block_reason is None
+        if decision.ev_bps is None:
+            # RSI signals are trusted on measured accuracy and bypass the EV gate.
+            continue
+        gated_entries += 1
+        assert decision.ev_bps > 0
+    assert gated_entries > 0
 
 
 def test_default_cost_comes_from_the_configured_fallback() -> None:

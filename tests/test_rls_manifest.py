@@ -42,3 +42,8 @@ def test_rls_manifest_includes_strategy_configs_and_paper_ledger() -> None:
     assert "paper_accounts" in RLS_TENANT_TABLES
     assert "paper_ledger_entries" in RLS_TENANT_TABLES
     assert "tenant_strategy_scorecards" in RLS_TENANT_TABLES
+
+
+def test_rls_manifest_includes_intelligence_preferences() -> None:
+    # Migration 20261227_000054 enables forced RLS on tenant preferences.
+    assert "intelligence_user_preferences" in RLS_TENANT_TABLES
