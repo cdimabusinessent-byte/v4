@@ -1,6 +1,6 @@
 # Beacon Market Intelligence Engine — implementation plan
 
-Status: Phases 1 to 4 built, 2026-12-27. Config, contracts, source registry,
+Status: Phases 1 to 6 built, 2026-12-28. Config, contracts, source registry,
 source health, RSS/Atom collection, manual calendar import, deduplication, the
 scheduled refresh loop with a manual admin endpoint, the classifier, the impact
 score, currency strength, anomaly detection, the saved strength snapshot and
@@ -545,7 +545,7 @@ one. No key in the database or in a page.
 - Reproducible run: `as_of` is stored with each row, and the unique key
   `(event_id, symbol, window_minutes)` updates a row on a rerun.
 
-### Phase 5 — Integration
+### Phase 5 — Integration (built 2026-12-27)
 
 - Aggregator and companion tools.
 - Optional signal context fields, off by default.
@@ -553,10 +553,23 @@ one. No key in the database or in a page.
 - Tests: tool registry read-only, companion answer cites source, notification
   opt-in and throttle.
 
-### Phase 6 — Dashboard and admin
+### Phase 6 — Dashboard and admin (built 2026-12-28)
 
 - Panels on the existing page, source health, filters.
 - Tests: page 200, no external script, missing data text, admin permission.
+- Built in `app/services/intelligence/dashboard.py` (URL filters and instrument
+  context), `app/api/intelligence.py` (stored-data endpoints, admin source list
+  and source control), `app/api/dashboard.py` (page and admin context),
+  `app/templates/pages/market_intelligence.html` (overview, currency strength,
+  calendar, news, anomalies, instrument and source-health panels),
+  `app/templates/pages/administration.html` plus
+  `app/static/js/administration.js` (source health and controls), and
+  `tests/test_market_intelligence_phase_6.py` (5 tests).
+- The page keeps the one existing `lightweight-charts` script and adds no other
+  external script. Source health and source controls appear only for a platform
+  administrator when `SAAS_PLATFORM_ADMIN_ENABLED=true`.
+- Filters use URL query parameters: `currency`, `importance`, `event_window`
+  and `anomaly_severity`. A missing block shows "Not available" with its reason.
 
 ### Phase 7 — Validation
 

@@ -186,6 +186,54 @@
     showPanel(adminTabs[0].getAttribute("data-admin-tab"));
   }
 
+  // --- Intelligence source controls (platform administrators) ------------
+  const sourceResult = document.querySelector("#intelligence-source-result");
+  const showSourceResult = (message, failed = false) => {
+    if (!sourceResult) return;
+    sourceResult.textContent = message;
+    sourceResult.classList.add("is-visible");
+    sourceResult.classList.toggle("is-error", failed);
+  };
+  const reloadAfterSourceMessage = () => {
+    sourceResult?.scrollIntoView({ block: "center" });
+    window.setTimeout(() => window.location.replace(window.location.href), 2000);
+  };
+  document.querySelector("[data-intelligence-refresh]")?.addEventListener("click", async () => {
+    showSourceResult("Running refresh pass…");
+    try {
+      const response = await window.BeaconApi.request("/api/intelligence/refresh", { method: "POST", body: {}, write: true });
+      const refresh = response?.refresh || {};
+      showSourceResult(`Refresh complete. Due ${refresh.due ?? 0}, stored ${refresh.stored ?? 0}, failed ${refresh.failed ?? 0}.`);
+      reloadAfterSourceMessage();
+    } catch (error) {
+      showSourceResult(error.message || "The refresh pass failed.", true);
+    }
+  });
+  document.querySelectorAll("[data-intelligence-source]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const code = button.dataset.intelligenceSource;
+      const currentlyEnabled = button.dataset.sourceEnabled === "true";
+      const nextEnabled = !currentlyEnabled;
+      if (nextEnabled) {
+        const approved = window.BeaconConfirm
+          ? await window.BeaconConfirm({ heading: "Enable source", detail: "Confirm that you reviewed the source terms and licence for metadata use.", phrase: "ENABLE" })
+          : window.confirm("Confirm that you reviewed the source terms and licence for metadata use.");
+        if (!approved) return;
+      }
+      showSourceResult("Saving source…");
+      try {
+        const payload = nextEnabled
+          ? { enabled: true, terms_reviewed_at: new Date().toISOString(), terms_note: "Terms reviewed in platform administration." }
+          : { enabled: false };
+        await window.BeaconApi.request(`/api/intelligence/sources/${encodeURIComponent(code)}`, { method: "PATCH", body: payload, write: true });
+        showSourceResult(`${code} ${nextEnabled ? "enabled" : "disabled"}.`);
+        reloadAfterSourceMessage();
+      } catch (error) {
+        showSourceResult(error.message || "The source could not be updated.", true);
+      }
+    });
+  });
+
   // Auto-load account details for the active profile on page open.
   const statusResult = document.querySelector("#account-status-result");
   const activeBtn = document.querySelector("[data-profile-active='true']");

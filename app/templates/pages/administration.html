@@ -17,6 +17,7 @@
     <button class="btn btn--sm" type="button" id="admin-tab-profiles" data-admin-tab="profiles" role="tab" aria-selected="false" aria-controls="admin-panel-profiles">Profiles</button>
     <button class="btn btn--sm" type="button" id="admin-tab-risk" data-admin-tab="risk" role="tab" aria-selected="false" aria-controls="admin-panel-risk">Risk</button>
     <button class="btn btn--sm" type="button" id="admin-tab-integrations" data-admin-tab="integrations" role="tab" aria-selected="false" aria-controls="admin-panel-integrations">Integrations</button>
+    {% if intelligence_admin %}<button class="btn btn--sm" type="button" id="admin-tab-intelligence" data-admin-tab="intelligence" role="tab" aria-selected="false" aria-controls="admin-panel-intelligence">Intelligence sources</button>{% endif %}
   </div>
   <section class="panel" id="admin-panel-pairs" data-admin-panel="pairs" role="tabpanel" aria-labelledby="admin-tab-pairs">
     <header class="panel-header"><div><h2 class="panel-title">Execution pair permissions</h2></div></header>
@@ -99,5 +100,33 @@
       </div>
     </div>
   </section>
+  {% if intelligence_admin %}
+  <section class="panel" id="admin-panel-intelligence" data-admin-panel="intelligence" role="tabpanel" aria-labelledby="admin-tab-intelligence" hidden>
+    <header class="panel-header"><div><h2 class="panel-title">Source health</h2><div class="panel-subtitle">Registered public sources and the newest poll result. Enabling a source records that you reviewed its terms and licence for metadata use.</div></div><span class="badge-row"><span class="badge badge--evidence">Verified fact</span>{% if intelligence_sources_as_of %}<span class="badge badge--info">As of {{ intelligence_sources_as_of[:19]|replace('T', ' ') }}</span>{% endif %}</span></header>
+    <div class="panel-body stack">
+      <div class="button-row"><button class="btn btn--sm" type="button" data-intelligence-refresh>Run refresh pass</button></div>
+      <div class="result-panel" id="intelligence-source-result" role="status"></div>
+      {% if not intelligence_sources %}
+      <p class="muted"><strong>Not available.</strong> No intelligence sources registered.</p>
+      {% else %}
+      <div class="table-shell"><table class="data-table" aria-label="Intelligence source health"><thead><tr><th>Code</th><th>Name</th><th>Kind</th><th>Enabled</th><th>Terms reviewed</th><th>Last check</th><th>Latest result</th><th>Error</th><th>Action</th></tr></thead><tbody>
+        {% for item in intelligence_sources %}
+        <tr>
+          <td><strong>{{ item.code }}</strong></td>
+          <td>{{ item.name }}</td>
+          <td>{{ item.kind }}</td>
+          <td>{{ 'Enabled' if item.enabled else 'Disabled' }}</td>
+          <td>{{ item.terms_reviewed_at[:19]|replace('T', ' ') if item.terms_reviewed_at else 'Not reviewed' }}</td>
+          <td>{{ item.last_checked_at[:19]|replace('T', ' ') if item.last_checked_at else '—' }}</td>
+          <td>{{ 'OK' if item.latest_ok else 'Failed' if item.latest_ok is not none else 'Not checked' }}{% if item.latest_items is not none %} · {{ item.latest_items }} items{% endif %}</td>
+          <td>{{ item.latest_error or '—' }}</td>
+          <td><button class="btn btn--sm" type="button" data-intelligence-source="{{ item.code }}" data-source-enabled="{{ 'true' if item.enabled else 'false' }}">{{ 'Disable' if item.enabled else 'Enable' }}</button></td>
+        </tr>
+        {% endfor %}
+      </tbody></table></div>
+      {% endif %}
+    </div>
+  </section>
+  {% endif %}
 </div>
 {% endblock %}

@@ -66,6 +66,15 @@ def _candle_cache_set(app_state: Any, key: tuple[str, str, int], value: list[Any
     cache[key] = (time.monotonic(), value)
 
 
+def _platform_admin_visible(principal: Any, settings: Any) -> bool:
+    """True only when the platform admin role and its setting are both on."""
+    return bool(
+        principal is not None
+        and str(getattr(principal, "role", "")) == "PLATFORM_ADMIN"
+        and bool(getattr(settings, "saas_platform_admin_enabled", False))
+    )
+
+
 def _cache_symbol(symbol: str) -> str:
     """Plain six-letter pair for a broker symbol such as EURUSDz."""
     from app.services.intelligence.currency_strength import parse_pair
@@ -548,6 +557,22 @@ def build_dashboard_router(
                 tenant_runtime.get_favorite_symbols(db, scope) if tenant_runtime is not None else []
             )
             context["strategy_catalog_names"] = strategy_catalog_names()
+            is_platform_admin = _platform_admin_visible(
+                context.get("current_principal"), request.app.state.settings
+            )
+            context["intelligence_admin"] = is_platform_admin
+            context["intelligence_sources"] = []
+            context["intelligence_sources_as_of"] = None
+            if is_platform_admin:
+                try:
+                    from datetime import UTC, datetime
+
+                    from app.services.intelligence.sources import source_status
+
+                    context["intelligence_sources"] = source_status(db)
+                    context["intelligence_sources_as_of"] = datetime.now(UTC).isoformat()
+                except Exception:
+                    context["intelligence_sources"] = []
         if page_id == "market-intelligence":
             selected_symbol = (request.query_params.get("symbol") or "").strip()
             selected_timeframe = (request.query_params.get("timeframe") or "").strip().lower()
@@ -556,6 +581,55 @@ def build_dashboard_router(
                 context["dashboard_mt5_primary_symbol"] = selected_symbol
             if selected_timeframe in STRATEGY_TIMEFRAMES:
                 context["selected_chart_timeframe"] = selected_timeframe
+
+            # The intelligence snapshot reads stored rows only. A missing
+            # table or a failed read must never stop the chart page.
+            from app.services.intelligence.dashboard import (
+                SUPPORTED_CURRENCIES,
+                apply_snapshot_filters,
+                build_instrument_context,
+                read_dashboard_filters,
+            )
+
+            filters = read_dashboard_filters(request.query_params)
+            is_platform_admin = _platform_admin_visible(
+                context.get("current_principal"), request.app.state.settings
+            )
+            intelligence_snapshot = None
+            intelligence_instrument = None
+            intelligence_sources: list[dict[str, Any]] = []
+            try:
+                from app.services.intelligence import MarketIntelligenceAggregator
+
+                raw_snapshot = MarketIntelligenceAggregator.build(db)
+                intelligence_snapshot = apply_snapshot_filters(
+                    raw_snapshot,
+                    currency=filters.get("currency") or None,
+                    importance=filters.get("importance") or None,
+                    event_window=filters.get("event_window"),
+                    anomaly_severity=filters.get("anomaly_severity") or None,
+                )
+                intelligence_instrument = build_instrument_context(
+                    raw_snapshot, context["dashboard_mt5_primary_symbol"]
+                )
+                if is_platform_admin:
+                    from app.services.intelligence.sources import source_status
+
+                    intelligence_sources = source_status(db)
+            except Exception:
+                intelligence_snapshot = None
+                intelligence_instrument = None
+                intelligence_sources = []
+            context.update(
+                {
+                    "intelligence_snapshot": intelligence_snapshot,
+                    "intelligence_instrument": intelligence_instrument,
+                    "intelligence_filters": filters,
+                    "intelligence_currency_options": SUPPORTED_CURRENCIES,
+                    "intelligence_is_admin": is_platform_admin,
+                    "intelligence_sources": intelligence_sources,
+                }
+            )
         return templates.TemplateResponse(request=request, name=template_name, context=context)
 
     for path, (page_id, template_name) in pages.items():

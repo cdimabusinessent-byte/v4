@@ -292,8 +292,14 @@ def source_status(db: Session) -> list[dict[str, Any]]:
                 "terms_reviewed_at": _aware(source.terms_reviewed_at).isoformat() if source.terms_reviewed_at else None,
                 "last_checked_at": _aware(source.last_checked_at).isoformat() if source.last_checked_at else None,
                 "last_success_at": _aware(source.last_success_at).isoformat() if source.last_success_at else None,
+                "url": source.url,
+                "poll_seconds": int(source.poll_seconds or 900),
+                "terms_note": source.terms_note or "",
                 "latest_ok": bool(latest.ok) if latest else None,
+                "latest_http_status": latest.http_status if latest else None,
+                "latest_items": latest.items if latest else None,
                 "latest_error": latest.error_code if latest else None,
+                "next_attempt_at": _aware(latest.next_attempt_at).isoformat() if latest and latest.next_attempt_at else None,
             }
         )
     return result
