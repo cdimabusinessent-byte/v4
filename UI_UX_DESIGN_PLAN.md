@@ -1,6 +1,6 @@
 # Beacon — UI/UX Design Plan (wired to the backend)
 
-**Status:** Proposed — design and delivery plan only. No screen markup has been rewritten yet.
+**Status:** Implemented — UI-1 to UI-5 are built; see section 12. Mobile shows desktop-only controls disabled with a reason (G9), built 2026-12-28.
 **Created:** 2026-12-13
 **Baseline:** `production-readiness` @ `3eee139`; 8 workspaces + strategy detail + login; `UiProjectionService` schema `1.0`
 **Related:** [`PWA_APP_INTERFACE_PLAN.md`](PWA_APP_INTERFACE_PLAN.md) (installable shell), [`CLOUD_DEPLOYMENT_PLAN.md`](CLOUD_DEPLOYMENT_PLAN.md) (public domain), [`SAAS_SECURITY.md`](SAAS_SECURITY.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), [`MEMORY.md`](MEMORY.md)
@@ -304,6 +304,8 @@ Small, additive, server-side. No new tables.
 | **UI-5 — Shell** | nav groups, account menu, system-health sheet, mobile tabs and sheets (PWA phase B) | `base.html`, `mobile.css`, `pwa.js` | 5–7 days |
 
 Each phase ends with the full SQLite suite green and one screenshot review per changed screen.
+
+Built: UI-1 `e399658`, UI-2 `347474e`, UI-3 `52f78ef`, UI-4 `6a94ebd`, UI-5 `6a5b9e3`; the shell was rebuilt in `ae6b41a` and `9827c9e`. G9 followed on 2026-12-28.
 
 ---
 

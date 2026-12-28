@@ -11,6 +11,7 @@
   <span class="badge badge--{{ 'healthy' if mt5_profile_encryption_ready else 'critical' }}">{{ 'Encrypted storage ready' if mt5_profile_encryption_ready else 'Encryption key missing' }}</span>
 </header>
 {% if not mt5_profile_encryption_ready %}<div class="config-warning" role="alert">Configure profile encryption outside the browser before storing credentials.</div>{% endif %}
+<p class="desktop-restricted-note" role="note">Available on a desktop browser</p>
 <div class="desktop-restricted">
   <div class="button-row button-row--tabs" role="tablist" aria-label="Administration tabs" aria-orientation="horizontal">
     <button class="btn btn--sm is-active" type="button" id="admin-tab-pairs" data-admin-tab="pairs" role="tab" aria-selected="true" aria-controls="admin-panel-pairs">Pairs</button>
