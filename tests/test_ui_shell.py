@@ -81,7 +81,7 @@ def test_shell_markup_groups_and_account_menu():
     assert "Sign out" in page.text
     assert 'id="system-health-button"' in page.text
     assert 'id="system-health-dialog"' in page.text
-    assert "High-impact controls stay on desktop so a mis-tap cannot place a trade." in page.text
+    assert "Capital-impacting actions require confirmation on every device." in page.text
 
 
 def test_shell_script_and_css():
@@ -267,7 +267,7 @@ def test_profile_success_message_stays_visible_before_reload():
     # success line can be read. No button reloads at once or after a
     # short flash.
     assert script.count("window.setTimeout(() => window.location.reload(), 3000)") == 1
-    assert script.count("reloadAfterMessage()") == 5
+    assert script.count("reloadAfterMessage()") == 6
     assert script.count("window.location.reload()") == 1
     assert "500" not in script
     assert "scrollIntoView" in script

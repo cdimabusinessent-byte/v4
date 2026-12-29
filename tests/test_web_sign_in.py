@@ -152,13 +152,13 @@ def test_mobile_shell_has_five_tabs_and_a_more_sheet() -> None:
     assert tabs.count('class="tab"') == 5
     assert 'id="more-tab"' in tabs
     assert 'aria-controls="more-sheet"' in tabs
-    for label in ("Home", "Markets", "Trade", "Positions", "More"):
+    for label in ("Home", "Markets", "Signals", "Positions", "More"):
         assert f"<span>{label}</span>" in tabs
     assert 'href="/ui/signal-dashboard"' in tabs
     more_button = page.text.split('id="more-tab"', 1)[1].split("</button>", 1)[0]
     assert 'aria-current="page"' in more_button
 
-    assert page.text.count('class="more-link"') == 7
+    assert page.text.count("class=\"more-link\"") == 10
     for href in ("/ui/portfolio-risk", "/ui/strategies", "/ui/paper-ledger", "/ui/companion", "/ui/research-lab", "/ui/operations", "/ui/administration"):
         assert f'href="{href}"' in page.text
     assert 'aria-modal="true"' in page.text

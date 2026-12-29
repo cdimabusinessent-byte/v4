@@ -27,7 +27,7 @@
   {%- endif -%}
 </svg>
 {%- endmacro %}
-{%- set mobile_labels = {'command-center': 'Home', 'market-intelligence': 'Markets', 'signal-dashboard': 'Trade', 'strategies': 'Strategies', 'portfolio-risk': 'Risk', 'positions-execution': 'Positions', 'research-lab': 'Research', 'operations': 'Ops', 'administration': 'Admin'} %}
+{%- set mobile_labels = {'command-center': 'Home', 'market-intelligence': 'Markets', 'signal-dashboard': 'Signals', 'strategies': 'Strategies', 'portfolio-risk': 'Risk', 'positions-execution': 'Positions', 'research-lab': 'Research', 'operations': 'Ops', 'administration': 'Admin'} %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -139,6 +139,11 @@
             {% if plan and plan.status != 'ACTIVE' %}<span class="plan-badge__state">{{ plan.status|replace('_', ' ') }}</span>{% endif %}
             {% if plan and plan.subscription and plan.subscription.trial_ends_at %}<span class="plan-badge__state">Trial</span>{% endif %}
           </a>
+          {% if credit_balances %}
+          <a class="credit-badge" href="/ui/billing" title="Lowest credit bucket">
+            <span class="credit-badge__value">{{ (credit_balances.values()|min) if credit_balances else 0 }}</span> credits
+          </a>
+          {% endif %}
           <label class="field" id="workspace-picker-field" hidden>
             <span class="muted">Workspace</span>
             <select class="select" id="workspace-picker" aria-label="Switch workspace"></select>
@@ -232,7 +237,7 @@
       {% endblock %}
     </div>
   </div>
-  {% set more_pages = ['portfolio-risk', 'strategies', 'paper-ledger', 'companion', 'research-lab', 'operations', 'administration'] %}
+  {% set more_pages = ['portfolio-risk', 'strategies', 'paper-ledger', 'companion', 'research-lab', 'operations', 'administration', 'billing', 'members', 'trading-settings'] %}
   {% if active_page in ['market-intelligence', 'signal-dashboard'] %}
   <div class="trade-bar" data-trade-bar role="group" aria-label="Trade plan" hidden>
     <button class="btn trade-bar__sell" type="button" data-trade-ticket="sell">Sell</button>
@@ -242,7 +247,7 @@
   <nav class="tabbar" aria-label="Mobile navigation">
     <a class="tab" href="/" {% if active_page == 'command-center' %}aria-current="page"{% endif %}>{{ nav_icon('command-center') }}<span>Home</span></a>
     <a class="tab" href="/ui/market-intelligence" {% if active_page == 'market-intelligence' %}aria-current="page"{% endif %}>{{ nav_icon('market-intelligence') }}<span>Markets</span></a>
-    <a class="tab" href="/ui/signal-dashboard" {% if active_page == 'signal-dashboard' %}aria-current="page"{% endif %}>{{ nav_icon('signal-dashboard') }}<span>Trade</span></a>
+    <a class="tab" href="/ui/signal-dashboard" {% if active_page == 'signal-dashboard' %}aria-current="page"{% endif %}>{{ nav_icon('signal-dashboard') }}<span>Signals</span></a>
     <a class="tab" href="/ui/positions-execution" {% if active_page == 'positions-execution' %}aria-current="page"{% endif %}>{{ nav_icon('positions-execution') }}<span>Positions</span></a>
     <button class="tab" type="button" id="more-tab" aria-haspopup="dialog" aria-controls="more-sheet" {% if active_page in more_pages %}aria-current="page"{% endif %}>{{ nav_icon('administration') }}<span>More</span></button>
   </nav>
@@ -253,11 +258,18 @@
         <button class="more-sheet-close" type="button" data-more-close aria-label="Close more workspaces">×</button>
       </header>
       <nav aria-label="Secondary workspaces">
+        {% for group in navigation_groups %}
+        {% set group_items = [] %}
+        {% for item in group.entries if item.id in more_pages %}{% set _ = group_items.append(item) %}{% endfor %}
+        {% if group_items %}
+        <h3 class="more-group-title">{{ group.label }}</h3>
         <ul class="more-list">
-          {% for item in navigation if item.id in more_pages %}
+          {% for item in group_items %}
           <li><a class="more-link" href="{{ item.href }}" {% if active_page == item.id %}aria-current="page"{% endif %}>{{ nav_icon(item.id) }}<span>{{ item.label }}</span></a></li>
           {% endfor %}
         </ul>
+        {% endif %}
+        {% endfor %}
       </nav>
       <section class="more-sheet-alerts" aria-label="Alerts">
         <h3>Device alerts</h3>
@@ -302,7 +314,7 @@
             <button class="btn btn--sm btn--ghost" type="button" data-sign-out>Sign out</button>
           </div>
         </section>
-        <p class="status-sheet__note">Some controls need a desktop. High-impact controls stay on desktop so a mis-tap cannot place a trade.</p>
+        <p class="status-sheet__note">Capital-impacting actions require confirmation on every device.</p>
       </div>
     </div>
   </div>
