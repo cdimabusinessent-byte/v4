@@ -1,5 +1,12 @@
 # UI Simplification Plan
 
+**Status: OBSOLETE PLAN (reconciled 2026-12-29).** Superseded by the implemented
+`UI_UX_DESIGN_PLAN.md` and `TRADING_APP_LAYOUT_PLAN.md` work (shared shell,
+tabs, dock, mobile shell, charts, command palette). The routes and pages have
+changed since this note: the app has more workspaces than the four named here
+(Market Intelligence, Signal Dashboard, Accounts/Billing, Members, AI Companion,
+Paper Ledger, etc.). Keep this only as a historical design note.
+
 ## Goal
 Make the app feel like a premium app. Show only what matters on the first screen. Move the rest into clear groups. Remove duplicate buttons and scattered sections.
 

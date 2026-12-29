@@ -1,34 +1,64 @@
 # Beacon Deployment Checklist
 
+Use this checklist with [`LIVE_DEPLOYMENT.md`](LIVE_DEPLOYMENT.md), which has
+the exact commands and verified values. Checked against the code on
+2026-12-29; migration head `20261229_000062_mt5_profile_algo_trading`.
+
 ## Before Go-Live
 
-1. Replace `DATABASE_URL` with PostgreSQL and run `alembic upgrade head` against that database.
-2. Set `CONTROL_API_KEY`, `TRUSTED_HOSTS`, and `CORS_ALLOWED_ORIGINS` for the real deployed domains.
-3. Keep `LIVE_TRADING_ARMED=false` until staging validation is complete.
-4. Rotate any previously exposed secrets before adding them back to environment configuration.
-5. Set `MT5_PROFILE_ENCRYPTION_KEY` and keep MT5 account credentials only on the dedicated Windows execution host.
-6. Exercise `POST /api/risk/emergency-stop` in staging and confirm BUY entries stop while managed exits remain available.
-7. Verify `risk_control_state` and `risk_control_events` are included in database backup and incident-retention policies.
+1. [ ] PostgreSQL database created (Supabase target).
+2. [ ] `deploy/supabase/bootstrap.sql` run: `beacon_app` (`NOBYPASSRLS`, DML)
+       and `beacon_migrator` (DDL) exist; `anon`/`authenticated` revoked.
+3. [ ] `MIGRATION_DATABASE_URL` set and `alembic upgrade head` run as
+       `beacon_migrator` (or the project owner if `BYPASSRLS` was refused).
+       Confirm `alembic heads` shows `20261229_000062_mt5_profile_algo_trading`.
+4. [ ] Web tier secrets set in the host secret store: `DATABASE_URL`
+       (`beacon_app`, session pooler port 5432), `SAAS_CSRF_SIGNING_KEY`
+       (32+ random characters, not the development key),
+       `MT5_PROFILE_ENCRYPTION_KEY` (Fernet), `CONTROL_API_KEY`.
+5. [ ] `TRUSTED_HOSTS` includes every host the proxy forwards
+       (`beacon.go4wealth.org,beacon-go4wealth.fly.dev` in `fly.toml`).
+6. [ ] `CORS_ALLOWED_ORIGINS` is the public origin.
+7. [ ] Production posture: `ENVIRONMENT=production`,
+       `SAAS_AUTH_REQUIRED=true`, `SAAS_COOKIE_SECURE=true`,
+       `SAAS_REGISTRATION_ENABLED=false`,
+       `LEGACY_CONTROL_API_ENABLED=false`,
+       `DATABASE_RUN_MIGRATIONS_ON_STARTUP=false`,
+       `MT5_EXECUTION_MODE=queue`, `EXECUTION_PROVIDER=mt5`.
+8. [ ] `LIVE_TRADING_ARMED=false` and `SAAS_REGISTRATION_ENABLED=false`
+       until the P5 gates pass.
+9. [ ] Web tier deployed (`fly deploy --ha=false`) and **one** Machine is
+       running (`fly machines list -a beacon-go4wealth`).
+10. [ ] Netlify site built with `python3 tools/netlify_build.py`, publish
+        directory `dist`, and `WEB_TIER_ORIGIN=https://beacon-go4wealth.fly.dev`.
+11. [ ] Public origin serves `/health`, `/manifest.webmanifest`, `/sw.js`, and
+        `/offline`.
+12. [ ] First user created with `scripts/seed_staging_trader.py`; password
+        stored in a secret manager. Platform admin granted only on demand with
+        `python -m app.platform_admin grant --email ...` while
+        `SAAS_PLATFORM_ADMIN_ENABLED=true`.
+13. [ ] Windows worker host ready: MetaTrader 5 installed and logged in, Auto
+        Trading on, `MT5_TERMINAL_PATH` set, `MT5_EXECUTION_MODE=queue`,
+        `DATABASE_URL` uses `beacon_app`, same Fernet key. One worker per
+        active tenant/profile (`python -m app.mt5_worker --tenant-id ... --profile-id ...`
+        or `python -m app.mt5_supervisor`).
+14. [ ] Operations "Server view" shows the live worker lease; Administration
+        shows Algo trading as On (not Off/Unknown).
+15. [ ] Emergency entry halt tested in staging: BUY entries stop, managed
+        exits remain available.
+16. [ ] Verified backup and restore drill recorded in `restore_drill_records`.
+17. [ ] `risk_control_state` and `risk_control_events` included in backup and
+        retention policy.
+18. [ ] Previously exposed secrets rotated. Do not reuse old values.
 
-## Web And Mobile Topology
+## Do Not
 
-1. Run the FastAPI API tier behind TLS termination and a reverse proxy.
-2. Point browser and mobile clients only at the public API routes.
-3. Do not ship `CONTROL_API_KEY` to browser or mobile clients.
-4. Share one PostgreSQL database across all API instances.
-
-## Container (web tier)
-
-1. Set `PORT` from the host's rule. Do not rebuild the image to change the port.
-2. Keep `DATABASE_RUN_MIGRATIONS_ON_STARTUP=false`. Run `alembic upgrade head` as `beacon_migrator` before you start the container.
-3. Expect the health check on `/health` to pass. Docker needs 3 good probes to report `healthy`.
-4. The container runs as uid 10001 (`beacon`). Do not add `--user root` to fix a permission error; fix the ownership instead.
-5. Set `TRUSTED_HOSTS` and `CORS_ALLOWED_ORIGINS` for the real domain. A wrong value returns 400 on proxied requests.
-6. Keep the MT5 worker off the container host. It runs as a Windows process.
-
-## MT5 Execution Constraint
-
-1. The current code is safe for owner-scoped profile storage.
-2. For personal testing, keep `MT5_EXECUTION_MODE=direct` on one Windows host.
-3. For multi-user development, switch to `MT5_EXECUTION_MODE=queue` and run `python -m app.mt5_worker` on the Windows execution host.
-4. Queue mode avoids rewriting the trading service later, but true multi-account live execution still needs one or more dedicated Windows workers per isolated execution context.
+- Do not run the MT5 worker in a Linux container. It needs Windows and a
+  desktop session.
+- Do not use the transaction pooler (6543) for the app or worker; use session
+  pooler 5432.
+- Do not start two Fly Machines with plain `fly deploy`; always add `--ha=false`.
+- Do not enable public registration or live trading before the P5 release
+  gates pass.
+- Do not run `alembic downgrade` on live data without a tested downgrade plan
+  and a verified backup.

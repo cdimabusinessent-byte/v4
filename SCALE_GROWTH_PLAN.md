@@ -2,7 +2,9 @@
 
 **Date:** 2026-12-13
 **Branch:** `production-readiness`
-**Status:** Decision record and plan. No code changed and no commit.
+**Status:** **PARTLY SUPERSEDED (reconciled 2026-12-29).** Keep this as the growth-decision record; use [`LIVE_DEPLOYMENT.md`](LIVE_DEPLOYMENT.md) for the current live deploy.
+
+> **Progressed state:** the container host is now chosen: Fly.io (`fly.toml`, app `beacon-go4wealth`, region `fra`, one Machine). Netlify is **still** the current front door (`netlify.toml`, `tools/netlify_build.py`, `beacon.go4wealth.org`); Netlify removal steps N2–N5 are not done. Cloudflare in front of the container remains the preferred end state, not the current state. The "Which container host? Not chosen yet" note below is historical. Live trading and public signup stay off until P5 passes.
 
 This file records the long-run choice between Supabase and Netlify, and plans the
 removal of Netlify. It also says what to change at each growth step and what

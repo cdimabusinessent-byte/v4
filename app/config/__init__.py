@@ -169,6 +169,7 @@ class Settings(BaseSettings):
     # Position exit plan. These values are read when a position opens and saved
     # in position_management_state.policy_json. An open position keeps the values
     # it started with when these settings change later.
+    use_auto_exit_plan: bool = True
     break_even_r: float = 1.0
     partial_target_r: float = 2.0
     partial_fraction: float = 0.5

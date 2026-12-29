@@ -1,6 +1,8 @@
 # Beacon V4 — Production Readiness Remediation Plan
 
-**Status:** Active — P0 exit gate **PASSED** (2026-12-09); P1 exit gate **PASSED** (2026-12-11); P2 exit gate **PASSED** (2026-12-11, CI/local evidence; managed Supabase re-run pending); no production release yet
+> **RECONCILED 2026-12-29 — baseline snapshot is obsolete; open gates still apply.** This plan was written against `master` @ `879b5e9`, migration `20261202_000018`, and a 328-test suite. Those baseline numbers are historical. Current verified facts: migration head `20261229_000062_mt5_profile_algo_trading` (65 migrations); `app/main.py` is 610 lines with 23 routers; P0, P1, and P2 passed on CI/local evidence (managed Supabase re-run pending); P3 is built (privacy, plans, entitlements, billing gateways, invites, API keys, MFA, SMTP email, tenant scorecards, paper ledger, AI companion, Market Intelligence Engine); P4 is partly done (`trading.py` split deferred); **P5 release gates are open**. Live deployment config exists (Fly.io, Netlify, Supabase bootstrap, Windows worker) and the admin procedure is in [`LIVE_DEPLOYMENT.md`](LIVE_DEPLOYMENT.md). Live trading and public signup stay off until P5 passes. See [`TODO_2026-12-15.md`](TODO_2026-12-15.md) for the reconciled work list.
+
+**Status (historical snapshot):** Active — P0 exit gate **PASSED** (2026-12-09); P1 exit gate **PASSED** (2026-12-11); P2 exit gate **PASSED** (2026-12-11, CI/local evidence; managed Supabase re-run pending); no production release yet
 **Created:** 2026-12-08
 **Baseline:** `master` @ `879b5e9`, migration `20261202_000018`
 **Evidence:** `AUDIT_REPORT_2026-12-06.md` plus the 2026-12-08/09 commits, the 2026-12-10 code/SQLite/TestClient/PostgreSQL probes, and the 2026-12-11 P1/P2 verification in `AUDIT_MEMORY.md` (CI runs `48765508488`, `48770689333`)

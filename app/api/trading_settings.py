@@ -1,8 +1,9 @@
 """Trade-management settings page and API (plan point 5).
 
-The page edits the exit-plan values used when a position opens: break-even
-at R, partial profit at R and fraction, trail distance in R, maximum holding
-time in minutes, the trail mode, and the trend-break exit. Saves need CSRF.
+The page edits the exit-plan values used when a position opens: the
+automatic exit plan switch, break-even at R, partial profit at R and
+fraction, trail distance in R, maximum holding time in minutes, the trail
+mode, and the trend-break exit. Saves need CSRF.
 A saved change updates the running settings at once and is written to disk.
 """
 
@@ -25,6 +26,7 @@ from app.services.trading_settings import (
 
 
 class TradingSettingsUpdate(BaseModel):
+    use_auto_exit_plan: bool = True
     break_even_r: float
     partial_target_r: float
     partial_fraction: float

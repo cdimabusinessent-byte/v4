@@ -1,5 +1,7 @@
 # Beacon v4 — UI/UX Audit (whole project)
 
+> **HISTORICAL AUDIT (reconciled 2026-12-29).** The ratings and defect list are from 2026-12-23. Some defects were fixed since then (theme toggle, command palette, charts, newer pages, mobile shell updates), and the open improvement plan still names the remaining work. Re-check any defect in the current templates before acting on it; this is not a live defect register.
+
 **Date:** 2026-12-23
 **Branch:** production-readiness
 **Scope:** Templates, CSS, JS, pages, navigation, accessibility, and chart areas.

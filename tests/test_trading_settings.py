@@ -77,6 +77,7 @@ def test_saved_settings_survive_a_new_settings_object(tmp_path) -> None:
     saved = save_payload(
         settings,
         {
+            "use_auto_exit_plan": False,
             "break_even_r": 1.5,
             "partial_target_r": 3.0,
             "partial_fraction": 0.25,
@@ -86,7 +87,9 @@ def test_saved_settings_survive_a_new_settings_object(tmp_path) -> None:
             "trend_break_exit_enabled": True,
         },
     )
+    assert saved["use_auto_exit_plan"] is False
     assert saved["break_even_r"] == 1.5
+    assert settings.use_auto_exit_plan is False
     assert settings.trailing_mode == "atr"
     assert settings.trend_break_exit_enabled is True
     assert file_path.exists()
@@ -150,9 +153,11 @@ def test_settings_page_saves_and_updates_running_settings(tmp_path) -> None:
         assert "Save settings" in page.text
         assert "Device alerts" in page.text
         assert "data-push-panel" in page.text
+        assert "use-auto-exit-plan" in page.text
         assert "/ui/trading-settings" in client.get("/ui/command-center").text
 
         payload = {
+            "use_auto_exit_plan": False,
             "break_even_r": 1.2,
             "partial_target_r": 2.4,
             "partial_fraction": 0.4,
@@ -165,6 +170,8 @@ def test_settings_page_saves_and_updates_running_settings(tmp_path) -> None:
         answer = client.post("/api/trading-settings", json=payload, headers={"X-CSRF-Token": token})
         assert answer.status_code == 200, answer.text[:300]
         assert answer.json()["settings"]["partial_fraction"] == 0.4
+        assert answer.json()["settings"]["use_auto_exit_plan"] is False
+        assert app.state.settings.use_auto_exit_plan is False
         assert app.state.settings.break_even_r == 1.2
         assert app.state.settings.maximum_holding_minutes == 600
         assert (tmp_path / "settings.json").exists()

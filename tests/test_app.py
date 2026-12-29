@@ -362,6 +362,24 @@ class FakeMt5ProfileService:
         self.items.append(item)
         return item
 
+    def update_profile(self, db, profile_id: int, scope=None, payload=None, owner_id: str | None = None) -> dict:
+        owner_id = self._tenant(scope, owner_id)
+        for item in self.items:
+            if item["id"] != profile_id:
+                continue
+            if owner_id and item["owner_id"] != owner_id:
+                raise ValueError("MT5 profile not found.")
+            fields = set(getattr(payload, "model_fields_set", set()) or set())
+            for name in ("label", "login", "server", "terminal_path", "volume_lots"):
+                if name in fields:
+                    item[name] = getattr(payload, name)
+            if "primary_symbol" in fields:
+                item["primary_symbol"] = payload.primary_symbol
+            if "symbols" in fields and payload.symbols is not None:
+                item["symbols"] = list(payload.symbols)
+            return item
+        raise ValueError("MT5 profile not found.")
+
     async def test_connection(self, payload) -> dict:
         return {
             "ok": True,
@@ -587,6 +605,131 @@ def test_dashboard_and_run_endpoint() -> None:
             run_response = client.post("/api/bot/run")
             assert run_response.status_code == 200
             assert run_response.json()["action"] == "BUY"
+    finally:
+        if original_bot_state is not None:
+            app.state.bot_state = original_bot_state
+        app.dependency_overrides.clear()
+
+
+def _tenant_principal(tenant_id: str) -> CurrentPrincipal:
+    return CurrentPrincipal(
+        user_id=2,
+        user_public_id=f"user-{tenant_id}",
+        tenant_id=tenant_id,
+        role="OWNER",
+        session_id=2,
+        email=f"owner@{tenant_id}.example.com",
+        display_name="Tenant Owner",
+    )
+
+
+def _principal_override(tenant_id: str):
+    def principal(request: Request):
+        value = _tenant_principal(tenant_id)
+        request.state.principal = value
+        return value
+
+    return principal
+
+
+def _profile_item(owner_id: str, *, is_active: bool = True) -> dict:
+    return {
+        "id": 1,
+        "owner_id": owner_id,
+        "label": "Tenant profile",
+        "login": 4242,
+        "server": "Broker-Demo",
+        "terminal_path": None,
+        "primary_symbol": "GBPUSD",
+        "symbols": ["GBPUSD", "EURUSD"],
+        "volume_lots": 0.1,
+        "is_active": is_active,
+        "algo_trading_enabled": None,
+        "password_configured": True,
+        "password_mask": "********",
+        "last_connection_ok": True,
+        "last_connection_error": None,
+        "last_validated_at": None,
+        "created_at": "2026-04-03T00:00:00+00:00",
+        "updated_at": "2026-04-03T00:00:00+00:00",
+    }
+
+
+class CountingSnapshotTradingService(FakeTradingService):
+    def __init__(self) -> None:
+        super().__init__()
+        self.build_snapshot_calls = 0
+        self.runtime_snapshot_calls = 0
+
+    async def build_snapshot(self, db) -> MarketSnapshot:
+        self.build_snapshot_calls += 1
+        return await super().build_snapshot(db)
+
+    async def build_snapshot_with_runtime_settings(self, db, runtime_settings, market_data_symbol: str | None = None) -> MarketSnapshot:
+        self.runtime_snapshot_calls += 1
+        return await super().build_snapshot_with_runtime_settings(db, runtime_settings, market_data_symbol)
+
+
+def test_dashboard_snapshot_uses_the_tenant_active_profile() -> None:
+    fake_service = FakeTradingService()
+    profile_service = FakeMt5ProfileService()
+    profile_service.items.append(_profile_item("tenant-a"))
+    app.dependency_overrides[require_current_principal] = _principal_override("tenant-a")
+    app.dependency_overrides[get_trading_service] = lambda: fake_service
+    app.dependency_overrides[get_mt5_profile_service] = lambda: profile_service
+    original_bot_state = getattr(app.state, "bot_state", None)
+    if hasattr(app.state, "settings"):
+        app.state.bot_state = main_module.build_bot_state(app.state.settings)
+    try:
+        with TestClient(app) as client:
+            response = client.get("/ui/command-center")
+            assert response.status_code == 200
+            assert fake_service.last_preview_settings is not None
+            assert fake_service.last_preview_settings.mt5_login == 4242
+            assert fake_service.last_preview_settings.mt5_server == "Broker-Demo"
+            assert fake_service.last_preview_settings.mt5_symbol == "GBPUSD"
+    finally:
+        if original_bot_state is not None:
+            app.state.bot_state = original_bot_state
+        app.dependency_overrides.clear()
+
+
+def test_dashboard_snapshot_does_not_use_env_mt5_for_a_tenant_without_profile() -> None:
+    fake_service = CountingSnapshotTradingService()
+    profile_service = FakeMt5ProfileService()
+    app.dependency_overrides[require_current_principal] = _principal_override("tenant-b")
+    app.dependency_overrides[get_trading_service] = lambda: fake_service
+    app.dependency_overrides[get_mt5_profile_service] = lambda: profile_service
+    original_bot_state = getattr(app.state, "bot_state", None)
+    if hasattr(app.state, "settings"):
+        app.state.bot_state = main_module.build_bot_state(app.state.settings)
+    try:
+        with TestClient(app) as client:
+            response = client.get("/ui/command-center")
+            assert response.status_code == 200
+            assert fake_service.build_snapshot_calls == 0
+            assert fake_service.runtime_snapshot_calls == 0
+            assert "No active MT5 profile" in response.text
+    finally:
+        if original_bot_state is not None:
+            app.state.bot_state = original_bot_state
+        app.dependency_overrides.clear()
+
+
+def test_dashboard_snapshot_keeps_env_path_for_the_local_tenant() -> None:
+    fake_service = CountingSnapshotTradingService()
+    profile_service = FakeMt5ProfileService()
+    app.dependency_overrides[get_trading_service] = lambda: fake_service
+    app.dependency_overrides[get_mt5_profile_service] = lambda: profile_service
+    original_bot_state = getattr(app.state, "bot_state", None)
+    if hasattr(app.state, "settings"):
+        app.state.bot_state = main_module.build_bot_state(app.state.settings)
+    try:
+        with TestClient(app) as client:
+            response = client.get("/ui/command-center")
+            assert response.status_code == 200
+            assert fake_service.build_snapshot_calls == 1
+            assert "No active MT5 profile" not in response.text
     finally:
         if original_bot_state is not None:
             app.state.bot_state = original_bot_state
@@ -1269,6 +1412,55 @@ def test_mt5_profile_delete_endpoint_removes_inactive_profile() -> None:
             assert payload["deleted_id"] == 2
             assert len(payload["items"]) == 1
             assert payload["items"][0]["id"] == 1
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_administration_shows_algo_trading_status() -> None:
+    profile_service = FakeMt5ProfileService()
+    on = _profile_item("local", is_active=True)
+    on["algo_trading_enabled"] = True
+    off = _profile_item("local", is_active=False)
+    off["id"] = 2
+    off["label"] = "Off profile"
+    off["algo_trading_enabled"] = False
+    unknown = _profile_item("local", is_active=False)
+    unknown["id"] = 3
+    unknown["label"] = "Unknown profile"
+    unknown["algo_trading_enabled"] = None
+    profile_service.items.extend([on, off, unknown])
+    app.dependency_overrides[get_mt5_profile_service] = lambda: profile_service
+    try:
+        with TestClient(app) as client:
+            response = client.get("/ui/administration")
+            assert response.status_code == 200
+            assert "Algo trading" in response.text
+            assert "Warning: AutoTrading is off in MT5." in response.text
+            assert "Unknown profile" in response.text
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_mt5_profile_patch_endpoint_updates_saved_profile() -> None:
+    profile_service = FakeMt5ProfileService()
+    profile_service.items.append(_profile_item("local", is_active=False))
+    app.dependency_overrides[get_mt5_profile_service] = lambda: profile_service
+    try:
+        with TestClient(app) as client:
+            response = client.patch(
+                "/api/mt5/profiles/1",
+                json={
+                    "label": "Edited profile",
+                    "terminal_path": "C:/MT5/terminal64.exe",
+                    "volume_lots": 0.25,
+                },
+            )
+            assert response.status_code == 200
+            payload = response.json()
+            assert payload["item"]["label"] == "Edited profile"
+            assert payload["item"]["terminal_path"] == "C:/MT5/terminal64.exe"
+            assert payload["item"]["volume_lots"] == 0.25
+            assert payload["items"][0]["label"] == "Edited profile"
     finally:
         app.dependency_overrides.clear()
 
@@ -2213,50 +2405,3 @@ def test_create_app_skips_invalid_saved_mt5_runtime_profile_on_startup(monkeypat
         assert configured_app.state.active_mt5_profile is None
     finally:
         get_settings.cache_clear()
-
-def _profile_item(owner_id: str, *, is_active: bool = True) -> dict:
-    return {
-        "id": 1,
-        "owner_id": owner_id,
-        "label": "Tenant profile",
-        "login": 4242,
-        "server": "Broker-Demo",
-        "terminal_path": None,
-        "primary_symbol": "GBPUSD",
-        "symbols": ["GBPUSD", "EURUSD"],
-        "volume_lots": 0.1,
-        "is_active": is_active,
-        "algo_trading_enabled": None,
-        "password_configured": True,
-        "password_mask": "********",
-        "last_connection_ok": True,
-        "last_connection_error": None,
-        "last_validated_at": None,
-        "created_at": "2026-04-03T00:00:00+00:00",
-        "updated_at": "2026-04-03T00:00:00+00:00",
-    }
-
-
-def test_administration_shows_algo_trading_status() -> None:
-    profile_service = FakeMt5ProfileService()
-    on = _profile_item("local", is_active=True)
-    on["algo_trading_enabled"] = True
-    off = _profile_item("local", is_active=False)
-    off["id"] = 2
-    off["label"] = "Off profile"
-    off["algo_trading_enabled"] = False
-    unknown = _profile_item("local", is_active=False)
-    unknown["id"] = 3
-    unknown["label"] = "Unknown profile"
-    unknown["algo_trading_enabled"] = None
-    profile_service.items.extend([on, off, unknown])
-    app.dependency_overrides[get_mt5_profile_service] = lambda: profile_service
-    try:
-        with TestClient(app) as client:
-            response = client.get("/ui/administration")
-            assert response.status_code == 200
-            assert "Algo trading" in response.text
-            assert "Warning: AutoTrading is off in MT5." in response.text
-            assert "Unknown profile" in response.text
-    finally:
-        app.dependency_overrides.clear()

@@ -1,5 +1,13 @@
 # Zero Lag Trend Signals (MTF): backtest and feature work
 
+Status: **partly built (reconciled 2026-12-29).** Steps 1–2 are built in
+`app/domain/strategy/feature_engineering.py` (`zlema_trend`, `zlema_dist_atr`,
+46 base features, 52 extended features) with tests in
+`tests/test_signal_engine.py`. Steps 3–7 (retrain, walk-forward compare,
+second-pair check) are blocked: this workspace has no training script and no
+`artifacts/` directory, so no `signal_model.pkl` exists here. The backtest
+verdict below is unchanged: do not use the arrow or MTF table as a live gate.
+
 ## Source
 AlgoAlpha "Zero Lag Trend Signals (MTF)" Pine Script v5, and a modified copy
 that starts with `var trend = -1` instead of `0`. Both use the same default

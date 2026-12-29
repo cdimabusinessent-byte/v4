@@ -1,5 +1,7 @@
 # Beacon — UI/UX Design Plan (wired to the backend)
 
+> **IMPLEMENTED PLAN (reconciled 2026-12-29).** UI-1 to UI-5 are built (commits `e399658`, `347474e`, `52f78ef`, `6a94ebd`, `6a5b9e3`; shell rebuilt in `ae6b41a`, `9827c9e`), G9 and B1 followed on 2026-12-28. Section 2 "What is weak now" is the pre-work baseline, not current state. Later work (trading layout plan, charts, light theme, command palette, AI companion, Market Intelligence) is outside this plan. Treat this file as a historical implementation record; see `TRADING_APP_LAYOUT_PLAN.md` and `docs/UI_UX_AUDIT.md` for later work.
+
 **Status:** Implemented — UI-1 to UI-5 are built; see section 12. Mobile shows desktop-only controls disabled with a reason (G9), built 2026-12-28.
 **Created:** 2026-12-13
 **Baseline:** `production-readiness` @ `3eee139`; 8 workspaces + strategy detail + login; `UiProjectionService` schema `1.0`

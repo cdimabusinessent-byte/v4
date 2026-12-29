@@ -2,7 +2,9 @@
 
 **Date:** 2026-12-12
 **Branch:** `production-readiness` @ `881466f`
-**Status:** Discussion and plan only. No code changed. No commit.
+**Status:** **OBSOLETE PLAN (reconciled 2026-12-29).** This was a plan only when written; the code has moved ahead. Use [`LIVE_DEPLOYMENT.md`](LIVE_DEPLOYMENT.md) for live deployment and publishing.
+
+> **Progressed state:** most phases are built. Phase A: `Dockerfile`, `compose.yaml`, `.dockerignore`, and `docker/entrypoint.py` exist and the CI build job runs on `production-readiness`. Phase B: `OperationsService.backup_and_verify_postgres`, `restore_postgres`, `run_postgres_restore_drill`, `python -m tools.portability`, and `scripts/backup.ps1`/`restore.ps1`/`health.ps1` exist. Phase C: the machine-level `MT5_TERMINAL_PATH` wins over a profile path; `validate_mt5_terminal_path` stops the worker with a clear message. Phase D: the Operations "Server view" panel reads live worker leases. `SWAP_RUNBOOK.md` exists. Phase E (one real cold swap on a clean machine) is not recorded as done. The "no Dockerfile today" and "no Postgres backup path" statements below are historical.
 
 This document answers the proposal: *"make the whole SaaS portable so a new laptop can replace the old one like installing an app."*
 

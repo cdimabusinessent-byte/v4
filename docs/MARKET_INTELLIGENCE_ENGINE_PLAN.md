@@ -1,6 +1,6 @@
 # Beacon Market Intelligence Engine — implementation plan
 
-Status: Phases 1 to 6 built and Phase 7 validation passed, 2026-12-28. Config,
+Status: **completed plan record (reconciled 2026-12-29).** Phases 1 to 6 built and Phase 7 validation passed, 2026-12-28. No further engine phase is planned; the text below is the design record, and the status here is authoritative. Config,
 contracts, source registry, source health, RSS/Atom collection, manual calendar
 import, deduplication, the scheduled refresh loop with a manual admin endpoint,
 the classifier, the impact score, currency strength, anomaly detection, the

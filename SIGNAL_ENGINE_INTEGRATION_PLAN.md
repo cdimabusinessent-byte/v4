@@ -1,5 +1,7 @@
 # Signal Engine Integration Plan
 
+> **RECONCILED 2026-12-29.** The 2026-12-21 status below remains the behavioral record: Phase 0 done on live MT5 data with the target not met, Phase 4 per-pair auto-trade toggle done, Phase 1 veto and Phase 3 flip-exit paused/shadow-only, Phase 2 not started. Code change since then: `feature_engineering.py` has 46 base / 52 extended features (two zero-lag features added 2026-12-29), and the model file `artifacts/signal_model.pkl` is not present in this workspace, so the model cannot load here until it is restored or retrained. See `docs/ZERO_LAG_TREND_FEATURE.md` and `SIGNAL_ENGINE_PLAN.md`.
+
 ## Goal
 Use the signal engine (direction + confidence, about 50% precision) with the
 beacon strategies so trades are profitable and never give back profit or

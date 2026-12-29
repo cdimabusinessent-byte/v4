@@ -2,7 +2,7 @@
 
 Multi-user deployments must follow [SAAS_SECURITY.md](SAAS_SECURITY.md). Public registration and live trading are disabled by default; production requires PostgreSQL RLS and one isolated MT5 worker process per active tenant profile.
 
-> **Production status (2026-12-11): P0 passed; P1 passed; P2 passed on CI/local evidence; not production-ready.** P0 remains green (authorization boundary, tenant-scoped positions/queue/execution, isolated emergency/runtime halts). P1 is verified (`06ad5fc` through `274457c`): the 26-table RLS manifest and startup guard match the schema, `beacon_migrator` owns DDL while `beacon_app` runs `NOBYPASSRLS`, and worker claim/heartbeat/complete paths are tenant-scoped and fenced. P2 is verified at `ff607a4` (CI run `48770689333`): migrations 19–23 upgrade/downgrade on SQLite and PostgreSQL, legacy halt rows keep `local` ownership, tenant projections omit the global strategy registry, and execution costs are tenant-scoped with cohort-gated anonymized platform aggregates. Full SQLite suite: `328 passed, 17 skipped`; CI runs the PostgreSQL/RLS/worker gates. P2 was re-run locally against PostgreSQL 16 (17 passed) and still needs a re-run against managed Supabase. P3 SaaS lifecycle is built locally (privacy export/delete, entitlement enforcement, password reset, invite registration, audit search); P4 cleanup (including the advisory 564-finding Ruff baseline) and P5 release gates remain open. Follow [PRODUCTION_READINESS_PLAN.md](PRODUCTION_READINESS_PLAN.md) and the 2026-12-11 verification in [AUDIT_MEMORY.md](AUDIT_MEMORY.md) before treating this as a production SaaS deployment. The proposed cloud topology is in [CLOUD_DEPLOYMENT_PLAN.md](CLOUD_DEPLOYMENT_PLAN.md).
+> **Status (reconciled 2026-12-29 against the code).** Beacon is a multi-tenant FastAPI + SQLAlchemy + Jinja/vanilla-JS trading and analysis platform with a PWA web interface (installable manifest, root service worker, offline page, push), strategy governance and two-track strategy configs (locked live Beacon default, paper-only user configs with a paper ledger), tenant scorecards, plan/billing entitlements, an AI companion, a Market Intelligence Engine, and an MT5 queue worker that runs on Windows. Migration head is `20261229_000062_mt5_profile_algo_trading` (65 migrations). P0, P1, and P2 passed on CI/local evidence; P3 is built (privacy, plans, entitlements, billing gateways, invites, API keys, MFA, password-reset/MFA email via SMTP); P4 is partly done (`app/main.py` is 610 lines, modular routers; `trading.py` split deferred); P5 release gates are open and the managed Supabase re-run is pending. The repo has no automatic deploy job. The live deployment config exists: Fly.io (`fly.toml`), Netlify front door (`netlify.toml`), Supabase PostgreSQL (`deploy/supabase/bootstrap.sql`), and the Windows worker. **For live deploys and publishing follow [LIVE_DEPLOYMENT.md](LIVE_DEPLOYMENT.md).** Open gates are in [PRODUCTION_READINESS_PLAN.md](PRODUCTION_READINESS_PLAN.md); the work list is in [TODO_2026-12-15.md](TODO_2026-12-15.md). [CLOUD_DEPLOYMENT_PLAN.md](CLOUD_DEPLOYMENT_PLAN.md) and [PORTABILITY_PLAN.md](PORTABILITY_PLAN.md) are historical plan records.
 
 FastAPI trading bot with a simple RSI strategy, pluggable live market data, SQLite trade persistence, and a small HTML dashboard.
 
@@ -53,25 +53,25 @@ The Beacon dashboard includes a `Professional FX Analysis` panel that calls the 
 4. If you plan to store MT5 user profiles in the dashboard, set `MT5_PROFILE_ENCRYPTION_KEY` to a Fernet key so passwords are encrypted at rest.
 5. For public live data testing, leave `MARKET_DATA_PROVIDER=auto` so the bot tries OKX, Kraken, Coinbase, then Binance automatically.
 6. Apply database migrations with `alembic upgrade head`.
-7. Run `./start_Beacon.ps1` or `uvicorn app.main:app --reload`.
+7. Run `./start_Beacon_V4.ps1` or `uvicorn app.main:app --reload`.
 8. Open `http://127.0.0.1:8000`.
 
 ## Windows Launchers
 
-- `start_Beacon.ps1` is the general launcher and supports `-Reload` for active development.
-- `start_Beacon_Production.ps1` is the dedicated production-style launcher for a stable local Beacon runtime on Windows. It runs migrations, starts uvicorn without reload, and can open the dashboard automatically with `-OpenBrowser`.
-- `create_Beacon_Desktop_Shortcut.ps1` creates a desktop shortcut named `Beacon Production.lnk` that launches the production script in a PowerShell window.
+- `start_Beacon_V4.ps1` is the general launcher and supports `-Reload` for active development.
+- `start_Beacon_V4_Production.ps1` is the dedicated production-style launcher for a stable local Beacon runtime on Windows. It runs migrations, starts uvicorn without reload, and can open the dashboard automatically with `-OpenBrowser`.
+- `create_Beacon_V4_Desktop_Shortcut.ps1` creates a desktop shortcut named `Beacon Production.lnk` that launches the production script in a PowerShell window.
 
 Example desktop shortcut setup:
 
 ```powershell
-./create_Beacon_Desktop_Shortcut.ps1
+./create_Beacon_V4_Desktop_Shortcut.ps1
 ```
 
 Example production launch:
 
 ```powershell
-./start_Beacon_Production.ps1 -OpenBrowser
+./start_Beacon_V4_Production.ps1 -OpenBrowser
 ```
 
 ## Docker (any computer, any host)

@@ -1,6 +1,14 @@
 # Strategy Setup Review — Ten Setups Against the Current Stack
 
-Status: 2026-12-12. Review and plan only. No code changed.
+**Status: historical review and decision log (reconciled 2026-12-29).** The
+2026-12-12 baseline below is historical; later sections record measured
+changes and decisions through 2026-12-19 (compression gate kept for grid,
+false-break guard removed from pivot-breakout, mean-reversion time stop fixed,
+SMC structure shift dropped, prior-session levels dropped, pairs rejected as
+not cointegrated, carry blocked). Current tuning rules live in
+`STRATEGY_TUNING_GUIDE.md`; later RSI work is in
+`RSI_TUNING_MEMORY_2026-12-25.md`. Do not treat the original "No code changed"
+line as current state.
 
 Scope: compare a list of ten well-known trading setups with what
 `app/domain/strategy/` already implements, state where each one helps, where it

@@ -1,5 +1,9 @@
 # Beacon V4 — Installable App Interface (PWA) Plan
 
+> **OBSOLETE PLAN WITH PROGRESS (reconciled 2026-12-29).** This is an implementation record, not an unbuilt plan. Sections below that say "no manifest, service worker, or app icons" or "the app is not installable today" are the 2026-12-08 baseline and are false now.
+>
+> **Progressed state (verified in code):** Phase A is built: `/manifest.webmanifest`, root `/sw.js` with `Service-Worker-Allowed: /`, `/offline`, icons in `app/static/icons/` (192, 512, maskable 512, Apple 180), and security headers. Phase B is built: five bottom tabs + More sheet, safe areas, phone card tables, bottom-sheet dialogs, View Transitions. Phase C is built: offline banner, disabled writes offline, session-expired banner, reconnect re-read, web push with VAPID (`app/api/push.py`, `PUSH_VAPID_*`). Phase D decision (2026-12-14): PWA-only, no store wrappers. There is **no `PWA_ENABLED` flag**; the routes and headers ship on every deployment. Open items: real-device install/standalone/Lighthouse checks and a real-device push delivery test. Public installability stays gated until the P5 release gates pass. For deployment, see `LIVE_DEPLOYMENT.md`.
+
 **Status:** Phase A implemented 2026-12-14 (`e616ce4`); Phase B implemented 2026-12-14; Phase C implemented 2026-12-14; Phase D decided PWA-only 2026-12-14. Real-device verification pending. P0 passed 2026-12-09; P1 passed 2026-12-11; P2 passed on CI/local evidence 2026-12-11. Public installability stays gated until the P5 release gates pass.
 **Created:** 2026-12-08
 **Baseline:** FastAPI + server-rendered Jinja UI, eight workspaces, session/CSRF auth, mobile monitoring mode

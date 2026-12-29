@@ -120,6 +120,19 @@ class Mt5ProfileCreateRequest(BaseModel):
     strategy_config_id: int | None = Field(default=None, gt=0)
 
 
+class Mt5ProfileUpdateRequest(BaseModel):
+    """Partial update for a saved MT5 profile. Omitted fields keep their value."""
+
+    label: str | None = Field(default=None, min_length=1, max_length=100)
+    login: int | None = Field(default=None, gt=0)
+    password: str | None = Field(default=None, min_length=1, max_length=255)
+    server: str | None = Field(default=None, min_length=1, max_length=100)
+    terminal_path: str | None = Field(default=None, max_length=255)
+    primary_symbol: str | None = Field(default=None, max_length=32)
+    symbols: list[str] | None = None
+    volume_lots: float | None = Field(default=None, gt=0)
+
+
 class Mt5ProfileActivateRequest(BaseModel):
     owner_id: str | None = Field(default=None, min_length=1, max_length=64)
 
