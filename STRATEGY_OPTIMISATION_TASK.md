@@ -1,5 +1,7 @@
 # Strategy Optimisation Task
 
+> **HISTORICAL TASK BRIEF (reconciled 2026-12-29).** This is an old optimisation prompt, not a current roadmap. Current strategy decisions and measurements live in `STRATEGY_TUNING_GUIDE.md`, `RSI_TUNING_MEMORY_2026-12-25.md`, `STRATEGY_SETUP_REVIEW_2026-12-12.md`, and `CHANGELOG.md`. No strategy is claimed profitable from this brief.
+
 You are a senior quantitative trading engineer and algorithmic strategy optimisation specialist.
 
 ## Objective

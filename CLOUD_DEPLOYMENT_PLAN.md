@@ -1,6 +1,10 @@
 # Beacon V4 — Cloud Deployment and Delivery Plan
 
-**Status:** Proposed — **not implemented** beyond the files listed in section 12. No production gate is marked complete by this document.
+> **OBSOLETE PLAN (reconciled 2026-12-29).** This document is a historical design record and no longer matches the current code and configuration. **For live deployment and publishing, use [`LIVE_DEPLOYMENT.md`](LIVE_DEPLOYMENT.md).**
+>
+> **Progressed state:** the stack it describes is now partly built. `Dockerfile`, `compose.yaml`, and `docker/entrypoint.py` exist (portable web image). `fly.toml` defines the live web tier (Fly.io `beacon-go4wealth`, region `fra`, one Machine, `--ha=false`, `/health`). `netlify.toml` and `tools/netlify_build.py` publish the Netlify front door (`beacon.go4wealth.org`). `deploy/supabase/bootstrap.sql` and `deploy/postgres/roles.sql` create `beacon_migrator`/`beacon_app`. CI runs SQLite, PostgreSQL RLS/worker, and Docker build jobs, but **there is no automatic deploy job**. Migration head is `20261229_000062_mt5_profile_algo_trading` (65 migrations). Hugging Face Spaces is removed. The managed Supabase validation of the P1/P2 gates is still pending per the project records. Live trading and public signup remain off. See `LIVE_DEPLOYMENT.md` for verified commands and env values.
+
+**Status (historical):** Proposed — **not implemented** beyond the files listed in section 12. No production gate is marked complete by this document.
 **Created:** 2026-12-10 · **Revised:** 2026-12-13 (Hugging Face removed)
 **Target stack:** GitHub (source + CI/CD), Supabase (managed PostgreSQL), a container host you control (web/API tier, built from this repo's `Dockerfile`), Netlify (public front door + static assets), and a Windows execution host for MetaTrader 5.
 **Baseline:** `production-readiness` @ `12f56c0`; migration head `20261212_000026`; SQLite suite `328 passed, 17 skipped`.

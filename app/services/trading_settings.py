@@ -20,6 +20,7 @@ from app.services.position_management import PositionManagementService
 logger = logging.getLogger("beacon.trading_settings")
 
 EXIT_PLAN_FIELDS = (
+    "use_auto_exit_plan",
     "break_even_r",
     "partial_target_r",
     "partial_fraction",
@@ -41,6 +42,7 @@ def settings_path(settings: Any) -> Path:
 
 def current_payload(settings: Any) -> dict[str, Any]:
     defaults = {
+        "use_auto_exit_plan": True,
         "break_even_r": 1.0,
         "partial_target_r": 2.0,
         "partial_fraction": 0.5,
@@ -50,6 +52,9 @@ def current_payload(settings: Any) -> dict[str, Any]:
         "trend_break_exit_enabled": False,
     }
     return {
+        "use_auto_exit_plan": bool(
+            getattr(settings, "use_auto_exit_plan", defaults["use_auto_exit_plan"])
+        ),
         "break_even_r": float(getattr(settings, "break_even_r", defaults["break_even_r"])),
         "partial_target_r": float(getattr(settings, "partial_target_r", defaults["partial_target_r"])),
         "partial_fraction": float(getattr(settings, "partial_fraction", defaults["partial_fraction"])),
@@ -73,6 +78,7 @@ def validate_payload(payload: dict[str, Any], base: dict[str, Any]) -> dict[str,
         if key in payload:
             merged[key] = payload[key]
     try:
+        merged["use_auto_exit_plan"] = bool(merged["use_auto_exit_plan"])
         merged["break_even_r"] = float(merged["break_even_r"])
         merged["partial_target_r"] = float(merged["partial_target_r"])
         merged["partial_fraction"] = float(merged["partial_fraction"])

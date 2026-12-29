@@ -1,5 +1,7 @@
 # Signal-Engine Plan: High-Precision Trend Detection
 
+> **RECONCILED 2026-12-29.** The status block below is from 2026-12-21 and the code has moved ahead: `app/domain/strategy/signal_engine.py` exists; `app/domain/strategy/feature_engineering.py` now has 46 base / 52 extended features (two causal zero-lag features added 2026-12-29, see `docs/ZERO_LAG_TREND_FEATURE.md`); and this workspace has **no `artifacts/` directory** or `signal_model.pkl`, so the model file is not present here and the retrain/walk-forward is blocked. Signal-engine gating stays shadow-only by default. The "New (not yet): v4/app/domain/strategy/signal_engine.py" line near the end is historical.
+
 ## Status (2026-12-21, signal-engine tuning)
 - Signal engine module, shared feature engineering, model file, and
   `SignalEngine` loading are complete.
@@ -164,7 +166,7 @@ New in v2:
 - `v4/scratchpad/tune_threshold.py` - confidence threshold sweep.
 - `v4/scratchpad/diag_win2_short.py` - Win2 short diagnosis.
 - `v4/scratchpad/retest_session_filter.py` - session filter re-test.
-- New (not yet): `v4/app/domain/strategy/signal_engine.py`.
+- `app/domain/strategy/signal_engine.py` exists now (was "not yet" at the 2026-12-21 status).
 
 ## Success criteria
 - Precision 50%+ on walk-forward windows for both directions.

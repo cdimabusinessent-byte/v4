@@ -1,6 +1,8 @@
 # Implementation plan — seven trading-quality points
 
-Status: 2026-12-17. Plan only. No code changed in this step.
+> **RECONCILED 2026-12-29 — the 2026-12-17 "Today" table is a historical baseline; several points are now built.** Verified in code: **Point 1** macro bias (`app/services/macro_data.py`, migrations `20261217_000039_macro_snapshots` and `000040_macro_events`, `MACRO_BIAS_ENABLED`, `FRED_API_KEY`, `macro_bias_*` settings). **Point 2** higher-timeframe trend alignment filter in `trend_following.py` (`htf_trend` blocks the opposing side; regime gating already existed). **Point 3** false-break guard in `breakout.py`/`pivot_breakout.py` and a pullback path in `trend_following.py`; a separate no-chase guard is not verified. **Point 4** central `min_reward_risk_ratio` (default 2.0) and R:R output in `app/domain/strategy/engine.py`. **Point 5** position management with saved exit policy, short-side handling, ATR trail, trend-break exit, and `use_auto_exit_plan` (`app/services/position_management.py`). **Point 6** strategy-path session filter and news stand-aside (`app/services/trading.py`, `app/services/news_calendar.py`, `news_stand_aside_enabled`). **Point 7** setup journal and auto-suspend service (`app/services/setup_auto_suspend.py`, `auto_suspend_enabled`, settings default off). Measured decisions and later tuning live in `STRATEGY_SETUP_REVIEW_2026-12-12.md`, `STRATEGY_TUNING_GUIDE.md`, and `RSI_TUNING_MEMORY_2026-12-25.md`; no profitability is claimed from this plan.
+
+Status (historical): 2026-12-17. Plan only. No code changed in this step.
 
 Scope: this plan covers the seven points from the Beacon code review. It
 states what the code has today, what to build, and how to check each item.

@@ -1,12 +1,7 @@
 # Beacon AI Companion — architecture and implementation plan
 
-Status: 2026-12-26. Phase A and Phase B are built (service, models, migration
-`000050`, page, routes, migration `000051`, tests in
-`tests/test_ai_companion_phase_a.py` and `test_ai_companion_phase_b.py`).
-A review of Phase B found defects; phase B2 fixes them first (see 9).
-The visual design draft in section 13 is reviewed against this plan and the
-code; section 13.8 lists the conflicts and the decisions. Section 9 is the
-single phase order for function and visual work.
+Status: **completed implementation record (reconciled 2026-12-29).** All planned phases are built: A (skeleton, migration `000050`), B/B2 (page, chat, migrations `000051`, review fixes), C (plans and cost), V1 (page layout/context rail), V2 (animated presence), E (education and engagement), F (event companion and proactive messages), V3 (streaming replies), G (optional voice, 2026-12-27), and V5 (visual QA and hardening). Routes live in `app/api/companion.py`; service in `app/services/ai_companion.py`; config in `AI_COMPANION_*` and `AI_COMPANION_VOICE_*`; tests in `tests/test_ai_companion_*.py`. **Not verified:** a live provider stream, live voice states, and managed staging (the QA server used a fake provider key). This document is a design/implementation record, not an unbuilt plan.
+
 Source: the product brief "Beacon AI Trading Companion" (2026-12-26).
 Read with `ARCHITECTURE.md`, `SAAS_MEMBERSHIP_PLAN.md` and
 `SAAS_SECURITY.md`.
@@ -678,7 +673,7 @@ Visual QA ran with a copy of the database and a seeded TRADER user.
 - Context rail: values matched `GET /api/companion/context`; cards showed `as_of`; missing balance showed "Not available". Equity 1,180.00, day P&L -70.00, loss streak 1 and used risk 5.60% matched the seeded ledger.
 - Static assets: `tests/test_static_assets.py`, `tests/test_pwa.py` and `tests/test_ai_companion_phase_v2.py` passed (20 tests). Service worker precache paths exist locally and contain no external URL. The companion template has no external script or CSS reference.
 - Acceptance 9 to 11 pass in the app code. The preview proxy injected a Cloudflare insights script and returned 403 for the manifest; CSP blocked the script. No new dependency was added.
-Not checked: a live provider stream (the QA server used a fake provider key; stream states used a routed SSE response); voice states (Phase G is not built); managed staging.
+Not checked: a live provider stream (the QA server used a fake provider key; stream states used a routed SSE response); live voice states (Phase G voice is built, 2026-12-27, but real audio/provider checks were not run); managed staging.
 
 ---
 

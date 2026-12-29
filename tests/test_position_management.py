@@ -209,6 +209,7 @@ def test_settings_exit_plan_is_saved_when_a_position_opens() -> None:
         state = service.register_entry(db, trade)
         policy = json.loads(state.policy_json)
         assert policy == {
+            "use_auto_exit_plan": True,
             "break_even_r": 1.5,
             "partial_target_r": 3.0,
             "partial_fraction": 0.25,
@@ -274,8 +275,47 @@ def test_setup_time_stop_is_saved_and_enforced() -> None:
         assert "time_stop_minutes" not in json.loads(plain.policy_json)
 
 
+def test_use_auto_exit_plan_off_skips_automatic_management() -> None:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    settings = Settings(
+        use_auto_exit_plan=False,
+        trend_break_exit_enabled=True,
+        trailing_mode="atr",
+    )
+    service = PositionManagementService(settings)
+    opened = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
+    with Session(engine) as db:
+        trade = _register_trade(db, created_at=opened)
+        state = service.register_entry(db, trade)
+        policy = json.loads(state.policy_json)
+        assert policy["use_auto_exit_plan"] is False
+
+        # No break-even, partial, trail, max hold, trend break or flip exit.
+        late = opened + timedelta(days=3)
+        assert service.plan(state, 107.5, now=late, atr=2.0, trend_broken=True, signal_flipped=True).action == "NONE"
+        assert service.plan(state, 110, now=late, atr=2.0, trend_broken=True, signal_flipped=True).action == "NONE"
+        assert service.plan(state, 112, now=late, atr=2.0, trend_broken=True, signal_flipped=True).action == "NONE"
+
+        # The hard stop loss still protects the position.
+        stopped = service.plan(state, 94, now=late)
+        assert stopped.action == "EXIT_ALL"
+        assert stopped.reason == "Stop invalidation."
+
+        # An old saved policy without the switch keeps the automatic plan on.
+        legacy_trade = _register_trade(db)
+        legacy = service.register_entry(db, legacy_trade)
+        legacy_policy = json.loads(legacy.policy_json)
+        legacy_policy.pop("use_auto_exit_plan")
+        legacy.policy_json = json.dumps(legacy_policy)
+        db.add(legacy)
+        db.commit()
+        assert service.plan(legacy, 107.5).action == "AMEND_STOP"
+
+
 def test_exit_policy_rejects_invalid_settings() -> None:
     assert PositionManagementService().exit_policy() == {
+        "use_auto_exit_plan": True,
         "break_even_r": 1.0,
         "partial_target_r": 2.0,
         "partial_fraction": 0.5,

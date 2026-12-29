@@ -1,5 +1,11 @@
 # Trading App Layout Plan — Memory File
 
+**Status: completed plan record (reconciled 2026-12-29).** Checked against the
+code: charts, desktop dock tabs, watchlist/workspace JS, mobile compact top bar
+and bottom sheet, light/dark theme, command palette and the PWA shell exist.
+Open follow-ups (live streaming, widget rearrange, slide-over ticket, etc.) are
+captured in `docs/UI_UX_AUDIT.md`. This file is a record, not a pending plan.
+
 Status: Phase 0, Phase 1, Phase 2, Phase 3, the page-level items and Phase 4 (polish) are done.
 
 Progress notes (2026-12-24):

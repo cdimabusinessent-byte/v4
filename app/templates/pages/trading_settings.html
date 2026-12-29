@@ -24,6 +24,7 @@
   <header class="panel-header"><div><h2 class="panel-title">Exit plan</h2><div class="panel-subtitle">These values apply when a new position opens. An open position keeps the values it started with.</div></div></header>
   <div class="panel-body">
     <form id="trading-settings-form" class="stack" novalidate>
+      <label class="screen-row"><input type="checkbox" id="use-auto-exit-plan" name="use_auto_exit_plan" {% if exit_settings.use_auto_exit_plan %}checked{% endif %}> <span>Use the automatic exit plan: break-even, partial profit, trailing stop, maximum hold, trend break and signal flip exits. When off, only the initial stop loss and take profit protect the position.</span></label>
       <div class="form-grid">
         <div>
           <label for="break-even-r">Break-even at (R)</label>

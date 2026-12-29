@@ -23,6 +23,7 @@
     const button = form.querySelector("button[type=submit]");
     if (button) button.disabled = true;
     const payload = {
+      use_auto_exit_plan: Boolean(document.querySelector("#use-auto-exit-plan")?.checked),
       break_even_r: numberValue("#break-even-r"),
       partial_target_r: numberValue("#partial-target-r"),
       partial_fraction: numberValue("#partial-fraction"),

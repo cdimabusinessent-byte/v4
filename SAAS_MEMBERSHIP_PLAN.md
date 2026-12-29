@@ -1,6 +1,10 @@
 # Beacon — SaaS Membership and Plan Gating Plan
 
-**Status:** Proposed — design and architecture provisions. Only a stub exists in code today.
+> **OBSOLETE PLAN (reconciled 2026-12-29).** This is now a design record, not the current state. Use [`LIVE_DEPLOYMENT.md`](LIVE_DEPLOYMENT.md) for live deployment and [`ARCHITECTURE.md`](ARCHITECTURE.md) for the current design.
+>
+> **Progressed state:** the core plan is built. Migrations `20261213_000027_saas_plans`, `000028_usage_counters`, `000029_billing_gateways`, and `000030_tenant_invites` exist. `app/services/plans.py` holds the plan catalog; `app/services/entitlements.py` holds `require_feature`, `require_quota`, and `PlanRequired`/`QuotaExceeded`/`SubscriptionInactive` with 402/429/403 handlers in `app/main.py`. Billing has Stripe, Paystack, Coinbase Commerce, and custom signed-gateway adapters (`app/api/billing.py`). Invites, member roles, the workspace picker, usage counters, and plan badges exist. The phrase "Only a stub exists in code today" is historical.
+
+**Status (historical):** Proposed — design and architecture provisions. Only a stub exists in code today.
 **Created:** 2026-12-13
 **Baseline:** `production-readiness` @ `5085fc4`; `TenantEntitlement` already exists with `plan_code`, `max_profiles`, `max_active_workers`, `live_execution_allowed`
 **Related:** [`UI_UX_DESIGN_PLAN.md`](UI_UX_DESIGN_PLAN.md), [`PRODUCTION_READINESS_PLAN.md`](PRODUCTION_READINESS_PLAN.md) P3.2, [`SAAS_SECURITY.md`](SAAS_SECURITY.md), [`CLOUD_DEPLOYMENT_PLAN.md`](CLOUD_DEPLOYMENT_PLAN.md), [`SCALE_GROWTH_PLAN.md`](SCALE_GROWTH_PLAN.md)

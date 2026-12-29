@@ -11,7 +11,8 @@ from sqlalchemy.orm import Session
 from app.models import PositionManagementState, Trade
 
 
-DEFAULT_EXIT_POLICY: dict[str, float] = {
+DEFAULT_EXIT_POLICY: dict[str, Any] = {
+    "use_auto_exit_plan": True,
     "break_even_r": 1.0,
     "partial_target_r": 2.0,
     "partial_fraction": 0.5,
@@ -34,10 +35,13 @@ class PositionManagementService:
     def __init__(self, settings: object | None = None) -> None:
         self.settings = settings
 
-    def exit_policy(self) -> dict[str, float]:
-        """Read the five exit-plan values from settings, or use the defaults."""
+    def exit_policy(self) -> dict[str, Any]:
+        """Read the exit-plan values from settings, or use the defaults."""
         source = self.settings
         policy = {
+            "use_auto_exit_plan": bool(
+                getattr(source, "use_auto_exit_plan", DEFAULT_EXIT_POLICY["use_auto_exit_plan"])
+            ),
             "break_even_r": float(getattr(source, "break_even_r", DEFAULT_EXIT_POLICY["break_even_r"])),
             "partial_target_r": float(getattr(source, "partial_target_r", DEFAULT_EXIT_POLICY["partial_target_r"])),
             "partial_fraction": float(getattr(source, "partial_fraction", DEFAULT_EXIT_POLICY["partial_fraction"])),
@@ -227,6 +231,10 @@ class PositionManagementService:
             target_hit = state.take_profit is not None and current_price >= state.take_profit
         if stop_hit:
             return ManagementAction("EXIT_ALL", state.id, state.version, exit_quantity=state.remaining_quantity, reason="Stop invalidation.")
+        if risk <= 0:
+            return ManagementAction("EXIT_ALL", state.id, state.version, exit_quantity=state.remaining_quantity, reason="Invalid risk geometry.")
+        if not bool(policy.get("use_auto_exit_plan", True)):
+            return ManagementAction("NONE", state.id, state.version, reason="Auto exit plan is off.")
         if timestamp - opened_at >= timedelta(minutes=int(policy["maximum_holding_minutes"])):
             return ManagementAction("EXIT_ALL", state.id, state.version, exit_quantity=state.remaining_quantity, reason="Maximum holding time reached.")
         setup_time_stop = policy.get("time_stop_minutes")
@@ -243,8 +251,6 @@ class PositionManagementService:
                 exit_quantity=state.remaining_quantity,
                 reason=f"{label} time stop reached{detail}.",
             )
-        if risk <= 0:
-            return ManagementAction("EXIT_ALL", state.id, state.version, exit_quantity=state.remaining_quantity, reason="Invalid risk geometry.")
         if is_short:
             r_multiple = (state.entry_price - current_price) / risk
         else:

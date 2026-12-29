@@ -18,7 +18,7 @@ from app.api.dependencies import (
 )
 from app.database import get_db
 from app.services.entitlements import require_feature, require_write_allowed
-from app.schemas import MobileAuthLoginRequest, MobileAuthRegisterRequest, Mt5ProfileActivateRequest, Mt5ProfileCreateRequest, OwnerScopedRequest
+from app.schemas import MobileAuthLoginRequest, MobileAuthRegisterRequest, Mt5ProfileActivateRequest, Mt5ProfileCreateRequest, Mt5ProfileUpdateRequest, OwnerScopedRequest
 from app.services.trading import TradingService
 
 
@@ -89,6 +89,30 @@ def build_administration_router(
             "encryption_ready": mt5_profile_service.encryption_ready,
             "active_profile": active_profile,
             "worker_status": "PENDING" if active_profile else None,
+        }
+
+    @router.patch("/api/mt5/profiles/{profile_id}")
+    async def update_mt5_profile(
+        profile_id: int,
+        payload: Mt5ProfileUpdateRequest,
+        principal: Any = Depends(require_write_role),
+        db: Any = Depends(database_dependency),
+        mt5_profile_service: Any = Depends(profile_dependency),
+    ) -> dict[str, Any]:
+        try:
+            item = mt5_profile_service.update_profile(db, profile_id, principal.scope, payload)
+        except ValueError as exc:
+            message = str(exc)
+            raise HTTPException(
+                status_code=404 if "not found" in message.lower() else 400,
+                detail="MT5 profile not found." if "not found" in message.lower() else message,
+            ) from exc
+        items = mt5_profile_service.list_profiles(db, principal.scope)
+        return {
+            "item": item,
+            "items": items,
+            "encryption_ready": mt5_profile_service.encryption_ready,
+            "active_profile": next((row for row in items if row.get("is_active")), None),
         }
 
     @router.post("/api/mt5/profiles/test")

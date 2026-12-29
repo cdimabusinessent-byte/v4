@@ -1,5 +1,10 @@
 # FVG Sell Setup Condition
 
+**Status: COMPLETED PLAN (reconciled 2026-12-29).** All six steps are built and
+tested in code (see the Status section below). The limits section lists known
+open checks before this goes beyond alerts. This file is a completed record,
+not a pending plan.
+
 ## Goal
 Across all pairs, alert and (if allowed by the user) open a sell trade when:
 - A 4H sell FVG or non-tested sell FVG exists that price never broke.

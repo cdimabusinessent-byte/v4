@@ -1,5 +1,7 @@
 # Beacon v4 — UI/UX Redesign Report
 
+> **HISTORICAL REPORT (reconciled 2026-12-29).** This 2026-12-23 rating and gap list is superseded in part by later code: charts (candlestick + volume), light theme, command palette, tabs, watchlist, mobile app shell, and AI companion/Market Intelligence pages exist now. See `docs/UI_UX_AUDIT.md` for the later audit. Keep this as a historical record; do not treat its "no charts" or "dark only" statements as current.
+
 **Date:** 2026-12-23
 **Branch:** production-readiness
 **Scope:** Analysis of the Beacon v4 web app UI/UX, rating vs. modern trading apps, and a redesign plan.

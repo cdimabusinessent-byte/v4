@@ -229,22 +229,49 @@ async def _page_context(
     if not isinstance(principal, CurrentPrincipal):
         raise HTTPException(status_code=401, detail="Authentication required.")
     context = DashboardService.ui_context(db, request.app.state, principal.tenant_id)
+    profiles = profile_service.list_profiles(db, principal.scope)
+    active_profile = next((item for item in profiles if item.get("is_active")), None)
+    # The snapshot must use the tenant's own active MT5 profile, never the
+    # process .env account. The local desktop tenant (no profiles) keeps the
+    # old .env behaviour; a hosted tenant with no active profile gets a note.
+    runtime_settings = settings.model_copy()
+    profile_error = None
+    if active_profile is not None:
+        try:
+            profile_service.apply_active_profile(
+                db, runtime_settings=runtime_settings, scope=principal.scope
+            )
+        except Exception as exc:
+            profile_error = f"Could not load the active MT5 profile: {str(exc).strip() or exc.__class__.__name__}"
     snapshot = None
     snapshot_error = None
     symbol_indications: list[dict[str, Any]] = []
     if active_page in _SNAPSHOT_PAGES:
-        try:
-            timeout = getattr(settings, "page_snapshot_timeout_seconds", 3.0)
-            snapshot = _snapshot_dict(
-                await asyncio.wait_for(trading_service.build_snapshot(db), timeout=timeout)
+        snapshot_builder = getattr(trading_service, "build_snapshot_with_runtime_settings", None)
+        if active_profile is not None and profile_error is not None:
+            snapshot_error = profile_error
+        elif active_profile is None and str(principal.tenant_id) != "local":
+            snapshot_error = (
+                "No active MT5 profile. Activate an MT5 profile in Administration "
+                "to load the live snapshot."
             )
-        except TimeoutError:
-            # The page still renders at once with a clear note. Do not store
-            # this page speed cap as a system error for every other page.
-            snapshot_error = "Could not load live market data in time."
-        except Exception as exc:
-            snapshot_error = f"Could not load live market data: {str(exc).strip() or exc.__class__.__name__}"
-            request.app.state.bot_state["last_error"] = snapshot_error
+        elif active_profile is not None and snapshot_builder is None:
+            snapshot_error = "Could not load the live snapshot for the active MT5 profile."
+        else:
+            try:
+                timeout = getattr(settings, "page_snapshot_timeout_seconds", 3.0)
+                if active_profile is not None:
+                    snapshot_coro = snapshot_builder(db, runtime_settings)
+                else:
+                    snapshot_coro = trading_service.build_snapshot(db)
+                snapshot = _snapshot_dict(await asyncio.wait_for(snapshot_coro, timeout=timeout))
+            except TimeoutError:
+                # The page still renders at once with a clear note. Do not store
+                # this page speed cap as a system error for every other page.
+                snapshot_error = "Could not load live market data in time."
+            except Exception as exc:
+                snapshot_error = f"Could not load live market data: {str(exc).strip() or exc.__class__.__name__}"
+                request.app.state.bot_state["last_error"] = snapshot_error
 
     selected_symbols = None
     try:
@@ -272,10 +299,16 @@ async def _page_context(
     except Exception:
         pass
     request.app.state.bot_state["selected_execution_symbols"] = selected_symbols
-    if snapshot_error is None and settings.effective_market_data_provider == "mt5" and hasattr(trading_service, "build_snapshot_for_symbol"):
-        for symbol in settings.effective_mt5_symbols:
+    if snapshot_error is None and runtime_settings.effective_market_data_provider == "mt5" and hasattr(trading_service, "build_snapshot_for_symbol"):
+        for symbol in runtime_settings.effective_mt5_symbols:
             try:
-                symbol_indications.append(_snapshot_dict(await trading_service.build_snapshot_for_symbol(db, symbol)))
+                if active_profile is not None and hasattr(trading_service, "build_snapshot_with_runtime_settings"):
+                    item_snapshot = await trading_service.build_snapshot_with_runtime_settings(
+                        db, runtime_settings, market_data_symbol=symbol
+                    )
+                else:
+                    item_snapshot = await trading_service.build_snapshot_for_symbol(db, symbol)
+                symbol_indications.append(_snapshot_dict(item_snapshot))
             except Exception as exc:
                 symbol_indications.append({"symbol": symbol, "suggested_action": "UNAVAILABLE", "error": str(exc)})
     # "Current opportunity" should reflect the best actionable opportunity
@@ -352,8 +385,6 @@ async def _page_context(
         except Exception:
             candle_cache = None
 
-    profiles = profile_service.list_profiles(db, principal.scope)
-    active_profile = next((item for item in profiles if item.get("is_active")), None)
     if active_profile:
         runtime_symbols = active_profile.get("symbols") or settings.effective_mt5_symbols
         runtime_symbol = active_profile.get("primary_symbol") or (runtime_symbols[0] if runtime_symbols else settings.mt5_symbol)

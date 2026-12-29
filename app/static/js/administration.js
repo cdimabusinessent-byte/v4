@@ -1,17 +1,75 @@
 (() => {
   "use strict";
   const result = document.querySelector("#profile-result");
-  const payload = () => ({
-    label: document.querySelector("#profile-label").value.trim(),
-    login: Number(document.querySelector("#profile-login").value),
-    password: document.querySelector("#profile-password").value,
-    server: document.querySelector("#profile-server").value.trim(),
-    terminal_path: document.querySelector("#profile-terminal")?.value.trim() || null,
-    primary_symbol: document.querySelector("#profile-primary-symbol").value.trim(),
-    symbols: document.querySelector("#profile-symbols").value.split(",").map((item) => item.trim()).filter(Boolean),
-    volume_lots: Number(document.querySelector("#profile-volume").value),
-    set_active: false,
-  });
+  const profileField = (selector) => document.querySelector(selector);
+  const formValues = () => {
+    const values = {
+      label: profileField("#profile-label").value.trim(),
+      login: Number(profileField("#profile-login").value),
+      server: profileField("#profile-server").value.trim(),
+      terminal_path: profileField("#profile-terminal")?.value.trim() || null,
+      primary_symbol: profileField("#profile-primary-symbol").value.trim(),
+      symbols: profileField("#profile-symbols").value.split(",").map((item) => item.trim()).filter(Boolean),
+      volume_lots: Number(profileField("#profile-volume").value),
+    };
+    const password = profileField("#profile-password").value;
+    if (password) values.password = password;
+    return values;
+  };
+  const payload = () => ({ ...formValues(), set_active: false });
+  let editingProfileId = null;
+  const formWrap = document.querySelector("#profile-form-wrap");
+  const lockedNote = document.querySelector("#profile-intake-locked");
+  const saveButton = document.querySelector("#profile-save");
+  const testButton = document.querySelector("#profile-test");
+  const cancelEditButton = document.querySelector("#profile-cancel-edit");
+  const setInput = (selector, value) => {
+    const input = profileField(selector);
+    if (input) input.value = value == null ? "" : String(value);
+  };
+  const leaveEditMode = () => {
+    editingProfileId = null;
+    const locked = formWrap?.dataset.profilesLocked === "true";
+    if (formWrap) formWrap.hidden = locked;
+    if (lockedNote) lockedNote.hidden = false;
+    const password = profileField("#profile-password");
+    if (password) {
+      password.required = true;
+      password.placeholder = "";
+      password.value = "";
+    }
+    if (saveButton) saveButton.textContent = "Save profile";
+    if (testButton) {
+      testButton.disabled = false;
+      testButton.title = "";
+    }
+    if (cancelEditButton) cancelEditButton.hidden = true;
+  };
+  const enterEditMode = (profile) => {
+    editingProfileId = profile.id;
+    if (formWrap) formWrap.hidden = false;
+    if (lockedNote) lockedNote.hidden = true;
+    setInput("#profile-label", profile.label);
+    setInput("#profile-login", profile.login);
+    setInput("#profile-password", "");
+    setInput("#profile-server", profile.server);
+    setInput("#profile-terminal", profile.terminal_path || "");
+    setInput("#profile-primary-symbol", profile.primary_symbol || "");
+    setInput("#profile-symbols", (profile.symbols || []).join(","));
+    setInput("#profile-volume", profile.volume_lots);
+    const password = profileField("#profile-password");
+    if (password) {
+      password.required = false;
+      password.placeholder = "Leave blank to keep the saved password";
+    }
+    if (saveButton) saveButton.textContent = "Save changes";
+    if (testButton) {
+      testButton.disabled = true;
+      testButton.title = "Save changes, then use Test on the saved profile.";
+    }
+    if (cancelEditButton) cancelEditButton.hidden = false;
+    formWrap?.scrollIntoView({ block: "center" });
+  };
   const formatAccount = (response) => {
     if (!response || response.ok === false) {
       return `Connection failed: ${response?.error || "unknown error"}`;
@@ -61,9 +119,34 @@
     return formatAccount(response);
   }));
   document.querySelector("#profile-save")?.addEventListener("click", async () => {
+    if (editingProfileId != null) {
+      const response = await call(`/api/mt5/profiles/${editingProfileId}`, { method: "PATCH", body: formValues() }, (data) => `Profile ${data.item.label} updated. Test it again to refresh the connection status.`);
+      if (response) reloadAfterMessage();
+      return;
+    }
     const response = await call("/api/mt5/profiles", { method: "POST", body: payload() }, (data) => `Profile ${data.item.label} saved without activation.`);
     if (response) reloadAfterMessage();
   });
+  document.querySelector("#profile-cancel-edit")?.addEventListener("click", leaveEditMode);
+  document.querySelectorAll("[data-profile-edit]").forEach((button) => button.addEventListener("click", async () => {
+    try {
+      const data = await window.BeaconApi.request("/api/mt5/profiles");
+      const profile = (data.items || []).find((item) => String(item.id) === String(button.dataset.profileEdit));
+      if (!profile) {
+        if (result) {
+          result.textContent = "Profile not found.";
+          result.classList.add("is-visible", "is-error");
+        }
+        return;
+      }
+      enterEditMode(profile);
+    } catch (error) {
+      if (result) {
+        result.textContent = error.message;
+        result.classList.add("is-visible", "is-error");
+      }
+    }
+  }));
   document.querySelectorAll("[data-profile-test]").forEach((button) => button.addEventListener("click", () => call(`/api/mt5/profiles/${button.dataset.profileTest}/test`, { method: "POST", body: {} }, (response) => formatAccount(response))));
   document.querySelectorAll("[data-profile-activate]").forEach((button) => button.addEventListener("click", async () => {
     const approved = await window.BeaconConfirm({ heading: "Activate runtime profile", detail: "This changes the runtime data/execution profile. It does not arm live trading.", phrase: "ACTIVATE" });

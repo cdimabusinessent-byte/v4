@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.config import Settings
 from app.domain.strategy.engine import SingleStrategyEngine, StrategyEngine, strategy_catalog_names
 from app.models import Mt5Profile, TenantEntitlement
-from app.schemas import Mt5ProfileCreateRequest
+from app.schemas import Mt5ProfileCreateRequest, Mt5ProfileUpdateRequest
 from app.services.mt5 import Mt5TradingClient
 from app.services.strategy_runtime import live_runtime_update
 from app.services.strategy_configs import StrategyConfigService
@@ -175,6 +175,76 @@ class Mt5ProfileService:
         db.commit()
         db.refresh(profile)
         record_tenant_audit(db, scope, action="MT5_PROFILE_CREATED", resource_type="MT5_PROFILE", resource_id=profile.id)
+        return self._serialize_profile(profile)
+
+    def update_profile(
+        self,
+        db: Session,
+        profile_id: int,
+        scope: TenantScope,
+        payload: Mt5ProfileUpdateRequest,
+    ) -> dict[str, Any]:
+        """Update one saved profile. Omitted fields keep their saved value.
+
+        A new password is encrypted the same way as on create. A blank
+        password keeps the saved one. Changing login, password, server or the
+        terminal path clears the last validation result and the proven account
+        facts, so the account must be tested again before it is trusted.
+        """
+        profile = self.get_profile(db, profile_id, scope)
+        fields = set(getattr(payload, "model_fields_set", set()) or set())
+        credential_changed = False
+        if "label" in fields and payload.label is not None:
+            label = payload.label.strip()
+            if not label:
+                raise ValueError("Profile label is required.")
+            profile.label = label
+        if "login" in fields and payload.login is not None:
+            profile.login = int(payload.login)
+            credential_changed = True
+        if "password" in fields and payload.password:
+            fernet = self._get_fernet()
+            profile.password_encrypted = fernet.encrypt(payload.password.encode("utf-8")).decode("utf-8")
+            credential_changed = True
+        if "server" in fields and payload.server is not None:
+            server = payload.server.strip()
+            if not server:
+                raise ValueError("Broker server is required.")
+            profile.server = server
+            credential_changed = True
+        if "terminal_path" in fields:
+            profile.terminal_path = (payload.terminal_path or "").strip() or None
+            credential_changed = True
+        if "primary_symbol" in fields or "symbols" in fields:
+            current_symbols = (profile.symbols_csv or "").split(",") if profile.symbols_csv else []
+            current_primary = next((item.strip() for item in current_symbols if item.strip()), None)
+            incoming_primary = (
+                payload.primary_symbol if "primary_symbol" in fields else current_primary
+            )
+            incoming_symbols = (
+                list(payload.symbols or []) if "symbols" in fields else current_symbols
+            )
+            _, normalized_symbols = self._resolve_primary_symbol(incoming_primary, incoming_symbols)
+            profile.symbols_csv = ",".join(normalized_symbols)
+        if "volume_lots" in fields and payload.volume_lots is not None:
+            if float(payload.volume_lots) <= 0:
+                raise ValueError("volume_lots must be greater than zero.")
+            profile.volume_lots = float(payload.volume_lots)
+        if credential_changed:
+            profile.last_connection_ok = None
+            profile.last_connection_error = None
+            profile.last_validated_at = None
+            profile.verified_trade_mode = None
+            profile.verified_login = None
+            profile.verified_server = None
+            profile.algo_trading_enabled = None
+        profile.updated_at = datetime.now(UTC)
+        db.add(profile)
+        db.commit()
+        db.refresh(profile)
+        record_tenant_audit(
+            db, scope, action="MT5_PROFILE_UPDATED", resource_type="MT5_PROFILE", resource_id=profile.id
+        )
         return self._serialize_profile(profile)
 
     def activate_profile(self, db: Session, profile_id: int, scope: TenantScope) -> dict[str, Any]:
@@ -685,6 +755,8 @@ class Mt5ProfileService:
             "login": profile.login,
             "server": profile.server,
             "terminal_configured": bool(profile.terminal_path),
+            "terminal_path": profile.terminal_path,
+            "algo_trading_enabled": profile.algo_trading_enabled,
             "primary_symbol": primary_symbol,
             "symbols": normalized_symbols,
             "volume_lots": float(profile.volume_lots),
