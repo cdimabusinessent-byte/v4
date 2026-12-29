@@ -15,7 +15,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.dashboard import _page_context, _snapshot_dict, templates
 from app.config import PUBLIC_FALLBACK_SYMBOL, STRATEGY_TIMEFRAMES
@@ -223,6 +223,67 @@ def build_signal_dashboard_router(
             settings, trading_service, db, chosen, chosen_timeframe
         )
         return {"symbol": chosen, "timeframe": chosen_timeframe, "snapshot": snapshot, "error": error}
+
+    @router.get("/api/signals/opportunities")
+    @router.get("/api/signal-dashboard/opportunities")
+    async def signal_opportunities(
+        request: Request,
+        timeframe: str | None = Query(default=None, max_length=10),
+        _: CurrentPrincipal = Depends(operator_dependency),
+        db: Session = Depends(database_dependency),
+        trading_service: TradingService = Depends(trading_dependency),
+    ) -> dict[str, Any]:
+        """Cross-pair signal list for the mobile Signals screen.
+
+        Returns one entry per available pair, each with the same snapshot the
+        single-pair endpoint returns. The backend stays the source of truth;
+        the browser only renders the list.
+        """
+        settings = request.app.state.settings
+        symbols = _signal_symbols(settings, db)
+        chosen_timeframe = _default_timeframe(settings)
+        if timeframe is not None and timeframe.strip():
+            cleaned = _clean_timeframe(timeframe)
+            if cleaned is None:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Unsupported timeframe. Use one of: {', '.join(SIGNAL_TIMEFRAMES)}.",
+                )
+            chosen_timeframe = cleaned
+
+        # Each snapshot runs in its own session. A SQLAlchemy Session is not
+        # safe to share across concurrent tasks.
+        session_factory = sessionmaker(
+            bind=db.get_bind(), expire_on_commit=False
+        )
+
+        async def _one(symbol: str) -> dict[str, Any]:
+            with session_factory() as session:
+                snapshot, error = await _symbol_snapshot(
+                    settings, trading_service, session, symbol, chosen_timeframe
+                )
+            return {
+                "symbol": symbol,
+                "timeframe": chosen_timeframe,
+                "snapshot": snapshot,
+                "error": error,
+            }
+
+        results = await asyncio.gather(*(_one(s) for s in symbols), return_exceptions=True)
+        items: list[dict[str, Any]] = []
+        for symbol, result in zip(symbols, results):
+            if isinstance(result, Exception):
+                items.append(
+                    {
+                        "symbol": symbol,
+                        "timeframe": chosen_timeframe,
+                        "snapshot": None,
+                        "error": str(result).strip() or result.__class__.__name__,
+                    }
+                )
+            else:
+                items.append(result)
+        return {"timeframe": chosen_timeframe, "items": items}
 
     @router.post("/api/signal-dashboard/remind")
     async def remind_me(

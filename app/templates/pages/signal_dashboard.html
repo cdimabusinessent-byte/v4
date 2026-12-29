@@ -72,6 +72,12 @@
             <button class="btn btn--primary" type="submit">Show signal</button>
           </form>
           <p class="muted">Signals come from the same strategy engine as the trading cycle. They are not a profit promise.</p>
+          <div class="chart-timeframe-chips" data-timeframe-chips aria-label="Timeframe">
+            {% for item in signal_timeframes %}<button type="button" class="btn btn--sm {% if item == selected_timeframe %}is-active{% endif %}" data-timeframe-chip="{{ item }}">{{ item|upper }}</button>{% endfor %}
+          </div>
+          <div class="button-row chart-overlay-toggles" aria-label="Chart overlays">
+            <button type="button" class="btn btn--sm btn--ghost" data-overlay-toggle="fvg">FVG overlay</button>
+          </div>
           <div class="ticker-strip" id="chart-ticker" hidden></div>
           <div id="price-chart" class="price-chart" data-symbol="{{ selected_symbol }}" data-interval="{{ selected_timeframe }}" data-provider-aware="{{ 'true' if signal_chart_provider_aware else 'false' }}"></div>
           <div class="chart-state chart-state--loading" id="price-chart-status" role="status" aria-live="polite"><span class="chart-state__spinner" aria-hidden="true"></span><span class="chart-state__text">Loading chart…</span></div>
@@ -121,6 +127,21 @@
       </section>
       {% endif %}
     </aside>
+  </section>
+
+  <section class="panel" data-cross-pair-signals data-mobile-title="Cross-pair signals" aria-label="Cross-pair signals">
+    <header class="panel-header">
+      <div>
+        <h2 class="panel-title">Cross-pair signals</h2>
+        <div class="panel-subtitle">Server snapshots for every available pair.</div>
+      </div>
+      <button class="btn btn--sm btn--ghost" type="button" data-cross-pair-refresh>Refresh</button>
+    </header>
+    <div class="panel-body stack">
+      <p class="muted" data-cross-pair-status role="status" aria-live="polite">Loading…</p>
+      <div class="signal-card-list" data-cross-pair-list></div>
+      <p class="result-panel" data-cross-pair-result role="status" aria-live="polite"></p>
+    </div>
   </section>
 
   {% if snapshot %}

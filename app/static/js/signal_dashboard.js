@@ -116,4 +116,150 @@
       }
     });
   }
+
+  // Cross-pair Signals: render server-owned snapshots for every pair.
+  const crossPairRoot = document.querySelector("[data-cross-pair-signals]");
+  const crossPairList = crossPairRoot?.querySelector("[data-cross-pair-list]");
+  const crossPairStatus = crossPairRoot?.querySelector("[data-cross-pair-status]");
+  const crossPairResult = crossPairRoot?.querySelector("[data-cross-pair-result]");
+  const crossPairRefresh = crossPairRoot?.querySelector("[data-cross-pair-refresh]");
+
+  const crossPairSay = (text, isError) => {
+    if (!crossPairResult) return;
+    crossPairResult.textContent = text;
+    crossPairResult.classList.add("is-visible");
+    crossPairResult.classList.toggle("is-error", Boolean(isError));
+  };
+
+  const fmt = (value) => (value === null || value === undefined ? "â€”" : value);
+  const fmtPrice = (value) => {
+    if (value === null || value === undefined) return "—";
+    const number = Number(value);
+    if (!Number.isFinite(number)) return "—";
+    if (Math.abs(number) > 0 && Math.abs(number) < 100) {
+      return number.toLocaleString(undefined, { minimumFractionDigits: 5, maximumFractionDigits: 5 });
+    }
+    return number.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  };
+
+  const renderCrossPairCard = (item) => {
+    const card = document.createElement("article");
+    card.className = "signal-card signal-card--stack";
+
+    const head = document.createElement("div");
+    const symbol = document.createElement("strong");
+    symbol.textContent = item.symbol;
+    const timeframe = document.createElement("div");
+    timeframe.className = "muted";
+    timeframe.textContent = String(item.timeframe || "").toUpperCase();
+    head.appendChild(symbol);
+    head.appendChild(timeframe);
+
+    const grid = document.createElement("div");
+    grid.className = "opportunity-grid";
+    const snap = item.snapshot || {};
+    const cells = [
+      ["Action", snap.suggested_action || "â€”"],
+      ["Confidence", snap.confidence != null ? Math.round(Number(snap.confidence) * 100) + "%" : "â€”"],
+      ["Price", fmtPrice(snap.latest_price)],
+      ["Stop", fmtPrice(snap.stop_loss)],
+      ["Target", fmtPrice(snap.take_profit)],
+      ["Regime", snap.regime || "â€”"],
+    ];
+    cells.forEach(([label, value]) => {
+      const cell = document.createElement("div");
+      cell.className = "opportunity-cell";
+      const span = document.createElement("span");
+      span.textContent = label;
+      const strong = document.createElement("b");
+      strong.textContent = String(value);
+      cell.appendChild(span);
+      cell.appendChild(strong);
+      grid.appendChild(cell);
+    });
+
+    const actions = document.createElement("div");
+    actions.className = "button-row";
+    const view = document.createElement("a");
+    view.className = "btn btn--sm";
+    view.href = "/ui/signal-dashboard?symbol=" + encodeURIComponent(item.symbol) +
+      "&timeframe=" + encodeURIComponent(item.timeframe || "1h");
+    view.textContent = "View";
+    actions.appendChild(view);
+
+    const remindBtn = document.createElement("button");
+    remindBtn.type = "button";
+    remindBtn.className = "btn btn--sm btn--ghost";
+    remindBtn.textContent = "Remind me";
+    remindBtn.addEventListener("click", async () => {
+      remindBtn.disabled = true;
+      try {
+        const answer = await window.BeaconApi.request("/api/signal-dashboard/remind", {
+          method: "POST",
+          body: JSON.stringify({ symbol: item.symbol, timeframe: item.timeframe || "1h" }),
+        });
+        crossPairSay(answer.message || "Reminder queued.");
+      } catch (error) {
+        crossPairSay(error.message || "The reminder could not be sent.", true);
+      } finally {
+        remindBtn.disabled = false;
+      }
+    });
+    actions.appendChild(remindBtn);
+
+    card.appendChild(head);
+    card.appendChild(grid);
+    if (item.error) {
+      const err = document.createElement("p");
+      err.className = "muted";
+      err.textContent = item.error;
+      card.appendChild(err);
+    }
+    card.appendChild(actions);
+    crossPairList.appendChild(card);
+  };
+
+  const loadCrossPair = async () => {
+    if (!crossPairList) return;
+    const timeframe = (timeframeSelect && timeframeSelect.value) || "1h";
+    crossPairStatus.textContent = "Loadingâ€¦";
+    crossPairList.innerHTML = "";
+    try {
+      const data = await window.BeaconApi.request(
+        "/api/signals/opportunities?timeframe=" + encodeURIComponent(timeframe)
+      );
+      crossPairStatus.textContent = data.items && data.items.length ? "" : "No pairs available.";
+      (data.items || []).forEach(renderCrossPairCard);
+    } catch (error) {
+      crossPairStatus.textContent = error.message || "Could not load signals.";
+    }
+  };
+
+  // Timeframe chips drive the existing pair form.
+  document.querySelectorAll("[data-timeframe-chip]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const value = button.getAttribute("data-timeframe-chip");
+      const select = document.querySelector("#signal-timeframe");
+      if (select && value) {
+        select.value = value;
+        const form = document.querySelector("#signal-pair-form");
+        if (form) form.submit();
+      }
+    });
+  });
+
+  // Overlay toggles only show or hide server-rendered overlays.
+  document.querySelectorAll("[data-overlay-toggle]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const name = button.getAttribute("data-overlay-toggle");
+      const chart = document.querySelector("#price-chart");
+      if (!chart || !name) return;
+      const enabled = chart.classList.toggle("overlay-" + name);
+      button.classList.toggle("is-active", enabled);
+      button.setAttribute("aria-pressed", enabled ? "true" : "false");
+    });
+  });
+
+  if (crossPairRefresh) crossPairRefresh.addEventListener("click", loadCrossPair);
+  if (crossPairRoot) loadCrossPair();
 })();
