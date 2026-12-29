@@ -1,3 +1,41 @@
+"""Server-side chart overlays computed from market candles."""
+
+
+def detect_fvg_zones(candles: list[dict]) -> list[dict]:
+    """Return unmitigated fair value gap zones for the given candles."""
+    zones: list[dict] = []
+    for i in range(2, len(candles)):
+        first = candles[i - 2]
+        last = candles[i]
+        first_high = float(first["high"])
+        first_low = float(first["low"])
+        last_low = float(last["low"])
+        last_high = float(last["high"])
+        if first_high < last_low:
+            top = last_low
+            bottom = first_high
+            mitigated = False
+            for j in range(i + 1, len(candles)):
+                candle = candles[j]
+                if float(candle["low"]) <= top and float(candle["high"]) >= bottom:
+                    mitigated = True
+                    break
+            if not mitigated:
+                zones.append({"bull": True, "top": top, "bottom": bottom, "at": i - 2})
+        if first_low > last_high:
+            top = first_low
+            bottom = last_high
+            mitigated = False
+            for j in range(i + 1, len(candles)):
+                candle = candles[j]
+                if float(candle["high"]) >= bottom and float(candle["low"]) <= top:
+                    mitigated = True
+                    break
+            if not mitigated:
+                zones.append({"bull": False, "top": top, "bottom": bottom, "at": i - 2})
+    return zones[-20:]
+
+
 def calculate_rsi(closes: list[float], period: int = 14) -> float:
     if len(closes) <= period:
         raise ValueError(f"Need more than {period} prices to compute RSI.")

@@ -38,32 +38,7 @@
     try { localStorage.setItem(FVG_KEY, value ? "1" : "0"); } catch (e) {}
   }
 
-  function detectFVGs(candles) {
-    const out = [];
-    for (let i = 2; i < candles.length; i++) {
-      const first = candles[i - 2];
-      const last = candles[i];
-      if (first.high < last.low) {
-        const top = last.low, bottom = first.high;
-        let mitigated = false;
-        for (let j = i + 1; j < candles.length; j++) {
-          if (candles[j].low <= top && candles[j].high >= bottom) { mitigated = true; break; }
-        }
-        if (!mitigated) out.push({ bull: true, top, bottom, at: i - 2 });
-      }
-      if (first.low > last.high) {
-        const top = first.low, bottom = last.high;
-        let mitigated = false;
-        for (let j = i + 1; j < candles.length; j++) {
-          if (candles[j].high >= bottom && candles[j].low <= top) { mitigated = true; break; }
-        }
-        if (!mitigated) out.push({ bull: false, top, bottom, at: i - 2 });
-      }
-    }
-    return out;
-  }
-
-  function drawFVGOverlay(container, chart, series, candles) {
+  function drawFVGOverlay(container, chart, series, candles, overlays) {
     let canvas = container.querySelector("canvas.fvg-overlay");
     if (!canvas) {
       canvas = document.createElement("canvas");
@@ -80,11 +55,12 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, rect.width, rect.height);
     if (!fvgEnabled()) return;
+    const zones = (overlays && Array.isArray(overlays.fvg)) ? overlays.fvg : [];
     const visible = chart.timeScale().getVisibleRange();
     const rightTime = visible && visible.to ? visible.to : candles[candles.length - 1].time;
     let x2 = chart.timeScale().timeToCoordinate(rightTime);
     if (x2 == null) x2 = container.getBoundingClientRect().width;
-    for (const fvg of detectFVGs(candles).slice(-20)) {
+    for (const fvg of zones.slice(-20)) {
       const x1 = chart.timeScale().timeToCoordinate(candles[fvg.at].time);
       const yTop = series.priceToCoordinate(fvg.top);
       const yBottom = series.priceToCoordinate(fvg.bottom);
@@ -115,7 +91,7 @@
     container.appendChild(toggle);
   }
 
-  function renderChart(container, status, candles) {
+  function renderChart(container, status, candles, overlays) {
     if (!window.LightweightCharts) {
       setChartState(status, "error", "Chart library failed to load.");
       return null;
@@ -162,7 +138,7 @@
     updateTicker(container, candles);
     setChartState(status, "ready", candles.length + " candles loaded.");
     ensureFvgToggle(container);
-    const redraw = () => drawFVGOverlay(container, chart, series, candles);
+    const redraw = () => drawFVGOverlay(container, chart, series, candles, overlays);
     container._fvgRedraw = redraw;
     try { chart.timeScale().subscribeVisibleTimeRangeChange(redraw); } catch (e) {}
     window.setTimeout(redraw, 50);
@@ -206,11 +182,12 @@
     const limit = opts.limit || 200;
     const providerAware = !!opts.providerAware;
     let lastCandles = null;
+    let lastOverlays = null;
     let currentChart = null;
 
-    const render = (candles) => {
+    const render = (candles, overlays) => {
       if (currentChart) { try { currentChart.remove(); } catch (e) {} currentChart = null; }
-      currentChart = renderChart(container, status, candles);
+      currentChart = renderChart(container, status, candles, overlays);
     };
 
     const run = (showLoading) => {
@@ -222,7 +199,7 @@
       if (providerAware) params.set("provider_aware", "1");
       fetch("/api/market/candles?" + params.toString())
         .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-        .then((data) => { lastCandles = data.candles || []; render(lastCandles); })
+        .then((data) => { lastCandles = data.candles || []; lastOverlays = data.overlays || null; render(lastCandles, lastOverlays); })
         .catch((e) => {
           if (lastCandles && lastCandles.length) return;
           setChartState(status, "error", "Could not load chart: " + e.message, () => run(true));
@@ -419,6 +396,17 @@
     if (symbolInput) symbolInput.addEventListener("change", onChange);
     if (tfSelect) tfSelect.addEventListener("change", onChange);
   }
+  window.BeaconChart = {
+    fvgEnabled: fvgEnabled,
+    setFvgEnabled: setFvgEnabled,
+    toggleFvg: function () {
+      const next = !fvgEnabled();
+      setFvgEnabled(next);
+      const container = document.getElementById("price-chart");
+      if (container && container._fvgRedraw) container._fvgRedraw();
+      return next;
+    },
+  };
   function start() { autoInit(); wireSelectors(); }
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", start);
