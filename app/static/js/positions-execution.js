@@ -60,9 +60,24 @@
     );
   }
 
+  function labelTablesForMobile() {
+    document.querySelectorAll(".data-table").forEach((table) => {
+      table.setAttribute("data-stacked", "");
+      const headers = [...table.querySelectorAll("thead th")].map((th) => th.textContent.trim());
+      table.querySelectorAll("tbody tr").forEach((row) => {
+        [...row.querySelectorAll("td")].forEach((cell, index) => {
+          if (headers[index] && !cell.hasAttribute("data-label")) {
+            cell.setAttribute("data-label", headers[index]);
+          }
+        });
+      });
+    });
+  }
+
   function init() {
     initAutoTradeToggles();
     initBlotterTabs();
+    labelTablesForMobile();
   }
 
   if (document.readyState === "loading") {
