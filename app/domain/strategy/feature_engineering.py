@@ -384,6 +384,13 @@ ASSET_CLASS_FEATURE_NAMES: tuple[str, ...] = tuple(f"ac_{c}" for c in ASSET_CLAS
 
 EXTENDED_FEATURE_NAMES: tuple[str, ...] = FEATURE_NAMES + ASSET_CLASS_FEATURE_NAMES
 
+# Feature set before the zero-lag features were added (44 base / 50 extended).
+# Old model files without saved feature names use this older input order.
+LEGACY_FEATURE_NAMES: tuple[str, ...] = tuple(
+    name for name in FEATURE_NAMES if name not in ("zlema_trend", "zlema_dist_atr")
+)
+LEGACY_EXTENDED_FEATURE_NAMES: tuple[str, ...] = LEGACY_FEATURE_NAMES + ASSET_CLASS_FEATURE_NAMES
+
 # Backward-friendly aliases.
 ALL_FEATURE_NAMES = EXTENDED_FEATURE_NAMES
 FEATURE_NAMES_EXTENDED = EXTENDED_FEATURE_NAMES

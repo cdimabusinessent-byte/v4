@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import pickle
 import random
 
 import pytest
@@ -29,6 +30,19 @@ def make_candles(n: int, seed: int = 1, drift: float = 0.0002, vol: float = 0.00
     return SignalCandles(opens=opens, highs=highs, lows=lows, closes=closes, volumes=volumes, times=times)
 
 
+class _LegacyModel44:
+    """Old model file: 44 inputs and no saved feature names."""
+
+    n_features_in_ = 44
+    classes_ = ["long", "short"]
+
+    def predict_proba(self, rows):
+        row = rows[0]
+        if len(row) != 44:
+            raise ValueError(f"expected 44 inputs, got {len(row)}")
+        return [[0.8, 0.2]]
+
+
 def test_extract_features_needs_enough_history() -> None:
     candles = make_candles(MIN_BARS - 1)
     assert extract_features(candles) is None
@@ -40,6 +54,25 @@ def test_extract_features_returns_finite_vector_of_expected_length() -> None:
     assert features is not None
     assert len(features) == len(FEATURE_NAMES)
     assert all(math.isfinite(value) for value in features)
+
+
+def test_old_model_without_feature_names_still_loads_and_predicts(tmp_path) -> None:
+    from app.domain.strategy.feature_engineering import LEGACY_FEATURE_NAMES
+    from app.domain.strategy.signal_engine import load_signal_scorer
+
+    assert len(LEGACY_FEATURE_NAMES) == 44
+    assert "zlema_trend" not in LEGACY_FEATURE_NAMES
+    assert "zlema_dist_atr" not in LEGACY_FEATURE_NAMES
+
+    model_path = tmp_path / "old_model.pkl"
+    model_path.write_bytes(pickle.dumps(_LegacyModel44()))
+    scorer = load_signal_scorer(model_path)
+    assert scorer is not None
+
+    engine = SignalEngine(scorer=scorer, min_confidence=0.45)
+    result = engine.evaluate(make_candles(MIN_BARS + 20))
+    assert result.direction == "long"
+    assert result.confidence == pytest.approx(0.8)
 
 
 def test_engine_abstains_without_a_scorer() -> None:
