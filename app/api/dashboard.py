@@ -508,6 +508,7 @@ def build_dashboard_router(
                         "Why did Beacon not take that signal?",
                         "What is happening with EURUSD?",
                         "Teach me how position sizing works.",
+                        "Teach me forex step by step",
                     ],
                     "companion_modes": ["advice", "market", "education", "chat"],
                     "companion_personalities": ["mentor", "professional", "friendly", "strategist"],

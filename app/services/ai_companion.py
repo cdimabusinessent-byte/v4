@@ -141,6 +141,10 @@ Rules:
 - Label each fact with its source label: Beacon account data, Beacon signal,
   market observation, or education. Label every example as hypothetical
   example. Never present a hypothetical example as a fact.
+- You can teach general forex. You can show the reviewed course outline,
+  explain the current lesson and ask: "Would you like me to teach you forex step by step?"
+  Use only the course catalog text. Never invent a module,
+  lesson, fact, broker rule or outcome.
 - Be brief. Use plain words. You are not a financial adviser.
 """
 
@@ -157,6 +161,8 @@ TOOL_LABELS: dict[str, str] = {
     "get_market_snapshot": "market observation",
     "get_education_topic": "education",
     "get_quiz": "education",
+    "get_course_outline": "education",
+    "get_course_lesson": "education",
 }
 
 # A canned or model answer that claims a tested edge or a guaranteed win is
@@ -177,6 +183,9 @@ FORBIDDEN_ANSWER_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\bstrategy\b[^.\n]{0,120}\b(profitable|guaranteed profit|sure profit|will win|wins|makes? (you )?money|earns? money)\b"),
     re.compile(r"\b(revenge[- ]trad\w*|increase (your )?risk to recover|risk more to recover)\b"),
     re.compile(r"\b(remove|disable|widen|move) (your |the )?(stop|stop loss)\b"),
+    re.compile(r"\b(this|that|the)\s+(pair|currency|market)\s+(will|is going to)\s+(go\s+up|go\s+down|rise|fall|rally|drop)\b"),
+    re.compile(r"\b(this|that)\s+(trade|setup|idea)\s+(will|is going to)\s+(win|make money|profit|be profitable)\b"),
+    re.compile(r"\byou\s+(will|are going to)\s+(win|make money|profit)\b"),
 )
 
 
@@ -282,6 +291,15 @@ COMPANION_TOOLS: tuple[ToolSpec, ...] = (
             "topic": {"type": "string"},
             "level": {"type": "string", "enum": list(KNOWLEDGE_LEVELS)},
         },
+    ),
+    _tool(
+        "get_course_outline",
+        "Reviewed forex course outline with 6 modules and their lessons.",
+    ),
+    _tool(
+        "get_course_lesson",
+        "One reviewed course lesson at the user's level, with its module quiz questions. Answers stay on the server.",
+        {"lesson_id": {"type": "string"}},
     ),
 )
 
@@ -439,6 +457,8 @@ class AiCompanionService:
             "get_position_fundamental_exposure": self._tool_position_fundamental_exposure,
             "get_education_topic": self._tool_education_topic,
             "get_quiz": self._tool_quiz,
+            "get_course_outline": self._tool_course_outline,
+            "get_course_lesson": self._tool_course_lesson,
         }
 
     # ------------------------------------------------------------------ setup
@@ -864,6 +884,35 @@ class AiCompanionService:
         return {
             "data": {"topic": topic.replace("-", "_").replace(" ", "_").lower(), "level": level, "questions": questions},
             "source": "quiz_bank",
+            "as_of": _iso(datetime.now(UTC)),
+            "stale": False,
+        }
+
+    def _tool_course_outline(self, db: Session, scope: TenantScope, args: dict[str, Any]) -> dict[str, Any]:
+        data = self.list_course(db, scope)
+        return {
+            "data": data,
+            "source": "education_catalog",
+            "as_of": _iso(datetime.now(UTC)),
+            "stale": False,
+        }
+
+    def _tool_course_lesson(self, db: Session, scope: TenantScope, args: dict[str, Any]) -> dict[str, Any]:
+        lesson_id = str(args.get("lesson_id") or "").strip()
+        try:
+            data = self.get_course_lesson(db, scope, lesson_id)
+        except (AICompanionNotFound, AICompanionInputError) as exc:
+            return {
+                "error": "not_available",
+                "data": None,
+                "reason": str(exc),
+                "source": "education_catalog",
+                "as_of": None,
+                "stale": False,
+            }
+        return {
+            "data": data,
+            "source": "education_catalog",
             "as_of": _iso(datetime.now(UTC)),
             "stale": False,
         }
@@ -1376,12 +1425,35 @@ class AiCompanionService:
         return messages
 
     @staticmethod
-    def _safety_filter_answer(text: str) -> str:
+    def _unquoted_text(text: str) -> str:
+        """Drop quoted examples before the safety check.
+
+        A lesson may quote a bad claim to explain why it is wrong. The quoted
+        words are an example, not the companion's own claim.
+        """
+        value = str(text or "")
+        for left, right in (("\"", "\""), ("'", "'"), ("\u201c", "\u201d"), ("\u2018", "\u2019")):
+            parts: list[str] = []
+            inside = False
+            for char in value:
+                if char == left and not inside:
+                    inside = True
+                    parts.append(" ")
+                elif char == right and inside:
+                    inside = False
+                    parts.append(" ")
+                elif not inside:
+                    parts.append(char)
+            value = "".join(parts)
+        return value
+
+    @classmethod
+    def _safety_filter_answer(cls, text: str) -> str:
         """Replace an answer that promises profit or suggests unsafe risk."""
         value = str(text or "")
         if not value.strip():
             return value
-        lowered = value.lower()
+        lowered = cls._unquoted_text(value).lower()
         if any(pattern.search(lowered) for pattern in FORBIDDEN_ANSWER_PATTERNS):
             return SAFE_ANSWER
         return value
