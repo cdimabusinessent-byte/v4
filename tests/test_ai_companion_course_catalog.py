@@ -22,6 +22,8 @@ def test_outline_has_six_modules_and_seventeen_lessons() -> None:
     assert outline["version"] == COURSE_VERSION
     assert outline["pass_percent"] == COURSE_PASS_PERCENT
     assert outline["risk_warning"]
+    assert outline["review"]["status"] == "pending_human_review"
+    assert outline["published"] is False
     assert len(outline["modules"]) == 6
     assert sum(len(module["lessons"]) for module in outline["modules"]) == 17
     assert [module["order"] for module in outline["modules"]] == list(range(1, 7))

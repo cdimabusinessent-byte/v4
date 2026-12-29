@@ -264,3 +264,36 @@ In `app/templates/pages/companion.html` and `app/static/js/companion.js`:
 When built, record the real checks run: migration head, focused tests, page
 render and one companion reply. No profitability or learning outcome is
 claimed from this plan.
+
+## 8. Content review and build log
+
+### Catalog review (2026-12-29)
+
+The automated review checked the version 1 catalog against the content rules:
+
+- Every lesson has a goal, facts, one core explanation, a hypothetical example
+  and a next step. Examples use round numbers and the "Hypothetical example:"
+  label.
+- Every lesson has a risk warning. The warning says trading involves risk of
+  loss, past examples do not predict future results, and broker values must be
+  checked.
+- Broker values (pip value, swap, margin rate, stop-out level, execution) are
+  shown as values to check, not guessed.
+- No lesson gives personal advice, a signal, a price prediction, a profit
+  promise, or a claim that learning reduces loss.
+- Quiz answer keys stay on the server. Public quiz data has no `correct` or
+  `explanation` field.
+- The catalog has a version id. The review record is
+  `pending_human_review`; the catalog is not marked published until a human
+  subject review records a reviewer and date. Human review is still required
+  before release.
+- The catalog does not call a user mastered or certified.
+
+### Build log
+
+- Step 1 (2026-12-29): added 6 modules, 17 lessons and 6 module quizzes in
+  `app/services/ai_education.py`. Pushed commit `035a69a`.
+- Step 2 (2026-12-29): added `ai_course_progress` model, migration
+  `20261229_000063_ai_course_progress`, RLS manifest entry and cascade delete
+  path. Tests cover tenant scope, user delete and migration up/down on SQLite.
+  PostgreSQL RLS test is separate and needs the PostgreSQL test environment.

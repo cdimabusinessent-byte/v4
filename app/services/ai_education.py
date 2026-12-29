@@ -220,7 +220,7 @@ QUESTION_BANK: dict[str, tuple[dict[str, Any], ...]] = {
             "id": "risk_reward_q2",
             "prompt": "A plan has a 2:1 reward-to-risk ratio. Which statement is true?",
             "options": [
-                {"key": "a", "text": "It will win"},
+                {"key": "a", "text": "It has a fixed win rate"},
                 {"key": "b", "text": "It can lose and still be part of a tested plan"},
                 {"key": "c", "text": "It needs no stop"},
                 {"key": "d", "text": "The risk is zero"},
@@ -236,7 +236,7 @@ QUESTION_BANK: dict[str, tuple[dict[str, Any], ...]] = {
             "options": [
                 {"key": "a", "text": "Future profit"},
                 {"key": "b", "text": "How fixed rules behaved on past data"},
-                {"key": "c", "text": "A guaranteed win rate"},
+                {"key": "c", "text": "A fixed win rate"},
                 {"key": "d", "text": "That no risk exists"},
             ],
             "correct": "b",
@@ -248,7 +248,7 @@ QUESTION_BANK: dict[str, tuple[dict[str, Any], ...]] = {
             "options": [
                 {"key": "a", "text": "Go live with maximum size"},
                 {"key": "b", "text": "Test it on out-of-sample or forward data"},
-                {"key": "c", "text": "Tell users it is profitable"},
+                {"key": "c", "text": "Publish it without more tests"},
                 {"key": "d", "text": "Remove the stop"},
             ],
             "correct": "b",
@@ -261,6 +261,11 @@ QUESTION_BANK: dict[str, tuple[dict[str, Any], ...]] = {
 COURSE_ID = "forex_foundations"
 COURSE_VERSION = "2026-12-29.1"
 COURSE_PASS_PERCENT = 70
+COURSE_REVIEW: dict[str, Any] = {
+    "status": "pending_human_review",
+    "reviewer": None,
+    "reviewed_at": None,
+}
 COURSE_RISK_WARNING = (
     "Trading involves risk of loss. Past examples do not predict future results. "
     "Check all broker values with your broker."
@@ -610,8 +615,8 @@ COURSE_QUIZZES: dict[str, tuple[dict[str, Any], ...]] = {
             "options": [
                 {"key": "a", "text": "It removes risk"},
                 {"key": "b", "text": "It raises both gains and losses"},
-                {"key": "c", "text": "It guarantees profit"},
-                {"key": "d", "text": "It sets a stop loss"},
+                {"key": "c", "text": "It sets a stop loss"},
+                {"key": "d", "text": "It removes the spread"},
             ],
             "correct": "b",
             "explanation": "Leverage makes a position larger than the deposit. It raises both gains and losses.",
@@ -673,7 +678,7 @@ COURSE_QUIZZES: dict[str, tuple[dict[str, Any], ...]] = {
             "prompt": "What does a 2:1 reward-to-risk plan mean?",
             "options": [
                 {"key": "a", "text": "The target gap is twice the stop gap"},
-                {"key": "b", "text": "The trade will win"},
+                {"key": "b", "text": "The trader will feel calm"},
                 {"key": "c", "text": "No stop is needed"},
                 {"key": "d", "text": "The risk is zero"},
             ],
@@ -688,7 +693,7 @@ COURSE_QUIZZES: dict[str, tuple[dict[str, Any], ...]] = {
             "options": [
                 {"key": "a", "text": "Future profit"},
                 {"key": "b", "text": "How fixed rules behaved on past data"},
-                {"key": "c", "text": "A guaranteed win rate"},
+                {"key": "c", "text": "A fixed win rate"},
                 {"key": "d", "text": "That no risk exists"},
             ],
             "correct": "b",
@@ -700,7 +705,7 @@ COURSE_QUIZZES: dict[str, tuple[dict[str, Any], ...]] = {
             "options": [
                 {"key": "a", "text": "Go live with maximum size"},
                 {"key": "b", "text": "Test it on out-of-sample or forward data"},
-                {"key": "c", "text": "Tell users it is profitable"},
+                {"key": "c", "text": "Publish it without more tests"},
                 {"key": "d", "text": "Remove the stop"},
             ],
             "correct": "b",
@@ -723,6 +728,8 @@ def course_outline() -> dict[str, Any]:
         "version": COURSE_VERSION,
         "risk_warning": COURSE_RISK_WARNING,
         "pass_percent": COURSE_PASS_PERCENT,
+        "review": dict(COURSE_REVIEW),
+        "published": bool(COURSE_REVIEW["reviewer"]),
         "modules": [
             {
                 "id": module["id"],

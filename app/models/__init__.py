@@ -31,6 +31,7 @@ from .intelligence import (
 from .ai_credentials import AiCredential
 from .ai_companion import (
     AiConversation,
+    AiCourseProgress,
     AiIdempotencyKey,
     AiLearningProgress,
     AiMessage,
@@ -123,4 +124,5 @@ __all__ = [
     "AiUsageRecord",
     "AiLearningProgress",
     "AiQuizResult",
+    "AiCourseProgress",
 ]

@@ -160,3 +160,42 @@ class AiQuizResult(Base):
     chosen: Mapped[str] = mapped_column(String(80))
     correct: Mapped[bool] = mapped_column(default=False, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True)
+
+
+class AiCourseProgress(Base):
+    """One course progress row per user, course and module.
+
+    A module is complete when its quiz passes. ``best_score`` keeps the best
+    attempt score. ``current_lesson_id`` is the last lesson the user opened.
+    """
+
+    __tablename__ = "ai_course_progress"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "user_id",
+            "course_id",
+            "module_id",
+            name="uq_ai_course_progress_tenant_user_course_module",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_users.id", ondelete="CASCADE"), index=True)
+    course_id: Mapped[str] = mapped_column(String(80), index=True)
+    module_id: Mapped[str] = mapped_column(String(80), index=True)
+    status: Mapped[str] = mapped_column(String(20), default="not_started", index=True)
+    current_lesson_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    best_score: Mapped[int] = mapped_column(Integer, default=0)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    last_viewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
+        index=True,
+    )
