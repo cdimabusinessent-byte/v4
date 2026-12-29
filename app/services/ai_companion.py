@@ -36,6 +36,7 @@ from app.config import Settings
 from app.models import (
     AccountRiskLedger,
     AiConversation,
+    AiCourseProgress,
     AiIdempotencyKey,
     AiLearningProgress,
     AiMessage,
@@ -57,7 +58,14 @@ from app.models import (
 from app.services.ai_client import AIClient, AIClientError
 from app.services.ai_credentials import AiCredentialService
 from app.services.ai_education import (
+    COURSE_ID,
+    COURSE_QUIZZES,
+    COURSE_MODULES,
+    course_lesson,
+    course_outline,
+    course_quiz,
     grade_answer,
+    grade_course_quiz,
     lesson_for,
     list_topics,
     quiz_for,
@@ -111,6 +119,8 @@ MAX_CONTEXT_SIGNALS = 5
 # The model may ask for tools at most this many times per question. On the
 # last round tools are removed, so the model must answer with text.
 MAX_TOOL_ROUNDS = 3
+
+_COURSE_MODULES_BY_ID = {module["id"]: module for module in COURSE_MODULES}
 
 SYSTEM_PROMPT = """You are Beacon AI, the trading companion inside Beacon.
 
@@ -2213,6 +2223,224 @@ class AiCompanionService:
             **graded,
             "result_id": result.id,
             "progress": self._progress_payload(progress),
+        }
+
+    # --------------------------------------------------------------- course
+
+    @staticmethod
+    def _course_conditions(scope: TenantScope) -> list[Any]:
+        return [
+            AiCourseProgress.tenant_id == scope.tenant_id,
+            AiCourseProgress.user_id == int(scope.actor_user_id or 0),
+            AiCourseProgress.course_id == COURSE_ID,
+        ]
+
+    def _course_row(
+        self,
+        db: Session,
+        scope: TenantScope,
+        module_id: str,
+        *,
+        lock: bool = False,
+    ) -> AiCourseProgress | None:
+        set_database_tenant(db, scope.tenant_id)
+        statement = select(AiCourseProgress).where(
+            *self._course_conditions(scope),
+            AiCourseProgress.module_id == module_id,
+        )
+        if lock:
+            statement = statement.with_for_update()
+        return db.scalar(statement)
+
+    @staticmethod
+    def _course_payload(row: AiCourseProgress | None, module_id: str) -> dict[str, Any]:
+        if row is None:
+            return {
+                "module_id": module_id,
+                "status": "not_started",
+                "current_lesson_id": None,
+                "best_score": 0,
+                "attempts": 0,
+                "last_viewed_at": None,
+                "started_at": None,
+                "completed_at": None,
+            }
+        return {
+            "module_id": row.module_id,
+            "status": row.status,
+            "current_lesson_id": row.current_lesson_id,
+            "best_score": int(row.best_score or 0),
+            "attempts": int(row.attempts or 0),
+            "last_viewed_at": _iso(row.last_viewed_at),
+            "started_at": _iso(row.started_at),
+            "completed_at": _iso(row.completed_at),
+        }
+
+    @staticmethod
+    def _module_or_error(module_id: str) -> dict[str, Any]:
+        module = _COURSE_MODULES_BY_ID.get(str(module_id or "").strip())
+        if module is None:
+            raise AICompanionNotFound(f"Unknown module: {module_id}")
+        return module
+
+    @staticmethod
+    def _next_course_lesson(
+        module: dict[str, Any], current_lesson_id: str | None, status: str
+    ) -> str | None:
+        lesson_ids = [lesson["id"] for lesson in module["lessons"]]
+        if status == "completed" or not lesson_ids:
+            return None
+        if current_lesson_id in lesson_ids:
+            index = lesson_ids.index(current_lesson_id) + 1
+            return lesson_ids[index] if index < len(lesson_ids) else None
+        return lesson_ids[0]
+
+    def list_course(self, db: Session, scope: TenantScope) -> dict[str, Any]:
+        set_database_tenant(db, scope.tenant_id)
+        rows = db.scalars(
+            select(AiCourseProgress).where(*self._course_conditions(scope))
+        ).all()
+        by_module = {row.module_id: row for row in rows}
+        outline = course_outline()
+        for module in outline["modules"]:
+            row = by_module.get(module["id"])
+            payload = self._course_payload(row, module["id"])
+            module["status"] = payload["status"]
+            module["best_score"] = payload["best_score"]
+            module["attempts"] = payload["attempts"]
+            module["current_lesson_id"] = payload["current_lesson_id"]
+            module["next_lesson_id"] = self._next_course_lesson(
+                _COURSE_MODULES_BY_ID[module["id"]],
+                payload["current_lesson_id"],
+                payload["status"],
+            )
+            module["progress"] = payload
+        completed = sum(1 for module in outline["modules"] if module["status"] == "completed")
+        return {
+            **outline,
+            "completed_modules": completed,
+            "total_modules": len(outline["modules"]),
+            "progress": [self._course_payload(row, row.module_id) for row in rows],
+        }
+
+    def get_course_lesson(
+        self,
+        db: Session,
+        scope: TenantScope,
+        lesson_id: str,
+        *,
+        level: str | None = None,
+    ) -> dict[str, Any]:
+        prefs = self.get_preferences(db, scope)
+        resolved = self._normalize_level(level, self._preference_level(prefs))
+        try:
+            lesson = course_lesson(lesson_id, resolved)
+        except ValueError as exc:
+            raise AICompanionNotFound(str(exc)) from exc
+        module = self._module_or_error(lesson["module_id"])
+        row = self._course_row(db, scope, module["id"])
+        return {
+            "lesson": lesson,
+            "module": {"id": module["id"], "title": module["title"]},
+            "quiz": course_quiz(module["id"]),
+            "progress": self._course_payload(row, module["id"]),
+        }
+
+    def set_course_progress(
+        self,
+        db: Session,
+        scope: TenantScope,
+        *,
+        module_id: str,
+        lesson_id: str,
+    ) -> dict[str, Any]:
+        module = self._module_or_error(module_id)
+        try:
+            lesson = course_lesson(lesson_id)
+        except ValueError as exc:
+            raise AICompanionNotFound(str(exc)) from exc
+        if lesson["module_id"] != module["id"]:
+            raise AICompanionInputError("Lesson does not belong to this module.")
+        row = self._course_row(db, scope, module["id"], lock=True)
+        now = datetime.now(UTC)
+        if row is None:
+            row = AiCourseProgress(
+                tenant_id=scope.tenant_id,
+                user_id=int(scope.actor_user_id or 0),
+                course_id=COURSE_ID,
+                module_id=module["id"],
+                status="in_progress",
+                started_at=now,
+            )
+        if row.status != "completed":
+            row.status = "in_progress"
+        row.current_lesson_id = lesson["lesson_id"]
+        row.last_viewed_at = now
+        if row.started_at is None:
+            row.started_at = now
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+        return {
+            "module_id": module["id"],
+            "lesson_id": lesson["lesson_id"],
+            "progress": self._course_payload(row, module["id"]),
+        }
+
+    def submit_course_quiz(
+        self,
+        db: Session,
+        scope: TenantScope,
+        *,
+        module_id: str,
+        answers: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        module = self._module_or_error(module_id)
+        if len(answers) != len(COURSE_QUIZZES[module["id"]]):
+            raise AICompanionInputError("Answer every quiz question once.")
+        row = self._course_row(db, scope, module["id"], lock=True)
+        try:
+            result = grade_course_quiz(module["id"], answers)
+        except ValueError as exc:
+            raise AICompanionInputError(str(exc)) from exc
+        now = datetime.now(UTC)
+        if row is None:
+            row = AiCourseProgress(
+                tenant_id=scope.tenant_id,
+                user_id=int(scope.actor_user_id or 0),
+                course_id=COURSE_ID,
+                module_id=module["id"],
+                status="in_progress",
+                started_at=now,
+            )
+        row.attempts = int(row.attempts or 0) + 1
+        row.best_score = max(int(row.best_score or 0), int(result["score"]))
+        row.last_viewed_at = now
+        if row.started_at is None:
+            row.started_at = now
+        if result["passed"]:
+            row.status = "completed"
+            row.completed_at = now
+        elif row.status != "completed":
+            row.status = "in_progress"
+        db.add(row)
+        for item in result["results"]:
+            db.add(
+                AiQuizResult(
+                    tenant_id=scope.tenant_id,
+                    user_id=scope.actor_user_id,
+                    topic=f"course:{module['id']}:quiz",
+                    question_id=item["question_id"],
+                    chosen=item["chosen"],
+                    correct=bool(item["correct"]),
+                    created_at=now,
+                )
+            )
+        db.commit()
+        db.refresh(row)
+        return {
+            **result,
+            "progress": self._course_payload(row, module["id"]),
         }
 
     # -------------------------------------------------------------- storage

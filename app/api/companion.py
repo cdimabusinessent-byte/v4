@@ -64,6 +64,20 @@ class QuizAnswerRequest(BaseModel):
     level: str | None = Field(default=None, max_length=20)
 
 
+class CourseProgressRequest(BaseModel):
+    module_id: str = Field(min_length=1, max_length=80)
+    lesson_id: str = Field(min_length=1, max_length=80)
+
+
+class CourseQuizAnswer(BaseModel):
+    question_id: str = Field(min_length=1, max_length=80)
+    chosen: str = Field(min_length=1, max_length=80)
+
+
+class CourseQuizRequest(BaseModel):
+    answers: list[CourseQuizAnswer] = Field(min_length=2, max_length=2)
+
+
 def build_companion_router(
     *,
     operator_dependency: Callable[..., Any],
@@ -387,6 +401,77 @@ def build_companion_router(
                 chosen=payload.chosen,
                 level=payload.level,
             )
+        except AICompanionInputError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"schema_version": "1.0", **data}
+
+    @router.get("/course")
+    async def course(
+        principal: CurrentPrincipal = Depends(operator_dependency),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        require_feature(db, principal.scope, FEATURE)
+        return {"schema_version": "1.0", **service.list_course(db, principal.scope)}
+
+    @router.get("/course/lessons/{lesson_id}")
+    async def course_lesson_view(
+        lesson_id: str,
+        principal: CurrentPrincipal = Depends(operator_dependency),
+        db: Session = Depends(database_dependency),
+        level: str | None = Query(default=None, max_length=20),
+    ) -> dict[str, Any]:
+        require_feature(db, principal.scope, FEATURE)
+        try:
+            data = service.get_course_lesson(
+                db, principal.scope, lesson_id, level=level
+            )
+        except AICompanionNotFound as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except AICompanionInputError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"schema_version": "1.0", **data}
+
+    @router.post("/course/progress")
+    async def save_course_progress(
+        payload: CourseProgressRequest,
+        principal: CurrentPrincipal = Depends(write_dependency),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        scope = principal.scope
+        require_write_allowed(db, scope)
+        require_feature(db, scope, FEATURE)
+        try:
+            data = service.set_course_progress(
+                db,
+                scope,
+                module_id=payload.module_id,
+                lesson_id=payload.lesson_id,
+            )
+        except AICompanionNotFound as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except AICompanionInputError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"schema_version": "1.0", **data}
+
+    @router.post("/course/modules/{module_id}/quiz")
+    async def submit_course_quiz(
+        module_id: str,
+        payload: CourseQuizRequest,
+        principal: CurrentPrincipal = Depends(write_dependency),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        scope = principal.scope
+        require_write_allowed(db, scope)
+        require_feature(db, scope, FEATURE)
+        try:
+            data = service.submit_course_quiz(
+                db,
+                scope,
+                module_id=module_id,
+                answers=[item.model_dump() for item in payload.answers],
+            )
+        except AICompanionNotFound as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
         except AICompanionInputError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {"schema_version": "1.0", **data}
