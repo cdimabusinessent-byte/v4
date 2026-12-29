@@ -869,7 +869,7 @@
       escapeHtml(module.id) +
       '"><h4>Module quiz</h4>' +
       questions +
-      '<div class="button-row"><button class="btn btn--primary btn--sm" type="submit">Submit quiz</button>' +
+      '<div class="button-row"><button class="btn btn--primary btn--sm" type="button" data-course-submit="true">Submit quiz</button>' +
       '<button class="btn btn--sm btn--ghost" type="button" data-course-next-lesson="' +
       escapeHtml(module.id) +
       '">Next lesson</button></div></form>' +
@@ -1030,6 +1030,12 @@
       const lesson = event.target.closest("[data-course-lesson]");
       if (lesson) {
         openCourseLesson(lesson.dataset.courseModule, lesson.dataset.courseLesson);
+        return;
+      }
+      const submit = event.target.closest("[data-course-submit]");
+      if (submit) {
+        const form = submit.closest("[data-course-quiz]");
+        if (form) submitCourseQuiz(form);
         return;
       }
       const next = event.target.closest("[data-course-next-lesson]");

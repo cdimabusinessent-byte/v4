@@ -8,7 +8,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.models import Mt5Profile, Tenant, TenantAuditEvent
+from app.models import AiCourseProgress, AppUser, Mt5Profile, Tenant, TenantAuditEvent
 from app.models.intelligence import IntelligenceUserPreference
 from app.services.rls import assert_rls_ready
 from app.services.rls_manifest import RLS_TENANT_TABLES
@@ -37,6 +37,20 @@ def _create_profile(db: Session, tenant_id: str, label: str, login: int) -> Mt5P
     db.add(profile)
     db.commit()
     return profile
+
+
+def _create_user(db: Session, tenant_id: str, email: str) -> AppUser:
+    user = AppUser(
+        public_id=f"public-{email}",
+        tenant_id=tenant_id,
+        owner_id=f"owner-{email}",
+        email=email,
+        display_name=email.split("@")[0],
+        password_hash="x",
+    )
+    db.add(user)
+    db.commit()
+    return user
 
 
 def _clear_tenant(db: Session) -> None:
@@ -119,6 +133,72 @@ def test_intelligence_preferences_rls(postgres_db):
 
     _clear_tenant(postgres_db)
     assert postgres_db.scalars(select(IntelligenceUserPreference)).all() == []
+
+
+@pytest.mark.postgres
+def test_course_progress_rls(postgres_db):
+    """Course progress is isolated by forced RLS and refuses a wrong tenant."""
+    tenant_a = _create_tenant(postgres_db, "Tenant A")
+    tenant_b = _create_tenant(postgres_db, "Tenant B")
+    user_a = _create_user(postgres_db, tenant_a.id, "course-a@example.com")
+    user_b = _create_user(postgres_db, tenant_b.id, "course-b@example.com")
+
+    set_database_tenant(postgres_db, tenant_a.id)
+    postgres_db.add(
+        AiCourseProgress(
+            tenant_id=tenant_a.id,
+            user_id=user_a.id,
+            course_id="forex_foundations",
+            module_id="forex_basics",
+            status="in_progress",
+        )
+    )
+    postgres_db.commit()
+
+    set_database_tenant(postgres_db, tenant_b.id)
+    postgres_db.add(
+        AiCourseProgress(
+            tenant_id=tenant_b.id,
+            user_id=user_b.id,
+            course_id="forex_foundations",
+            module_id="forex_basics",
+            status="not_started",
+        )
+    )
+    postgres_db.commit()
+
+    set_database_tenant(postgres_db, tenant_a.id)
+    rows_a = postgres_db.scalars(select(AiCourseProgress)).all()
+    assert [row.tenant_id for row in rows_a] == [tenant_a.id]
+
+    set_database_tenant(postgres_db, tenant_b.id)
+    rows_b = postgres_db.scalars(select(AiCourseProgress)).all()
+    assert [row.tenant_id for row in rows_b] == [tenant_b.id]
+
+    set_database_tenant(postgres_db, tenant_a.id)
+    postgres_db.add(
+        AiCourseProgress(
+            tenant_id=tenant_b.id,
+            user_id=user_b.id,
+            course_id="forex_foundations",
+            module_id="pips_lots_costs",
+            status="in_progress",
+        )
+    )
+    with pytest.raises(DBAPIError):
+        postgres_db.commit()
+    postgres_db.rollback()
+
+    forced = postgres_db.execute(
+        text(
+            "SELECT relrowsecurity, relforcerowsecurity FROM pg_class "
+            "WHERE relname = 'ai_course_progress'"
+        )
+    ).one()
+    assert forced == (True, True)
+
+    _clear_tenant(postgres_db)
+    assert postgres_db.scalars(select(AiCourseProgress)).all() == []
 
 
 @pytest.mark.postgres
