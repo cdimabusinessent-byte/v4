@@ -1,3 +1,10 @@
+## 2026-12-29 — Zero-lag trend features for the signal engine, docs and FVG toggle
+
+- Added causal `zlema_trend` (-1, 0, 1) and `zlema_dist_atr` features to `app/domain/strategy/feature_engineering.py` from the AlgoAlpha "Zero Lag Trend Signals" rules (length 70, band 1.2). Both stay neutral until 280 bars of history and use closed bars only. Base feature count is now 46 and the extended count is 52. Tests: `tests/test_signal_engine.py` (warmup neutral, causality).
+- Backtest record and verdict: `docs/ZERO_LAG_TREND_FEATURE.md`; harness `scratchpad/zero_lag_backtest.py`. Short arrow showed a small lift, long arrow and MTF agreement did not; no live rule was added. Retrain and walk-forward compare are still open.
+- FVG sell setup: per-tenant switch in Administration → Conditions, stored in `tenant_runtime_state.fvg_sell_setup_enabled` (default off, migration `20261229_000061_fvg_sell_setup_toggle`), API `GET`/`POST /api/fvg-sell-setup/settings`, bot loop skips tenants while it is off.
+- Workspace summary now returns `total` with the row count per list key. Commits `e7bb9ad`, `81e0012`, `71a0019`; not pushed.
+
 ## 2026-12-25 — EURUSD RSI volatility filter 1.6 to 1.2; USDCAD and NZDUSD kept at 0.8
 
 - Set `RSI_PAIR_DEFAULTS["rsi-signal"]["min_volatility_ratio"]` to 1.2 (was 1.6) in `rsi_signal.py`, and the matching `STRATEGY_PARAMETER_SPECS` default in `engine.py`. Filter 1.2 beat 1.6 on three separate H1 windows: 46.7 % / +0.0608 % against 38.9 % / +0.0291 % on 2021-01-03→2022-02-25; 56.7 % / +0.0894 % against 50.0 % / +0.0583 % on 2026-07-02→2026-12-24; and 40.0 % / +0.0161 % against 30.0 % / −0.0933 % on the first 30 trades of 2022-03-01→2026-07-01. Uncapped on that window: 376 trades 38.6 % / +0.0009 % against 98 trades 37.8 % / +0.0006 %. Filter 1.0 was rejected (more trades, lower accuracy, negative mean).

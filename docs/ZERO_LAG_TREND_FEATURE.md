@@ -79,6 +79,15 @@ Beacon RSI module is a reversal rule, so the trend state cannot gate it.
 Do not use this script as a rule or a gate in the signal engine. Do not add
 it as a live filter.
 
+## Status (2026-12-29)
+Steps 1 and 2 are done. `app/domain/strategy/feature_engineering.py` now has
+`zlema_trend` and `zlema_dist_atr` (via `_zlema_trend_series`). Both stay
+neutral (0 and 0.0) until 280 bars are in the history and use closed bars
+only. `FEATURE_NAMES` grew from 44 to 46. Tests: the two zlema tests in
+`tests/test_signal_engine.py`. Steps 3 to 7 (retrain, walk-forward compare,
+second-pair check) are not done: the workspace has no training script or
+model file, so the current model stays the baseline.
+
 ## Recommended feature work (in order)
 1. Add two causal features to `app/domain/strategy/feature_engineering.py`:
    - `zlema_trend`: trend state (-1, 0, 1) from the script rules.

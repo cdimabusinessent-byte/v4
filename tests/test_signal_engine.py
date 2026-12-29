@@ -169,3 +169,46 @@ def test_rsi_and_ema_abstain_on_short_history() -> None:
         assert result.confidence == 0.0
 
 
+def test_zlema_features_stay_neutral_before_warmup() -> None:
+    from app.domain.strategy.feature_engineering import ZLEMA_WARMUP, compute_feature_matrix
+
+    # Calm rising series, still inside the 280-bar band warmup.
+    n = ZLEMA_WARMUP - 1
+    closes = [100.0 + i * 0.05 for i in range(n)]
+    highs = [c + 0.01 for c in closes]
+    lows = [c - 0.01 for c in closes]
+    opens = [closes[0]] + closes[:-1]
+    volumes = [100.0] * n
+    times = [1_700_000_000 + i * 3600 for i in range(n)]
+    matrix = compute_feature_matrix(opens, highs, lows, closes, volumes, times)
+    trend_idx = FEATURE_NAMES.index("zlema_trend")
+    dist_idx = FEATURE_NAMES.index("zlema_dist_atr")
+    for i in range(MIN_BARS - 1, n):
+        assert matrix[i][trend_idx] == 0.0
+        assert matrix[i][dist_idx] == 0.0
+
+
+def test_zlema_features_are_causal_and_use_future_bars_only_later() -> None:
+    from app.domain.strategy.feature_engineering import ZLEMA_WARMUP, compute_feature_matrix
+
+    r = random.Random(7)
+    n = ZLEMA_WARMUP + 40
+    closes = [100.0]
+    for _ in range(n - 1):
+        closes.append(closes[-1] * (1.0 + 0.0004 + r.gauss(0, 0.001)))
+    highs = [c * 1.001 for c in closes]
+    lows = [c * 0.999 for c in closes]
+    opens = [closes[0]] + closes[:-1]
+    volumes = [100.0] * n
+    times = [1_700_000_000 + i * 3600 for i in range(n)]
+
+    short = compute_feature_matrix(opens[: n - 5], highs[: n - 5], lows[: n - 5], closes[: n - 5], volumes[: n - 5], times[: n - 5])
+    full = compute_feature_matrix(opens, highs, lows, closes, volumes, times)
+    for i in range(MIN_BARS - 1, n - 5):
+        assert full[i] == pytest.approx(short[i])
+    trend_idx = FEATURE_NAMES.index("zlema_trend")
+    dist_idx = FEATURE_NAMES.index("zlema_dist_atr")
+    assert all(full[i][trend_idx] in (-1.0, 0.0, 1.0) for i in range(ZLEMA_WARMUP, n))
+    assert all(math.isfinite(full[i][dist_idx]) for i in range(ZLEMA_WARMUP, n))
+
+
