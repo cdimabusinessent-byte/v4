@@ -131,7 +131,7 @@
     crossPairResult.classList.toggle("is-error", Boolean(isError));
   };
 
-  const fmt = (value) => (value === null || value === undefined ? "â€”" : value);
+  const fmt = (value) => (value === null || value === undefined ? "—" : value);
   const fmtPrice = (value) => {
     if (value === null || value === undefined) return "—";
     const number = Number(value);
@@ -159,12 +159,12 @@
     grid.className = "opportunity-grid";
     const snap = item.snapshot || {};
     const cells = [
-      ["Action", snap.suggested_action || "â€”"],
-      ["Confidence", snap.confidence != null ? Math.round(Number(snap.confidence) * 100) + "%" : "â€”"],
+      ["Action", snap.suggested_action || "—"],
+      ["Confidence", snap.confidence != null ? Math.round(Number(snap.confidence) * 100) + "%" : "—"],
       ["Price", fmtPrice(snap.latest_price)],
       ["Stop", fmtPrice(snap.stop_loss)],
       ["Target", fmtPrice(snap.take_profit)],
-      ["Regime", snap.regime || "â€”"],
+      ["Regime", snap.regime || "—"],
     ];
     cells.forEach(([label, value]) => {
       const cell = document.createElement("div");
@@ -222,7 +222,7 @@
   const loadCrossPair = async () => {
     if (!crossPairList) return;
     const timeframe = (timeframeSelect && timeframeSelect.value) || "1h";
-    crossPairStatus.textContent = "Loadingâ€¦";
+    crossPairStatus.textContent = "Loading…";
     crossPairList.innerHTML = "";
     try {
       const data = await window.BeaconApi.request(
