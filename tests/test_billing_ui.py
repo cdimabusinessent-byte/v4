@@ -75,7 +75,7 @@ def test_pricing_page_is_public_and_lists_every_plan() -> None:
             assert page.status_code == 200, page.text
             for spec in PLAN_CATALOG.values():
                 assert spec.name in page.text
-            assert "$49" in page.text
+            assert "$15" in page.text
             assert "Live broker execution" in page.text
             # Marketing look: the page shell now matches the marketing site.
             # The old app-shell style sheets must stay off this page.

@@ -209,7 +209,7 @@ def test_public_pages_render_without_login():
     assert "Choose Your Trading Environment." in home.text
     assert "Start with paper trading and unlock more advanced capabilities as your operation grows." in home.text
     pricing = home.text.split('id="pricing"', 1)[1]
-    for card in ("Paper", "Trader", "$49", "Desk", "$149", "Enterprise", "Custom"):
+    for card in ("Paper", "Trader", "$15", "Desk", "$149", "Enterprise", "Custom"):
         assert card in pricing
     for plan_text in (
         "For exploring Beacon and developing strategies.",

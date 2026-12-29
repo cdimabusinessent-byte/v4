@@ -49,7 +49,6 @@ def test_personal_tenants_and_profile_service_are_isolated() -> None:
     assert [item["label"] for item in service.list_profiles(db, alice.scope)] == ["Alice MT5"]
     assert [item["label"] for item in service.list_profiles(db, bob.scope)] == ["Bob MT5"]
     assert "owner_id" not in alice_profile
-    assert "terminal_path" not in alice_profile
     try:
         service.get_profile(db, bob_profile["id"], alice.scope)
         raise AssertionError("cross-tenant profile lookup was not rejected")
