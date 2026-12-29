@@ -241,6 +241,38 @@
     });
   });
 
+  // --- FVG sell setup condition (per tenant) ------------------------------
+  const fvgConditionBox = document.querySelector("#fvg-sell-setup-enabled");
+  const fvgConditionSave = document.querySelector("#fvg-sell-setup-save");
+  const fvgConditionResult = document.querySelector("#fvg-sell-setup-result");
+  const showFvgConditionResult = (message, failed = false) => {
+    if (!fvgConditionResult) return;
+    fvgConditionResult.textContent = message;
+    fvgConditionResult.classList.add("is-visible");
+    fvgConditionResult.classList.toggle("is-error", failed);
+  };
+  if (fvgConditionBox && fvgConditionSave) {
+    window.BeaconApi.request("/api/fvg-sell-setup/settings")
+      .then((answer) => { fvgConditionBox.checked = Boolean(answer && answer.enabled); })
+      .catch(() => { showFvgConditionResult("Could not load the FVG sell setup condition.", true); });
+    fvgConditionSave.addEventListener("click", async () => {
+      fvgConditionSave.disabled = true;
+      try {
+        const answer = await window.BeaconApi.request("/api/fvg-sell-setup/settings", {
+          method: "POST",
+          body: { enabled: fvgConditionBox.checked },
+          write: true,
+        });
+        fvgConditionBox.checked = Boolean(answer && answer.enabled);
+        showFvgConditionResult(answer && answer.enabled ? "FVG sell setup enabled for this tenant." : "FVG sell setup disabled for this tenant.");
+      } catch (error) {
+        showFvgConditionResult(error.message || "Could not save the FVG sell setup condition.", true);
+      } finally {
+        fvgConditionSave.disabled = false;
+      }
+    });
+  }
+
   // Auto-load account details for the active profile on page open.
   const statusResult = document.querySelector("#account-status-result");
   const activeBtn = document.querySelector("[data-profile-active='true']");

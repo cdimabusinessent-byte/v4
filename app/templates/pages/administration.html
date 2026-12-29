@@ -17,6 +17,7 @@
     <button class="btn btn--sm is-active" type="button" id="admin-tab-pairs" data-admin-tab="pairs" role="tab" aria-selected="true" aria-controls="admin-panel-pairs">Pairs</button>
     <button class="btn btn--sm" type="button" id="admin-tab-profiles" data-admin-tab="profiles" role="tab" aria-selected="false" aria-controls="admin-panel-profiles">Profiles</button>
     <button class="btn btn--sm" type="button" id="admin-tab-risk" data-admin-tab="risk" role="tab" aria-selected="false" aria-controls="admin-panel-risk">Risk</button>
+    <button class="btn btn--sm" type="button" id="admin-tab-conditions" data-admin-tab="conditions" role="tab" aria-selected="false" aria-controls="admin-panel-conditions">Conditions</button>
     <button class="btn btn--sm" type="button" id="admin-tab-integrations" data-admin-tab="integrations" role="tab" aria-selected="false" aria-controls="admin-panel-integrations">Integrations</button>
     {% if intelligence_admin %}<button class="btn btn--sm" type="button" id="admin-tab-intelligence" data-admin-tab="intelligence" role="tab" aria-selected="false" aria-controls="admin-panel-intelligence">Intelligence sources</button>{% endif %}
   </div>
@@ -79,6 +80,15 @@
         <a class="btn btn--sm" href="/ui/portfolio-risk">Portfolio &amp; Risk</a>
         <a class="btn btn--sm" href="/ui/trading-settings">Trade management</a>
       </div>
+    </div>
+  </section>
+  <section class="panel" id="admin-panel-conditions" data-admin-panel="conditions" role="tabpanel" aria-labelledby="admin-tab-conditions" hidden>
+    <header class="panel-header"><div><h2 class="panel-title">FVG sell setup condition</h2><div class="panel-subtitle">4H sell fair value gap with a new 15m sell gap inside or near it. Off by default for each tenant.</div></div></header>
+    <div class="panel-body stack">
+      <label class="badge"><input type="checkbox" id="fvg-sell-setup-enabled"> Enable the FVG sell setup for this tenant</label>
+      <p class="muted">When this is on, the bot checks the execution pairs for the setup and sends an alert. A sell trade also needs auto-trading and the FVG execution toggle on the signal dashboard.</p>
+      <div class="button-row"><button class="btn btn--primary" id="fvg-sell-setup-save" type="button">Save condition</button></div>
+      <div class="result-panel" id="fvg-sell-setup-result" role="status" aria-live="polite"></div>
     </div>
   </section>
   <section class="panel" id="admin-panel-integrations" data-admin-panel="integrations" role="tabpanel" aria-labelledby="admin-tab-integrations" hidden>

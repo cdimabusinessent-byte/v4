@@ -367,8 +367,12 @@ async def run_fvg_sell_setup_for_tenants(db: Session, app: Any) -> list[dict[str
         tenant_ids = ["local"]
     try:
         from app.services.tenancy import TenantScope
+        from app.services.tenant_runtime import TenantRuntimeService
         for tenant_id in tenant_ids:
             set_database_tenant(db, tenant_id)
+            # Each tenant turns this condition on in Administration.
+            if not TenantRuntimeService.fvg_sell_setup_enabled_for_tenant(db, tenant_id):
+                continue
             scope = TenantScope(tenant_id=tenant_id)
             matches = await trading_service.run_fvg_sell_setup_cycle()
             for m in matches:
