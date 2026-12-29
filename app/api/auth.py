@@ -23,6 +23,7 @@ from app.models import TenantAuditEvent, TenantPrivacyRequest
 from app.schemas import MobileAuthLoginRequest, MobileAuthRegisterRequest
 from app.services import push as push_service
 from app.services.mfa import MfaService
+from app.services.credits import consume_credits, cost_for, require_credits
 from app.services.entitlements import require_feature
 from app.services.tenancy import TenantScope, record_tenant_audit
 
@@ -263,12 +264,15 @@ def build_auth_router(
     ) -> dict[str, Any]:
         """Export the tenant's audit history. Free-text detail is excluded."""
         require_feature(db, principal.scope, "data.export")
+        export_credit = cost_for("journal_export")
+        require_credits(db, principal.scope, export_credit.bucket, export_credit.cost)
         rows = db.scalars(
             select(TenantAuditEvent)
             .where(TenantAuditEvent.tenant_id == principal.tenant_id)
             .order_by(TenantAuditEvent.created_at.desc())
             .limit(1000)
         ).all()
+        consume_credits(db, principal.scope, export_credit.bucket, export_credit.cost, "journal_export")
         return {
             "items": [
                 {

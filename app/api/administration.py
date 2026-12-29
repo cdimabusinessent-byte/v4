@@ -17,6 +17,7 @@ from app.api.dependencies import (
     require_mobile_session,
 )
 from app.database import get_db
+from app.services.credits import consume_credits, cost_for, require_credits
 from app.services.entitlements import require_feature, require_write_allowed
 from app.schemas import MobileAuthLoginRequest, MobileAuthRegisterRequest, Mt5ProfileActivateRequest, Mt5ProfileCreateRequest, Mt5ProfileUpdateRequest, OwnerScopedRequest
 from app.services.trading import TradingService
@@ -489,8 +490,15 @@ def build_administration_router(
         if feature:
             require_write_allowed(db, principal.scope)
             require_feature(db, principal.scope, feature)
+        run_credit = None
+        if command_type == "RUN_CYCLE":
+            run_credit = cost_for("paper_cycle_run")
+            require_credits(db, principal.scope, run_credit.bucket, run_credit.cost)
         try:
-            return request.app.state.tenant_runtime.enqueue(db, principal.scope, command_type, payload, x_idempotency_key)
+            result = request.app.state.tenant_runtime.enqueue(db, principal.scope, command_type, payload, x_idempotency_key)
+            if run_credit is not None:
+                consume_credits(db, principal.scope, run_credit.bucket, run_credit.cost, "paper_cycle_run")
+            return result
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 

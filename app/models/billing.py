@@ -133,3 +133,105 @@ class UsageCounter(Base):
         default=lambda: datetime.now(UTC),
         onupdate=lambda: datetime.now(UTC),
     )
+
+
+class CreditBucket(Base):
+    """Current credit balance for one tenant and one bucket.
+
+    The request path reads this row. It is tenant-owned and RLS-protected.
+    """
+
+    __tablename__ = "credit_buckets"
+    __table_args__ = (
+        PrimaryKeyConstraint("tenant_id", "bucket", name="pk_credit_buckets"),
+    )
+
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), primary_key=True)
+    bucket: Mapped[str] = mapped_column(String(20), primary_key=True)
+    balance: Mapped[int] = mapped_column(Integer, default=0)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
+    )
+
+
+class CreditTransaction(Base):
+    """Audit trail for every credit change."""
+
+    __tablename__ = "credit_transactions"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("app_users.id"), nullable=True)
+    bucket: Mapped[str] = mapped_column(String(20), index=True)
+    amount: Mapped[int] = mapped_column(Integer)
+    reason: Mapped[str] = mapped_column(String(80))
+    ref_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True
+    )
+
+
+class ReferralCode(Base):
+    """One referral code owned by a tenant/user."""
+
+    __tablename__ = "referral_codes"
+    __table_args__ = (
+        UniqueConstraint("code", name="uq_referral_code_code"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("app_users.id"), nullable=True)
+    code: Mapped[str] = mapped_column(String(40), index=True)
+    status: Mapped[str] = mapped_column(String(20), default="active", index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC)
+    )
+
+
+class ReferralAttribution(Base):
+    """A referred account and its confirmation state."""
+
+    __tablename__ = "referral_attributions"
+    __table_args__ = (
+        UniqueConstraint("referred_tenant_id", "referred_user_id", name="uq_referral_attribution_referred"),
+        UniqueConstraint("first_invoice_id", name="uq_referral_attribution_invoice"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    referrer_tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    referrer_user_id: Mapped[int | None] = mapped_column(ForeignKey("app_users.id"), nullable=True)
+    referred_tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    referred_user_id: Mapped[int | None] = mapped_column(ForeignKey("app_users.id"), nullable=True)
+    code: Mapped[str] = mapped_column(String(40), index=True)
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
+    first_invoice_id: Mapped[str | None] = mapped_column(String(160), nullable=True, index=True)
+    signed_up_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    rejected_reason: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC)
+    )
+
+
+class CreditPack(Base):
+    """A purchased top-up pack."""
+
+    __tablename__ = "credit_packs"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    pack_code: Mapped[str] = mapped_column(String(20))
+    bucket: Mapped[str] = mapped_column(String(20))
+    credits: Mapped[int] = mapped_column(Integer)
+    price_cents: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
+    purchased_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC)
+    )

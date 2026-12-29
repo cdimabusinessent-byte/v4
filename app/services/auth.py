@@ -75,6 +75,20 @@ class MobileAuthService:
             invite.used_at = datetime.now(UTC)
             invite.used_by_email = normalized_email
             db.add(invite)
+        referral_code = getattr(payload, "referral_code", None)
+        if referral_code:
+            try:
+                from app.services.referrals import attribute_referral
+
+                attribute_referral(
+                    db,
+                    code=str(referral_code),
+                    referred_tenant_id=tenant_id,
+                    referred_user_id=user.id,
+                    referred_email=normalized_email,
+                )
+            except Exception:
+                pass
         db.commit()
         db.refresh(user)
 

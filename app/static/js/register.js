@@ -47,6 +47,7 @@
     setBusy(true);
     try {
       say("Creating your account...");
+      const referralCode = new URLSearchParams(window.location.search).get("ref") || new URLSearchParams(window.location.search).get("referral") || undefined;
       const response = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -55,6 +56,7 @@
           password: passwordInput.value,
           display_name: nameInput.value || undefined,
           device_name: "Beacon Web",
+          referral_code: referralCode,
         }),
       });
       const body = await response.json();

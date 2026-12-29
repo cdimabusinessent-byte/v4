@@ -69,7 +69,7 @@ PLAN_ROWS = (
     {
         "code": "TRADER",
         "name": "Trader",
-        "price_cents": 4900,
+        "price_cents": 1500,
         "currency": "USD",
         "interval": "MONTH",
         "features_json": json.dumps(TRADER_FEATURES),

@@ -24,7 +24,7 @@ from urllib.parse import urlencode
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import BillingWebhookEvent, Invoice, Subscription, Tenant, TenantEntitlement
+from app.models import BillingWebhookEvent, CreditBucket, CreditPack, CreditTransaction, Invoice, Subscription, Tenant, TenantEntitlement
 from app.services import billing_gateways as gateways
 from app.services.notifications import notify
 from app.services.plans import (
@@ -35,6 +35,7 @@ from app.services.plans import (
     public_plan_payload,
     tenant_plan_payload,
 )
+from app.services.credits import BUCKETS as CREDIT_BUCKETS, TOPUP_PACKS, grant_topup
 from app.services.tenancy import set_database_tenant
 
 Poster = Callable[..., Any]
@@ -175,6 +176,104 @@ def start_checkout(
     return {"provider": chosen, "url": url, "reference": reference, "plan_code": spec.code}
 
 
+def tenant_credit_summary(db: Session, tenant_id: str) -> dict[str, Any]:
+    """Return balances and recent transactions for one tenant."""
+    set_database_tenant(db, tenant_id)
+    balances = {bucket: 0 for bucket in CREDIT_BUCKETS}
+    for row in db.scalars(select(CreditBucket).where(CreditBucket.tenant_id == tenant_id)).all():
+        if row.bucket in balances:
+            balances[row.bucket] = int(row.balance or 0)
+    transactions = []
+    for row in db.scalars(
+        select(CreditTransaction)
+        .where(CreditTransaction.tenant_id == tenant_id)
+        .order_by(CreditTransaction.created_at.desc())
+        .limit(20)
+    ).all():
+        transactions.append(
+            {
+                "id": row.id,
+                "bucket": row.bucket,
+                "amount": int(row.amount or 0),
+                "reason": row.reason,
+                "ref_id": row.ref_id,
+                "created_at": row.created_at.isoformat() if row.created_at else None,
+            }
+        )
+    return {"balances": balances, "transactions": transactions}
+
+
+def start_topup_checkout(
+    db: Session,
+    settings: Any,
+    *,
+    tenant_id: str,
+    email: str,
+    bucket: str,
+    pack_code: str,
+    provider: str | None = None,
+    poster: Poster | None = None,
+) -> dict[str, Any]:
+    """Open a hosted checkout page for one credit top-up pack."""
+    bucket = (bucket or "").strip().lower()
+    if bucket not in {"trading", "companion", "learning", "research"}:
+        raise BillingError("Unknown credit bucket.")
+
+    set_database_tenant(db, tenant_id)
+    entitlement = db.get(TenantEntitlement, tenant_id)
+    plan_code = str(getattr(entitlement, "plan_code", "") or "").upper()
+    if plan_code == "PAPER":
+        month_start = datetime.now(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        existing_pack = db.scalar(
+            select(CreditPack).where(
+                CreditPack.tenant_id == tenant_id,
+                CreditPack.created_at >= month_start,
+            )
+        )
+        if existing_pack is not None:
+            raise BillingError("The Paper plan allows one top-up pack per month.")
+    code = (pack_code or "").strip().lower()
+    pack = next((p for p in TOPUP_PACKS if p["code"] == code), None)
+    if pack is None:
+        raise BillingError("Unknown top-up pack.")
+    chosen = gateways.resolve_provider(settings, provider)
+    if not chosen:
+        raise BillingError("Billing is not open yet. Ask support to grant credits.")
+    reference = f"beacon-topup-{tenant_id[:12]}-{uuid.uuid4().hex[:12]}"
+    credit_pack = CreditPack(
+        tenant_id=tenant_id,
+        pack_code=pack["code"],
+        bucket=bucket,
+        credits=int(pack["credits"]),
+        price_cents=int(pack["price_cents"]),
+        status="pending",
+    )
+    db.add(credit_pack)
+    db.flush()
+    request = gateways.checkout_request(
+        settings,
+        chosen,
+        tenant_id=tenant_id,
+        email=email,
+        plan_code=f"TOPUP:{credit_pack.id}",
+        plan_name=f"Credit top-up ({pack['code']})",
+        amount_cents=int(pack["price_cents"]),
+        currency="USD",
+        interval="MONTH",
+        success_url=_public_url(settings, "/ui/billing?checkout=done"),
+        cancel_url=_public_url(settings, "/ui/billing?checkout=canceled"),
+        reference=reference,
+    )
+    try:
+        url = _send(request, settings, poster)
+    except Exception:
+        db.delete(credit_pack)
+        db.commit()
+        raise
+    db.commit()
+    return {"provider": chosen, "url": url, "reference": reference, "pack": pack["code"], "bucket": bucket}
+
+
 def start_portal(
     db: Session,
     settings: Any,
@@ -269,7 +368,34 @@ def _apply(db: Session, event: gateways.BillingEvent, tenant_id: str, now: datet
         )
         return
 
-    plan_code = (event.plan_code or subscription.plan_code or DEFAULT_PLAN_CODE).upper()
+    raw_plan_code = (event.plan_code or subscription.plan_code or DEFAULT_PLAN_CODE)
+    plan_code = raw_plan_code.upper()
+    topup_pack_id = None
+    if plan_code.startswith("TOPUP:"):
+        topup_pack_id = raw_plan_code.split(":", 1)[1].strip()
+        plan_code = "TOPUP"
+
+    if plan_code == "TOPUP" and event.kind in {gateways.PAID, gateways.UPDATED}:
+        if topup_pack_id:
+            pack = db.get(CreditPack, int(topup_pack_id))
+            if pack is not None and pack.tenant_id != tenant_id:
+                pack = None
+        else:
+            pack = db.scalar(
+                select(CreditPack).where(
+                    CreditPack.tenant_id == tenant_id,
+                    CreditPack.status == "pending",
+                ).order_by(CreditPack.created_at.desc())
+            )
+        if pack is not None:
+            grant_topup(db, tenant_id, pack.bucket, pack.credits, pack_id=str(pack.id))
+            pack.status = "granted"
+            pack.purchased_at = now
+            db.add(pack)
+            db.commit()
+            notify(db, tenant_id, "Credits added", f"{pack.credits} credits added to your {pack.bucket} bucket.", "BILLING")
+        return
+
     entitlement_status = _PROVIDER_STATUS.get((event.status or "").upper(), "ACTIVE")
 
     if event.kind == gateways.CANCELED:
@@ -313,6 +439,18 @@ def _apply(db: Session, event: gateways.BillingEvent, tenant_id: str, now: datet
             f"You are on the {PLAN_NAMES.get(plan_code, plan_code)} plan. Thank you.",
             "BILLING",
         )
+        # Confirm any pending referral for this tenant and grant the bonus
+        # credits once. Failures here must not undo the paid plan.
+        try:
+            from app.services.referrals import confirm_paid_referral
+
+            confirm_paid_referral(
+                db,
+                tenant_id,
+                invoice_id=event.invoice_id or event.event_id,
+            )
+        except Exception:
+            pass
 
 
 def record_webhook(
@@ -570,8 +708,12 @@ def tenant_invoices(db: Session, tenant_id: str, limit: int = 50) -> list[dict[s
 
 def billing_context(db: Session, tenant_id: str) -> dict[str, Any]:
     """Everything the billing page and the plan gate read."""
+    from app.services.referrals import create_referral_code, referral_summary
+
     return {
         "plan": tenant_plan_payload(db, tenant_id),
         "plans": public_plan_payload(),
         "invoices": tenant_invoices(db, tenant_id),
+        "referral_code": create_referral_code(db, tenant_id),
+        "referral_summary": referral_summary(db, tenant_id),
     }

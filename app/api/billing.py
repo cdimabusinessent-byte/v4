@@ -4,10 +4,13 @@ from typing import Any, Callable
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.models import ReferralAttribution
 from app.services import billing as billing_service
 from app.services.billing import BillingError
+from app.services import referrals as referral_service
 from app.services.plans import public_plan_payload, tenant_plan_payload
 
 BILLING_ROLES = {"OWNER", "ADMIN"}
@@ -20,6 +23,12 @@ class CheckoutBody(BaseModel):
 
 class TrialBody(BaseModel):
     plan_code: str = Field(min_length=2, max_length=40)
+
+
+class TopupBody(BaseModel):
+    bucket: str = Field(min_length=3, max_length=20)
+    pack_code: str = Field(min_length=3, max_length=20)
+    provider: str | None = Field(default=None, max_length=20)
 
 
 def _billing_actor(principal: Any) -> Any:
@@ -81,6 +90,58 @@ def build_billing_router(
                 tenant_id=principal.tenant_id,
                 email=principal.email,
                 plan_code=payload.plan_code,
+                provider=payload.provider,
+            )
+        except BillingError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"schema_version": "1.0", **result}
+
+    @router.get("/api/billing/credits")
+    async def credits(
+        request: Request,
+        _: None = Depends(operator_dependency),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        tenant_id = request.state.principal.tenant_id
+        return {"schema_version": "1.0", **billing_service.tenant_credit_summary(db, tenant_id)}
+
+    @router.get("/api/billing/referral-code")
+    @router.get("/api/referrals/code")
+    async def referral_code(
+        request: Request,
+        _: None = Depends(operator_dependency),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        principal = request.state.principal
+        tenant_id = principal.tenant_id
+        code = referral_service.create_referral_code(db, tenant_id, getattr(principal, "user_id", None))
+        rows = db.scalars(
+            select(ReferralAttribution).where(ReferralAttribution.referrer_tenant_id == tenant_id)
+        ).all()
+        return {
+            "schema_version": "1.0",
+            "code": code,
+            "referrals": len(rows),
+            "pending": sum(1 for row in rows if row.status == "pending"),
+            "confirmed": sum(1 for row in rows if row.status == "confirmed"),
+        }
+
+    @router.post("/api/billing/credits/topup")
+    async def topup_checkout(
+        payload: TopupBody,
+        request: Request,
+        _: Any = Depends(write_dependency),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        principal = _billing_actor(request.state.principal)
+        try:
+            result = billing_service.start_topup_checkout(
+                db,
+                request.app.state.settings,
+                tenant_id=principal.tenant_id,
+                email=principal.email,
+                bucket=payload.bucket,
+                pack_code=payload.pack_code,
                 provider=payload.provider,
             )
         except BillingError as exc:

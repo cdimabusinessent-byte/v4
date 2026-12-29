@@ -44,6 +44,19 @@
     });
   });
 
+  document.querySelectorAll("[data-topup-checkout]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const bucket = document.querySelector("#topup-bucket");
+      const provider = document.querySelector("#billing-provider");
+      say("Opening the payment page…");
+      void post("/api/billing/credits/topup", {
+        bucket: bucket ? bucket.value : "trading",
+        pack_code: button.dataset.topupCheckout,
+        provider: provider ? provider.value : undefined,
+      });
+    });
+  });
+
   // A plan picked before sign-up arrives as ?plan=TRADER. Say so, so the
   // user confirms that plan instead of hunting for it.
   const wanted = new URLSearchParams(window.location.search).get("plan");

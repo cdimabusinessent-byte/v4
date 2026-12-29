@@ -4,7 +4,7 @@
 (() => {
   "use strict";
 
-  const PLAN_CODES = new Set(["PLAN_REQUIRED", "QUOTA_EXCEEDED"]);
+  const PLAN_CODES = new Set(["PLAN_REQUIRED", "QUOTA_EXCEEDED", "CREDITS_EXHAUSTED"]);
   const PLAN_STATUSES = new Set([402, 429]);
 
   const resetText = (value) => {
@@ -40,6 +40,17 @@
       const names = (payload.required_plan_names || []).join(", ");
       const unlock = names ? `Included from ${names} and higher plans.` : "Choose a plan that includes this feature.";
       body.append(element("p", "muted", unlock));
+    }
+
+    const credits = payload.code === "CREDITS_EXHAUSTED";
+    if (credits) {
+      body.append(element("h3", null, `${payload.bucket || "This"} credits`));
+      body.append(element("p", null, payload.message || error.message));
+      body.append(element("p", "muted", `${payload.balance || 0} available, ${payload.cost || 0} needed. Resets ${resetText(payload.resets_at)}.`));
+      const topup = element("a", "btn btn--primary", "Top up $5");
+      topup.href = `/ui/billing?topup=${encodeURIComponent(payload.bucket || "trading")}`;
+      section.append(body, topup);
+      return section;
     }
 
     const link = element("a", "btn btn--primary", quota ? "See plan and usage" : "Compare plans");

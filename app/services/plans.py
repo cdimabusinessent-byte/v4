@@ -75,7 +75,7 @@ PLAN_CATALOG: dict[str, PlanSpec] = {
     "TRADER": PlanSpec(
         code="TRADER",
         name="Trader",
-        price_cents=4900,
+        price_cents=1500,
         currency="USD",
         interval="MONTH",
         features=_TRADER_FEATURES,
@@ -240,6 +240,12 @@ def provision_tenant_plan(db: Session, tenant_id: str, plan_code: str = DEFAULT_
     subscription.status = "ACTIVE"
     subscription.provider = "internal"
     subscription.seats = 1
+
+    # Seed the monthly credit allowance for the plan. Imported here to avoid
+    # a circular import between the two services.
+    from app.services.credits import grant_monthly_credits
+
+    grant_monthly_credits(db, tenant_id, entitlement.plan_code)
     return entitlement, subscription
 
 
