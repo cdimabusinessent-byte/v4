@@ -36,6 +36,24 @@
     <div class="result-panel" id="run-result" role="status" aria-live="polite"></div>
   </section>
 
+  <section class="panel home-account-strip" data-mobile-title="Account" aria-label="Account strip">
+    <header class="panel-header"><div><h2 class="panel-title">Account</h2><div class="panel-subtitle">Key numbers and entry halt.</div></div></header>
+    <div class="panel-body stack">
+      <div class="account-strip__metrics">
+        <div><span>Open positions</span><b>{{ portfolio_risk.open_managed_positions }}</b></div>
+        <div><span>Gross exposure</span><b>{{ portfolio_risk.gross_open_notional|fmt_money }}</b></div>
+        <div><span>Incidents</span><b>{{ operations_summary.open_incidents }}</b></div>
+        <div><span>Mode</span><b>{{ system_health.execution_mode|replace('_', ' ') }}</b></div>
+        <div><span>Freshness</span><b>{% if system_health.freshness_seconds %}{{ system_health.freshness_seconds|fmt_duration }} ago{% elif system_health.last_cycle %}Just now{% else %}No cycle{% endif %}</b></div>
+      </div>
+      <div class="button-row">
+        <button class="btn btn--danger btn--sm" data-action="emergency-halt" data-enabled="true" data-result="#home-account-emergency-result">Activate entry halt</button>
+        <button class="btn btn--sm" data-action="emergency-halt" data-enabled="false" data-result="#home-account-emergency-result">Release halt</button>
+      </div>
+      <div class="result-panel" id="home-account-emergency-result" role="status"></div>
+    </div>
+  </section>
+
   {% if snapshot_error %}
   <section class="safety-banner safety-banner--warning" role="alert"><strong>Market Data Error</strong><span>{{ snapshot_error }}</span></section>
   {% endif %}

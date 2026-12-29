@@ -156,6 +156,8 @@
 
 /* Misc */
 .signal-card { display: grid; grid-template-columns: 110px 1fr auto; gap: 14px; align-items: center; padding: 14px; background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.signal-card--stack { grid-template-columns: 1fr; gap: 10px; }
+.signal-card-list { display: grid; gap: 12px; }
 .signal-price { font: 700 18px var(--font-mono); }
 .config-warning { padding: 12px 14px; color: var(--config-warning-color); background: var(--amber-soft); border: 1px solid var(--config-warning-border); border-radius: var(--radius-sm); }
 .hash { display: inline-block; max-width: 170px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
@@ -715,6 +717,12 @@ kbd { display: inline-block; min-width: 24px; padding: 2px 6px; color: var(--tex
   .companion-sidebar.is-open { visibility: visible; transform: translateX(0); }
   .companion-drawer-close { display: inline-flex; }
 }
+@media (max-width: 767px) {
+  #companion-transcript { max-height: 52vh; width: 100%; }
+  .companion-transcript-panel .form-grid { grid-template-columns: 1fr; }
+  #companion-message { min-height: 72px; }
+  .companion-presence .companion-orb { width: 160px; height: 160px; }
+}
 @media (max-width: 480px) {
   .companion-fact-grid { grid-template-columns: 1fr; }
 }
@@ -730,4 +738,27 @@ kbd { display: inline-block; min-width: 24px; padding: 2px 6px; color: var(--tex
 .intel-filter-actions { flex: 0 0 auto; align-self: end; }
 @media (min-width: 900px) {
   .intel-filter { flex: 0 1 190px; }
+}
+
+/* Home account strip: mobile-only compact metrics. */
+.home-account-strip { display: none; }
+.account-strip__metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.account-strip__metrics > div { padding: 8px 10px; background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.account-strip__metrics span { display: block; color: var(--text-dim); font-size: 10px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
+.account-strip__metrics b { display: block; margin-top: 3px; font: 700 14px/1.2 var(--font-mono); }
+@media (max-width: 767px) {
+  .home-account-strip { display: block; }
+  .account-strip__metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+
+/* Phase 5: landscape-friendly charts on phones. */
+@media (max-width: 767px) and (orientation: landscape) {
+  .cc-terminal .price-chart { height: 62vh; min-height: 240px; }
+  .market-panel .price-chart { height: 62vh; min-height: 240px; }
+  .chart-shell { min-height: 240px; }
+}
+@media (max-width: 767px) {
+  .chart-timeframe-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chart-timeframe-chips .btn { min-height: 36px; }
 }
