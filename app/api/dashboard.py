@@ -695,7 +695,14 @@ def build_dashboard_router(
             "administration": ["system_health"],
         }
         keys = mapping.get(workspace, [])
-        return {"workspace": workspace, "as_of": projection["system_health"]["as_of"], **{key: projection[key] for key in keys}}
+        payload: dict[str, Any] = {"workspace": workspace, "as_of": projection["system_health"]["as_of"]}
+        totals: dict[str, int] = {}
+        for key in keys:
+            payload[key] = projection[key]
+            if isinstance(payload[key], list):
+                totals[key] = len(payload[key])
+        payload["total"] = totals
+        return payload
 
     @router.get("/ui/strategies/{strategy_id}", response_class=HTMLResponse, name="ui-strategy-detail")
     async def strategy_detail(strategy_id: str, request: Request, _: None = Depends(operator_dependency), db: Session = Depends(database_dependency), trading_service: TradingService = Depends(trading_dependency), profile_service: Mt5ProfileService = Depends(profile_dependency)) -> HTMLResponse:

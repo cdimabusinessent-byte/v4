@@ -283,7 +283,7 @@ Small, additive, server-side. No new tables.
 
 | # | Need | Where | Size |
 |---|---|---|---|
-| B1 | Workspace keys for `positions` and `executions` paging already exist; add `total` to `workspace_summary` responses | `app/api/dashboard.py` | S |
+| B1 | **Done 2026-12-28:** `total` maps each list key in the workspace answer to its row count | `app/api/dashboard.py` | S |
 | B2 | **Already present:** `GET /api/tenant/commands` returns `id`, `command_type`, `status`, `payload`, `result`, `error`, `created_at`, `completed_at` | `app/services/tenant_runtime.py` | — |
 | B2b | Fix G10: read `last_run`/`last_error` from `system_health.last_cycle` / `last_error` in `/api/ui/workspaces/command-center`, or add the two fields to `GET /api/tenant/runtime` | `app-shell.js` or `tenant_runtime.py` | S |
 | B3 | Selectable page size is already capped at 200; expose `limit` default 25 in the UI only | UI | — |
@@ -305,7 +305,7 @@ Small, additive, server-side. No new tables.
 
 Each phase ends with the full SQLite suite green and one screenshot review per changed screen.
 
-Built: UI-1 `e399658`, UI-2 `347474e`, UI-3 `52f78ef`, UI-4 `6a94ebd`, UI-5 `6a5b9e3`; the shell was rebuilt in `ae6b41a` and `9827c9e`. G9 followed on 2026-12-28.
+Built: UI-1 `e399658`, UI-2 `347474e`, UI-3 `52f78ef`, UI-4 `6a94ebd`, UI-5 `6a5b9e3`; the shell was rebuilt in `ae6b41a` and `9827c9e`. G9 and B1 followed on 2026-12-28.
 
 ---
 
