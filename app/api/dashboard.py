@@ -19,6 +19,7 @@ from app.services.api_keys import API_KEY_SCOPES, list_keys
 from app.services.notifications import list_notifications
 from app.services.members import list_invites, list_members
 from app.services.dashboard import DashboardService
+from app.services.credits import BUCKETS as CREDIT_BUCKETS, TOPUP_PACKS, balances as credit_balances, consume_credits, cost_for, require_credits, used_this_month
 from app.services.entitlements import PlanRequired, require_feature, usage_for
 from app.services.ai_companion import AiCompanionService
 from app.services.plans import FEATURE_LABELS, PLAN_CATALOG, PLAN_NAMES, public_plan_payload, tenant_plan_payload
@@ -430,6 +431,7 @@ async def _page_context(
             # The plan snapshot the shell reads. One payload, no joins in the
             # template, and the same shape the API returns.
             "plan": tenant_plan_payload(db, principal.tenant_id),
+            "credit_balances": credit_balances(db, principal.scope),
             "plan_names": PLAN_NAMES,
             "feature_labels": FEATURE_LABELS,
             "macro_snapshot": macro_snapshot,
@@ -527,6 +529,9 @@ def build_dashboard_router(
                     },
                     "billing": billing_context(db, scope.tenant_id),
                     "providers": provider_options(request.app.state.settings),
+                    "credit_buckets": list(CREDIT_BUCKETS),
+                    "topup_packs": [dict(p) for p in TOPUP_PACKS],
+                    "credit_used": used_this_month(db, scope.tenant_id),
                 }
             )
         if page_id == "account":
@@ -642,7 +647,8 @@ def build_dashboard_router(
                     anomaly_severity=filters.get("anomaly_severity") or None,
                 )
                 intelligence_instrument = build_instrument_context(
-                    raw_snapshot, context["dashboard_mt5_primary_symbol"]
+                    intelligence_snapshot if intelligence_snapshot is not None else raw_snapshot,
+                    context["dashboard_mt5_primary_symbol"],
                 )
                 if is_platform_admin:
                     from app.services.intelligence.sources import source_status
@@ -850,6 +856,8 @@ def build_dashboard_router(
     @router.get("/api/ui/export/{dataset}.csv")
     async def export_journal(dataset: str, request: Request, _: None = Depends(operator_dependency), db: Session = Depends(database_dependency)) -> Response:
         require_feature(db, request.state.principal.scope, "data.export")
+        export_credit = cost_for("journal_export")
+        require_credits(db, request.state.principal.scope, export_credit.bucket, export_credit.cost)
         projection = DashboardService.ui_context(db, request.app.state, request.state.principal.tenant_id)
         allowed = {"executions", "risk_decisions", "incidents", "alerts", "experiments"}
         if dataset not in allowed:
@@ -866,6 +874,7 @@ def build_dashboard_router(
                 cell = json.dumps(value, sort_keys=True) if isinstance(value, (dict, list)) else str(value if value is not None else "")
                 safe[key] = "'" + cell if cell.startswith(("=", "+", "-", "@")) else cell
             writer.writerow(safe)
+        consume_credits(db, request.state.principal.scope, export_credit.bucket, export_credit.cost, "journal_export")
         return Response(output.getvalue(), media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="beacon-{dataset}.csv"'})
 
     return router

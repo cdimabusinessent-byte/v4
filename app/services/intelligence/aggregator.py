@@ -114,21 +114,32 @@ class MarketIntelligenceAggregator:
             block["reason"] = "Strength snapshot is not available."
         return block
 
+    @staticmethod
+    def _as_utc(value: Any) -> datetime | None:
+        if value is None:
+            return None
+        if getattr(value, "tzinfo", None) is None:
+            value = value.replace(tzinfo=UTC)
+        return value.astimezone(UTC)
+
     @classmethod
     def _event_block(cls, db: Session, stamp: datetime) -> dict[str, Any]:
-        upcoming_rows = db.scalars(
-            select(EconomicEvent)
-            .where(EconomicEvent.scheduled_at >= stamp)
-            .order_by(EconomicEvent.scheduled_at.asc())
-            .limit(20)
+        stamp = cls._as_utc(stamp) or datetime.now(UTC)
+        rows = db.scalars(
+            select(EconomicEvent).order_by(EconomicEvent.scheduled_at.asc())
         ).all()
-        recent_rows = db.scalars(
-            select(EconomicEvent)
-            .where(EconomicEvent.scheduled_at < stamp)
-            .where(EconomicEvent.scheduled_at >= stamp - timedelta(days=1))
-            .order_by(EconomicEvent.scheduled_at.desc())
-            .limit(20)
-        ).all()
+        upcoming_rows = [
+            item for item in rows
+            if cls._as_utc(item.scheduled_at) is not None
+            and cls._as_utc(item.scheduled_at) >= stamp
+        ][:20]
+        recent_rows = [
+            item for item in rows
+            if cls._as_utc(item.scheduled_at) is not None
+            and cls._as_utc(item.scheduled_at) < stamp
+            and cls._as_utc(item.scheduled_at) >= stamp - timedelta(days=1)
+        ][:20]
+        recent_rows.sort(key=lambda item: cls._as_utc(item.scheduled_at), reverse=True)
 
         def row(item: EconomicEvent) -> dict[str, Any]:
             return {

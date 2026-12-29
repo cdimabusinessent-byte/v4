@@ -184,7 +184,7 @@ def test_calendar_import_creates_rows_and_normalises_values() -> None:
     assert rows["us_cpi_2026_12"].actual == 3.2
     assert rows["us_cpi_2026_12"].importance == "high"
     assert rows["eu_gdp_2026_q4"].actual is None
-    assert rows["eu_gdp_2026_q4"].scheduled_at.astimezone(UTC).hour == 9
+    assert rows["eu_gdp_2026_q4"].scheduled_at.replace(tzinfo=UTC).astimezone(UTC).hour == 9
     db.close()
 
 
