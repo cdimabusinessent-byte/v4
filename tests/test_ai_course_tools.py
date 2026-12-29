@@ -83,6 +83,7 @@ def test_prompt_offers_the_course_and_safety_filter_blocks_forex_claims() -> Non
     assert svc._safety_filter_answer("This pair will go up.") == SAFE_ANSWER
     assert svc._safety_filter_answer("You will win.") == SAFE_ANSWER
     assert svc._safety_filter_answer("This trade will win.") == SAFE_ANSWER
+    assert svc._safety_filter_answer("Don't remove your stop loss.") == SAFE_ANSWER
 
     quoted = (
         'A lesson may quote a bad claim: "This pair will go up." '

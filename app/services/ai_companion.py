@@ -1432,7 +1432,7 @@ class AiCompanionService:
         words are an example, not the companion's own claim.
         """
         value = str(text or "")
-        for left, right in (("\"", "\""), ("'", "'"), ("\u201c", "\u201d"), ("\u2018", "\u2019")):
+        for left, right in (("\"", "\""), ("\u201c", "\u201d")):
             parts: list[str] = []
             inside = False
             for char in value:

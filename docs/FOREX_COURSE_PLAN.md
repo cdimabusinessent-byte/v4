@@ -310,4 +310,16 @@ The automated review checked the version 1 catalog against the content rules:
 - Step 5 (2026-12-29): added the Learn-mode course card, outline, progress
   bars, lesson view, quiz view, retake and next-lesson action, and the
   "More modules are coming next" note. The page test checks the course panel
-  and the start text. Existing lesson and quiz routes are unchanged.
+  and the start text. Existing lesson and quiz routes are unchanged. Commit
+  `3d3cecf`.
+- Step 6 (2026-12-29): the safety check ignores double-quoted examples, so a
+  normal lesson can quote a bad claim. A single apostrophe in a normal word
+  does not hide a claim. "This pair will go up", "This trade will win" and
+  "You will win" are blocked. The course remains education only and never
+  trades or changes risk settings.
+- Step 7 (2026-12-29): focused course tests passed. The full non-PostgreSQL
+  suite ran 966 passed and 4 failed. The 4 failures are outside the course
+  code: market intelligence calendar import, market intelligence page filter,
+  the MT5 profile `terminal_path` response, and the administration reload
+  count. PostgreSQL RLS needs the PostgreSQL test environment and was not run
+  here.
