@@ -101,7 +101,7 @@ Strategy configs use two tracks in `strategy_configs` (migration `20261215_00003
 
 The UI is a progressive-enhancement FastAPI/Jinja application with eight independent workspaces under a shared shell. `app/api/dashboard.py` owns page routes, versioned summary projections, paginated journal reads, and CSV exports. `UiProjectionService` converts durable domain state into JSON-safe typed contracts; new templates never receive ORM rows.
 
-Static design tokens, components, page CSS, API normalization, dialogs, filtering, and page controllers live under `app/static`. Global status exposes execution mode, emergency state, database readiness, reconciliation, incidents, and failed alerts. Mobile is monitoring-first: complex configuration and capital-impacting controls are removed below 768px, while emergency-halt activation remains available.
+Static design tokens, components, page CSS, API normalization, dialogs, filtering, and page controllers live under `app/static`. Global status exposes execution mode, emergency state, database readiness, reconciliation, incidents, and failed alerts. Mobile is a full trading companion: capital-impacting controls are available on every device with the same server authorization, typed confirmation, and audit reason; emergency-halt activation remains available.
 
 **Client delivery:** the web interface is built as an installable Progressive Web App (root manifest, root service worker, offline page, icons, bottom-tab app shell, offline/session-expired states, web push). Store wrappers were decided against (PWA-only); real-device install and push checks are still open. See `PWA_APP_INTERFACE_PLAN.md`.
 

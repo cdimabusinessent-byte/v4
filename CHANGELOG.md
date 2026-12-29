@@ -20,7 +20,7 @@
 - Docs: new `RSI_TUNING_MEMORY_2026-12-25.md`; `STRATEGY_TUNING_GUIDE.md` gained section 9. Commit `ecfbb13` on branch `production-readiness`, not pushed.
 - Not measured: no forward run on new candles yet. The broker feed ends 2026-12-24 21:00 and the market was closed for Christmas.
 
-## 2026-12-21 — Signal engine feature pruning; LuxAlgo indicator test
+## 2026-12-21 — Signal engine feature pruning; LuxAlgo indicator test
 
 - Tested 23 causal LuxAlgo-style indicator features (SMC swing structure, liquidity sweeps, FVG age/distance, ADX/DI, Stochastic, CCI, SuperTrend, previous-day high/low distance, volume POC distance) on 30,000 live EURUSDz H1 bars with 4 walk-forward windows. None improved accuracy: old 75 features gave 2,401 signals / 39.7%; old + 23 Lux features gave 2,185 / 38.6%; Lux only gave 1,324 / 34.9%. Each single Lux feature lowered accuracy or raised it by at most 0.3pp with fewer signals.
 - Removed the 31 one-hot hour/day features (`hour_oh*`, `dow_oh*`) from `feature_engineering.py`; they are redundant with the cyclic time features and had near-zero importance. Feature count is now 44. Walk-forward with the production RF: 591 long, 2,327 short, 23,275 flat; 2,918 signals (+25%) and 1,154 accurate (39.5%, +0.2pp vs 2,334 / 39.3%). Windows: W1 37.3%, W2 40.5%, W3 39.2%, W4 43.5%.

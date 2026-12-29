@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.api.dependencies import require_platform_access
 from app.schemas import ExecutionCostObservationRequest, PortfolioBacktestRequest
+from app.services.credits import consume_credits, cost_for, require_credits
 from app.services.entitlements import (
     consume_quota,
     require_feature,
@@ -47,6 +48,8 @@ def build_research_router(
         require_write_allowed(db, principal.scope)
         require_feature(db, principal.scope, "research.backtest")
         require_quota(db, principal.scope, "research_runs_per_month")
+        bt_credit = cost_for("backtest_single")
+        require_credits(db, principal.scope, bt_credit.bucket, bt_credit.cost)
         try:
             kwargs = {"history_limit": history_limit, "initial_balance": initial_balance, "trade_amount": trade_amount, "fee_rate": fee_rate, "market_data_symbol": market_data_symbol}
             if _accepts_keyword(trading_service.run_backtest, "db"):
@@ -55,7 +58,7 @@ def build_research_router(
                 kwargs["tenant_id"] = principal.scope.tenant_id
             result = await trading_service.run_backtest(**kwargs)
             consume_quota(db, principal.scope, "research_runs_per_month")
-            db.commit()
+            consume_credits(db, principal.scope, bt_credit.bucket, bt_credit.cost, "backtest_single")
             return result
         except HTTPException:
             raise
@@ -84,6 +87,8 @@ def build_research_router(
         if not targets:
             raise HTTPException(status_code=400, detail="No MT5 symbols configured.")
         require_quota(db, principal.scope, "research_runs_per_month", amount=len(targets))
+        batch_credit = cost_for("backtest_single")
+        require_credits(db, principal.scope, batch_credit.bucket, batch_credit.cost * len(targets))
         results, errors = [], {}
         for symbol in targets:
             try:
@@ -97,7 +102,7 @@ def build_research_router(
                 errors[symbol] = "Backtest failed."
         if results:
             consume_quota(db, principal.scope, "research_runs_per_month", amount=len(results))
-            db.commit()
+            consume_credits(db, principal.scope, batch_credit.bucket, batch_credit.cost * len(results), "backtest_single")
         return {"symbols": targets, "results": results, "errors": errors}
 
     @router.post("/api/backtest/portfolio")
@@ -111,6 +116,8 @@ def build_research_router(
         require_write_allowed(db, principal.scope)
         require_feature(db, principal.scope, "research.portfolio")
         require_quota(db, principal.scope, "research_runs_per_month")
+        pf_credit = cost_for("backtest_portfolio")
+        require_credits(db, principal.scope, pf_credit.bucket, pf_credit.cost)
         try:
             kwargs = {"history_limit": payload.history_limit, "initial_balance": payload.initial_balance}
             if _accepts_keyword(trading_service.run_portfolio_backtest, "db"):
@@ -119,7 +126,7 @@ def build_research_router(
                 kwargs["tenant_id"] = principal.scope.tenant_id
             result = await trading_service.run_portfolio_backtest(payload.symbols, **kwargs)
             consume_quota(db, principal.scope, "research_runs_per_month")
-            db.commit()
+            consume_credits(db, principal.scope, pf_credit.bucket, pf_credit.cost, "backtest_portfolio")
             return result
         except PermissionError:
             raise

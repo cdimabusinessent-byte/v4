@@ -33,6 +33,7 @@ from app.models import (
 from app.services.binance import BinanceClient, SymbolRules, decimal_to_string, round_step_size
 from app.services.coinbase import CoinbaseMarketDataClient
 from app.services.central_risk import CentralRiskController
+from app.services.credits import bucket_row, balance, consume_credits, cost_for
 from app.services.decision_policy import DecisionPolicy, DecisionPolicyInput
 from app.services.execution_costs import ExecutionCostService
 from app.services.indicators import calculate_rsi
@@ -756,6 +757,19 @@ class TradingService:
             return "Risk block: tenant runtime emergency halt is active."
 
         account_scope = self._current_execution_account_scope()
+
+        # Credit gates apply to entries (BUY) only. Exits are always free.
+        if snapshot.suggested_action == "BUY":
+            signal_credit = cost_for("signal_process")
+            if bucket_row(db, scope, signal_credit.bucket) is not None:
+                if balance(db, scope, signal_credit.bucket) < signal_credit.cost:
+                    return "Credit block: insufficient trading credits for signal processing."
+
+            if self.settings.can_place_live_orders and self.settings.live_trading_enabled:
+                live_credit = cost_for("live_order_submit")
+                if bucket_row(db, scope, live_credit.bucket) is not None:
+                    if balance(db, scope, live_credit.bucket) < live_credit.cost:
+                        return "Credit block: insufficient trading credits for live order submission."
 
         pending = self._pending_execution_request(
             db, snapshot.execution_symbol, account_scope=account_scope, tenant_id=tenant_id
@@ -3196,7 +3210,9 @@ class TradingService:
         request_id: str | None = None,
         scope: TenantScope | None = None,
     ) -> Trade:
-        tenant_id = scope.tenant_id if scope is not None else "local"
+        if scope is None:
+            scope = TenantScope(tenant_id="local")
+        tenant_id = scope.tenant_id
         set_database_tenant(db, tenant_id)
         rules = snapshot.rules
         quote_amount = await self._resolve_buy_quote_amount(snapshot, rules)
@@ -3225,8 +3241,10 @@ class TradingService:
         )
         equity_before = await self._estimate_equity(snapshot)
 
+        live_order_placed = False
         try:
             if self.settings.can_place_live_orders:
+                live_order_placed = True
                 if self.settings.effective_execution_provider == "mt5":
                     lot_volume = await self._resolve_mt5_lot_volume(snapshot)
                     order = await self.mt5_execution.place_market_buy(
@@ -3382,6 +3400,18 @@ class TradingService:
                 broker_order_id=exchange_order_id,
             )
             await self._record_execution_cost_observation(db, snapshot, trade)
+            # Charge credits only after the trade succeeded. A failure here must
+            # not roll back the already completed trade.
+            try:
+                signal_credit = cost_for("signal_process")
+                if bucket_row(db, scope, signal_credit.bucket) is not None:
+                    consume_credits(db, scope, signal_credit.bucket, signal_credit.cost, "signal_process")
+                if live_order_placed:
+                    live_credit = cost_for("live_order_submit")
+                    if bucket_row(db, scope, live_credit.bucket) is not None:
+                        consume_credits(db, scope, live_credit.bucket, live_credit.cost, "live_order_submit")
+            except Exception:
+                pass
             return trade
         except Exception as exc:
             db.rollback()
@@ -3451,7 +3481,9 @@ class TradingService:
         request_id: str | None = None,
         scope: TenantScope | None = None,
     ) -> Trade:
-        tenant_id = scope.tenant_id if scope is not None else "local"
+        if scope is None:
+            scope = TenantScope(tenant_id="local")
+        tenant_id = scope.tenant_id
         set_database_tenant(db, tenant_id)
         rules = snapshot.rules
         target_quantity = Decimal(str(snapshot.position_quantity))

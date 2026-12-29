@@ -42,7 +42,7 @@ Build a professional control surface that lets an operator understand portfolio 
 4. No metric without context. Every performance value shows evaluation stage, date range, sample size, cost basis, and data freshness.
 5. No false precision. Missing evidence is displayed as `Insufficient evidence`, never zero or a fabricated score.
 6. Accessibility is a release criterion: keyboard operation, visible focus, semantic landmarks, WCAG AA contrast, text alternatives, and no color-only state encoding.
-7. Desktop is the primary operating surface. Tablet and mobile support monitoring and emergency entry halt; complex live-risk changes are desktop-only.
+7. Mobile is a full trading companion. Capital-impacting controls are available on every device with the same server authorization, typed confirmation, and audit reason; emergency entry halt is available everywhere.
 8. The UI must not bypass backend lifecycle, risk, idempotency, or execution controls.
 
 ## Target information architecture
@@ -338,7 +338,7 @@ Acceptance:
 
 - Critical incidents and failed alerts are visible globally.
 - Backup/restore and secret-rotation evidence can be audited without exposing paths or secrets unnecessarily.
-- Mobile cannot perform restricted capital-impacting changes.
+- Mobile can perform capital-impacting changes with typed confirmation and audit reason; no control is desktop-only.
 - Core pages meet WCAG AA automated checks and manual keyboard review.
 
 ## Testing plan

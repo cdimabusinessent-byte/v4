@@ -55,6 +55,47 @@
 </section>
 
 <section class="panel">
+  <header class="panel-header"><div><h2 class="panel-title">Credits this month</h2><div class="panel-subtitle">Each action spends credits from its bucket. An empty bucket blocks only that section.</div></div></header>
+  <div class="panel-body stack">
+    {% for bucket in credit_buckets %}
+    <div>
+      <div class="muted">{{ bucket|title }} credits</div>
+      <div class="metric-value">{{ credit_balances.get(bucket, 0) }}</div>
+      <div class="muted">Used this month: {{ credit_used.get(bucket, 0) }}</div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="panel" id="credit-topup">
+  <header class="panel-header"><div><h2 class="panel-title">Top up credits</h2><div class="panel-subtitle">Buy more credits for one bucket. Credits never expire.</div></div></header>
+  <div class="panel-body stack">
+    <label class="field">
+      <span>Bucket</span>
+      <select id="topup-bucket">
+        {% for bucket in credit_buckets %}
+        <option value="{{ bucket }}">{{ bucket|title }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <div class="price-grid">
+      {% for pack in topup_packs %}
+      <article class="price-card">
+        <h3 class="price-card__name">{{ pack.code|title }}</h3>
+        <p class="price-card__amount">${{ '%.2f'|format(pack.price_cents / 100) }}</p>
+        <p class="muted">{{ pack.credits }} credits</p>
+        {% if providers.enabled %}
+        <button class="btn btn--primary price-card__cta" type="button" data-topup-checkout="{{ pack.code }}">Buy {{ pack.code|title }}</button>
+        {% else %}
+        <button class="btn price-card__cta" type="button" disabled>Buy {{ pack.code|title }}</button>
+        {% endif %}
+      </article>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="panel">
   <header class="panel-header"><div><h2 class="panel-title">Change plan</h2><div class="panel-subtitle">{% if providers.enabled %}You pay on the provider's own page. Beacon changes your plan only when the provider confirms the payment.{% else %}Choose the plan that fits. You can stay on the free Paper plan.{% endif %}</div></div></header>
   <div class="panel-body stack">
     {% if not providers.enabled %}<p class="muted">Billing is not open yet. Ask support and an operator can grant a plan.</p>{% endif %}
@@ -99,6 +140,14 @@
       </div>
     </div>
     <div class="result-panel" id="billing-result" role="status" aria-live="polite"></div>
+  </div>
+</section>
+
+<section class="panel">
+  <header class="panel-header"><div><h2 class="panel-title">Referrals</h2><div class="panel-subtitle">Share your code. You earn 100 credits when a referred account pays for a plan.</div></div></header>
+  <div class="panel-body stack">
+    <div><span class="muted">Your code</span><div class="metric-value mono">{{ billing.referral_code }}</div></div>
+    <div class="muted">Pending {{ billing.referral_summary.pending }} · Confirmed {{ billing.referral_summary.confirmed }}</div>
   </div>
 </section>
 

@@ -33,6 +33,7 @@ from app.api.companion import build_companion_router
 from app.api.pages import build_pages_router
 from app.api.push import build_push_router
 from app.api.pwa import build_pwa_router
+from app.services.credits import CreditsExhausted
 from app.services.entitlements import PlanRequired, QuotaExceeded, SubscriptionInactive
 from app.services.plans import FEATURE_LABELS, PLAN_NAMES, public_plan_payload
 from app.api.dependencies import (
@@ -390,6 +391,22 @@ def _configure_plan_error_handlers(app: FastAPI) -> None:
                 "code": "SUBSCRIPTION_INACTIVE",
                 "status": exc.status,
                 "message": "Your subscription needs attention. Read access stays open.",
+            },
+        )
+
+    @app.exception_handler(CreditsExhausted)
+    async def _credits_exhausted(_: Request, exc: CreditsExhausted) -> JSONResponse:
+        return JSONResponse(
+            status_code=402,
+            content={
+                "detail": str(exc),
+                "code": "CREDITS_EXHAUSTED",
+                "bucket": exc.bucket,
+                "cost": exc.cost,
+                "balance": exc.balance,
+                "resets_at": exc.resets_at.isoformat(),
+                "topup_min_cents": exc.topup_min_cents,
+                "message": "This bucket has no credits left for the action.",
             },
         )
 

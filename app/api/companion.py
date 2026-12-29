@@ -27,6 +27,7 @@ from app.services.ai_companion import (
     PERSONALITIES,
 )
 from app.services.ai_proactive import list_stored_events
+from app.services.credits import consume_credits, cost_for, require_credits
 from app.services.entitlements import require_feature, require_write_allowed
 from app.services.tenancy import CurrentPrincipal, PlatformScope
 
@@ -146,6 +147,8 @@ def build_companion_router(
         scope = principal.scope
         require_write_allowed(db, scope)
         require_feature(db, scope, FEATURE)
+        credit = cost_for("companion_question")
+        require_credits(db, scope, credit.bucket, credit.cost)
         try:
             reply = await service.ask(
                 db,
@@ -164,6 +167,7 @@ def build_companion_router(
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except AICompanionUnavailable as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
+        consume_credits(db, scope, credit.bucket, credit.cost, "companion_question")
         return {"schema_version": "1.0", **reply}
 
     @router.post("/messages/stream")
@@ -177,6 +181,8 @@ def build_companion_router(
         scope = principal.scope
         require_write_allowed(db, scope)
         require_feature(db, scope, FEATURE)
+        stream_credit = cost_for("companion_stream")
+        require_credits(db, scope, stream_credit.bucket, stream_credit.cost)
         try:
             prep = await service.prepare_ask(
                 db,
@@ -196,12 +202,18 @@ def build_companion_router(
             raise HTTPException(status_code=503, detail=str(exc)) from exc
 
         async def _events():
-            async for event in service.stream_prepared(
-                db, scope, prep, trading_service=trading_service
-            ):
-                name = str(event.get("event") or "message")
-                data = json.dumps(event, default=str)
-                yield f"event: {name}\ndata: {data}\n\n"
+            completed = False
+            try:
+                async for event in service.stream_prepared(
+                    db, scope, prep, trading_service=trading_service
+                ):
+                    name = str(event.get("event") or "message")
+                    data = json.dumps(event, default=str)
+                    yield f"event: {name}\ndata: {data}\n\n"
+                completed = True
+            finally:
+                if completed:
+                    consume_credits(db, scope, stream_credit.bucket, stream_credit.cost, "companion_stream")
 
         return StreamingResponse(
             _events(),
@@ -277,6 +289,8 @@ def build_companion_router(
     ) -> dict[str, Any]:
         scope = principal.scope
         require_write_allowed(db, scope)
+        voice_credit = cost_for("companion_voice_turn")
+        require_credits(db, scope, voice_credit.bucket, voice_credit.cost)
         max_bytes = int(getattr(settings, "ai_companion_voice_max_audio_bytes", 10_000_000))
         data = await audio.read(max_bytes + 1)
         if len(data) > max_bytes:
@@ -304,6 +318,7 @@ def build_companion_router(
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except AICompanionUnavailable as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
+        consume_credits(db, scope, voice_credit.bucket, voice_credit.cost, "companion_voice_turn")
         return {"schema_version": "1.0", **result}
 
     @router.post("/voice/speak")
@@ -359,12 +374,15 @@ def build_companion_router(
         level: str | None = Query(default=None, max_length=20),
     ) -> dict[str, Any]:
         require_feature(db, principal.scope, FEATURE)
+        lesson_credit = cost_for("lesson_view")
+        require_credits(db, principal.scope, lesson_credit.bucket, lesson_credit.cost)
         try:
             data = service.get_lesson(db, principal.scope, topic, level=level)
         except AICompanionNotFound as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except AICompanionInputError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        consume_credits(db, principal.scope, lesson_credit.bucket, lesson_credit.cost, "lesson_view")
         return {"schema_version": "1.0", **data}
 
     @router.get("/quiz")
@@ -392,6 +410,8 @@ def build_companion_router(
         scope = principal.scope
         require_write_allowed(db, scope)
         require_feature(db, scope, FEATURE)
+        quiz_credit = cost_for("quiz_attempt")
+        require_credits(db, scope, quiz_credit.bucket, quiz_credit.cost)
         try:
             data = service.record_quiz_answer(
                 db,
@@ -403,6 +423,7 @@ def build_companion_router(
             )
         except AICompanionInputError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        consume_credits(db, scope, quiz_credit.bucket, quiz_credit.cost, "quiz_attempt")
         return {"schema_version": "1.0", **data}
 
     @router.get("/course")
@@ -463,6 +484,8 @@ def build_companion_router(
         scope = principal.scope
         require_write_allowed(db, scope)
         require_feature(db, scope, FEATURE)
+        course_quiz_credit = cost_for("quiz_attempt")
+        require_credits(db, scope, course_quiz_credit.bucket, course_quiz_credit.cost)
         try:
             data = service.submit_course_quiz(
                 db,
@@ -474,6 +497,7 @@ def build_companion_router(
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except AICompanionInputError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        consume_credits(db, scope, course_quiz_credit.bucket, course_quiz_credit.cost, "quiz_attempt")
         return {"schema_version": "1.0", **data}
 
     @router.get("/progress")
