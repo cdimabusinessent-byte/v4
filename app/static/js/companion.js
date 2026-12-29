@@ -8,6 +8,9 @@
     messages: [],
     sending: false,
     lastEventId: 0,
+    course: null,
+    courseLesson: null,
+    courseResult: null,
   };
   const app = document.getElementById("companion-app");
   const transcript = document.getElementById("companion-transcript");
@@ -16,6 +19,8 @@
   const sendButton = document.getElementById("companion-send");
   const messageInput = document.getElementById("companion-message");
   const modeFilter = document.getElementById("companion-mode-filter");
+  const coursePanel = document.getElementById("companion-course");
+  const courseBody = document.getElementById("companion-course-body");
   const personalitySelect = document.getElementById("companion-personality");
   const knowledgeSelect = document.getElementById("companion-knowledge-level");
   const proactiveToggle = document.getElementById("companion-proactive-enabled");
@@ -769,6 +774,279 @@
     const open = drawerPairs.some((pair) => pair.panel && pair.panel.classList.contains("is-open"));
     if (open) closeDrawers();
   });
+  const courseStatusLabel = (status) => {
+    if (status === "completed") return "Completed";
+    if (status === "in_progress") return "In progress";
+    return "Not started";
+  };
+
+  const courseLessonButton = (module) => {
+    const lessonId = module.next_lesson_id || (module.lessons[0] && module.lessons[0].id);
+    if (!lessonId) return "";
+    const label = module.status === "completed" ? "Review" : module.status === "in_progress" ? "Continue" : "Start";
+    return (
+      '<button class="btn btn--sm" type="button" data-course-lesson="' +
+      escapeHtml(lessonId) +
+      '" data-course-module="' +
+      escapeHtml(module.id) +
+      '">' +
+      label +
+      "</button>"
+    );
+  };
+
+  const renderCourseLesson = () => {
+    if (!state.courseLesson) return "";
+    const lesson = state.courseLesson.lesson;
+    const module = state.courseLesson.module;
+    const quiz = state.courseLesson.quiz || [];
+    const result = state.courseResult && state.courseResult.module_id === module.id ? state.courseResult : null;
+    const facts = (lesson.facts || []).map((fact) => "<li>" + escapeHtml(fact) + "</li>").join("");
+    const explanation = (lesson.explanation || []).map((item) => "<p>" + escapeHtml(item) + "</p>").join("");
+    const deeper = lesson.deeper ? '<p class="muted"><strong>Go deeper.</strong> ' + escapeHtml(lesson.deeper) + "</p>" : "";
+    const questions = quiz
+      .map(
+        (question) =>
+          '<fieldset><legend>' +
+          escapeHtml(question.prompt) +
+          '</legend>' +
+          question.options
+            .map(
+              (option) =>
+                '<label><input type="radio" name="q-' +
+                escapeHtml(question.id) +
+                '" value="' +
+                escapeHtml(option.key) +
+                '"> ' +
+                escapeHtml(option.text) +
+                "</label>"
+            )
+            .join("") +
+          "</fieldset>"
+      )
+      .join("");
+    const resultHtml = result
+      ? '<div class="result-panel is-visible ' +
+        (result.passed ? "is-success" : "is-error") +
+        '"><strong>' +
+        (result.passed ? "Module completed." : "Not passed yet.") +
+        "</strong> Score: " +
+        escapeHtml(String(result.score)) +
+        "%. " +
+        (result.passed
+          ? "The best score is saved. You can retake the quiz at any time."
+          : "The pass mark is 70%. Review the lesson and try again.") +
+        "</div>"
+      : "";
+    return (
+      '<article class="companion-course-lesson" aria-labelledby="companion-course-lesson-title">' +
+      '<h3 id="companion-course-lesson-title">' +
+      escapeHtml(lesson.title) +
+      "</h3>" +
+      '<p class="muted"><strong>' +
+      escapeHtml(module.title) +
+      "</strong> · " +
+      escapeHtml(lesson.level) +
+      "</p>" +
+      '<p class="result-panel is-visible is-warning"><strong>Risk warning.</strong> ' +
+      escapeHtml(lesson.risk_warning) +
+      "</p>" +
+      '<p><strong>Goal.</strong> ' +
+      escapeHtml(lesson.goal) +
+      "</p>" +
+      "<ul>" +
+      facts +
+      "</ul>" +
+      explanation +
+      deeper +
+      '<p><strong>Hypothetical example.</strong> ' +
+      escapeHtml(String(lesson.example || "").replace(/^Hypothetical example:\s*/i, "")) +
+      "</p>" +
+      '<p><strong>Next step.</strong> ' +
+      escapeHtml(lesson.next_step) +
+      "</p>" +
+      '<form class="companion-course-quiz" data-course-quiz="' +
+      escapeHtml(module.id) +
+      '"><h4>Module quiz</h4>' +
+      questions +
+      '<div class="button-row"><button class="btn btn--primary btn--sm" type="submit">Submit quiz</button>' +
+      '<button class="btn btn--sm btn--ghost" type="button" data-course-next-lesson="' +
+      escapeHtml(module.id) +
+      '">Next lesson</button></div></form>' +
+      resultHtml +
+      "</article>"
+    );
+  };
+
+  const renderCourse = () => {
+    if (!courseBody) return;
+    if (!state.course) {
+      courseBody.innerHTML = '<p class="muted">Course is not available.</p>';
+      return;
+    }
+    const modules = state.course.modules || [];
+    const total = state.course.total_modules || modules.length;
+    const completed = state.course.completed_modules || 0;
+    const percent = total ? Math.round((completed / total) * 100) : 0;
+    const started = (state.course.progress || []).length > 0;
+    const intro = started
+      ? '<p class="muted">' +
+        completed +
+        " of " +
+        total +
+        " modules complete. The pass mark is " +
+        escapeHtml(String(state.course.pass_percent || 70)) +
+        "%.</p>"
+      : '<p>Learn forex step by step. The first module is free to review. Quizzes are graded on the server.</p>' +
+        '<div class="button-row"><button class="btn btn--primary" type="button" data-course-start="true">Teach me forex step by step</button></div>';
+    const rows = modules
+      .map((module) => {
+        const score = module.best_score || 0;
+        const barWidth = module.status === "completed" ? 100 : Math.max(0, Math.min(100, score));
+        return (
+          '<div class="companion-course-module"><div class="companion-course-module__head"><strong>' +
+          escapeHtml(module.order + ". " + module.title) +
+          '</strong><span class="badge badge--info">' +
+          escapeHtml(courseStatusLabel(module.status)) +
+          "</span></div>" +
+          '<div class="companion-course-progress"><span style="width:' +
+          barWidth +
+          '%"></span></div>' +
+          '<p class="muted">' +
+          module.lessons.length +
+          " lessons · best score " +
+          escapeHtml(String(score)) +
+          "%</p>" +
+          courseLessonButton(module) +
+          "</div>"
+        );
+      })
+      .join("");
+    courseBody.innerHTML =
+      '<div class="companion-course-progress"><span style="width:' +
+      percent +
+      '%"></span></div>' +
+      intro +
+      rows +
+      '<p class="muted">More modules are coming next.</p>' +
+      renderCourseLesson();
+  };
+
+  async function loadCourse() {
+    if (!coursePanel) return;
+    try {
+      const response = await fetch("/api/companion/course", { credentials: "same-origin" });
+      if (!response.ok) throw new Error("Course is not available.");
+      state.course = await response.json();
+      renderCourse();
+    } catch (error) {
+      state.course = null;
+      renderCourse();
+    }
+  }
+
+  async function openCourseLesson(moduleId, lessonId) {
+    try {
+      await window.BeaconApi.request("/api/companion/course/progress", {
+        method: "POST",
+        body: { module_id: moduleId, lesson_id: lessonId },
+      });
+    } catch (error) {
+      setStatus(error.message || "Could not save course progress.", "error");
+    }
+    try {
+      const response = await fetch("/api/companion/course/lessons/" + encodeURIComponent(lessonId), {
+        credentials: "same-origin",
+      });
+      if (!response.ok) throw new Error("Lesson is not available.");
+      state.courseLesson = await response.json();
+      state.courseResult = null;
+      await loadCourse();
+      if (coursePanel) coursePanel.scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (error) {
+      setStatus(error.message || "Lesson is not available.", "error");
+    }
+  }
+
+  async function openNextCourseLesson(moduleId) {
+    if (!state.course) return;
+    const modules = state.course.modules || [];
+    const index = modules.findIndex((item) => item.id === moduleId);
+    if (index < 0) return;
+    const current = state.courseLesson && state.courseLesson.lesson ? state.courseLesson.lesson.lesson_id : null;
+    const module = modules[index];
+    const lessonIndex = module.lessons.findIndex((item) => item.id === current);
+    const next = module.lessons[lessonIndex + 1];
+    if (next) {
+      await openCourseLesson(module.id, next.id);
+      return;
+    }
+    const nextModule = modules[index + 1];
+    if (nextModule && nextModule.lessons[0]) {
+      await openCourseLesson(nextModule.id, nextModule.lessons[0].id);
+    }
+  }
+
+  async function submitCourseQuiz(form) {
+    const moduleId = form.dataset.courseQuiz;
+    const chosen = Array.from(form.querySelectorAll("input[type='radio']:checked"));
+    if (chosen.length !== 2) {
+      setStatus("Answer both quiz questions before you submit.", "error");
+      return;
+    }
+    const answers = chosen.map((input) => ({
+      question_id: input.name.replace(/^q-/, ""),
+      chosen: input.value,
+    }));
+    try {
+      const data = await window.BeaconApi.request(
+        "/api/companion/course/modules/" + encodeURIComponent(moduleId) + "/quiz",
+        { method: "POST", body: { answers } }
+      );
+      state.courseResult = data;
+      await loadCourse();
+      setStatus(data.passed ? "Module completed." : "Quiz not passed. Try again when ready.", data.passed ? "" : "error");
+    } catch (error) {
+      setStatus(error.message || "Could not submit the quiz.", "error");
+    }
+  }
+
+  const syncCourseVisibility = () => {
+    if (!coursePanel) return;
+    const mode = document.getElementById("companion-mode");
+    const show = mode && mode.value === "education";
+    coursePanel.hidden = !show;
+    if (show && !state.course) loadCourse();
+  };
+
+  if (courseBody) {
+    courseBody.addEventListener("click", (event) => {
+      const start = event.target.closest("[data-course-start]");
+      if (start && state.course && state.course.modules[0] && state.course.modules[0].lessons[0]) {
+        const first = state.course.modules[0];
+        openCourseLesson(first.id, first.lessons[0].id);
+        return;
+      }
+      const lesson = event.target.closest("[data-course-lesson]");
+      if (lesson) {
+        openCourseLesson(lesson.dataset.courseModule, lesson.dataset.courseLesson);
+        return;
+      }
+      const next = event.target.closest("[data-course-next-lesson]");
+      if (next) openNextCourseLesson(next.dataset.courseNextLesson);
+    });
+    courseBody.addEventListener("submit", (event) => {
+      const form = event.target.closest("[data-course-quiz]");
+      if (!form) return;
+      event.preventDefault();
+      submitCourseQuiz(form);
+    });
+  }
+
+  const modeSelect = document.getElementById("companion-mode");
+  if (modeSelect) modeSelect.addEventListener("change", syncCourseVisibility);
+  syncCourseVisibility();
+
   const desktop = window.matchMedia("(min-width: 1024px)");
   const handleDesktop = () => {
     if (desktop.matches) closeDrawers(false);

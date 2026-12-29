@@ -297,3 +297,17 @@ The automated review checked the version 1 catalog against the content rules:
   `20261229_000063_ai_course_progress`, RLS manifest entry and cascade delete
   path. Tests cover tenant scope, user delete and migration up/down on SQLite.
   PostgreSQL RLS test is separate and needs the PostgreSQL test environment.
+- Step 3 (2026-12-29): added 4 course routes: `GET /course`,
+  `GET /course/lessons/{lesson_id}`, `POST /course/progress` and
+  `POST /course/modules/{module_id}/quiz`. Writes use `require_write_role`
+  (CSRF and role), `require_write_allowed`, the `ai.companion` gate and a row
+  lock. Tests cover progress, quiz pass/fail, tenant isolation, CSRF refusal
+  and the existing lesson and quiz routes. Commit `84a31e0`.
+- Step 4 (2026-12-29): added read-only `get_course_outline` and
+  `get_course_lesson` tools, the course system prompt, the dashboard
+  suggestion and forex-claim safety patterns. Quoted examples are ignored by
+  the safety check. Commit `17b3e02`.
+- Step 5 (2026-12-29): added the Learn-mode course card, outline, progress
+  bars, lesson view, quiz view, retake and next-lesson action, and the
+  "More modules are coming next" note. The page test checks the course panel
+  and the start text. Existing lesson and quiz routes are unchanged.

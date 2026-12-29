@@ -56,6 +56,20 @@ def sign_in(client: TestClient, email: str) -> str:
     return response.json()["csrf_token"]
 
 
+def test_course_ui_is_present_in_learn_mode() -> None:
+    db = make_db()
+    register(db, EMAIL_A)
+    app = create_app()
+    app.dependency_overrides[get_db] = lambda: db
+    with TestClient(app) as client:
+        sign_in(client, EMAIL_A)
+        page = client.get("/ui/companion")
+        assert page.status_code == 200, page.text[:400]
+        assert 'id="companion-course"' in page.text
+        assert 'id="companion-course-body"' in page.text
+        assert "Teach me forex step by step" in page.text
+
+
 def test_course_progress_and_quiz_pass_fail_and_isolation() -> None:
     db = make_db()
     register(db, EMAIL_A)
