@@ -14,6 +14,13 @@ from typing import Any, Sequence
 
 MIN_BARS = 210
 
+# Zero-lag trend feature settings (same as the AlgoAlpha script defaults).
+ZLEMA_LENGTH = 70
+ZLEMA_MULT = 1.2
+# The band needs the full ATR(length) window over length * 3 bars, so the
+# trend and distance stay neutral until this many bars are in the history.
+ZLEMA_WARMUP = ZLEMA_LENGTH * 4
+
 FEATURE_NAMES: tuple[str, ...] = (
     "dist_ema20", "ema5-ema20", "ema20-ema50", "ema20_slope5", "ema200_dist",
     "macd_hist", "hist_change", "rsi", "rsi_change3", "vol_ratio", "vol_change5",
@@ -23,6 +30,7 @@ FEATURE_NAMES: tuple[str, ...] = (
     "hour_num", "hour_sin2", "hour_cos2", "dow",
     "atr_pct100", "rv20", "range_pos50", "atr_over_atr20", "ema200_slope5",
     "hour_sin3", "hour_cos3", "hour_sin4", "hour_cos4",
+    "zlema_trend", "zlema_dist_atr",
 )
 
 
@@ -82,6 +90,70 @@ def _rsi_full(closes, period: int = 14) -> list[float]:
         avg_loss = (avg_loss * (period - 1) + losses[i]) / period
         out[i] = 100.0 if avg_loss == 0 else 100.0 - 100.0 / (1.0 + avg_gain / avg_loss)
     return out
+
+
+def _ema_sma_seeded(values, period: int) -> list[float]:
+    """EMA that seeds from the SMA of the first ``period`` values (Pine style)."""
+    n = len(values)
+    out = [0.0] * n
+    if n == 0:
+        return out
+    seed = min(period, n)
+    out[seed - 1] = sum(float(v) for v in values[:seed]) / seed
+    alpha = 2.0 / (period + 1)
+    for i in range(seed, n):
+        out[i] = float(values[i]) * alpha + out[i - 1] * (1 - alpha)
+    for i in range(seed - 1):
+        out[i] = out[seed - 1]
+    return out
+
+
+def _zlema_trend_series(closes, highs, lows, atr14, length: int = ZLEMA_LENGTH, mult: float = ZLEMA_MULT):
+    """Causal zero-lag trend state and distance, one value per bar.
+
+    Rules copied from the AlgoAlpha script:
+    - zero-lag EMA: EMA(close + (close - close[lag]), length), lag = (length - 1) // 2
+    - band: highest(ATR(length), length * 3) * mult
+    - trend: 1 on a close cross above basis + band, -1 on a close cross below
+      basis - band, else keeps the last state (0 before the first cross).
+
+    Returns ``(trend, dist_atr)``. Both stay neutral (0 and 0.0) until
+    ``ZLEMA_WARMUP`` bars of history exist. Only bars at or before ``i`` are
+    read, so the value for bar ``i`` is the same in a full series and in a
+    live prefix.
+    """
+    n = len(closes)
+    trend = [0] * n
+    dist = [0.0] * n
+    if n == 0:
+        return trend, dist
+    C = [float(x) for x in closes]
+    lag = (length - 1) // 2
+    de_lagged = [C[i] + (C[i] - C[i - lag] if i >= lag else 0.0) for i in range(n)]
+    basis = _ema_sma_seeded(de_lagged, length)
+    atr_long = _atr_full(highs, lows, C, length)
+    volatility = [0.0] * n
+    window = length * 3
+    for i in range(n):
+        if i < length - 1:
+            continue
+        lo = max(0, i - window + 1)
+        volatility[i] = max(atr_long[lo : i + 1]) * mult
+    state = 0
+    start = ZLEMA_WARMUP
+    for i in range(start, n):
+        upper = basis[i] + volatility[i]
+        lower = basis[i] - volatility[i]
+        prev_upper = basis[i - 1] + volatility[i - 1]
+        prev_lower = basis[i - 1] - volatility[i - 1]
+        if C[i - 1] <= prev_upper and C[i] > upper:
+            state = 1
+        if C[i - 1] >= prev_lower and C[i] < lower:
+            state = -1
+        trend[i] = state
+        a = atr14[i] if atr14[i] > 0 else 1e-9
+        dist[i] = (C[i] - basis[i]) / a
+    return trend, dist
 
 
 def _htf_slope_series(times, closes, atr, bars_per_bucket: int) -> list[float]:
@@ -163,6 +235,7 @@ def compute_feature_matrix(
         vwap[i] = sum((H[k] + L[k] + C[k]) / 3.0 for k in range(s, i + 1)) / cnt
     htf4h = _htf_slope_series(T, C, atr14, 4)
     htf1d = _htf_slope_series(T, C, atr14, 24)
+    zlema_trend, zlema_dist = _zlema_trend_series(C, H, L, atr14)
 
     out = [None] * n
     for i in range(n):
@@ -254,6 +327,8 @@ def compute_feature_matrix(
             math.cos(6 * math.pi * hour / 24),  # hour_cos3
             math.sin(8 * math.pi * hour / 24),  # hour_sin4
             math.cos(8 * math.pi * hour / 24),  # hour_cos4
+            float(zlema_trend[i]),             # zlema_trend
+            zlema_dist[i],                     # zlema_dist_atr
         ]
         if len(features) != len(FEATURE_NAMES):
             raise ValueError(f"Feature vector has {len(features)} values, expected {len(FEATURE_NAMES)}.")
@@ -308,6 +383,13 @@ ASSET_CLASSES: tuple[str, ...] = ("crypto", "energy", "fx", "indices", "metals",
 ASSET_CLASS_FEATURE_NAMES: tuple[str, ...] = tuple(f"ac_{c}" for c in ASSET_CLASSES)
 
 EXTENDED_FEATURE_NAMES: tuple[str, ...] = FEATURE_NAMES + ASSET_CLASS_FEATURE_NAMES
+
+# Feature set before the zero-lag features were added (44 base / 50 extended).
+# Old model files without saved feature names use this older input order.
+LEGACY_FEATURE_NAMES: tuple[str, ...] = tuple(
+    name for name in FEATURE_NAMES if name not in ("zlema_trend", "zlema_dist_atr")
+)
+LEGACY_EXTENDED_FEATURE_NAMES: tuple[str, ...] = LEGACY_FEATURE_NAMES + ASSET_CLASS_FEATURE_NAMES
 
 # Backward-friendly aliases.
 ALL_FEATURE_NAMES = EXTENDED_FEATURE_NAMES

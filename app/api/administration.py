@@ -514,4 +514,26 @@ def build_administration_router(
             raise HTTPException(status_code=422, detail="symbols must be a list")
         return {"symbols": request.app.state.tenant_runtime.set_favorite_symbols(db, principal.scope, symbols)}
 
+    # --- FVG sell setup condition (per tenant) ---
+
+    @router.get("/api/fvg-sell-setup/settings")
+    async def fvg_sell_setup_settings(
+        request: Request,
+        principal: Any = Depends(require_current_principal),
+        db: Any = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        enabled = request.app.state.tenant_runtime.get_fvg_sell_setup_enabled(db, principal.scope)
+        return {"enabled": enabled}
+
+    @router.post("/api/fvg-sell-setup/settings")
+    async def set_fvg_sell_setup_settings(
+        request: Request,
+        principal: Any = Depends(require_write_role),
+        db: Any = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        payload = await request.json()
+        enabled = bool(payload.get("enabled", False))
+        saved = request.app.state.tenant_runtime.set_fvg_sell_setup_enabled(db, principal.scope, enabled)
+        return {"enabled": saved}
+
     return router

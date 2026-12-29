@@ -1,6 +1,8 @@
 # Beacon — UI/UX Design Plan (wired to the backend)
 
-**Status:** Proposed — design and delivery plan only. No screen markup has been rewritten yet.
+> **IMPLEMENTED PLAN (reconciled 2026-12-29).** UI-1 to UI-5 are built (commits `e399658`, `347474e`, `52f78ef`, `6a94ebd`, `6a5b9e3`; shell rebuilt in `ae6b41a`, `9827c9e`), G9 and B1 followed on 2026-12-28. Section 2 "What is weak now" is the pre-work baseline, not current state. Later work (trading layout plan, charts, light theme, command palette, AI companion, Market Intelligence) is outside this plan. Treat this file as a historical implementation record; see `TRADING_APP_LAYOUT_PLAN.md` and `docs/UI_UX_AUDIT.md` for later work.
+
+**Status:** Implemented — UI-1 to UI-5 are built; see section 12. Mobile shows desktop-only controls disabled with a reason (G9), built 2026-12-28.
 **Created:** 2026-12-13
 **Baseline:** `production-readiness` @ `3eee139`; 8 workspaces + strategy detail + login; `UiProjectionService` schema `1.0`
 **Related:** [`PWA_APP_INTERFACE_PLAN.md`](PWA_APP_INTERFACE_PLAN.md) (installable shell), [`CLOUD_DEPLOYMENT_PLAN.md`](CLOUD_DEPLOYMENT_PLAN.md) (public domain), [`SAAS_SECURITY.md`](SAAS_SECURITY.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), [`MEMORY.md`](MEMORY.md)
@@ -283,7 +285,7 @@ Small, additive, server-side. No new tables.
 
 | # | Need | Where | Size |
 |---|---|---|---|
-| B1 | Workspace keys for `positions` and `executions` paging already exist; add `total` to `workspace_summary` responses | `app/api/dashboard.py` | S |
+| B1 | **Done 2026-12-28:** `total` maps each list key in the workspace answer to its row count | `app/api/dashboard.py` | S |
 | B2 | **Already present:** `GET /api/tenant/commands` returns `id`, `command_type`, `status`, `payload`, `result`, `error`, `created_at`, `completed_at` | `app/services/tenant_runtime.py` | — |
 | B2b | Fix G10: read `last_run`/`last_error` from `system_health.last_cycle` / `last_error` in `/api/ui/workspaces/command-center`, or add the two fields to `GET /api/tenant/runtime` | `app-shell.js` or `tenant_runtime.py` | S |
 | B3 | Selectable page size is already capped at 200; expose `limit` default 25 in the UI only | UI | — |
@@ -304,6 +306,8 @@ Small, additive, server-side. No new tables.
 | **UI-5 — Shell** | nav groups, account menu, system-health sheet, mobile tabs and sheets (PWA phase B) | `base.html`, `mobile.css`, `pwa.js` | 5–7 days |
 
 Each phase ends with the full SQLite suite green and one screenshot review per changed screen.
+
+Built: UI-1 `e399658`, UI-2 `347474e`, UI-3 `52f78ef`, UI-4 `6a94ebd`, UI-5 `6a5b9e3`; the shell was rebuilt in `ae6b41a` and `9827c9e`. G9 and B1 followed on 2026-12-28.
 
 ---
 

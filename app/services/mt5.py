@@ -291,6 +291,18 @@ class Mt5TradingClient:
             }
         return await self._run_operation("symbol specification lookup", operation)
 
+    async def get_terminal_info(self) -> dict[str, Any]:
+        """Return terminal state. ``trade_allowed`` is the AutoTrading button."""
+
+        def operation(mt5_lib: Any) -> dict[str, Any]:
+            info = mt5_lib.terminal_info()
+            if info is None:
+                code, message = mt5_lib.last_error()
+                raise RuntimeError(f"MT5 terminal info failed ({code}): {message}")
+            return info._asdict()
+
+        return await self._run_operation("terminal info lookup", operation)
+
     async def get_account_info(self) -> dict[str, Any]:
         def operation(mt5_lib: Any) -> dict[str, Any]:
             info = mt5_lib.account_info()

@@ -27,6 +27,32 @@
     }
   };
 
+  // --- Desktop-only controls -----------------------------------------------
+  // Phones show the control with its reason. The control stays disabled and
+  // inert so a risky action cannot run from a small screen.
+  const desktopRestricted = [...document.querySelectorAll(".desktop-restricted")];
+  const desktopControlSelector = "button, input, select, textarea, a[href]";
+  desktopRestricted.forEach((node) => {
+    if (node.matches(desktopControlSelector)) {
+      node.dataset.desktopWasDisabled = node.disabled ? "true" : "false";
+    }
+  });
+  const syncDesktopRestricted = () => {
+    const restricted = phone.matches;
+    desktopRestricted.forEach((node) => {
+      if (node.matches(desktopControlSelector)) {
+        node.disabled = restricted ? true : node.dataset.desktopWasDisabled === "true";
+      }
+      node.toggleAttribute("inert", restricted);
+      if (restricted) node.setAttribute("aria-disabled", "true");
+      else node.removeAttribute("aria-disabled");
+    });
+  };
+  if (phone.addEventListener) phone.addEventListener("change", syncDesktopRestricted);
+  else if (phone.addListener) phone.addListener(syncDesktopRestricted);
+  window.addEventListener("resize", syncDesktopRestricted);
+  syncDesktopRestricted();
+
   // --- Bottom-sheet details ------------------------------------------------
   const sheet = document.getElementById("detail-sheet");
   const sheetBody = document.getElementById("detail-sheet-body");

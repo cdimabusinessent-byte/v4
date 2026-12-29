@@ -26,6 +26,8 @@ from app.domain.strategy.feature_engineering import (
     ASSET_CLASS_FEATURE_NAMES,
     EXTENDED_FEATURE_NAMES,
     FEATURE_NAMES,
+    LEGACY_EXTENDED_FEATURE_NAMES,
+    LEGACY_FEATURE_NAMES,
     MIN_BARS,
     features_for_bar,
     infer_asset_class,
@@ -157,7 +159,20 @@ def load_signal_scorer(model_path: str | Path | None) -> Scorer | None:
         return None
     classes = [str(c) for c in classes]
     if feature_names is None:
-        feature_names = list(FEATURE_NAMES)
+        # Old model files have no saved feature names. Match the input size
+        # the model was trained on so an old 44-feature model keeps working.
+        count = getattr(model, "n_features_in_", None)
+        if count is None and scaler is not None:
+            count = getattr(scaler, "n_features_in_", None)
+        if count == len(FEATURE_NAMES):
+            feature_names = list(FEATURE_NAMES)
+        elif count == len(EXTENDED_FEATURE_NAMES):
+            feature_names = list(EXTENDED_FEATURE_NAMES)
+        elif count == len(LEGACY_EXTENDED_FEATURE_NAMES):
+            feature_names = list(LEGACY_EXTENDED_FEATURE_NAMES)
+        else:
+            # 44 (legacy base), unknown count, or no count: old default.
+            feature_names = list(LEGACY_FEATURE_NAMES)
     else:
         feature_names = [str(n) for n in feature_names]
 

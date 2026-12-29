@@ -714,3 +714,12 @@ kbd { display: inline-block; min-width: 24px; padding: 2px 6px; color: var(--tex
   .companion-orb, .companion-orb-label { animation: none; transition: none; }
   .companion-sidebar { transition: none; }
 }
+
+/* Market intelligence filters: one compact row on desktop, stacked on phones. */
+.intel-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 12px; }
+.intel-filter { flex: 1 1 170px; min-width: 0; }
+.intel-filter .select { width: 100%; }
+.intel-filter-actions { flex: 0 0 auto; align-self: end; }
+@media (min-width: 900px) {
+  .intel-filter { flex: 0 1 190px; }
+}

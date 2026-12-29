@@ -138,7 +138,10 @@ def test_engine_stays_flat_on_a_random_walk() -> None:
     engine = StrategyEngine(Settings())
     for timeframe in ("1m", "1h", "1d"):
         data = make_series(1, 280, drift=0.0)
-        actions = [engine.evaluate(window, timeframe).action for _index, window in windows(data)]
+        actions = [
+            engine.evaluate(window, timeframe, symbol="EURUSDz").action
+            for _index, window in windows(data)
+        ]
         assert actions.count("BUY") == 0, timeframe
         assert actions.count("SELL") == 0, timeframe
 
@@ -148,8 +151,12 @@ def test_engine_trades_with_the_trend() -> None:
     up = make_series(2, 280, drift=0.00035)
     down = make_series(3, 280, drift=-0.00035)
 
-    up_actions = [engine.evaluate(window, "1h").action for _index, window in windows(up)]
-    down_actions = [engine.evaluate(window, "1h").action for _index, window in windows(down)]
+    up_actions = [
+        engine.evaluate(window, "1h", symbol="EURUSDz").action for _index, window in windows(up)
+    ]
+    down_actions = [
+        engine.evaluate(window, "1h", symbol="EURUSDz").action for _index, window in windows(down)
+    ]
 
     # Trend-following is now long-only: BUY on up-trends, flat on down-trends.
     assert up_actions.count("BUY") > 0

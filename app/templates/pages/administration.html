@@ -11,12 +11,15 @@
   <span class="badge badge--{{ 'healthy' if mt5_profile_encryption_ready else 'critical' }}">{{ 'Encrypted storage ready' if mt5_profile_encryption_ready else 'Encryption key missing' }}</span>
 </header>
 {% if not mt5_profile_encryption_ready %}<div class="config-warning" role="alert">Configure profile encryption outside the browser before storing credentials.</div>{% endif %}
+<p class="desktop-restricted-note" role="note">Available on a desktop browser</p>
 <div class="desktop-restricted">
   <div class="button-row button-row--tabs" role="tablist" aria-label="Administration tabs" aria-orientation="horizontal">
     <button class="btn btn--sm is-active" type="button" id="admin-tab-pairs" data-admin-tab="pairs" role="tab" aria-selected="true" aria-controls="admin-panel-pairs">Pairs</button>
     <button class="btn btn--sm" type="button" id="admin-tab-profiles" data-admin-tab="profiles" role="tab" aria-selected="false" aria-controls="admin-panel-profiles">Profiles</button>
     <button class="btn btn--sm" type="button" id="admin-tab-risk" data-admin-tab="risk" role="tab" aria-selected="false" aria-controls="admin-panel-risk">Risk</button>
+    <button class="btn btn--sm" type="button" id="admin-tab-conditions" data-admin-tab="conditions" role="tab" aria-selected="false" aria-controls="admin-panel-conditions">Conditions</button>
     <button class="btn btn--sm" type="button" id="admin-tab-integrations" data-admin-tab="integrations" role="tab" aria-selected="false" aria-controls="admin-panel-integrations">Integrations</button>
+    {% if intelligence_admin %}<button class="btn btn--sm" type="button" id="admin-tab-intelligence" data-admin-tab="intelligence" role="tab" aria-selected="false" aria-controls="admin-panel-intelligence">Intelligence sources</button>{% endif %}
   </div>
   <section class="panel" id="admin-panel-pairs" data-admin-panel="pairs" role="tabpanel" aria-labelledby="admin-tab-pairs">
     <header class="panel-header"><div><h2 class="panel-title">Execution pair permissions</h2></div></header>
@@ -46,19 +49,20 @@
   <p class="muted">An MT5 profile connects to your broker to read market data and run signal previews. It does not place trades unless your plan includes live broker execution.</p>
   {% if profiles_locked %}{{ locked_panel("A second MT5 profile", "Connect one more broker account. Your current profile keeps working on this plan.", ['TRADER','DESK','ENTERPRISE'], plan_names) }}{% endif %}
   <section class="workspace-grid">
-    <article class="panel"><header class="panel-header"><div><h2 class="panel-title">MT5 profile intake</h2><div class="panel-subtitle">Step 1: account. Step 2: connection. Step 3: symbols. Then test, then save.</div></div></header><div class="panel-body">{% if profiles_locked %}<p class="muted">Intake is closed because this plan allows one profile. Existing profiles can still be tested, activated or deleted below.</p>{% else %}<form class="form-grid" id="profile-form">
+    <article class="panel"><header class="panel-header"><div><h2 class="panel-title">MT5 profile intake</h2><div class="panel-subtitle">Step 1: account. Step 2: connection. Step 3: symbols. Then test, then save.</div></div></header><div class="panel-body">{% if profiles_locked %}<p class="muted" id="profile-intake-locked">Intake is closed because this plan allows one profile. Existing profiles can still be edited, tested, activated or deleted below.</p>{% endif %}<div id="profile-form-wrap" data-profiles-locked="{{ 'true' if profiles_locked else 'false' }}" {% if profiles_locked %}hidden{% endif %}><form class="form-grid" id="profile-form">
       <p class="stepper-label">Step 1 · Account</p><div class="field"><label for="profile-label">Profile label</label><input class="input" id="profile-label" required placeholder="Primary FX account"></div>
       <div class="field"><label for="profile-login">MT5 login</label><input class="input" id="profile-login" type="number" min="1" required></div>
       <div class="field"><label for="profile-password">Password (write-only)</label><input class="input" id="profile-password" type="password" autocomplete="new-password" required></div>
       <p class="stepper-label">Step 2 · Connection</p><div class="field"><label for="profile-server">Broker server</label><input class="input" id="profile-server" required></div>
+      <div class="field"><label for="profile-terminal">Terminal path (this machine)</label><input class="input" id="profile-terminal" maxlength="255" placeholder="C:\\Program Files\\MetaTrader 5\\terminal64.exe"></div>
       <p class="stepper-label">Step 3 · Symbols and volume</p><div class="field"><label for="profile-primary-symbol">Primary broker symbol</label><input class="input" id="profile-primary-symbol" value="{{ dashboard_mt5_primary_symbol }}"></div>
       <div class="field"><label for="profile-symbols">Allowed symbols</label><input class="input" id="profile-symbols" value="{{ dashboard_mt5_symbols|join(',') }}"></div>
       <div class="field"><label for="profile-volume">Maximum volume lots</label><input class="input" id="profile-volume" type="number" min="0.01" step="0.01" value="{{ settings.mt5_volume_lots }}"></div>
-    </form><div class="button-row"><button class="btn" id="profile-test" type="button">Test without saving</button><button class="btn btn--primary" id="profile-save" type="button">Save profile</button></div>{% endif %}<div class="result-panel" id="profile-result" role="status"></div></div></article>
+    </form><div class="button-row"><button class="btn" id="profile-test" type="button">Test without saving</button><button class="btn btn--primary" id="profile-save" type="button">Save profile</button><button class="btn" id="profile-cancel-edit" type="button" hidden>Cancel edit</button></div></div><div class="result-panel" id="profile-result" role="status"></div></div></article>
     <aside class="panel"><header class="panel-header"><h2 class="panel-title">Profile actions</h2></header><div class="panel-body"><ul class="attention-list"><li class="attention-item" data-severity="INFO"><span class="badge badge--info">Test</span><span>Checks the connection. Nothing is saved.</span></li><li class="attention-item" data-severity="WARNING"><span class="badge badge--warning">Activate</span><span>Uses this profile for trading.</span></li><li class="attention-item" data-severity="CRITICAL"><span class="badge badge--critical">Delete</span><span>Only inactive profiles can be deleted.</span></li></ul></div></aside>
   </section>
   <section class="panel"><header class="panel-header"><div><h2 class="panel-title">MT5 account status</h2><div class="panel-subtitle">Live balance, equity and connection state for the active profile. Refreshes on test.</div></div></header><div class="panel-body"><div class="result-panel is-visible" id="account-status-result" role="status">No active profile tested yet. Click Test on a saved profile to load account details.</div></div></section>
-  <section class="panel"><header class="panel-header"><div><h2 class="panel-title">Saved profiles</h2></div></header><div class="table-shell"><table class="data-table"><thead><tr><th>Label</th><th>Login</th><th>Server</th><th>Symbols</th><th>Status</th><th>Validation</th><th>Actions</th></tr></thead><tbody>{% for item in mt5_profiles %}<tr><td><strong>{{ item.label }}</strong></td><td class="mono">{{ item.login }}</td><td>{{ item.server }}</td><td>{{ item.symbols|join(', ') }}</td><td><span class="badge badge--{{ 'active' if item.is_active else 'info' }}">{{ 'Active' if item.is_active else 'Inactive' }}</span></td><td>{{ 'Passed' if item.last_connection_ok else item.last_connection_error or 'Not tested' }}</td><td><div class="button-row"><button class="btn" type="button" data-profile-test="{{ item.id }}" {% if item.is_active %}data-profile-active="true"{% endif %}>Test</button><button class="btn" type="button" data-profile-activate="{{ item.id }}" {% if item.is_active %}disabled{% endif %}>Activate</button><button class="btn btn--danger" type="button" data-profile-delete="{{ item.id }}" {% if item.is_active %}disabled{% endif %}>Delete</button></div><div class="button-row button-row--stacked"><select data-signal-engine="{{ item.id }}"><option value="v2" {% if item.signal_engine_key == 'v2' %}selected{% endif %}>v2</option><option value="rsi" {% if item.signal_engine_key == 'rsi' %}selected{% endif %}>RSI</option><option value="ema" {% if item.signal_engine_key == 'ema' %}selected{% endif %}>EMA</option><option value="beacon_v3" {% if item.signal_engine_key == 'beacon_v3' %}selected{% endif %}>Beacon v3</option></select><select data-strategy-mode="{{ item.id }}"><option value="all" {% if item.strategy_execution_mode == 'all' %}selected{% endif %}>All 11 strategies</option><option value="single" {% if item.strategy_execution_mode == 'single' %}selected{% endif %}>Single strategy (signal engine)</option></select><select data-single-strategy="{{ item.id }}"><option value="" {% if not item.single_strategy_name %}selected{% endif %}>First active</option>{% for name in strategy_catalog_names %}<option value="{{ name }}" {% if item.single_strategy_name == name %}selected{% endif %}>{{ name }}</option>{% endfor %}</select><button class="btn btn--sm" type="button" data-signal-save="{{ item.id }}">Save engine</button><button class="btn btn--sm" type="button" data-signal-rollback="{{ item.id }}" {% if not item.previous_signal_engine_key and not item.previous_strategy_execution_mode %}disabled{% endif %}>Rollback</button></div></td></tr>{% else %}{{ empty_state(7, 'No MT5 profiles yet.', 'Add a profile above to start.', 'default') }}{% endfor %}</tbody></table></div></section>
+  <section class="panel"><header class="panel-header"><div><h2 class="panel-title">Saved profiles</h2></div></header><div class="table-shell admin-profiles-table-shell"><table class="data-table"><thead><tr><th>Label</th><th>Login</th><th>Server</th><th>Symbols</th><th>Status</th><th>Algo trading</th><th>Validation</th><th>Actions</th></tr></thead><tbody>{% for item in mt5_profiles %}<tr><td><strong>{{ item.label }}</strong></td><td class="mono">{{ item.login }}</td><td>{{ item.server }}</td><td>{{ item.symbols|join(', ') }}</td><td><span class="badge badge--{{ 'active' if item.is_active else 'info' }}">{{ 'Active' if item.is_active else 'Inactive' }}</span></td><td><div><span class="badge badge--{{ 'active' if item.algo_trading_enabled == true else 'critical' if item.algo_trading_enabled == false else 'info' }}">{{ 'On' if item.algo_trading_enabled == true else 'Off' if item.algo_trading_enabled == false else 'Unknown' }}</span>{% if item.algo_trading_enabled == false %}<div class="muted">Warning: AutoTrading is off in MT5.</div>{% endif %}</div></td><td>{{ 'Passed' if item.last_connection_ok else item.last_connection_error or 'Not tested' }}</td><td><div class="button-row"><button class="btn" type="button" data-profile-edit="{{ item.id }}">Edit</button><button class="btn" type="button" data-profile-test="{{ item.id }}" {% if item.is_active %}data-profile-active="true"{% endif %}>Test</button><button class="btn" type="button" data-profile-activate="{{ item.id }}" {% if item.is_active %}disabled{% endif %}>Activate</button><button class="btn btn--danger" type="button" data-profile-delete="{{ item.id }}" {% if item.is_active %}disabled{% endif %}>Delete</button></div><div class="button-row button-row--stacked"><select data-signal-engine="{{ item.id }}"><option value="v2" {% if item.signal_engine_key == 'v2' %}selected{% endif %}>v2</option><option value="rsi" {% if item.signal_engine_key == 'rsi' %}selected{% endif %}>RSI</option><option value="ema" {% if item.signal_engine_key == 'ema' %}selected{% endif %}>EMA</option><option value="beacon_v3" {% if item.signal_engine_key == 'beacon_v3' %}selected{% endif %}>Beacon v3</option></select><select data-strategy-mode="{{ item.id }}"><option value="all" {% if item.strategy_execution_mode == 'all' %}selected{% endif %}>All 11 strategies</option><option value="single" {% if item.strategy_execution_mode == 'single' %}selected{% endif %}>Single strategy (signal engine)</option></select><select data-single-strategy="{{ item.id }}"><option value="" {% if not item.single_strategy_name %}selected{% endif %}>First active</option>{% for name in strategy_catalog_names %}<option value="{{ name }}" {% if item.single_strategy_name == name %}selected{% endif %}>{{ name }}</option>{% endfor %}</select><button class="btn btn--sm" type="button" data-signal-save="{{ item.id }}">Save engine</button><button class="btn btn--sm" type="button" data-signal-rollback="{{ item.id }}" {% if not item.previous_signal_engine_key and not item.previous_strategy_execution_mode %}disabled{% endif %}>Rollback</button></div></td></tr>{% else %}{{ empty_state(8, 'No MT5 profiles yet.', 'Add a profile above to start.', 'default') }}{% endfor %}</tbody></table></div></section>
   </div>
   <section class="panel" id="admin-panel-risk" data-admin-panel="risk" role="tabpanel" aria-labelledby="admin-tab-risk" hidden>
     <header class="panel-header"><div><h2 class="panel-title">Risk limits</h2><div class="panel-subtitle">Read-only limits from the server. Risk changes stay on desktop.</div></div></header>
@@ -77,6 +81,15 @@
         <a class="btn btn--sm" href="/ui/portfolio-risk">Portfolio &amp; Risk</a>
         <a class="btn btn--sm" href="/ui/trading-settings">Trade management</a>
       </div>
+    </div>
+  </section>
+  <section class="panel" id="admin-panel-conditions" data-admin-panel="conditions" role="tabpanel" aria-labelledby="admin-tab-conditions" hidden>
+    <header class="panel-header"><div><h2 class="panel-title">FVG sell setup condition</h2><div class="panel-subtitle">4H sell fair value gap with a new 15m sell gap inside or near it. Off by default for each tenant.</div></div></header>
+    <div class="panel-body stack">
+      <label class="badge"><input type="checkbox" id="fvg-sell-setup-enabled"> Enable the FVG sell setup for this tenant</label>
+      <p class="muted">When this is on, the bot checks the execution pairs for the setup and sends an alert. A sell trade also needs auto-trading and the FVG execution toggle on the signal dashboard.</p>
+      <div class="button-row"><button class="btn btn--primary" id="fvg-sell-setup-save" type="button">Save condition</button></div>
+      <div class="result-panel" id="fvg-sell-setup-result" role="status" aria-live="polite"></div>
     </div>
   </section>
   <section class="panel" id="admin-panel-integrations" data-admin-panel="integrations" role="tabpanel" aria-labelledby="admin-tab-integrations" hidden>
@@ -99,5 +112,33 @@
       </div>
     </div>
   </section>
+  {% if intelligence_admin %}
+  <section class="panel" id="admin-panel-intelligence" data-admin-panel="intelligence" role="tabpanel" aria-labelledby="admin-tab-intelligence" hidden>
+    <header class="panel-header"><div><h2 class="panel-title">Source health</h2><div class="panel-subtitle">Registered public sources and the newest poll result. Enabling a source records that you reviewed its terms and licence for metadata use.</div></div><span class="badge-row"><span class="badge badge--evidence">Verified fact</span>{% if intelligence_sources_as_of %}<span class="badge badge--info">As of {{ intelligence_sources_as_of[:19]|replace('T', ' ') }}</span>{% endif %}</span></header>
+    <div class="panel-body stack">
+      <div class="button-row"><button class="btn btn--sm" type="button" data-intelligence-refresh>Run refresh pass</button></div>
+      <div class="result-panel" id="intelligence-source-result" role="status"></div>
+      {% if not intelligence_sources %}
+      <p class="muted"><strong>Not available.</strong> No intelligence sources registered.</p>
+      {% else %}
+      <div class="table-shell"><table class="data-table" aria-label="Intelligence source health"><thead><tr><th>Code</th><th>Name</th><th>Kind</th><th>Enabled</th><th>Terms reviewed</th><th>Last check</th><th>Latest result</th><th>Error</th><th>Action</th></tr></thead><tbody>
+        {% for item in intelligence_sources %}
+        <tr>
+          <td><strong>{{ item.code }}</strong></td>
+          <td>{{ item.name }}</td>
+          <td>{{ item.kind }}</td>
+          <td>{{ 'Enabled' if item.enabled else 'Disabled' }}</td>
+          <td>{{ item.terms_reviewed_at[:19]|replace('T', ' ') if item.terms_reviewed_at else 'Not reviewed' }}</td>
+          <td>{{ item.last_checked_at[:19]|replace('T', ' ') if item.last_checked_at else '—' }}</td>
+          <td>{{ 'OK' if item.latest_ok else 'Failed' if item.latest_ok is not none else 'Not checked' }}{% if item.latest_items is not none %} · {{ item.latest_items }} items{% endif %}</td>
+          <td>{{ item.latest_error or '—' }}</td>
+          <td><button class="btn btn--sm" type="button" data-intelligence-source="{{ item.code }}" data-source-enabled="{{ 'true' if item.enabled else 'false' }}">{{ 'Disable' if item.enabled else 'Enable' }}</button></td>
+        </tr>
+        {% endfor %}
+      </tbody></table></div>
+      {% endif %}
+    </div>
+  </section>
+  {% endif %}
 </div>
 {% endblock %}

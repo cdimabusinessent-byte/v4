@@ -158,16 +158,16 @@ def test_mobile_shell_has_five_tabs_and_a_more_sheet() -> None:
     more_button = page.text.split('id="more-tab"', 1)[1].split("</button>", 1)[0]
     assert 'aria-current="page"' in more_button
 
-    assert page.text.count('class="more-link"') == 6
-    for href in ("/ui/portfolio-risk", "/ui/strategies", "/ui/paper-ledger", "/ui/research-lab", "/ui/operations", "/ui/administration"):
+    assert page.text.count('class="more-link"') == 7
+    for href in ("/ui/portfolio-risk", "/ui/strategies", "/ui/paper-ledger", "/ui/companion", "/ui/research-lab", "/ui/operations", "/ui/administration"):
         assert f'href="{href}"' in page.text
     assert 'aria-modal="true"' in page.text
     assert "/static/js/mobile-nav.js" in page.text
 
     # The desktop rail still lists every workspace (grouped navigation).
     rail = page.text.split('class="nav-rail"', 1)[1].split("</aside>", 1)[0]
-    assert rail.count('class="nav-link"') == 13
-    for href in ("/ui/signal-dashboard", "/ui/trading-settings"):
+    assert rail.count('class="nav-link"') == 14
+    for href in ("/ui/signal-dashboard", "/ui/trading-settings", "/ui/companion"):
         assert f'href="{href}"' in rail
     db.close()
 

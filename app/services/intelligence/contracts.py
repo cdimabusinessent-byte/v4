@@ -18,7 +18,7 @@ EVENT_STATUSES = ("upcoming", "released", "updated", "historical")
 def _utc(value: datetime | None) -> datetime | None:
     if value is None:
         return None
-    return value if value.tzinfo else value.replace(tzinfo=UTC)
+    return value.astimezone(UTC) if value.tzinfo else value.replace(tzinfo=UTC)
 
 
 @dataclass(slots=True)

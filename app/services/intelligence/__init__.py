@@ -20,6 +20,12 @@ from .classifier import Classification, classify_text
 from .contracts import CalendarEvent, HealthResult, SourceItem
 from .currency_impact import impact_score, surprise, surprise_sign
 from .currency_strength import candle_rows, collect_strength, log_return, solve_strength
+from .dashboard import (
+    SUPPORTED_CURRENCIES,
+    apply_snapshot_filters,
+    build_instrument_context,
+    read_dashboard_filters,
+)
 from .event_study import (
     REACTION_WINDOWS,
     compute_reactions,
@@ -54,6 +60,10 @@ __all__ = [
     "SourceItem",
     "Classification",
     "REACTION_WINDOWS",
+    "SUPPORTED_CURRENCIES",
+    "apply_snapshot_filters",
+    "build_instrument_context",
+    "read_dashboard_filters",
     "CachedCandleReader",
     "build_cached_reader",
     "candle_cache_enabled",

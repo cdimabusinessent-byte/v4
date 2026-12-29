@@ -91,6 +91,17 @@ async def run_worker_loop(*, tenant_id: str, profile_id: int, worker_id: str | N
         # Fail with a readable message before any job runs. A missing terminal
         # is a machine setup problem, not a trading error.
         validate_mt5_terminal_path(worker_settings.mt5_terminal_path)
+        # Record the terminal AutoTrading button state for Administration.
+        # A failed read leaves it Unknown and does not stop the worker.
+        try:
+            await profile_service.refresh_algo_trading_status(db, profile_id, scope)
+        except Exception:
+            logger.warning(
+                "Could not read MT5 terminal info for tenant %s profile %s",
+                tenant_id,
+                profile_id,
+                exc_info=True,
+            )
     except Exception:
         if lease is not None:
             try:

@@ -182,17 +182,25 @@ class MarketIntelligenceAggregator:
         if not rows:
             return cls._missing("market_news", stamp, "No market news stored.")
 
+        sources = {
+            source.id: source
+            for source in db.scalars(select(IntelligenceSource)).all()
+        }
+
         def row(item: MarketNews) -> dict[str, Any]:
             try:
                 currencies = json.loads(item.currencies_json or "[]")
             except (TypeError, ValueError):
                 currencies = []
+            source = sources.get(item.source_id)
             return {
                 "id": item.id,
                 "title": item.title,
                 "summary": item.summary,
                 "url": item.url,
                 "source_id": item.source_id,
+                "source": source.name if source else None,
+                "source_code": source.code if source else None,
                 "published_at": item.published_at.isoformat() if item.published_at else None,
                 "currencies": currencies,
                 "category": item.category,

@@ -3,7 +3,7 @@
 {% block title %}Positions & Execution · {{ settings.app_name }}{% endblock %}
 {% block content %}
 {% from "macros.html" import freshness_chip, evidence_badge, direction_badge, empty_state %}
-<header class="page-heading"><div><h1>Positions and execution</h1></div><button class="btn btn--danger desktop-restricted" data-action="manage-positions" data-tickets="{{ positions|map(attribute='broker_position_id')|join(',') }}" data-result="#management-result" {% if not positions %}disabled{% endif %}>Evaluate management actions</button></header>
+<header class="page-heading"><div><h1>Positions and execution</h1></div><button class="btn btn--danger desktop-restricted" data-action="manage-positions" data-tickets="{{ positions|map(attribute='broker_position_id')|join(',') }}" data-result="#management-result" {% if not positions %}disabled{% endif %}>Evaluate management actions</button><p class="desktop-restricted-note" role="note">Available on a desktop browser</p></header>
 <div class="result-panel" id="management-result" role="status"></div>
 <section class="grid grid--metrics" aria-label="Execution summary" data-mobile-title="Summary">
   <article class="metric-card"><div class="metric-label">Open positions</div><div class="metric-value" data-recheck="open-positions">{{ positions|length }}</div></article>

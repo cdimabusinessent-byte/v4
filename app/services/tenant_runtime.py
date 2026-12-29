@@ -266,9 +266,36 @@ class TenantRuntimeService:
         db.refresh(state)
         return cleaned
 
+    def get_fvg_sell_setup_enabled(self, db: Session, scope: TenantScope) -> bool:
+        """Return this tenant's FVG sell setup condition switch."""
+        self.get_state(db, scope)
+        set_database_tenant(db, scope.tenant_id)
+        state = db.get(TenantRuntimeState, scope.tenant_id)
+        return bool(state.fvg_sell_setup_enabled) if state is not None else False
+
+    def set_fvg_sell_setup_enabled(self, db: Session, scope: TenantScope, enabled: bool) -> bool:
+        """Save this tenant's FVG sell setup condition switch."""
+        self.get_state(db, scope)
+        set_database_tenant(db, scope.tenant_id)
+        state = db.get(TenantRuntimeState, scope.tenant_id)
+        state.fvg_sell_setup_enabled = bool(enabled)
+        state.version += 1
+        state.updated_at = datetime.now(UTC)
+        db.add(state)
+        db.commit()
+        db.refresh(state)
+        return bool(state.fvg_sell_setup_enabled)
+
     @staticmethod
     def _state(state: TenantRuntimeState) -> dict[str, Any]:
-        return {"active_profile_id": state.active_profile_id, "auto_trading_enabled": state.auto_trading_enabled, "emergency_halt_enabled": state.emergency_halt_enabled, "selected_symbols": json.loads(state.selected_symbols_json or "[]"), "symbol_volumes": json.loads(state.symbol_volumes_json or "{}"), "favorite_symbols": json.loads(state.favorite_symbols_json or "[]"), "version": state.version, "updated_at": state.updated_at.isoformat() if state.updated_at else None}
+        return {"active_profile_id": state.active_profile_id, "auto_trading_enabled": state.auto_trading_enabled, "emergency_halt_enabled": state.emergency_halt_enabled, "selected_symbols": json.loads(state.selected_symbols_json or "[]"), "symbol_volumes": json.loads(state.symbol_volumes_json or "{}"), "favorite_symbols": json.loads(state.favorite_symbols_json or "[]"), "fvg_sell_setup_enabled": bool(state.fvg_sell_setup_enabled), "version": state.version, "updated_at": state.updated_at.isoformat() if state.updated_at else None}
+
+    @staticmethod
+    def fvg_sell_setup_enabled_for_tenant(db: Session, tenant_id: str) -> bool:
+        """Read one tenant's switch without creating a state row."""
+        set_database_tenant(db, tenant_id)
+        state = db.get(TenantRuntimeState, tenant_id)
+        return bool(state.fvg_sell_setup_enabled) if state is not None else False
 
     @staticmethod
     def _command(command: TenantCommand) -> dict[str, Any]:

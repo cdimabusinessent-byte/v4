@@ -61,7 +61,7 @@ def _when(value: str | None) -> datetime:
         parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
     except ValueError as exc:
         raise ValueError(f"Not an ISO timestamp: {value!r}") from exc
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC) if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
 def import_calendar_csv(db: Session, text: str, *, provider: str = "manual") -> dict[str, Any]:

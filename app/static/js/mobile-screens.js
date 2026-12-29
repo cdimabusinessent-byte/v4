@@ -12,7 +12,7 @@
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const scrollBehavior = () => (reduceMotion.matches ? "auto" : "smooth");
   const IGNORE_TAGS = new Set(["SCRIPT", "STYLE", "TEMPLATE", "LINK", "NOSCRIPT"]);
-  const SKIP = ".page-heading, .mobile-restriction, #global-result, .screen-tabs";
+  const SKIP = ".page-heading, .mobile-restriction, .desktop-restricted-note, .config-warning, #global-result, .screen-tabs";
 
   const isShown = (el) => {
     if (el.hasAttribute("hidden")) return false;

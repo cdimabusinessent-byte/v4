@@ -72,3 +72,26 @@ def test_research_preview_and_admin_steps():
 
     css = client.get("/static/css/components.css").text
     assert ".stepper-label" in css
+
+
+def test_desktop_only_controls_show_reason_and_disable_on_phone():
+    client, headers, _tenant = make_client()
+
+    for path in ("/ui/administration", "/ui/positions-execution"):
+        page = client.get(path, headers=headers)
+        assert page.status_code == 200
+        assert 'class="desktop-restricted-note"' in page.text
+        assert "Available on a desktop browser" in page.text
+
+    css = client.get("/static/css/components.css").text
+    assert ".desktop-restricted { display: none !important; }" not in css
+    assert ".desktop-restricted-note" in css
+
+    script = client.get("/static/js/mobile-ux.js").text
+    assert "syncDesktopRestricted" in script
+    assert 'toggleAttribute("inert", restricted)' in script
+    assert "node.disabled = restricted" in script
+
+    screens = client.get("/static/js/mobile-screens.js").text
+    assert ".desktop-restricted-note" in screens
+    assert ".config-warning" in screens

@@ -99,6 +99,24 @@ def test_journal_endpoint_pages_and_searches():
     assert search.json()["items"][0]["symbol"] == "SYM007USD"
 
 
+def test_workspace_summary_reports_list_totals():
+    db, _ = make_db()
+    headers, tenant_id = register_and_login(db)
+    seed_executions(db, tenant_id, 60)
+    client = make_client(db)
+
+    positions = client.get("/api/ui/workspaces/positions-execution", headers=headers)
+    assert positions.status_code == 200, positions.text[:300]
+    body = positions.json()
+    assert body["total"]["executions"] == 60
+    assert body["total"]["positions"] == 0
+    assert len(body["executions"]) == 60
+
+    admin = client.get("/api/ui/workspaces/administration", headers=headers)
+    assert admin.status_code == 200, admin.text[:300]
+    assert admin.json()["total"] == {}
+
+
 def test_paged_table_markup_on_pages():
     db, _ = make_db()
     headers, _tenant = register_and_login(db)
