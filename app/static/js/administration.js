@@ -25,6 +25,9 @@
     if (a.trade_mode_label || a.trade_mode != null) parts.push(`Trade mode ${a.trade_mode_label || a.trade_mode}`);
     if (response.active_positions != null) parts.push(`Active positions ${response.active_positions}`);
     if (Array.isArray(response.symbols) && response.symbols.length) parts.push(`${response.symbols.length} symbols`);
+    if (response.algo_trading_enabled === true) parts.push("Algo trading On");
+    else if (response.algo_trading_enabled === false) parts.push("Algo trading Off — turn on AutoTrading in MT5");
+    else parts.push("Algo trading Unknown");
     return (response.ok === false ? "Connection failed" : "Connection OK") + (parts.length ? " — " + parts.join(", ") : "");
   };
   const call = async (path, options, success) => {

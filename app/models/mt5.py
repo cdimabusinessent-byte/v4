@@ -57,6 +57,9 @@ class Mt5Profile(Base):
     verified_trade_mode: Mapped[int | None] = mapped_column(Integer, nullable=True)
     verified_login: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     verified_server: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # MT5 terminal_info().trade_allowed, the AutoTrading button state.
+    # None means unknown: not checked yet, or the terminal did not answer.
+    algo_trading_enabled: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     last_validated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True

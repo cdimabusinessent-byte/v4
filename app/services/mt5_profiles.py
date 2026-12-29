@@ -329,6 +329,7 @@ class Mt5ProfileService:
                 },
                 "active_positions": active_positions,
                 "symbols": symbols,
+                "algo_trading_enabled": await self._fetch_algo_trading_status(client),
                 "server": payload.server.strip(),
                 "login": int(payload.login),
             }
@@ -354,6 +355,7 @@ class Mt5ProfileService:
         if validation["ok"]:
             response["account"] = validation["account"]
             response["active_positions"] = validation["active_positions"]
+            response["algo_trading_enabled"] = validation.get("algo_trading_enabled")
         else:
             response["error"] = validation["error"]
         return response
@@ -443,6 +445,36 @@ class Mt5ProfileService:
         except Exception as exc:
             raise ValueError("MT5 profile encryption key is invalid. Use Fernet.generate_key() output.") from exc
 
+    async def _fetch_algo_trading_status(self, client: Any) -> bool | None:
+        """Read terminal_info().trade_allowed. None means Unknown."""
+        getter = getattr(client, "get_terminal_info", None)
+        if getter is None:
+            return None
+        try:
+            info = await getter()
+        except Exception:
+            return None
+        if not isinstance(info, dict):
+            return None
+        value = info.get("trade_allowed")
+        if value is None:
+            return None
+        return bool(value)
+
+    async def refresh_algo_trading_status(
+        self, db: Session, profile_id: int, scope: TenantScope
+    ) -> dict[str, Any]:
+        """Read AutoTrading from the terminal and store it on the profile."""
+        profile = self.get_profile(db, profile_id, scope)
+        temp_settings = self.settings.model_copy(update=self._build_runtime_update(profile))
+        client = self.mt5_client_factory(temp_settings)
+        profile.algo_trading_enabled = await self._fetch_algo_trading_status(client)
+        profile.updated_at = datetime.now(UTC)
+        db.add(profile)
+        db.commit()
+        db.refresh(profile)
+        return self._serialize_profile(profile)
+
     async def _fetch_broker_symbols(self, client: Any) -> list[str] | None:
         """Read broker symbols after a successful login; return None on any failure."""
         getter = getattr(client, "get_symbols", None)
@@ -503,6 +535,7 @@ class Mt5ProfileService:
                 },
                 "active_positions": active_positions,
                 "symbols": symbols,
+                "algo_trading_enabled": await self._fetch_algo_trading_status(client),
                 "error": None,
             }
         except Exception as exc:
@@ -510,6 +543,7 @@ class Mt5ProfileService:
                 "ok": False,
                 "account": None,
                 "active_positions": None,
+                "algo_trading_enabled": None,
                 "error": self._safe_connection_error(exc),
             }
 
@@ -553,6 +587,11 @@ class Mt5ProfileService:
                         cleaned = [existing_primary, *[item for item in cleaned if item != existing_primary]]
                     profile.symbols_csv = ",".join(cleaned)
         validated_at = datetime.now(UTC)
+        if validation.get("ok"):
+            status = validation.get("algo_trading_enabled")
+            profile.algo_trading_enabled = None if status is None else bool(status)
+        else:
+            profile.algo_trading_enabled = None
         profile.last_connection_ok = bool(validation["ok"])
         profile.last_connection_error = None if validation["ok"] else str(validation["error"] or "Connection test failed")[:255]
         profile.last_validated_at = validated_at
@@ -685,6 +724,7 @@ class Mt5ProfileService:
             "login": profile.login,
             "server": profile.server,
             "terminal_configured": bool(profile.terminal_path),
+            "algo_trading_enabled": profile.algo_trading_enabled,
             "primary_symbol": primary_symbol,
             "symbols": normalized_symbols,
             "volume_lots": float(profile.volume_lots),

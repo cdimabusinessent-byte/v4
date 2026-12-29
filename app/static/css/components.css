@@ -81,6 +81,7 @@
 
 /* Tables */
 .table-shell { overflow-x: auto; overflow-y: auto; max-height: 201px; }
+.table-shell.admin-profiles-table-shell { max-height: none; }
 .data-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .data-table th { position: sticky; top: 0; z-index: 1; padding: 9px 12px; color: var(--text-dim); background: var(--bg-1); border-bottom: 1px solid var(--border-strong); font-size: 9.5px; font-weight: 800; letter-spacing: .11em; text-align: left; text-transform: uppercase; white-space: nowrap; }
 .data-table td { padding: 11px 12px; border-bottom: 1px solid rgba(30, 44, 64, .7); vertical-align: middle; }

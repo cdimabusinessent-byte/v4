@@ -2213,3 +2213,50 @@ def test_create_app_skips_invalid_saved_mt5_runtime_profile_on_startup(monkeypat
         assert configured_app.state.active_mt5_profile is None
     finally:
         get_settings.cache_clear()
+
+def _profile_item(owner_id: str, *, is_active: bool = True) -> dict:
+    return {
+        "id": 1,
+        "owner_id": owner_id,
+        "label": "Tenant profile",
+        "login": 4242,
+        "server": "Broker-Demo",
+        "terminal_path": None,
+        "primary_symbol": "GBPUSD",
+        "symbols": ["GBPUSD", "EURUSD"],
+        "volume_lots": 0.1,
+        "is_active": is_active,
+        "algo_trading_enabled": None,
+        "password_configured": True,
+        "password_mask": "********",
+        "last_connection_ok": True,
+        "last_connection_error": None,
+        "last_validated_at": None,
+        "created_at": "2026-04-03T00:00:00+00:00",
+        "updated_at": "2026-04-03T00:00:00+00:00",
+    }
+
+
+def test_administration_shows_algo_trading_status() -> None:
+    profile_service = FakeMt5ProfileService()
+    on = _profile_item("local", is_active=True)
+    on["algo_trading_enabled"] = True
+    off = _profile_item("local", is_active=False)
+    off["id"] = 2
+    off["label"] = "Off profile"
+    off["algo_trading_enabled"] = False
+    unknown = _profile_item("local", is_active=False)
+    unknown["id"] = 3
+    unknown["label"] = "Unknown profile"
+    unknown["algo_trading_enabled"] = None
+    profile_service.items.extend([on, off, unknown])
+    app.dependency_overrides[get_mt5_profile_service] = lambda: profile_service
+    try:
+        with TestClient(app) as client:
+            response = client.get("/ui/administration")
+            assert response.status_code == 200
+            assert "Algo trading" in response.text
+            assert "Warning: AutoTrading is off in MT5." in response.text
+            assert "Unknown profile" in response.text
+    finally:
+        app.dependency_overrides.clear()

@@ -4,6 +4,7 @@
 - Backtest record and verdict: `docs/ZERO_LAG_TREND_FEATURE.md`; harness `scratchpad/zero_lag_backtest.py`. Short arrow showed a small lift, long arrow and MTF agreement did not; no live rule was added. Retrain and walk-forward compare are still open.
 - FVG sell setup: per-tenant switch in Administration → Conditions, stored in `tenant_runtime_state.fvg_sell_setup_enabled` (default off, migration `20261229_000061_fvg_sell_setup_toggle`), API `GET`/`POST /api/fvg-sell-setup/settings`, bot loop skips tenants while it is off.
 - Workspace summary now returns `total` with the row count per list key. Commits `e7bb9ad`, `81e0012`, `71a0019`; not pushed.
+- Algo trading status (TODO item 4): `Mt5TradingClient.get_terminal_info()` reads `trade_allowed`; `Mt5Profile.algo_trading_enabled` stores On/Off/Unknown (migration `20261229_000062_mt5_profile_algo_trading`). Updated on profile test/activate and at worker start. Administration shows On/Off/Unknown and warns when it is off; the Saved profiles table now shows all rows on desktop and mobile cards keep the status and warning together. Tests: `tests/test_mt5_algo_status.py`, `tests/test_app.py`.
 
 ## 2026-12-25 — EURUSD RSI volatility filter 1.6 to 1.2; USDCAD and NZDUSD kept at 0.8
 
