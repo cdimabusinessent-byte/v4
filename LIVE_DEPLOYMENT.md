@@ -1,9 +1,9 @@
 # Beacon Live Deployment and Publishing Guide
 
-**Verified against the code and config on 2026-12-29.** Code baseline: branch
-`freebuff/908e03dbea1a0c380fd80bc1`, including TODO items 1, 3, and 5.
-Migration head: `20261229_000062_mt5_profile_algo_trading`.
-The release branch named in the older plans is `production-readiness`.
+**Verified against the code and config on 2026-12-30.** Code baseline:
+`production-readiness` @ `a374e29`.
+Migration head: `20261230_000068_billing_webhook_rls` (71 migrations).
+The release branch is `production-readiness`.
 
 This guide is for an administrator who deploys or updates the live Beacon
 service. It replaces the old plan documents for live operations:
@@ -95,7 +95,7 @@ MIGRATION_DATABASE_URL='postgresql+psycopg://beacon_migrator:...@host:5432/postg
   .venv/bin/alembic upgrade head
 ```
 
-Check the head is `20261229_000062_mt5_profile_algo_trading`:
+Check the head is `20261230_000068_billing_webhook_rls`:
 
 ```bash
 .venv/bin/alembic heads

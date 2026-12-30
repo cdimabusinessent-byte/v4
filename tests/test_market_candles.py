@@ -73,6 +73,7 @@ def test_candles_success() -> None:
         body = response.json()
         assert body["symbol"] == "EURUSDz"
         assert body["candles"] == canned
+        assert body["indicators"]["rsi"] is None
     finally:
         client.__exit__(None, None, None)
         db.close()
@@ -142,6 +143,23 @@ def test_a_stale_shared_cache_falls_through_to_the_provider() -> None:
         assert response.status_code == 200, response.text
         assert calls == ["EURUSD"]
         assert response.json()["candles"] == canned
+    finally:
+        client.__exit__(None, None, None)
+        db.close()
+
+
+def test_candles_include_server_rsi_indicator() -> None:
+    db, _ = _database()
+    rising = [
+        {"time": index, "open": 1.0 + index * 0.001, "high": 1.01 + index * 0.001,
+         "low": 0.99 + index * 0.001, "close": 1.0 + index * 0.001, "volume": 10.0}
+        for index in range(30)
+    ]
+    client = _signed_in_client(db, FakeTradingService(candles=rising))
+    try:
+        response = client.get("/api/market/candles", params={"symbol": "EURUSDz", "limit": 30})
+        assert response.status_code == 200, response.text
+        assert response.json()["indicators"]["rsi"] == 100.0
     finally:
         client.__exit__(None, None, None)
         db.close()

@@ -2,7 +2,7 @@
 
 Use this checklist with [`LIVE_DEPLOYMENT.md`](LIVE_DEPLOYMENT.md), which has
 the exact commands and verified values. Checked against the code on
-2026-12-29; migration head `20261229_000062_mt5_profile_algo_trading`.
+2026-12-30; migration head `20261230_000068_billing_webhook_rls`.
 
 ## Before Go-Live
 
@@ -11,7 +11,7 @@ the exact commands and verified values. Checked against the code on
        and `beacon_migrator` (DDL) exist; `anon`/`authenticated` revoked.
 3. [ ] `MIGRATION_DATABASE_URL` set and `alembic upgrade head` run as
        `beacon_migrator` (or the project owner if `BYPASSRLS` was refused).
-       Confirm `alembic heads` shows `20261229_000062_mt5_profile_algo_trading`.
+       Confirm `alembic heads` shows `20261230_000068_billing_webhook_rls`.
 4. [ ] Web tier secrets set in the host secret store: `DATABASE_URL`
        (`beacon_app`, session pooler port 5432), `SAAS_CSRF_SIGNING_KEY`
        (32+ random characters, not the development key),

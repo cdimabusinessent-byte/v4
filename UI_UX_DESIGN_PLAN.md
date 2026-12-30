@@ -1,8 +1,8 @@
 # Beacon — UI/UX Design Plan (wired to the backend)
 
-> **IMPLEMENTED PLAN (reconciled 2026-12-29).** UI-1 to UI-5 are built (commits `e399658`, `347474e`, `52f78ef`, `6a94ebd`, `6a5b9e3`; shell rebuilt in `ae6b41a`, `9827c9e`), G9 and B1 followed on 2026-12-28. Section 2 "What is weak now" is the pre-work baseline, not current state. Later work (trading layout plan, charts, light theme, command palette, AI companion, Market Intelligence) is outside this plan. Treat this file as a historical implementation record; see `TRADING_APP_LAYOUT_PLAN.md` and `docs/UI_UX_AUDIT.md` for later work.
+> **IMPLEMENTED PLAN (reconciled 2026-12-30 against `production-readiness` @ `a374e29`).** UI-1 to UI-5 are built (commits `e399658`, `347474e`, `52f78ef`, `6a94ebd`, `6a5b9e3`; shell rebuilt in `ae6b41a`, `9827c9e`), G9 and B1 followed on 2026-12-28, then the desktop-only rule was replaced on 2026-12-29 by mobile parity (`a2017d4`): `.desktop-restricted` is dimmed on phones, not hidden, and phones get the same controls with typed confirmation. Section 2 "What is weak now" is the pre-work baseline, not current state. Later work (trading layout plan, charts, light theme, command palette, AI companion, Market Intelligence) is outside this plan. Treat this file as a historical implementation record; see `TRADING_APP_LAYOUT_PLAN.md` and `docs/UI_UX_AUDIT.md` for later work.
 
-**Status:** Implemented — UI-1 to UI-5 are built; see section 12. Mobile shows desktop-only controls disabled with a reason (G9), built 2026-12-28.
+**Status:** Implemented — UI-1 to UI-5 are built; see section 12. G9 (disabled with reason, 2026-12-28) was superseded on 2026-12-29: mobile parity now makes capital-impacting controls usable on phones with typed confirmation and an audit reason.
 **Created:** 2026-12-13
 **Baseline:** `production-readiness` @ `3eee139`; 8 workspaces + strategy detail + login; `UiProjectionService` schema `1.0`
 **Related:** [`PWA_APP_INTERFACE_PLAN.md`](PWA_APP_INTERFACE_PLAN.md) (installable shell), [`CLOUD_DEPLOYMENT_PLAN.md`](CLOUD_DEPLOYMENT_PLAN.md) (public domain), [`SAAS_SECURITY.md`](SAAS_SECURITY.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), [`MEMORY.md`](MEMORY.md)
@@ -273,7 +273,7 @@ Each row states: what the screen is for, the exact data keys, the primary action
 Follows [`PWA_APP_INTERFACE_PLAN.md`](PWA_APP_INTERFACE_PLAN.md) phases A–B. This plan adds:
 
 - Tables become card lists below 768 px: one card per row, 4–6 labelled fields, "Details" opens a sheet that fetches the full row.
-- Replace `display: none` on `.desktop-restricted` with a **disabled state plus reason**: "Available on a desktop browser" (G9). The rule that capital actions are desktop-only stays.
+- **Superseded 2026-12-29 (`a2017d4`):** `.desktop-restricted` is dimmed on phones (not hidden) and the "Available on a desktop browser" note is removed. Capital actions are available on every device with server authorization, typed confirmation and audit reason. See `docs/MOBILE_REDESIGN_AND_DESKTOP_PARITY_PLAN.md`.
 - Bottom tabs and the "More" sheet per the PWA plan; the rail keeps its current markup for desktop.
 - Touch targets ≥ 44 px; `padding-bottom` clears the safe area.
 

@@ -1,5 +1,7 @@
 # Phase 8 — Manual device verification checklist
 
+Status: **open manual checklist** (reconciled 2026-12-30). Mobile parity phases 0–4 and 6–7 are implemented in code; phase 5 is partial (responsive chart height, timeframe chips, server RSI chip and FVG overlay, and an FVG/Volume overlay bottom sheet; full-screen chart mode and more indicators remain open). See `docs/MOBILE_REDESIGN_AND_DESKTOP_PARITY_PLAN.md`. No real-device results are recorded.
+
 Target URL: https://beacon-go4wealth.fly.dev
 
 Use a real phone on Wi-Fi and mobile data. Sign in with a test account before

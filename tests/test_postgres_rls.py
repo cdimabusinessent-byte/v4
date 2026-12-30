@@ -3,12 +3,23 @@ from __future__ import annotations
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.models import AiCourseProgress, AppUser, Mt5Profile, Tenant, TenantAuditEvent
+from app.models import (
+    AiCourseProgress,
+    AppUser,
+    CreditBucket,
+    CreditPack,
+    CreditTransaction,
+    Mt5Profile,
+    ReferralAttribution,
+    ReferralCode,
+    Tenant,
+    TenantAuditEvent,
+)
 from app.models.intelligence import IntelligenceUserPreference
 from app.services.rls import assert_rls_ready
 from app.services.rls_manifest import RLS_TENANT_TABLES
@@ -56,6 +67,20 @@ def _create_user(db: Session, tenant_id: str, email: str) -> AppUser:
 def _clear_tenant(db: Session) -> None:
     db.info.pop("tenant_id", None)
     db.commit()
+
+
+def _assert_forced_rls(db: Session, tables: tuple[str, ...]) -> None:
+    for table in tables:
+        row = db.execute(
+            text(
+                "SELECT c.relrowsecurity, c.relforcerowsecurity "
+                "FROM pg_class c "
+                "JOIN pg_namespace n ON n.oid = c.relnamespace "
+                "WHERE n.nspname = current_schema() AND c.relname = :table"
+            ),
+            {"table": table},
+        ).one()
+        assert bool(row[0]) and bool(row[1]), table
 
 
 @pytest.mark.postgres
@@ -199,6 +224,190 @@ def test_course_progress_rls(postgres_db):
 
     _clear_tenant(postgres_db)
     assert postgres_db.scalars(select(AiCourseProgress)).all() == []
+
+
+@pytest.mark.postgres
+def test_credit_tables_rls(postgres_db):
+    """Credit balances, transactions and packs are isolated by forced RLS."""
+    tenant_a = _create_tenant(postgres_db, "Tenant A")
+    tenant_b = _create_tenant(postgres_db, "Tenant B")
+
+    set_database_tenant(postgres_db, tenant_a.id)
+    postgres_db.add_all(
+        [
+            CreditBucket(tenant_id=tenant_a.id, bucket="trading", balance=400),
+            CreditTransaction(
+                tenant_id=tenant_a.id,
+                bucket="trading",
+                amount=400,
+                reason="monthly_grant",
+                ref_id="a-grant-1",
+            ),
+            CreditPack(
+                tenant_id=tenant_a.id,
+                pack_code="small",
+                bucket="trading",
+                credits=250,
+                price_cents=500,
+            ),
+        ]
+    )
+    postgres_db.commit()
+
+    set_database_tenant(postgres_db, tenant_b.id)
+    postgres_db.add_all(
+        [
+            CreditBucket(tenant_id=tenant_b.id, bucket="trading", balance=900),
+            CreditTransaction(
+                tenant_id=tenant_b.id,
+                bucket="trading",
+                amount=900,
+                reason="monthly_grant",
+                ref_id="b-grant-1",
+            ),
+            CreditPack(
+                tenant_id=tenant_b.id,
+                pack_code="small",
+                bucket="trading",
+                credits=250,
+                price_cents=500,
+            ),
+        ]
+    )
+    postgres_db.commit()
+
+    set_database_tenant(postgres_db, tenant_a.id)
+    assert [row.tenant_id for row in postgres_db.scalars(select(CreditBucket)).all()] == [tenant_a.id]
+    assert [row.tenant_id for row in postgres_db.scalars(select(CreditTransaction)).all()] == [tenant_a.id]
+    assert [row.tenant_id for row in postgres_db.scalars(select(CreditPack)).all()] == [tenant_a.id]
+
+    set_database_tenant(postgres_db, tenant_b.id)
+    assert [row.tenant_id for row in postgres_db.scalars(select(CreditBucket)).all()] == [tenant_b.id]
+    assert [row.tenant_id for row in postgres_db.scalars(select(CreditTransaction)).all()] == [tenant_b.id]
+    assert [row.tenant_id for row in postgres_db.scalars(select(CreditPack)).all()] == [tenant_b.id]
+
+    set_database_tenant(postgres_db, tenant_a.id)
+    for row in (
+        CreditBucket(tenant_id=tenant_b.id, bucket="companion", balance=1),
+        CreditTransaction(
+            tenant_id=tenant_b.id,
+            bucket="companion",
+            amount=1,
+            reason="monthly_grant",
+            ref_id="wrong-tenant",
+        ),
+        CreditPack(
+            tenant_id=tenant_b.id,
+            pack_code="medium",
+            bucket="companion",
+            credits=550,
+            price_cents=1000,
+        ),
+    ):
+        postgres_db.add(row)
+        with pytest.raises(DBAPIError):
+            postgres_db.commit()
+        postgres_db.rollback()
+
+    _assert_forced_rls(postgres_db, ("credit_buckets", "credit_transactions", "credit_packs"))
+
+    _clear_tenant(postgres_db)
+    assert postgres_db.scalars(select(CreditBucket)).all() == []
+    assert postgres_db.scalars(select(CreditTransaction)).all() == []
+    assert postgres_db.scalars(select(CreditPack)).all() == []
+
+
+@pytest.mark.postgres
+def test_referral_tables_rls(postgres_db):
+    """Referral codes are tenant-owned; attributions are visible to both sides."""
+    tenant_a = _create_tenant(postgres_db, "Tenant A")
+    tenant_b = _create_tenant(postgres_db, "Tenant B")
+    tenant_c = _create_tenant(postgres_db, "Tenant C")
+
+    set_database_tenant(postgres_db, tenant_a.id)
+    postgres_db.add(ReferralCode(tenant_id=tenant_a.id, code="REF-A", status="active"))
+    postgres_db.commit()
+
+    # Another tenant cannot list the code, but can find it by exact value.
+    set_database_tenant(postgres_db, tenant_b.id)
+    assert postgres_db.scalars(select(ReferralCode)).all() == []
+    postgres_db.execute(
+        text("SELECT set_config('app.referral_code', :code, true)"),
+        {"code": "REF-A"},
+    )
+    found = postgres_db.scalar(select(ReferralCode).where(ReferralCode.code == "REF-A"))
+    assert found is not None and found.tenant_id == tenant_a.id
+    postgres_db.rollback()
+
+    set_database_tenant(postgres_db, tenant_b.id)
+    postgres_db.add(ReferralCode(tenant_id=tenant_a.id, code="REF-BAD", status="active"))
+    with pytest.raises(DBAPIError):
+        postgres_db.commit()
+    postgres_db.rollback()
+
+    # The referred tenant creates the attribution; both sides can read it.
+    set_database_tenant(postgres_db, tenant_b.id)
+    postgres_db.add(
+        ReferralAttribution(
+            referrer_tenant_id=tenant_a.id,
+            referred_tenant_id=tenant_b.id,
+            code="REF-A",
+            status="pending",
+        )
+    )
+    postgres_db.commit()
+
+    set_database_tenant(postgres_db, tenant_a.id)
+    assert [row.referred_tenant_id for row in postgres_db.scalars(select(ReferralAttribution)).all()] == [tenant_b.id]
+
+    set_database_tenant(postgres_db, tenant_b.id)
+    assert [row.referrer_tenant_id for row in postgres_db.scalars(select(ReferralAttribution)).all()] == [tenant_a.id]
+
+    # The referrer can read the row, but cannot change or delete it.
+    set_database_tenant(postgres_db, tenant_a.id)
+    result = postgres_db.execute(
+        update(ReferralAttribution)
+        .where(ReferralAttribution.referred_tenant_id == tenant_b.id)
+        .values(status="rejected")
+    )
+    assert result.rowcount == 0
+    result = postgres_db.execute(
+        delete(ReferralAttribution).where(
+            ReferralAttribution.referred_tenant_id == tenant_b.id
+        )
+    )
+    assert result.rowcount == 0
+    postgres_db.rollback()
+
+    set_database_tenant(postgres_db, tenant_b.id)
+    row = postgres_db.scalar(
+        select(ReferralAttribution).where(
+            ReferralAttribution.referred_tenant_id == tenant_b.id
+        )
+    )
+    assert row is not None and row.status == "pending"
+
+    set_database_tenant(postgres_db, tenant_c.id)
+    assert postgres_db.scalars(select(ReferralAttribution)).all() == []
+
+    # A third tenant cannot create an attribution for another referred tenant.
+    postgres_db.add(
+        ReferralAttribution(
+            referrer_tenant_id=tenant_a.id,
+            referred_tenant_id=tenant_b.id,
+            code="REF-A",
+            status="pending",
+        )
+    )
+    with pytest.raises(DBAPIError):
+        postgres_db.commit()
+    postgres_db.rollback()
+
+    _assert_forced_rls(postgres_db, ("referral_codes", "referral_attributions"))
+
+    _clear_tenant(postgres_db)
+    assert postgres_db.scalars(select(ReferralCode)).all() == []
+    assert postgres_db.scalars(select(ReferralAttribution)).all() == []
 
 
 @pytest.mark.postgres

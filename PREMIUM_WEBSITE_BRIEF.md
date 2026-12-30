@@ -11,6 +11,11 @@ rule in this file, do not make that change. Say what conflicts and ask.
 on Fly.io (`beacon-go4wealth.fly.dev`, region `fra`), with Netlify in front. Section 17 was
 updated to match. No other rule changed.
 
+**Pricing correction, 2026-12-30.** The current code (`app/services/plans.py`, reconciled with
+`docs/CREDIT_MEMBERSHIP_PLAN.md`) sets `TRADER` to $15/month (1500 cents) with a 1,000-credit
+monthly allowance; `PAPER` is free, `DESK` is $149/month, `ENTERPRISE` is custom. The $49
+`TRADER` text in sections 11 and 19 is superseded.
+
 **Homepage cuts, 2026-12-14.** At the owner's request the homepage was cut hard. The six-card
 platform summary (section 5) was removed; the sections below it carry the same facts with more
 detail. The four trust cards (section 12) became three short cards. The FAQ (section 13) went
@@ -325,8 +330,9 @@ Create four attractive pricing cards.
 PAPER — FREE
 For exploring Beacon and developing strategies.
 
-TRADER — $49/month
+TRADER — $15/month
 For individual traders looking for advanced trading tools.
+(With a 1,000-credit monthly allowance; see `docs/CREDIT_MEMBERSHIP_PLAN.md`.)
 
 DESK — $149/month
 For traders and teams managing more advanced operations.
@@ -550,7 +556,7 @@ stop, do not work around it.
 
 **Honesty**
 - [ ] No profit promises, no guaranteed returns, no fake clients, no invented features. AI and machine-learning claims are owner-confirmed shipped features (2026-12-14).
-- [ ] Pricing matches `app/services/plans.py`. PAPER free, TRADER $49, DESK $149, ENTERPRISE custom.
+- [ ] Pricing matches `app/services/plans.py`. PAPER free (100 trial credits), TRADER $15 (1,000 credits), DESK $149 (6,000 credits), ENTERPRISE custom.
 - [ ] The web tier never appears to talk to a broker directly.
 - [ ] Emergency halt is shown as stopping new entries only.
 

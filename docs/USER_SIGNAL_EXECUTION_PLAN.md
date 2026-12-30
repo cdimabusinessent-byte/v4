@@ -1,10 +1,41 @@
 # Execute a user-supplied trading signal — plan
 
-Status: **plan only, revised after fresh-eyes review (2026-12-29). No code
-changed.** This document answers the question "Can I tell Beacon to execute a
-trading signal I got somewhere, and Beacon does it on that pair?" and gives the
-plan to build it. It includes voice input, timing, direct MT5 sending, pending
-MT5 orders and image input (sections 7, 8 and 9).
+Status: **version 1 started (2026-12-30). Built: manual signal settings and
+deterministic parser/validation helpers with unit tests. Still not built: the
+`external_signal_tickets` model or migration, ticket routes, RLS, ticket state
+machine, lot/risk sizing, manual BUY gate, execution and UI.** Search of
+`app/` finds no `/api/signal-tickets` routes. Migration head is
+`20261230_000068_billing_webhook_rls`; the ticket table is still future work.
+The plan was revised after fresh-eyes review (2026-12-29) and re-verified
+against the code on 2026-12-30 (`production-readiness` @ `a374e29`).
+This document answers the question "Can I tell Beacon to execute a trading
+signal I got somewhere, and Beacon does it on that pair?" and gives the plan to
+build it. It includes voice input, timing, direct MT5 sending, pending MT5
+orders and image input (sections 7, 8 and 9).
+
+## 0.1 Version 1 start (2026-12-30)
+
+Built as the first safe, non-executing slice:
+
+- Settings in `app/config/__init__.py`: `manual_signal_execution_enabled`
+  (default `False`), `manual_signal_ticket_ttl_minutes` (5),
+  `manual_signal_max_spread_pct` (0.05), `manual_signal_max_drift_pct` (0.10),
+  `manual_signal_default_risk_pct` (0.5) and `manual_signal_max_lots` (1.0).
+- `app/services/external_signals.py`: `parse_signal_text()` extracts pair,
+  side, order type, reference price, stop, target and risk from pasted text;
+  `validate_ticket_fields()` enforces BUY-only and MARKET-only in version 1,
+  configured symbols, stop/target side checks, live take-profit requirement,
+  stop-loss requirement, paper missing-target warning, 0.5% default risk with a
+  1% hard cap, 5 minute default expiry with a 30 minute cap, 2000 character raw
+  text cap, reward-to-risk below 1:1 warning and the source-not-verified
+  warning. It returns `valid`, `errors`, `warnings` and `normalized` fields.
+- Tests: `tests/test_external_signals.py` covers parsing, field validation,
+  error cases and safe defaults.
+
+Not built yet: ticket storage and migration, routes, CSRF/write checks, RLS,
+broker symbol mapping, lot size and risk-in-money preview, ticket state
+machine, execution slot locking, MT5 order tags, paper/live execution, rate
+limits and UI. No order path calls these helpers yet.
 
 ## 0. Fresh-eyes review (2026-12-29)
 
@@ -42,7 +73,9 @@ orders. This revision fixes these points before build:
 ## 1. Answer today: no
 
 Beacon cannot currently execute a signal that the user brings from another
-source.
+source. The version 1 start adds only deterministic parsing and field
+validation helpers (section 0.1); there is no ticket route, storage or order
+path yet.
 
 Verified in code:
 
@@ -250,7 +283,7 @@ is a short path from signal to confirmed order without hidden steps.
 
 ## 4. Data model
 
-New table `external_signal_tickets` (migration next after the current head),
+New table `external_signal_tickets` (migration next after the current head `20261230_000068_billing_webhook_rls`; not created yet),
 tenant-scoped, forced RLS:
 
 - `id`, `tenant_id`, `created_by_user_id`
@@ -296,7 +329,7 @@ Constraints and checks:
 |---|---|
 | `app/models/execution.py` (or a new model file) | Add `ExternalSignalTicket`. |
 | `alembic/versions/...` | Create the table and RLS policy; add to RLS manifest. |
-| `app/services/external_signals.py` (new) | Parse fields, validate ticket, compute size and risk preview, run the ticket state machine. |
+| `app/services/external_signals.py` (new) | Started: deterministic `parse_signal_text()` and `validate_ticket_fields()` with tests. Still to build: broker symbol mapping, size and risk-in-money preview, execution slot and ticket state machine. |
 | `app/services/trading.py` / `app/domain/trading/risk.py` / `app/services/mt5_execution.py` | Add one **manual BUY** entry method. It runs the existing halt, reconciliation, pending request, loss-ledger, symbol toggle, active-position limit, cooldown and portfolio checks with the ticket notional, then the manual spread and risk checks. It adds a single-flight reserve, calls only `place_market_buy` (never `_execute_sell`), and records the trade, position state and attribution. Keep existing strategy entries unchanged. |
 | `app/services/mt5.py` | Fix order identity for direct send: include a short unique tag derived from `client_order_id` in the order comment, or prove the broker lets reconciliation match the order. Verify against the broker before live use. |
 | `app/api/signal_tickets.py` (new, or extend `execution.py`) | Add the version 1 ticket routes with rate limits. Voice and image parse routes are phase 2. |

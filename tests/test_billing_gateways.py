@@ -401,6 +401,51 @@ def test_event_without_a_tenant_is_recorded_as_unmatched() -> None:
     db.close()
 
 
+def test_unmatched_event_is_adopted_when_the_tenant_later_matches() -> None:
+    db, _ = make_db()
+    tenant_id = register(db, "late-match@example.com")
+    config = settings()
+    payload = {
+        "id": "evt_late_1",
+        "event": "payment.paid",
+        "plan_code": "TRADER",
+        "customer_id": "cus_late",
+        "subscription_id": "sub_late",
+    }
+    raw = json.dumps(payload).encode()
+    headers = custom_signature("whsec_custom", raw)
+
+    first = billing.record_webhook(db, config, "custom", headers, raw)
+    assert first["status"] == "unmatched", first
+    row = db.scalar(
+        select(BillingWebhookEvent).where(
+            BillingWebhookEvent.provider_event_id == "evt_late_1"
+        )
+    )
+    assert row is not None and row.status == "FAILED" and row.tenant_id is None
+
+    subscription = db.get(Subscription, tenant_id)
+    assert subscription is not None
+    subscription.provider = "custom"
+    subscription.provider_customer_id = "cus_late"
+    subscription.provider_subscription_id = "sub_late"
+    db.add(subscription)
+    db.commit()
+
+    second = billing.record_webhook(db, config, "custom", headers, raw)
+    assert second["status"] == "applied", second
+    assert second["tenant_id"] == tenant_id
+    rows = db.scalars(
+        select(BillingWebhookEvent).where(
+            BillingWebhookEvent.provider_event_id == "evt_late_1"
+        )
+    ).all()
+    assert len(rows) == 1
+    assert rows[0].tenant_id == tenant_id and rows[0].status == "APPLIED"
+    assert db.get(TenantEntitlement, tenant_id).plan_code == "TRADER"
+    db.close()
+
+
 def test_trial_is_once_and_ends_read_only() -> None:
     db, _ = make_db()
     tenant_id = register(db, "trial@example.com")
@@ -421,6 +466,74 @@ def test_trial_is_once_and_ends_read_only() -> None:
     assert entitlement.plan_code == "PAPER"
     assert entitlement.status == "READ_ONLY"
     assert db.get(Subscription, tenant_id).status == "TRIAL_ENDED"
+    db.close()
+
+
+def test_paper_signal_trial_does_not_block_the_paid_plan_trial() -> None:
+    db, _ = make_db()
+    tenant_id = register(db, "signal-trial@example.com")
+    db.commit()
+    subscription = db.get(Subscription, tenant_id)
+    if subscription is None:
+        subscription = Subscription(tenant_id=tenant_id, plan_code="PAPER", status="ACTIVE", seats=1)
+        db.add(subscription)
+    # The Paper signal page sets trial_used while the account stays on Paper.
+    subscription.status = "ACTIVE"
+    subscription.trial_used = True
+    subscription.trial_ends_at = datetime.now(UTC) + timedelta(days=10)
+    db.add(subscription)
+    db.commit()
+
+    assert billing.trial_available(db, tenant_id) is True
+    started = billing.start_trial(db, settings(), tenant_id=tenant_id, plan_code="TRADER")
+    assert started["status"] == "TRIALING"
+    assert started["trial_days"] == 14
+    assert db.get(TenantEntitlement, tenant_id).plan_code == "TRADER"
+    db.close()
+
+
+def test_trial_is_refused_while_on_a_paid_plan() -> None:
+    db, _ = make_db()
+    tenant_id = register(db, "paid-plan@example.com")
+    db.commit()
+    from app.services.plans import apply_plan
+
+    apply_plan(db, tenant_id, "TRADER", status="ACTIVE", source="PLAN")
+    db.commit()
+    assert billing.trial_available(db, tenant_id) is False
+    with pytest.raises(billing.BillingError):
+        billing.start_trial(db, settings(), tenant_id=tenant_id, plan_code="DESK")
+    db.close()
+
+
+def test_paid_trial_cannot_be_restarted_after_downgrade() -> None:
+    db, _ = make_db()
+    tenant_id = register(db, "former-paid@example.com")
+    db.commit()
+    config = settings()
+    billing.start_trial(db, config, tenant_id=tenant_id, plan_code="TRADER")
+
+    # The paid webhook clears the trial end date.
+    raw = json.dumps(paid_payload(tenant_id)).encode()
+    result = billing.record_webhook(
+        db, config, "stripe", stripe_signature("whsec_stripe", raw), raw
+    )
+    assert result["status"] == "applied", result
+    subscription = db.get(Subscription, tenant_id)
+    assert subscription is not None
+    assert subscription.trial_used is True
+    assert subscription.trial_ends_at is None
+
+    # The paid period ends and the tenant returns to Paper.
+    subscription.cancel_at_period_end = True
+    subscription.current_period_end = datetime.now(UTC) + timedelta(days=1)
+    db.add(subscription)
+    db.commit()
+    billing.run_maintenance(db, config, now=datetime.now(UTC) + timedelta(days=3))
+    assert db.get(TenantEntitlement, tenant_id).plan_code == "PAPER"
+    assert billing.trial_available(db, tenant_id) is False
+    with pytest.raises(billing.BillingError):
+        billing.start_trial(db, config, tenant_id=tenant_id, plan_code="TRADER")
     db.close()
 
 

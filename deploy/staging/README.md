@@ -1,6 +1,6 @@
 # Beacon staging setup
 
-Verified against the code on 2026-12-29. For the full live deployment and
+Verified against the code on 2026-12-30 (`production-readiness` @ `a374e29`). For the full live deployment and
 publishing procedure, use [`../../LIVE_DEPLOYMENT.md`](../../LIVE_DEPLOYMENT.md).
 This file is only the short staging recipe.
 
@@ -11,7 +11,7 @@ This file is only the short staging recipe.
    secrets. Keep the file out of git.
 3. Run migrations as the migrator before the web tier starts:
    `MIGRATION_DATABASE_URL=... alembic upgrade head`. Check the head with
-   `alembic heads` (currently `20261229_000062_mt5_profile_algo_trading`).
+   `alembic heads` (currently `20261230_000068_billing_webhook_rls`).
 4. Build and run the container from `Dockerfile`, for example:
    `docker compose up -d --build`.
 5. Seed the first TRADER user:

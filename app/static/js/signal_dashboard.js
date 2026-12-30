@@ -328,24 +328,6 @@
     });
   });
 
-  // Overlay toggles use the server-computed FVG zones already loaded into the chart.
-  document.querySelectorAll("[data-overlay-toggle='fvg']").forEach((button) => {
-    button.addEventListener("click", () => {
-      const enabled = window.BeaconChart ? window.BeaconChart.toggleFvg() : false;
-      button.classList.toggle("is-active", enabled);
-      button.setAttribute("aria-pressed", enabled ? "true" : "false");
-    });
-  });
-
-  // Reflect the saved FVG overlay state on the toggle button.
-  window.setTimeout(() => {
-    document.querySelectorAll("[data-overlay-toggle='fvg']").forEach((button) => {
-      const enabled = window.BeaconChart ? window.BeaconChart.fvgEnabled() : true;
-      button.classList.toggle("is-active", enabled);
-      button.setAttribute("aria-pressed", enabled ? "true" : "false");
-    });
-  }, 0);
-
   if (crossPairRefresh) crossPairRefresh.addEventListener("click", loadCrossPair);
   if (crossPairRoot) loadCrossPair();
 })();

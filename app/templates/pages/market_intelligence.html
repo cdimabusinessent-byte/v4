@@ -75,6 +75,12 @@
             </select>
             <button class="btn btn--sm" type="submit">Apply</button>
           </form>
+          <div class="chart-toolbar" data-chart-toolbar>
+            <span class="chart-indicator-chip" data-chart-rsi>RSI 14: —</span>
+            <div class="button-row chart-overlay-toggles" aria-label="Chart overlays">
+              <button type="button" class="btn btn--sm btn--ghost" data-chart-sheet-open aria-haspopup="dialog" aria-controls="chart-overlay-sheet" aria-expanded="false">Indicators &amp; overlays</button>
+            </div>
+          </div>
           <div class="ticker-strip" id="chart-ticker" hidden></div>
           <div id="price-chart" class="price-chart" data-symbol="{{ dashboard_mt5_primary_symbol }}" data-interval="{{ selected_chart_timeframe or settings.effective_strategy_candle_interval }}" data-provider-aware="{{ 'true' if dashboard_mt5_chart_provider_aware else 'false' }}" data-fallback-symbol="{{ dashboard_chart_fallback_symbol }}"></div>
           <div class="chart-state chart-state--loading" id="price-chart-status" role="status" aria-live="polite"><span class="chart-state__spinner" aria-hidden="true"></span><span class="chart-state__text">Loading chart…</span></div>
@@ -113,6 +119,20 @@
       </div>
     </aside>
   </section>
+
+  <div class="chart-sheet" id="chart-overlay-sheet" role="dialog" aria-modal="true" aria-labelledby="chart-overlay-sheet-title" hidden>
+    <div class="chart-sheet__panel">
+      <header class="chart-sheet__head">
+        <h2 id="chart-overlay-sheet-title">Indicators and overlays</h2>
+        <button type="button" class="more-sheet-close" data-chart-sheet-close aria-label="Close chart overlays">×</button>
+      </header>
+      <div class="chart-sheet__body">
+        <label class="chart-sheet__option"><input type="checkbox" data-chart-toggle="fvg"> <span><strong>FVG zones</strong><span class="muted">Server-computed fair value gaps</span></span></label>
+        <label class="chart-sheet__option"><input type="checkbox" data-chart-toggle="volume"> <span><strong>Volume</strong><span class="muted">Candle volume bars</span></span></label>
+        <p class="muted">RSI 14 is computed on the server from loaded candles.</p>
+      </div>
+    </div>
+  </div>
 
   {% set intel = intelligence_snapshot %}
   <section class="panel" id="intelligence-engine" data-mobile-title="Intelligence" aria-label="Market intelligence engine">

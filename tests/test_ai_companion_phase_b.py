@@ -1,12 +1,12 @@
 """Phase B tests for the AI companion page and message route.
 
-Covers: signed-out redirect, the locked panel on PAPER, the companion page on
-TRADER, message persistence with history, the plan gate (402), the monthly
-quota (429) and tenant isolation.
+Covers: signed-out redirect, the unlocked companion page on PAPER and TRADER,
+message persistence with history, the monthly quota (429) and tenant isolation.
 """
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 
 import pytest
@@ -16,11 +16,11 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.main import create_app, get_db
-from app.models import AppUser, Base, UsageCounter
+from app.models import AppUser, Base, TenantEntitlement, UsageCounter
 from app.schemas import MobileAuthLoginRequest, MobileAuthRegisterRequest
 from app.services.ai_client import AIClient, AIResponse
 from app.services.auth import MobileAuthService
-from app.services.plans import apply_plan
+from app.services.plans import PLAN_CATALOG, apply_plan
 
 PASSWORD = "correct-horse-battery-staple"
 MODEL = "test-model"
@@ -58,6 +58,14 @@ def set_plan(db: Session, tenant_id: str, plan: str) -> None:
     db.commit()
 
 
+def lock_companion(db: Session, tenant_id: str) -> None:
+    row = db.get(TenantEntitlement, tenant_id)
+    assert row is not None
+    row.features_json = json.dumps(["exec.paper"])
+    db.add(row)
+    db.commit()
+
+
 def headers_for(app, db: Session, email: str) -> dict[str, str]:
     login = app.state.mobile_auth_service.login_user(
         db, MobileAuthLoginRequest(email=email, password=PASSWORD)
@@ -87,7 +95,7 @@ def test_companion_page_requires_a_session() -> None:
     assert response.status_code == 401
 
 
-def test_paper_plan_sees_a_locked_panel() -> None:
+def test_paper_plan_sees_the_chat_form() -> None:
     db = make_db()
     tenant_id = register(db, EMAIL_A)
     app = create_app()
@@ -96,8 +104,8 @@ def test_paper_plan_sees_a_locked_panel() -> None:
         headers = headers_for(app, db, EMAIL_A)
         page = client.get("/ui/companion", headers=headers)
     assert page.status_code == 200, page.text
-    assert "locked-panel" in page.text
-    assert "companion-form" not in page.text
+    assert "companion-form" in page.text
+    assert "locked-panel" not in page.text
     assert tenant_id
 
 
@@ -151,7 +159,7 @@ def test_message_is_stored_and_history_is_returned(monkeypatch) -> None:
         assert usage.json()["tokens_in_month"] == 3
 
 
-def test_paper_plan_gets_402_on_message(monkeypatch) -> None:
+def test_paper_plan_can_send_a_message(monkeypatch) -> None:
     db = make_db()
     register(db, EMAIL_A)
     app = create_app()
@@ -164,9 +172,13 @@ def test_paper_plan_gets_402_on_message(monkeypatch) -> None:
         response = client.post(
             "/api/companion/messages", json={"message": "Hello"}, headers=headers
         )
-    assert response.status_code == 402, response.text
-    assert response.json()["code"] == "PLAN_REQUIRED"
-    assert response.json()["feature"] == "ai.companion"
+        assert response.status_code == 200, response.text
+        usage = client.get("/api/companion/usage", headers=headers)
+        assert usage.status_code == 200, usage.text
+        body = usage.json()
+        assert body["plan"] == "PAPER"
+        assert body["messages_today"] == 1
+        assert body["messages_per_month"] == PLAN_CATALOG["PAPER"].limits["ai_messages_per_month"]
 
 
 def test_quota_refuses_the_message_before_the_ai_call(monkeypatch) -> None:

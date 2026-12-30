@@ -115,6 +115,12 @@
   <div class="panel-body stack">
     {% if not providers.enabled %}<p class="muted">Billing is not open yet. Ask support and an operator can grant a plan.</p>{% endif %}
     <p class="muted">Paid plans charge your card today. You get a 30-day money-back guarantee if you ask for a refund within 30 days. No card is needed for Paper.</p>
+    {% if providers.trial_days and plan.plan.code == 'PAPER' and billing.trial_available %}
+    <div class="row-between">
+      <div><strong>Try Trader free</strong><div class="muted">{{ providers.trial_days }} days, no card. One trial per account.</div></div>
+      <button class="btn btn--primary" type="button" data-billing-trial="TRADER">Start trial</button>
+    </div>
+    {% endif %}
     {% if providers.enabled %}
     <label class="field">
       <span>Payment provider</span>
@@ -163,8 +169,24 @@
   <div class="panel-body stack">
     <div><span class="muted">Your code</span><div class="metric-value mono">{{ billing.referral_code }}</div></div>
     <div><span class="muted">Share link</span><div class="mono"><a href="/register?ref={{ billing.referral_code }}">/register?ref={{ billing.referral_code }}</a></div></div>
-    <div class="muted">Pending {{ billing.referral_summary.pending }} · Confirmed {{ billing.referral_summary.confirmed }} · Total {{ billing.referral_summary.total }}</div>
-    <div class="muted">Bonus status: {{ billing.referral_summary.confirmed }} confirmed referral{{ '' if billing.referral_summary.confirmed == 1 else 's' }}. Each confirmed referral grants 100 credits.</div>
+    <div class="referral-progress">
+      <div class="referral-ring" style="--ring-progress: {{ billing.referral_progress.progress_percent }}%" role="img" aria-label="{{ billing.referral_progress.confirmed }} of {{ billing.referral_progress.target }} confirmed referrals">
+        <span aria-hidden="true">{{ billing.referral_progress.confirmed }} / {{ billing.referral_progress.target }}</span>
+      </div>
+      <div>
+        {% if billing.referral_progress.left %}
+        <div><strong>{{ billing.referral_progress.left }} more confirmed referral{{ '' if billing.referral_progress.left == 1 else 's' }}</strong> to reach the {{ billing.referral_progress.target }}-referral target.</div>
+        {% else %}
+        <div><strong>Target reached.</strong> The 10% renewal reward is planned and not active yet.</div>
+        {% endif %}
+        <div class="muted">Pending {{ billing.referral_progress.pending }} · Confirmed {{ billing.referral_progress.confirmed }} · Total {{ billing.referral_progress.total }} · Progress {{ billing.referral_progress.progress_percent }}%</div>
+        <div class="muted">Each confirmed referral grants 100 credits. The {{ billing.referral_progress.reward_percent }}% renewal reward is planned and not active yet.</div>
+      </div>
+    </div>
+    <details class="referral-terms">
+      <summary>Referral terms ({{ billing.referral_terms.version }})</summary>
+      <p class="muted">{{ billing.referral_terms.text }}</p>
+    </details>
   </div>
 </section>
 

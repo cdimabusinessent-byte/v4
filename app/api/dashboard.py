@@ -826,13 +826,14 @@ def build_dashboard_router(
                     status_code=502,
                     detail=str(exc).strip() or "Could not fetch market candles.",
                 )
-        from app.services.indicators import detect_fvg_zones
+        from app.services.indicators import chart_indicators, detect_fvg_zones
 
         return {
             "symbol": symbol.strip(),
             "interval": chosen_interval,
             "candles": candles,
             "overlays": {"fvg": detect_fvg_zones(candles or [])},
+            "indicators": chart_indicators(candles or []),
         }
 
     @router.get("/api/market/candles-batch")

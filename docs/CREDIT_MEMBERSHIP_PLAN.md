@@ -1,8 +1,8 @@
 # Beacon — Credit-Based Membership Plan
 
-**Status:** Implemented in code (core complete; some planned enforcement points remain reserved).
+**Status:** Implemented in code (reconciled 2026-12-30 against `production-readiness` @ `a374e29`). Core, billing top-ups, enforcement, UI, read-only referral summary/list/terms APIs and the billing-page referral progress ring are built. The 10% membership-discount referral reward is not built; the code grants 100 bonus credits only. PostgreSQL RLS tests in `tests/test_postgres_rls.py` cover the credit tables (`credit_buckets`, `credit_transactions`, `credit_packs`) and the referral tables.
 **Created:** 2026-12-29
-**Baseline:** `production-readiness` branch, current SaaS plan code in `app/services/plans.py`
+**Baseline:** `production-readiness` branch, SaaS plan code in `app/services/plans.py`
 **Related:** `SAAS_MEMBERSHIP_PLAN.md` (feature gates and billing stay), `docs/AI_COMPANION_PLAN.md` (companion costs)
 
 ---
@@ -144,16 +144,24 @@ Rules:
 
 ---
 
-## 7. Referral rewards
+## 7. Referral rewards (current code state)
 
-Keep the existing rule: up to 10% membership discount per 10 confirmed paid referrals.
-Add a credit bonus on top:
+The code builds only the credit bonus, not the membership discount:
 
-- Each confirmed paid referral grants 100 bonus credits to the referrer.
-- The referrer chooses the bucket for the bonus.
-- Bonus credits expire after 90 days.
-- The discount and the bonus stack.
-- Referral credits are recorded as a transaction with reason `referral`.
+- Built: each confirmed paid referral grants 100 bonus credits to the referrer.
+  The default bucket is `general`, split 40/30/20/10 across trading, companion,
+  learning and research. `grant_referral_bonus` also accepts a specific bucket,
+  but no API/UI lets the referrer choose one yet.
+- Built: referral credits are recorded as a `credit_transactions` row with
+  reason `referral`; the grant is idempotent by invoice id.
+- Built: read-only `GET /api/referrals/summary`, `GET /api/referrals` and
+  `GET /api/referrals/terms`, plus the billing-page progress ring (`X / 10`),
+  remaining count and terms block. Reward status is reported as `planned`.
+- Not built: the 10% membership discount per 10 confirmed paid referrals, the
+  `referral_rewards` table and renewal application. The "existing rule" in
+  the first draft did not exist in code. See `docs/REFERRAL_REWARDS_PLAN.md`.
+- Not built: 90-day expiry for bonus credits. Top-up credits never expire;
+  referral credits currently have no expiry field or job.
 
 ---
 
@@ -175,7 +183,7 @@ credit_transactions
 
 credit_packs
   id (PK)  tenant_id  pack_code  bucket  credits  price_cents
-  status ('pending'|'paid'|'expired')  purchased_at  expires_at
+  status ('pending'|'granted')  purchased_at  expires_at
 ```
 
 Notes:
@@ -237,8 +245,10 @@ HTTP mapping:
 | Voice turn endpoint | companion | 8 |
 | `POST /api/companion/quiz/answer` | learning | 2 |
 | `GET /api/companion/lessons/{topic}` | learning | 1 |
-| `POST /api/course/progress` | learning | 0 |
-| `POST /api/course/modules/{id}/quiz` | learning | 2 |
+| `POST /api/companion/course/progress` | learning | 0 |
+| `POST /api/companion/course/modules/{id}/quiz` | learning | 2 |
+| `POST /api/billing/credits/topup` | n/a | top-up checkout; grants on paid webhook |
+| `GET /api/billing/credits` | n/a | read balances and recent transactions |
 | `POST /api/bot/run`, `RUN_CYCLE` | trading | 5 |
 | `SET_AUTOMATION` command | trading | 3 per tick |
 | Live order submission (worker) | trading | 25 |
@@ -249,12 +259,21 @@ HTTP mapping:
 
 Implementation notes (2026-12-30):
 
-- `automation_tick` is charged when automation is turned on through a tenant command.
+- Course quiz routes live under `/api/companion/course/...`; the earlier table
+  used `/api/course/...`.
+- `automation_tick` and `paper_cycle_run` are charged in `app/api/administration.py`.
 - `strategy_scorecard_view` is charged when a tenant reads a strategy scorecard.
+- `journal_export` is charged on CSV/audit exports (`app/api/dashboard.py`, `app/api/auth.py`).
 - `market_snapshot_refresh` is charged when the companion uses the market
   snapshot tool.
 - `market_intelligence_refresh` is charged when the companion uses the market
   intelligence tool.
+- `companion_question`, `companion_stream`, `companion_voice_turn`, `lesson_view`,
+  `quiz_attempt`, `backtest_single`, `backtest_portfolio`, `signal_process` and
+  `live_order_submit` have `require_credits`/`consume_credits` calls in their routes/services.
+- Built billing endpoints: `GET /api/billing/credits`,
+  `POST /api/billing/credits/topup` and `GET /api/billing/referral-code`
+  (alias `GET /api/referrals/code`).
 
 Never charged and never gated:
 
@@ -269,41 +288,37 @@ This matches the existing rule: a downgrade never blocks an exit.
 
 ---
 
-## 11. Billing integration
+## 11. Billing integration (built state)
 
-1. Change `TRADER.price_cents` from 4900 to 1500 in `app/services/plans.py`
-   and in migration `20261213_000027_saas_plans`.
-2. Add credit pack products to the billing service.
-   New function: `start_credit_checkout(db, settings, tenant_id, email, pack_code, bucket, provider)`.
-3. Add a webhook handler for credit pack payments.
-   On success, call `grant_topup` and write an invoice mirror row.
-4. Monthly renewal webhook calls `grant_monthly_credits` for the new period.
-5. Add `GET /api/billing/credits` returning balances and recent transactions.
-6. Add `POST /api/billing/credits/checkout` for top-up packs.
+1. `TRADER.price_cents` is `1500` in `app/services/plans.py` and migration `20261213_000027_saas_plans`. Marketing and billing pages read the plan catalog.
+2. `app/services/billing.py` has `start_topup_checkout` (not `start_credit_checkout`). It validates the bucket, pack code and Paper one-pack-per-month cap, creates a `CreditPack` with status `pending`, and starts a provider checkout with `plan_code="TOPUP:<pack id>"`.
+3. Webhook handling in `_apply` recognizes `TOPUP:` plan codes, calls `grant_topup` idempotently by pack id, sets pack status to `granted`, and sends a notification. Webhook events remain idempotent through `billing_webhook_events`.
+4. `apply_plan` calls `grant_monthly_credits` (idempotent per plan and month via `ref_id=monthly:<PLAN>:<YYYY-MM-DD>`).
+5. `GET /api/billing/credits` returns balances and the 20 most recent transactions.
+6. Top-up checkout route is `POST /api/billing/credits/topup`, not `/api/billing/credits/checkout`.
 
 ---
 
-## 12. UI changes
+## 12. UI changes (built state)
 
-1. Pricing page: show $15 for `TRADER` and the monthly credit allowance.
-2. Billing page: show one meter per bucket with used and remaining credits.
-3. Billing page: show a "Top up" button that opens the pack chooser.
-4. Insufficient credits: show a locked panel with the bucket, the cost,
-   the balance, and a "Top up $5" action.
-5. Top bar: show the lowest bucket balance as a small badge.
-6. Referral page: show bonus credits earned and pending.
+1. Pricing page and billing plan cards read the plan catalog and show $15 for `TRADER`.
+2. Billing page shows one stacked credit card/meter per bucket with balance and used-this-month values.
+3. Billing page has a "Top up credits" panel with bucket select and pack cards. Disabled buy buttons show the Paper one-pack-per-month reason when the cap applies.
+4. `app/static/js/plan-error.js` handles `CREDITS_EXHAUSTED` (and plan/quota refusals) with a locked panel that shows the bucket, balance, cost, reset time and a "Top up $5" link to `/ui/billing?topup=<bucket>`.
+5. The top bar shows the lowest credit bucket balance as a link to billing.
+6. Billing page has a Referrals panel with code, share link, pending/confirmed/total counts, the 100-credit bonus text, an accessible progress ring (`X / 10`), remaining count, a note that the 10% renewal reward is planned and not active yet, and a collapsible terms block.
+7. Not built: a referral reward card, bucket choice for referral bonus credits, or 90-day bonus expiry.
 
 ---
 
-## 13. Migration and backfill
+## 13. Migration and backfill (built state)
 
-1. New migration `20261229_000064_credit_buckets` creates the three tables
-   and their RLS policies.
-2. Backfill: for every existing tenant, create four bucket rows with the
-   base allowance for their plan.
-3. Add the three tables to `RLS_TENANT_TABLES`.
-4. Update the seed in migration 27 for the new `TRADER` price.
-5. Add credit cost config to `app/services/credits.py` (not the database).
+1. Migration `20261229_000064_credit_buckets` creates `credit_buckets`, `credit_transactions` and `credit_packs`, enables and forces RLS on PostgreSQL, and has a SQLite/PostgreSQL-compatible downgrade that drops the tables.
+2. Backfill: for every existing tenant, it creates four bucket rows with the base allowance for that tenant's plan (`PAPER` 100, `TRADER` 1000, `DESK` 6000, `ENTERPRISE` 0; split 40/30/20/10, rounding remainder to trading).
+3. The three tables are added to `RLS_TENANT_TABLES` in `app/services/rls_manifest.py`.
+4. Migration 27 seed updates `TRADER` to 1500 cents.
+5. Credit costs, bucket shares, monthly credits and top-up packs live in `app/services/credits.py`, not in the database.
+6. Migration `20261229_000065_referral_attributions` adds `referral_codes` and `referral_attributions`. Migration `20261230_000067_referral_rls` adds forced RLS policies for both and lists them in the manifest. Migration `20261230_000068_billing_webhook_rls` adds the billing webhook tenant lookup and unmatched inbox policies.
 
 ---
 
@@ -320,16 +335,19 @@ This matches the existing rule: a downgrade never blocks an exit.
 | C7 — Referral bonus | 100 credits per confirmed referral | Referral test updated |
 | C8 — Tests and RLS | Cross-tenant, RLS, safety exemptions | Full suite green |
 
+Current phase status (2026-12-30): C1–C7 are built in code. C8 has `tests/test_credits.py`, `tests/test_credit_gating.py`, `tests/test_credit_topup.py`, `tests/test_referral_flow.py` and `tests/test_referral_api.py`; PostgreSQL RLS coverage lives in `tests/test_postgres_rls.py` and `tests/test_postgres_billing_webhook.py`. The full suite was not re-run for this docs pass.
+
 ---
 
-## 15. Tests to add
+## 15. Tests (actual files)
 
-1. `test_credits.py`: balance, consume, refund, atomic limit, expiry.
-2. `test_credit_gating.py`: empty bucket returns 402; safety paths stay free.
-3. `test_credit_topup.py`: paid pack grants once; replay grants nothing.
-4. `test_credit_rls.py`: tenant A cannot read tenant B balances or transactions.
-5. Update `test_saas_plans.py` for the new TRADER price.
-6. Update `test_billing_gateways.py` for the 1500 cent value.
+1. `tests/test_credits.py`: monthly split, grants, consume, insufficient balance, refund, zero-cost consume, top-up/referral bonus idempotency.
+2. `tests/test_credit_gating.py`: signal processing and live order submission are blocked when trading credits are empty.
+3. `tests/test_credit_topup.py`: paid pack grants once; replay grants nothing.
+4. `tests/test_postgres_rls.py` and `tests/test_postgres_billing_webhook.py`: PostgreSQL RLS coverage for the credit tables, referral tables, billing webhook tenant scoping, top-up webhook, failure retry and the referral flow, including signup with a referral code through `MobileAuthService.register_user`. `tests/test_credit_rls.py` does not exist.
+5. `tests/test_referral_flow.py`: end-to-end referral signup, paid webhook confirmation, 100-credit bonus once, replay, self-referral and rejected referral.
+6. `tests/test_referral_api.py`: referral summary/list/terms APIs, masked list labels and the billing-page progress ring and terms block.
+7. Plan price tests are in the existing plan/billing suites (not re-run for this docs pass).
 
 ---
 
@@ -340,5 +358,5 @@ This matches the existing rule: a downgrade never blocks an exit.
    a specific bucket at checkout.
 3. Top-up credits never expire.
 4. The top bar badge shows the lowest bucket balance.
-5. Referral bonus credits default to `general`; the referrer can choose a
-   bucket at claim time.
+5. Referral bonus credits default to `general` in code; the referrer cannot
+   choose a bucket at claim time yet (planned).

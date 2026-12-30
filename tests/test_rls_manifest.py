@@ -10,7 +10,12 @@ def test_rls_manifest_is_unique_and_tenant_scoped() -> None:
     for table_name in RLS_TENANT_TABLES:
         table = Base.metadata.tables.get(table_name)
         assert table is not None, f"{table_name} is missing from the ORM metadata"
-        assert "tenant_id" in table.columns, f"{table_name} has no tenant_id column"
+        if table_name == "referral_attributions":
+            # A two-tenant link table: the policy checks both sides.
+            assert "referrer_tenant_id" in table.columns
+            assert "referred_tenant_id" in table.columns
+        else:
+            assert "tenant_id" in table.columns, f"{table_name} has no tenant_id column"
 
 
 def test_rls_manifest_excludes_auth_and_global_catalog_tables() -> None:
@@ -47,3 +52,9 @@ def test_rls_manifest_includes_strategy_configs_and_paper_ledger() -> None:
 def test_rls_manifest_includes_intelligence_preferences() -> None:
     # Migration 20261227_000054 enables forced RLS on tenant preferences.
     assert "intelligence_user_preferences" in RLS_TENANT_TABLES
+
+
+def test_rls_manifest_includes_referral_tables() -> None:
+    # Migration 20261230_000067 enables forced RLS on both referral tables.
+    assert "referral_codes" in RLS_TENANT_TABLES
+    assert "referral_attributions" in RLS_TENANT_TABLES

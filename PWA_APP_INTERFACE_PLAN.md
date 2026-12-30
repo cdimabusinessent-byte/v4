@@ -1,6 +1,6 @@
 # Beacon V4 — Installable App Interface (PWA) Plan
 
-> **OBSOLETE PLAN WITH PROGRESS (reconciled 2026-12-29).** This is an implementation record, not an unbuilt plan. Sections below that say "no manifest, service worker, or app icons" or "the app is not installable today" are the 2026-12-08 baseline and are false now.
+> **OBSOLETE PLAN WITH PROGRESS (reconciled 2026-12-30 against `production-readiness` @ `a374e29`).** The later [`docs/MOBILE_REDESIGN_AND_DESKTOP_PARITY_PLAN.md`](docs/MOBILE_REDESIGN_AND_DESKTOP_PARITY_PLAN.md) supersedes the monitoring-first mobile rule: desktop gating is removed, the Trade tab is renamed Signals, and capital-impacting controls are available on every device with the same server authorization, typed confirmation and audit reason. This is an implementation record, not an unbuilt plan. Sections below that say "no manifest, service worker, or app icons" or "the app is not installable today" are the 2026-12-08 baseline and are false now.
 >
 > **Progressed state (verified in code):** Phase A is built: `/manifest.webmanifest`, root `/sw.js` with `Service-Worker-Allowed: /`, `/offline`, icons in `app/static/icons/` (192, 512, maskable 512, Apple 180), and security headers. Phase B is built: five bottom tabs + More sheet, safe areas, phone card tables, bottom-sheet dialogs, View Transitions. Phase C is built: offline banner, disabled writes offline, session-expired banner, reconnect re-read, web push with VAPID (`app/api/push.py`, `PUSH_VAPID_*`). Phase D decision (2026-12-14): PWA-only, no store wrappers. There is **no `PWA_ENABLED` flag**; the routes and headers ship on every deployment. Open items: real-device install/standalone/Lighthouse checks and a real-device push delivery test. Public installability stays gated until the P5 release gates pass. For deployment, see `LIVE_DEPLOYMENT.md`.
 
@@ -71,7 +71,7 @@ It is primarily a UX change, not a technology rewrite:
 | Static files are mounted at `/static` | A service worker served from `/static/sw.js` would only control `/static`; it must be served from `/sw.js` with root scope. |
 | No CSP or explicit `Cache-Control: no-store` on private HTML/API | A PWA/cache layer could accidentally retain tenant data. Fix headers before enabling caching. |
 | Mobile navigation is a horizontal top strip; the desktop rail collapses to icons | It works as a responsive website but not as an app shell. Replace with bottom tabs on phones. |
-| Mobile is explicitly monitoring-first; capital-impacting controls are desktop-restricted | Keep this safety posture initially. App-like does not mean unsafe parity. |
+| Mobile was originally monitoring-first with desktop-restricted controls | Superseded 2026-12-29 by mobile parity: controls are available on every device with server authorization, typed confirmation and an audit reason. |
 | Session cookie is HttpOnly; CSRF token is kept in `sessionStorage` | This is a sound base. Do not move tokens to `localStorage` or cache them in the service worker. |
 | `UiProjectionService` currently exposes platform-wide data (P2 gap) | PWA launch must wait for tenant-safe projections; otherwise the app would package a data leak. |
 | Dense data tables and long forms dominate several pages | Phones need card summaries, expandable rows, and bottom sheets; desktop tables stay. |
@@ -128,7 +128,7 @@ It is primarily a UX change, not a technology rewrite:
 |---|---|---|
 | Command Center | **Home** tab | Status, safety banner, emergency halt, recent activity, attention items. |
 | Market Intelligence | **Markets** tab | Symbols, sessions, regime, opportunity cards. |
-| Positions & Execution | **Positions** tab | Read-only list first; management actions remain gated/desktop or require stronger re-auth later. |
+| Positions & Execution | **Positions** tab | Open / Orders / Closed tabs; management actions are available on mobile with typed confirmation and audit reason. |
 | Portfolio & Risk | **Risk** tab | Exposure, limits, drawdown, risk decisions. |
 | Strategies | More → Strategies | Summary list; detail pages open as full-screen views. |
 | Research Lab | More → Research | Long-running jobs and evidence; mobile can start/monitor only if safe. |
@@ -521,7 +521,7 @@ Metrics: install prompt acceptance, standalone sessions, retention, offline-fall
 | TWA/store wrapper rejected or drifts | Decide after PWA metrics; maintain assetlinks; add native value for iOS |
 | Security headers break inline styles | Start with style-src unsafe-inline, then migrate inline styles; test CSP reports |
 | PWA work distracts from security blockers | Sequence after P0; public launch after P2/P5 gates |
-| Mobile exposes dangerous controls | Keep monitoring-first; strong re-auth/desktop gates for capital-impacting actions |
+| Mobile exposes dangerous controls | Same server authorization, typed confirmation and audit reason on every device; no optimistic trading updates; emergency halt stays reachable |
 
 ---
 

@@ -574,10 +574,11 @@ def test_migration_000051_upgrade_downgrade_and_backfill(tmp_path: Path) -> None
         assert "ai.companion" in t3_features
         assert t3_limits["max_members"] == 3
         assert t3_limits["ai_messages_per_month"] == 100000
-        # PAPER is not touched.
+        # PAPER gets the feature and its monthly message limit at head.
         t4_features, t4_limits = rows["t4"]
-        assert "ai.companion" not in t4_features
-        assert "ai_messages_per_month" not in t4_limits
+        assert "ai.companion" in t4_features
+        assert t4_limits["ai_messages_per_month"] == 300
+        assert t4_limits["max_profiles"] == 1
 
     command.downgrade(config, "20261226_000050_ai_companion")
     columns = {column["name"] for column in inspect(engine).get_columns("ai_messages")}
@@ -598,3 +599,5 @@ def test_migration_000051_upgrade_downgrade_and_backfill(tmp_path: Path) -> None
         assert "ai_messages_per_month" not in rows["t1"][1]
         assert "ai.companion" not in rows["t3"][0]
         assert "ai_messages_per_month" not in rows["t3"][1]
+        assert "ai.companion" not in rows["t4"][0]
+        assert "ai_messages_per_month" not in rows["t4"][1]

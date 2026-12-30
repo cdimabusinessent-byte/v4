@@ -1,6 +1,6 @@
 # Beacon AI Companion — architecture and implementation plan
 
-Status: **completed implementation record (reconciled 2026-12-29).** All planned phases are built: A (skeleton, migration `000050`), B/B2 (page, chat, migrations `000051`, review fixes), C (plans and cost), V1 (page layout/context rail), V2 (animated presence), E (education and engagement), F (event companion and proactive messages), V3 (streaming replies), G (optional voice, 2026-12-27), and V5 (visual QA and hardening). Routes live in `app/api/companion.py`; service in `app/services/ai_companion.py`; config in `AI_COMPANION_*` and `AI_COMPANION_VOICE_*`; tests in `tests/test_ai_companion_*.py`. **Not verified:** a live provider stream, live voice states, and managed staging (the QA server used a fake provider key). This document is a design/implementation record, not an unbuilt plan.
+Status: **completed implementation record (reconciled 2026-12-30 against `production-readiness` @ `a374e29`).** All planned phases are built: A (skeleton, migration `000050`), B/B2 (page, chat, migrations `000051`, review fixes), C (plans and cost), V1 (page layout/context rail), V2 (animated presence), E (education and engagement), F (event companion and proactive messages), V3 (streaming replies), G (optional voice, 2026-12-27), and V5 (visual QA and hardening). Routes live in `app/api/companion.py`; service in `app/services/ai_companion.py`; config in `AI_COMPANION_*` and `AI_COMPANION_VOICE_*`; tests in `tests/test_ai_companion_*.py`. The separate forex course version 1 is built on top of the companion (migration `20261229_000063_ai_course_progress`; see `docs/FOREX_COURSE_PLAN.md`); its review status is `pending_human_review`. `PAPER` now includes `ai.companion` with a 300-messages-per-month limit (migration `20261230_000066_paper_companion_access`). **Not verified:** a live provider stream, live voice states, and managed staging (the QA server used a fake provider key). This document is a design/implementation record, not an unbuilt plan.
 
 Source: the product brief "Beacon AI Trading Companion" (2026-12-26).
 Read with `ARCHITECTURE.md`, `SAAS_MEMBERSHIP_PLAN.md` and
@@ -22,7 +22,7 @@ says so.
 | Can the model trade? | No. It never sends an order, never changes a setting, never bypasses risk. |
 | Where do numbers come from? | Beacon services only. The model explains numbers it is given. It must not compute or invent them. |
 | Which key? | Platform key for paid plans; optional per-tenant bring-your-own key (BYOK) reuses `ai_credentials`. |
-| Which plan gets it? | New feature code `ai.companion`. Add it to `TRADER` and above in a later phase. `PAPER` gets a small trial allowance. |
+| Which plan gets it? | Feature code `ai.companion`. All plans include it; `PAPER` has a 300-messages-per-month limit. |
 | How is cost bounded? | Daily message limits, monthly token limits, short prompt, capped output, cache, and per-tenant usage records. |
 | Does the companion depend on the trading loop? | No. Trading must work when the AI API is down. The AI must never be on the order path. |
 | Which API shape? | Hosted JSON API with tool use. Start with the provider's current documented endpoint at build time; do not hard-code model names or prices from the brief. |
@@ -338,9 +338,9 @@ prompt. Knowledge level is stored per user and is used to choose lesson depth.
 
 ## 7. Plans, quotas and cost
 
-1. Add `ai.companion` to `PLAN_CATALOG` (TRADER and above) and to the seed
-   used by the plans migration test. `PAPER` may include a small trial
-   allowance through `limits_json`.
+1. Add `ai.companion` to `PLAN_CATALOG` and to the seed
+   used by the plans migration test. All plans include it; `PAPER` has a
+   300-messages-per-month limit through `limits_json`.
 2. Limits: `ai_messages_per_day`, `ai_tokens_per_month` in `limits_json`.
    Enforce with `require_feature` + `require_quota`; count in
    `ai_usage_records` and `usage_counters`.
@@ -459,7 +459,7 @@ conversation summary. Added the usage fields the page needs
 - Admin report: `GET /api/companion/admin/usage` (platform admin only, with
   optional `?month=YYYY-MM`) returns per-tenant message, quota and token
   counts and the `byok` flag. It never returns a key.
-Tests in `tests/test_ai_companion_phase_c.py` (11 tests): PAPER 402; quota 429
+Tests in `tests/test_ai_companion_phase_c.py` (11 tests): PAPER has companion access; a custom snapshot without `ai.companion` returns 402; quota 429
 with `resets_at`; usage fields and page text; summary keeps history short;
 cache reuses an answer; a cached answer still counts toward the daily and
 monthly quota; BYOK skips platform quota; a BYOK call does not count against

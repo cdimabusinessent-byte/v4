@@ -285,6 +285,15 @@ class Settings(BaseSettings):
     custom_gateway_webhook_header: str = "X-Beacon-Signature"
     custom_gateway_redirect_key: str = "url"
 
+    # User-supplied signal tickets (docs/USER_SIGNAL_EXECUTION_PLAN.md).
+    # Version 1 is off by default until the ticket path and gate are built.
+    manual_signal_execution_enabled: bool = False
+    manual_signal_ticket_ttl_minutes: int = 5
+    manual_signal_max_spread_pct: float = 0.05
+    manual_signal_max_drift_pct: float = 0.10
+    manual_signal_default_risk_pct: float = 0.5
+    manual_signal_max_lots: float = 1.0
+
     # Risk settings
     risk_max_spread_pips: float = 0.0
     risk_daily_loss_limit_pct: float = 3.0

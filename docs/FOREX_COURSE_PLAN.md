@@ -1,8 +1,9 @@
 # Beacon AI Companion — forex course plan
 
-Status: **plan only, revised after fresh-eyes review (2026-12-29). No code
-changed.** This report records what the companion teaches today, the plan to
-add a full forex course, and how to build and check it. Read it with
+Status: **version 1 built (2026-12-29) and reconciled against the code on
+2026-12-30 (`production-readiness` @ `a374e29`). Pending human content review
+before release. Phase 2 is not built.** Sections 2–7 are the build plan and
+acceptance rules; section 8 records the build. Read it with
 `AI_COMPANION_PLAN.md` and `USER_SIGNAL_EXECUTION_PLAN.md`.
 
 ## 0. Fresh-eyes review (2026-12-29)
@@ -35,19 +36,21 @@ points before build:
   module is already complete. One reminder per module, at most one per day.
   No trade idea in a reminder. Follow-up ships in phase 2.
 
-## 1. Current state (verified in code)
+## 1. Current state (verified in code, 2026-12-30)
 
-The companion does **not** teach general forex today.
+Version 1 of the course is built. Before the 2026-12-29 commits the companion
+teached only 4 general topics and had no course; that baseline is history.
 
 | Area | File | What exists now |
 |---|---|---|
-| Lesson catalog | `app/services/ai_education.py` | 4 topics only: `position_sizing`, `stop_loss`, `risk_reward`, `testing`. Each has 3 levels and 2 quiz questions per topic. |
-| Companion service | `app/services/ai_companion.py` | Read-only tools only. `ALLOWED_TOOL_PREFIXES = ("get_", "list_", "explain_")`. Tools include `get_education_topic` and `get_quiz`. No course, outline or curriculum tool. |
-| Routes | `app/api/companion.py` | `/api/companion/lessons`, `/lessons/{topic}`, `/quiz`, `/quiz/answer`, `/progress`, plus chat, stream, voice, events and usage. No course routes. |
-| Page | `app/templates/pages/companion.html` | Learn mode shows the 4 topics. No course outline, no current lesson, no next lesson. |
-| Suggestions | `app/api/dashboard.py` | Account and market focused. Example: "How much am I risking now?" No "Teach me forex step by step". |
-| Progress | `AiLearningProgress`, `AiQuizResult`, `AiUserPreference` | Tenant-scoped with RLS. Stores topic progress and quiz results. `proactive_enabled` defaults to false. |
-| Follow-up | `app/services/ai_proactive.py` | Proactive events exist with throttle and quiet hours, but no lesson follow-up. |
+| Lesson catalog | `app/services/ai_education.py` | `COURSE_ID = "forex_foundations"`, `COURSE_VERSION = "2026-12-29.1"`, pass mark 70%. 6 modules, 17 lessons and 6 two-question quizzes. Each lesson has a risk warning. Existing 4 topics (`position_sizing`, `stop_loss`, `risk_reward`, `testing`) remain as lessons/routes. `COURSE_REVIEW` is `pending_human_review` with no reviewer, so `published` is false. |
+| Companion service | `app/services/ai_companion.py` | Read-only tools only (`ALLOWED_TOOL_PREFIXES = ("get_", "list_", "explain_")`). Includes `get_course_outline` and `get_course_lesson` with source label `education`; no tool can trade or change settings. |
+| Routes | `app/api/companion.py` | `GET /api/companion/course`, `GET /api/companion/course/lessons/{lesson_id}`, `POST /api/companion/course/progress`, `POST /api/companion/course/modules/{module_id}/quiz`. All use the `ai.companion` gate; writes use `write_dependency` and `require_write_allowed`. Course quiz attempts cost 2 learning credits; progress save is free. Existing `/lessons`, `/lessons/{topic}`, `/quiz`, `/quiz/answer`, `/progress` routes remain. |
+| Page | `app/templates/pages/companion.html`, `app/static/js/companion.js` | Learn mode shows the course card, 6-module outline, progress, lesson view, 2-question quiz, score, retake, next lesson and the "More modules are coming next" note. |
+| Suggestions | `app/api/dashboard.py` | Includes "Teach me forex step by step". |
+| Progress | `AiCourseProgress`, migration `20261229_000063_ai_course_progress` | Tenant- and user-scoped table with RLS manifest entry and cascade delete. Stores module status, current lesson, best score and attempts. Quiz attempts also use `AiQuizResult` with topic `course:<module_id>:quiz`. PostgreSQL RLS test exists in `tests/test_postgres_rls.py`. |
+| Follow-up | `app/services/ai_proactive.py` | Not built. Proactive events exist with throttle and quiet hours, but no course lesson follow-up. |
+| Phase 2 | Modules 7–10 and reminders | Not built. |
 
 Safety rules that stay in force:
 
@@ -323,3 +326,10 @@ The automated review checked the version 1 catalog against the content rules:
   the MT5 profile `terminal_path` response, and the administration reload
   count. PostgreSQL RLS needs the PostgreSQL test environment and was not run
   here.
+- Later note (2026-12-30): commit `7f62383` added course click handling checks
+  and a PostgreSQL course progress RLS test; commit `2d8d3a4` fixed the safety
+  filter for apostrophes; the market intelligence failures were fixed in
+  `ca56777`; profile/notification test expectations were updated in `ed7e862`.
+  Migration head is now `20261230_000068_billing_webhook_rls` (the course migration is
+  `20261229_000063_ai_course_progress`). The course review is still
+  `pending_human_review`.

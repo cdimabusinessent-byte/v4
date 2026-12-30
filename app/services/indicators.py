@@ -1,5 +1,7 @@
 """Server-side chart overlays computed from market candles."""
 
+import math
+
 
 def detect_fvg_zones(candles: list[dict]) -> list[dict]:
     """Return unmitigated fair value gap zones for the given candles."""
@@ -59,3 +61,21 @@ def calculate_rsi(closes: list[float], period: int = 14) -> float:
 
     relative_strength = average_gain / average_loss
     return round(100 - (100 / (1 + relative_strength)), 2)
+
+
+def chart_indicators(candles: list[dict], period: int = 14) -> dict:
+    """Return chart toolbar indicators computed on the server."""
+    closes: list[float] = []
+    for item in candles:
+        try:
+            close = float(item["close"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if math.isfinite(close):
+            closes.append(close)
+    if len(closes) <= period:
+        return {"rsi": None}
+    try:
+        return {"rsi": calculate_rsi(closes, period=period)}
+    except (ValueError, TypeError):
+        return {"rsi": None}

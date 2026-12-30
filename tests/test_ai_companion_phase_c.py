@@ -1,6 +1,6 @@
 """Phase C tests: plans, cost, cache, summary and admin usage report.
 
-Covers: PAPER 402, quota 429 with reset time, summary keeps history short,
+Covers: a locked snapshot 402, quota 429 with reset time, summary keeps history short,
 cache reuse, usage fields on the page, BYOK skips the platform quota, a BYOK
 call does not count against the platform allowance, and the admin report.
 """
@@ -30,6 +30,7 @@ from app.models import (
     AiMessage,
     AppUser,
     Base,
+    TenantEntitlement,
     TenantMembership,
     UsageCounter,
 )
@@ -131,9 +132,14 @@ def disable_byok(app, db: Session, tenant_id: str, user_id: int) -> None:
     )
 
 
-def test_paper_plan_gets_402_on_message(monkeypatch) -> None:
+def test_plan_without_companion_gets_402_on_message(monkeypatch) -> None:
     db = make_db()
-    register(db, EMAIL_A)
+    tenant_id = register(db, EMAIL_A)
+    row = db.get(TenantEntitlement, tenant_id)
+    assert row is not None
+    row.features_json = json.dumps(["exec.paper"])
+    db.add(row)
+    db.commit()
     app = create_app()
     app.dependency_overrides[get_db] = lambda: db
     fake_answer(monkeypatch)

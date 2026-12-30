@@ -392,6 +392,7 @@ def grant_topup(
     Idempotent when ``pack_id`` is given: a repeated call with the same pack
     id does not grant credits a second time.
     """
+    set_database_tenant(db, tenant_id)
     if pack_id is not None:
         existing = db.scalar(
             select(CreditTransaction).where(
@@ -426,6 +427,7 @@ def grant_referral_bonus(
     credits = max(0, int(credits))
     if credits == 0:
         return 0
+    set_database_tenant(db, tenant_id)
     if ref_id is not None:
         existing = db.scalar(
             select(CreditTransaction).where(

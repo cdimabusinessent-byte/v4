@@ -1,8 +1,11 @@
 # Trading App Layout Plan — Memory File
 
-**Status: completed plan record (reconciled 2026-12-29).** Checked against the
+**Status: completed plan record (reconciled 2026-12-30 against `production-readiness` @ `a374e29`).** Checked against the
 code: charts, desktop dock tabs, watchlist/workspace JS, mobile compact top bar
 and bottom sheet, light/dark theme, command palette and the PWA shell exist.
+Later changes supersede two notes below: the mobile Trade tab is now **Signals**
+(`a2017d4`), and the desktop-only rule for high-impact controls was removed on
+2026-12-29 (mobile parity keeps the same controls with typed confirmation).
 Open follow-ups (live streaming, widget rearrange, slide-over ticket, etc.) are
 captured in `docs/UI_UX_AUDIT.md`. This file is a record, not a pending plan.
 

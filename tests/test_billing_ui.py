@@ -142,7 +142,7 @@ def test_register_page_and_sign_up_flow_lands_on_billing_with_guarantee() -> Non
             assert plan.json()["plan"]["code"] == "PAPER"
 
             # The billing page is where the user confirms the paid plan.
-            # It shows the guarantee and no trial offer.
+            # It shows the guarantee and the 14-day trial offer for Paper.
             billing = client.get("/ui/billing?plan=TRADER", cookies=created.cookies)
             if billing.status_code != 200:
                 bearer = {"Authorization": f"Bearer {created.json()['session']['token']}"} if "session" in created.json() else {}
@@ -150,8 +150,9 @@ def test_register_page_and_sign_up_flow_lands_on_billing_with_guarantee() -> Non
             assert billing.status_code == 200, billing.text
             assert "30-day money-back guarantee" in billing.text
             assert "data-billing-checkout" in billing.text
-            assert "data-billing-trial" not in billing.text
-            assert "Start trial" not in billing.text
+            assert 'data-billing-trial="TRADER"' in billing.text
+            assert "Start trial" in billing.text
+            assert "14 days, no card" in billing.text
 
             script = client.get("/static/js/register.js")
             assert script.status_code == 200

@@ -29,6 +29,7 @@ from app.models import (
     AppUser,
     Base,
     PositionManagementState,
+    TenantEntitlement,
     Trade,
 )
 from app.schemas import MobileAuthLoginRequest, MobileAuthRegisterRequest
@@ -491,8 +492,12 @@ def test_context_endpoint_is_tenant_scoped() -> None:
 def test_context_endpoint_requires_the_plan() -> None:
     db = make_db()
     tenant = register(db, EMAIL_A)
-    # PAPER plan has no ai.companion feature.
-    assert tenant
+    # A stored snapshot without ai.companion stays locked.
+    row = db.get(TenantEntitlement, tenant)
+    assert row is not None
+    row.features_json = json.dumps(["exec.paper"])
+    db.add(row)
+    db.commit()
     app = create_app()
     app.dependency_overrides[get_db] = lambda: db
     with TestClient(app) as client:

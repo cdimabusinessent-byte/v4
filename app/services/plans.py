@@ -38,8 +38,11 @@ class PlanSpec:
     sort_order: int = 0
 
 
-_PAPER_FEATURES = ("exec.paper", "research.backtest", "strategies.run")
-_TRADER_FEATURES = _PAPER_FEATURES + (
+_PAPER_FEATURES = ("exec.paper", "research.backtest", "strategies.run", "ai.companion")
+_TRADER_FEATURES = (
+    "exec.paper",
+    "research.backtest",
+    "strategies.run",
     "ai.news",
     "ai.companion",
     "exec.live",
@@ -69,6 +72,7 @@ PLAN_CATALOG: dict[str, PlanSpec] = {
             "max_members": 1,
             "max_execution_pairs": 2,
             "research_runs_per_month": 50,
+            "ai_messages_per_month": 300,
             "api_requests_per_minute": 0,
         },
         sort_order=10,

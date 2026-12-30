@@ -24,14 +24,26 @@
       });
       if (answer && answer.url) {
         window.location.assign(answer.url);
-        return;
+        return true;
       }
       say("The request was accepted.");
+      return true;
     } catch (error) {
-      if (window.BeaconPlanError && window.BeaconPlanError.render(result, error)) return;
+      if (window.BeaconPlanError && window.BeaconPlanError.render(result, error)) return false;
       say(error.message || "The request failed.", true);
+      return false;
     }
   }
+
+  document.querySelectorAll("[data-billing-trial]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const answer = window.confirm("Start a free trial of the Trader plan? One trial per account.");
+      if (!answer) return;
+      if (await post("/api/billing/trial", { plan_code: button.dataset.billingTrial })) {
+        reloadAfterMessage();
+      }
+    });
+  });
 
   document.querySelectorAll("[data-billing-checkout]").forEach((button) => {
     button.addEventListener("click", () => {

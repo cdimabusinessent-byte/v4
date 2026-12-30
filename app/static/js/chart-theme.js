@@ -31,11 +31,41 @@
   }
 
   const FVG_KEY = "beacon-show-fvg";
+  const VOLUME_KEY = "beacon-show-volume";
   function fvgEnabled() {
     try { return localStorage.getItem(FVG_KEY) !== "0"; } catch (e) { return true; }
   }
+  function volumeEnabled() {
+    try { return localStorage.getItem(VOLUME_KEY) !== "0"; } catch (e) { return true; }
+  }
+  function syncOverlayControls() {
+    document.querySelectorAll("[data-chart-toggle]").forEach((box) => {
+      if (box.dataset.chartToggle === "fvg") box.checked = fvgEnabled();
+      if (box.dataset.chartToggle === "volume") box.checked = volumeEnabled();
+    });
+    document.querySelectorAll("[data-overlay-toggle='fvg']").forEach((button) => {
+      const enabled = fvgEnabled();
+      button.classList.toggle("is-active", enabled);
+      button.setAttribute("aria-pressed", enabled ? "true" : "false");
+    });
+  }
   function setFvgEnabled(value) {
     try { localStorage.setItem(FVG_KEY, value ? "1" : "0"); } catch (e) {}
+    syncOverlayControls();
+  }
+  function setVolumeEnabled(value) {
+    try { localStorage.setItem(VOLUME_KEY, value ? "1" : "0"); } catch (e) {}
+    syncOverlayControls();
+  }
+  function redrawFvg() {
+    const container = document.getElementById("price-chart");
+    if (container && container._fvgRedraw) container._fvgRedraw();
+  }
+  function toggleFvg() {
+    const next = !fvgEnabled();
+    setFvgEnabled(next);
+    redrawFvg();
+    return next;
   }
 
   function drawFVGOverlay(container, chart, series, candles, overlays) {
@@ -74,21 +104,6 @@
       ctx.fillRect(left, top, Math.abs(x2 - x1), height);
       ctx.strokeRect(left, top, Math.abs(x2 - x1), height);
     }
-  }
-
-  function ensureFvgToggle(container) {
-    if (container.querySelector(".fvg-toggle")) return;
-    const toggle = document.createElement("label");
-    toggle.className = "fvg-toggle";
-    Object.assign(toggle.style, { position: "absolute", top: "8px", right: "8px", zIndex: "4", fontSize: "12px", background: "rgba(0,0,0,0.45)", padding: "2px 6px", borderRadius: "4px", cursor: "pointer" });
-    const cb = document.createElement("input");
-    cb.type = "checkbox";
-    cb.checked = fvgEnabled();
-    cb.style.marginRight = "4px";
-    cb.addEventListener("change", () => { setFvgEnabled(cb.checked); if (container._fvgRedraw) container._fvgRedraw(); });
-    toggle.append(cb, "FVG");
-    container.style.position = "relative";
-    container.appendChild(toggle);
   }
 
   function renderChart(container, status, candles, overlays) {
@@ -134,12 +149,13 @@
       time: c.time, value: c.volume,
       color: c.close >= c.open ? toRgba(up, 0.4) : toRgba(down, 0.4),
     })));
+    vol.applyOptions({ visible: volumeEnabled() });
     chart.timeScale().fitContent();
     updateTicker(container, candles);
     setChartState(status, "ready", candles.length + " candles loaded.");
-    ensureFvgToggle(container);
     const redraw = () => drawFVGOverlay(container, chart, series, candles, overlays);
     container._fvgRedraw = redraw;
+    container._volumeRedraw = () => vol.applyOptions({ visible: volumeEnabled() });
     try { chart.timeScale().subscribeVisibleTimeRangeChange(redraw); } catch (e) {}
     window.setTimeout(redraw, 50);
     if (container._fvgResizeObs) try { container._fvgResizeObs.disconnect(); } catch (e) {}
@@ -175,6 +191,13 @@
     window.setTimeout(() => el.classList.remove("is-updated"), 600);
   }
 
+  function updateChartIndicators(indicators) {
+    const raw = indicators && indicators.rsi != null ? Number(indicators.rsi) : null;
+    document.querySelectorAll("[data-chart-rsi]").forEach((node) => {
+      node.textContent = "RSI 14: " + (Number.isFinite(raw) ? raw.toFixed(2) : "—");
+    });
+  }
+
   function mount(container, status, opts) {
     opts = opts || {};
     const symbol = opts.symbol;
@@ -199,7 +222,7 @@
       if (providerAware) params.set("provider_aware", "1");
       fetch("/api/market/candles?" + params.toString())
         .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-        .then((data) => { lastCandles = data.candles || []; lastOverlays = data.overlays || null; render(lastCandles, lastOverlays); })
+        .then((data) => { lastCandles = data.candles || []; lastOverlays = data.overlays || null; updateChartIndicators(data.indicators); render(lastCandles, lastOverlays); })
         .catch((e) => {
           if (lastCandles && lastCandles.length) return;
           setChartState(status, "error", "Could not load chart: " + e.message, () => run(true));
@@ -396,18 +419,94 @@
     if (symbolInput) symbolInput.addEventListener("change", onChange);
     if (tfSelect) tfSelect.addEventListener("change", onChange);
   }
+  function wireOverlaySheet() {
+    const sheet = document.getElementById("chart-overlay-sheet");
+    if (!sheet) return;
+    const openButton = document.querySelector("[data-chart-sheet-open]");
+    let returnFocus = null;
+    const focusableIn = (container) => [...container.querySelectorAll(
+      "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])"
+    )].filter((node) => node.offsetParent !== null || node === document.activeElement);
+    const setInertAround = (inert) => {
+      let node = sheet;
+      while (node && node.parentElement) {
+        const parent = node.parentElement;
+        Array.from(parent.children).forEach((sib) => {
+          if (sib !== node) {
+            if (inert) sib.setAttribute("inert", "");
+            else sib.removeAttribute("inert");
+          }
+        });
+        if (parent === document.body) break;
+        node = parent;
+      }
+    };
+    const trapTab = (event) => {
+      if (event.key !== "Tab" || sheet.hidden) return;
+      const focusable = focusableIn(sheet);
+      if (!focusable.length) { event.preventDefault(); return; }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    const setOpen = (open) => {
+      if (open) returnFocus = document.activeElement;
+      sheet.hidden = !open;
+      if (openButton) openButton.setAttribute("aria-expanded", open ? "true" : "false");
+      document.body.classList.toggle("sheet-open", open);
+      setInertAround(open);
+      if (open) {
+        const first = focusableIn(sheet)[0];
+        if (first) first.focus();
+      } else {
+        const target = returnFocus && document.contains(returnFocus) ? returnFocus : openButton;
+        if (target) target.focus();
+        returnFocus = null;
+      }
+    };
+    if (openButton) openButton.addEventListener("click", () => setOpen(true));
+    sheet.querySelectorAll("[data-chart-sheet-close]").forEach((node) => {
+      node.addEventListener("click", () => setOpen(false));
+    });
+    sheet.addEventListener("click", (event) => { if (event.target === sheet) setOpen(false); });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !sheet.hidden) { event.preventDefault(); setOpen(false); return; }
+      if (!sheet.hidden) trapTab(event);
+    });
+    sheet.querySelectorAll("[data-chart-toggle]").forEach((box) => {
+      box.addEventListener("change", () => {
+        const kind = box.dataset.chartToggle;
+        if (kind === "fvg") {
+          setFvgEnabled(box.checked);
+          redrawFvg();
+        } else if (kind === "volume") {
+          setVolumeEnabled(box.checked);
+          const container = document.getElementById("price-chart");
+          if (container && container._volumeRedraw) container._volumeRedraw();
+        }
+      });
+    });
+    document.querySelectorAll("[data-overlay-toggle='fvg']").forEach((button) => {
+      button.addEventListener("click", toggleFvg);
+    });
+    syncOverlayControls();
+  }
+
   window.BeaconChart = {
     fvgEnabled: fvgEnabled,
     setFvgEnabled: setFvgEnabled,
-    toggleFvg: function () {
-      const next = !fvgEnabled();
-      setFvgEnabled(next);
-      const container = document.getElementById("price-chart");
-      if (container && container._fvgRedraw) container._fvgRedraw();
-      return next;
-    },
+    volumeEnabled: volumeEnabled,
+    setVolumeEnabled: setVolumeEnabled,
+    syncOverlayControls: syncOverlayControls,
+    toggleFvg: toggleFvg,
   };
-  function start() { autoInit(); wireSelectors(); }
+  function start() { wireOverlaySheet(); autoInit(); wireSelectors(); }
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", start);
   } else {

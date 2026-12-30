@@ -21,7 +21,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Callable, Mapping
 from urllib.parse import urlencode
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.models import BillingWebhookEvent, CreditBucket, CreditPack, CreditTransaction, Invoice, Subscription, Tenant, TenantEntitlement
@@ -300,6 +300,49 @@ def start_portal(
     return {"provider": provider, "url": _send(request, settings, poster)}
 
 
+def _set_billing_lookup(
+    db: Session,
+    provider: str,
+    customer_id: str | None,
+    subscription_id: str | None,
+) -> None:
+    if db.get_bind().dialect.name != "postgresql":
+        return
+    db.execute(
+        text(
+            "SELECT set_config('app.billing_provider', :provider, true), "
+            "set_config('app.billing_customer_id', :customer, true), "
+            "set_config('app.billing_subscription_id', :subscription, true)"
+        ),
+        {
+            "provider": provider,
+            "customer": customer_id or "",
+            "subscription": subscription_id or "",
+        },
+    )
+
+
+def _clear_billing_lookup(db: Session) -> None:
+    if db.get_bind().dialect.name != "postgresql":
+        return
+    db.execute(
+        text(
+            "SELECT set_config('app.billing_provider', '', true), "
+            "set_config('app.billing_customer_id', '', true), "
+            "set_config('app.billing_subscription_id', '', true)"
+        )
+    )
+
+
+def _set_unmatched_inbox(db: Session, enabled: bool) -> None:
+    if db.get_bind().dialect.name != "postgresql":
+        return
+    db.execute(
+        text("SELECT set_config('app.billing_inbox', :value, true)"),
+        {"value": "unmatched" if enabled else ""},
+    )
+
+
 def _tenant_for_customer(db: Session, provider: str, customer_id: str | None) -> str | None:
     if not customer_id:
         return None
@@ -309,6 +352,29 @@ def _tenant_for_customer(db: Session, provider: str, customer_id: str | None) ->
             Subscription.provider_customer_id == customer_id,
         )
     )
+
+
+def _tenant_for_subscription(db: Session, provider: str, subscription_id: str | None) -> str | None:
+    if not subscription_id:
+        return None
+    return db.scalar(
+        select(Subscription.tenant_id).where(
+            Subscription.provider == provider,
+            Subscription.provider_subscription_id == subscription_id,
+        )
+    )
+
+
+def _tenant_for_billing_event(db: Session, provider: str, event: gateways.BillingEvent) -> str | None:
+    """Find the tenant for an event that has no tenant metadata."""
+    _set_billing_lookup(db, provider, event.customer_id, event.subscription_id)
+    try:
+        tenant_id = _tenant_for_customer(db, provider, event.customer_id)
+        if tenant_id is None:
+            tenant_id = _tenant_for_subscription(db, provider, event.subscription_id)
+        return tenant_id
+    finally:
+        _clear_billing_lookup(db)
 
 
 def _set_entitlement_status(db: Session, tenant_id: str, status: str) -> None:
@@ -440,7 +506,9 @@ def _apply(db: Session, event: gateways.BillingEvent, tenant_id: str, now: datet
             "BILLING",
         )
         # Confirm any pending referral for this tenant and grant the bonus
-        # credits once. Failures here must not undo the paid plan.
+        # credits once. Save the paid plan first so a referral failure cannot
+        # undo it.
+        db.commit()
         try:
             from app.services.referrals import confirm_paid_referral
 
@@ -481,12 +549,41 @@ def record_webhook(
         raise BillingError("The event has no identifier.")
 
     stamp = now or _now()
+
+    # Resolve the tenant before touching any tenant-scoped table. Provider
+    # events with metadata carry the tenant; renewals and failures need a
+    # narrow lookup by the stored customer or subscription id.
+    tenant_id: str | None = None
+    if event.kind != gateways.IGNORED:
+        tenant_id = event.tenant_id
+        if tenant_id:
+            if db.get(Tenant, tenant_id) is None:
+                tenant_id = None
+        else:
+            set_database_tenant(db, "")
+            tenant_id = _tenant_for_billing_event(db, code, event)
+
+    if tenant_id:
+        set_database_tenant(db, tenant_id)
+    else:
+        # The inbox allows NULL-tenant rows only inside this transaction scope.
+        set_database_tenant(db, "")
+
+    # Look at NULL-tenant rows too, so a later retry can adopt an earlier
+    # unmatched event once the tenant is known.
+    _set_unmatched_inbox(db, True)
     row = db.scalar(
         select(BillingWebhookEvent).where(
             BillingWebhookEvent.provider == code,
             BillingWebhookEvent.provider_event_id == event.event_id,
         )
     )
+    if tenant_id and row is not None and row.tenant_id is None:
+        row.tenant_id = tenant_id
+        db.add(row)
+        db.flush()
+    if tenant_id:
+        _set_unmatched_inbox(db, False)
     # A settled event changes nothing the second time. A failed one, or one a
     # crash left half-written, is applied again: the provider retries it and
     # the state machine is idempotent, so a retry can only help.
@@ -498,7 +595,7 @@ def record_webhook(
             provider_event_id=event.event_id,
             kind=event.kind,
             status="RECEIVED",
-            tenant_id=event.tenant_id,
+            tenant_id=tenant_id,
             payload_json=json.dumps(payload)[:20000],
             received_at=stamp,
         )
@@ -510,6 +607,7 @@ def record_webhook(
             db.rollback()
             return {"status": "duplicate", "provider": code, "event_id": event.event_id}
     else:
+        row.tenant_id = tenant_id
         row.kind = event.kind
         row.status = "RECEIVED"
         row.error = None
@@ -523,9 +621,6 @@ def record_webhook(
         db.commit()
         return {"status": "ignored", "provider": code, "event_id": event.event_id}
 
-    tenant_id = event.tenant_id or _tenant_for_customer(db, code, event.customer_id)
-    if tenant_id and db.get(Tenant, tenant_id) is None:
-        tenant_id = None
     if not tenant_id:
         row.status = "FAILED"
         row.error = "No tenant matches this event."
@@ -533,9 +628,11 @@ def record_webhook(
         db.commit()
         return {"status": "unmatched", "provider": code, "event_id": event.event_id}
 
-    row.tenant_id = tenant_id
     try:
         _apply(db, event, tenant_id, stamp)
+        row.status = "APPLIED"
+        row.processed_at = stamp
+        db.commit()
     except Exception as exc:  # noqa: BLE001 - one bad event must not poison the inbox
         db.rollback()
         failed = db.scalar(
@@ -549,6 +646,7 @@ def record_webhook(
                 provider=code,
                 provider_event_id=event.event_id,
                 kind=event.kind,
+                tenant_id=tenant_id,
                 payload_json=json.dumps(payload)[:20000],
                 received_at=stamp,
             )
@@ -566,9 +664,6 @@ def record_webhook(
             "kind": event.kind,
             "retryable": True,
         }
-    row.status = "APPLIED"
-    row.processed_at = stamp
-    db.commit()
     return {
         "status": "applied",
         "provider": code,
@@ -576,6 +671,30 @@ def record_webhook(
         "tenant_id": tenant_id,
         "kind": event.kind,
     }
+
+
+def trial_available(db: Session, tenant_id: str) -> bool:
+    """True when the paid-plan trial can start on this account.
+
+    A trial starts only from the active Paper plan. The Paper signal trial also
+    sets ``trial_used`` and a ``trial_ends_at`` date, so that signal-only state
+    must not block the paid-plan trial. A paid trial that ended or a paid plan
+    that was later cancelled does not qualify again.
+    """
+    entitlement = db.get(TenantEntitlement, tenant_id)
+    if entitlement is not None:
+        if str(entitlement.plan_code or "").upper() != DEFAULT_PLAN_CODE:
+            return False
+        if str(entitlement.status or "").upper() != "ACTIVE":
+            return False
+        if str(entitlement.source or "").upper() != "PLAN":
+            return False
+    subscription = db.get(Subscription, tenant_id)
+    if subscription is None or not subscription.trial_used:
+        return True
+    # The signal trial always writes trial_ends_at. A paid subscription clears
+    # it, so a former paying account has no date here and cannot retry.
+    return subscription.status == "ACTIVE" and subscription.trial_ends_at is not None
 
 
 def start_trial(db: Session, settings: Any, *, tenant_id: str, plan_code: str) -> dict[str, Any]:
@@ -587,12 +706,12 @@ def start_trial(db: Session, settings: Any, *, tenant_id: str, plan_code: str) -
     spec = PLAN_CATALOG.get(code)
     if spec is None or spec.price_cents <= 0:
         raise BillingError("That plan has no trial.")
+    if not trial_available(db, tenant_id):
+        raise BillingError("This account cannot start a trial.")
     subscription = db.get(Subscription, tenant_id)
     if subscription is None:
         subscription = Subscription(tenant_id=tenant_id, plan_code=DEFAULT_PLAN_CODE, seats=1)
         db.add(subscription)
-    if subscription.trial_used:
-        raise BillingError("This account already used its trial.")
     ends = _now() + timedelta(days=days)
     apply_plan(db, tenant_id, spec.code, status="ACTIVE", source="TRIAL")
     subscription = db.get(Subscription, tenant_id)
@@ -711,7 +830,7 @@ def billing_context(db: Session, tenant_id: str) -> dict[str, Any]:
     from datetime import UTC, datetime
 
     from app.models import CreditPack
-    from app.services.referrals import create_referral_code, referral_summary
+    from app.services.referrals import create_referral_code, referral_progress, referral_terms
 
     plan_payload = tenant_plan_payload(db, tenant_id)
     plan_code = str((plan_payload.get("plan") or {}).get("code") or "").upper()
@@ -735,8 +854,10 @@ def billing_context(db: Session, tenant_id: str) -> dict[str, Any]:
         "plans": public_plan_payload(),
         "invoices": tenant_invoices(db, tenant_id),
         "referral_code": create_referral_code(db, tenant_id),
-        "referral_summary": referral_summary(db, tenant_id),
+        "referral_progress": referral_progress(db, tenant_id),
+        "referral_terms": referral_terms(),
         "topup_allowed": topup_allowed,
         "topup_cap_reason": topup_cap_reason,
         "credit_allowances": base_credits_by_bucket(plan_code),
+        "trial_available": trial_available(db, tenant_id),
     }

@@ -2,7 +2,7 @@
 
 > **OBSOLETE PLAN (reconciled 2026-12-29).** This is now a design record, not the current state. Use [`LIVE_DEPLOYMENT.md`](LIVE_DEPLOYMENT.md) for live deployment and [`ARCHITECTURE.md`](ARCHITECTURE.md) for the current design.
 >
-> **Progressed state:** the core plan is built. Migrations `20261213_000027_saas_plans`, `000028_usage_counters`, `000029_billing_gateways`, and `000030_tenant_invites` exist. `app/services/plans.py` holds the plan catalog; `app/services/entitlements.py` holds `require_feature`, `require_quota`, and `PlanRequired`/`QuotaExceeded`/`SubscriptionInactive` with 402/429/403 handlers in `app/main.py`. Billing has Stripe, Paystack, Coinbase Commerce, and custom signed-gateway adapters (`app/api/billing.py`). Invites, member roles, the workspace picker, usage counters, and plan badges exist. The phrase "Only a stub exists in code today" is historical.
+> **Progressed state (reconciled 2026-12-30):** current pricing is in [`docs/CREDIT_MEMBERSHIP_PLAN.md`](docs/CREDIT_MEMBERSHIP_PLAN.md): `PAPER` free (100 trial credits), `TRADER` $15/month (1500 cents, 1,000 credits), `DESK` $149/month (6,000 credits), `ENTERPRISE` custom. The $49 `TRADER` price below is historical. The core plan is built. Migrations `20261213_000027_saas_plans`, `000028_usage_counters`, `000029_billing_gateways`, and `000030_tenant_invites` exist. `app/services/plans.py` holds the plan catalog; `app/services/entitlements.py` holds `require_feature`, `require_quota`, and `PlanRequired`/`QuotaExceeded`/`SubscriptionInactive` with 402/429/403 handlers in `app/main.py`. Billing has Stripe, Paystack, Coinbase Commerce, and custom signed-gateway adapters (`app/api/billing.py`). Invites, member roles, the workspace picker, usage counters, and plan badges exist. The phrase "Only a stub exists in code today" is historical.
 
 **Status (historical):** Proposed — design and architecture provisions. Only a stub exists in code today.
 **Created:** 2026-12-13
@@ -39,7 +39,7 @@ Prices are launch defaults and can change in one place (`plans` seed data).
 | Code | Name | Price | Profiles | Live workers | Live execution | Research | Members | Purpose |
 |---|---|---|---|---|---|---|---|---|
 | `PAPER` | Paper | $0 | 3 | 1 | No | Backtest only, 50 runs/month | 1 | Evaluate the system with no capital at risk |
-| `TRADER` | Trader | $49 / month | 5 | 1 | Yes, one account | Backtest + portfolio, 500 runs/month | 1 | One operator, one live broker account |
+| `TRADER` | Trader | $15 / month (was $49) | 5 | 1 | Yes, one account | Backtest + portfolio, 500 runs/month | 1 | One operator, one live broker account |
 | `DESK` | Desk | $149 / month | 15 | 3 | Yes, up to 3 accounts | Full lab, 5 000 runs/month | 5 | A small desk, several accounts, several people |
 | `ENTERPRISE` | Enterprise | Custom | Custom | Custom | Yes | Full lab + dedicated worker host | Custom | Contract, SLA, data terms |
 

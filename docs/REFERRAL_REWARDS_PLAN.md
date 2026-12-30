@@ -1,7 +1,53 @@
 # Referral rewards plan
 
-Status: **plan only (2026-12-29). No code changed.** This plan adds a referral
-program that gives a member up to 10% off the next membership renewal.
+Status: **partly implemented (reconciled against code on 2026-12-30,
+`production-readiness` @ `a374e29`).** The referral code, signup attribution,
+paid-webhook confirmation, 100-credit bonus, read-only summary/list/terms
+APIs, billing-page progress ring and terms panel are built. The 10% membership
+renewal discount, reward rows, refund-window job, audit events and bucket
+choice are still plan only.
+
+## 0. Current code state (2026-12-30)
+
+Built:
+
+- `app/services/referrals.py`: create one active code per tenant, attribute a
+  new signup by code, block self-referral, confirm a pending referral after a
+  paid plan webhook, reject a pending referral, and summarise counts.
+- Signup: `app/services/auth.py` and `app/schemas.py` accept `referral_code`;
+  `app/static/js/register.js` passes the `ref` query value.
+- Billing hook: `app/services/billing.py` calls `confirm_paid_referral` after
+  a paid invoice event. The referrer receives 100 bonus credits through
+  `grant_referral_bonus` (default `general`, split 40/30/20/10 across trading,
+  companion, learning and research). Grants are idempotent by invoice id.
+- Data: migration `20261229_000065_referral_attributions` creates only
+  `referral_codes` and `referral_attributions`. There is no `referral_rewards`
+  table. Migration `20261230_000067_referral_rls` adds forced RLS policies for
+  both referral tables, and both are in `app/services/rls_manifest.py`.
+  Migration `20261230_000068_billing_webhook_rls` adds the billing lookup and
+  unmatched inbox policies used by the paid webhook path.
+- API: `GET /api/billing/referral-code` and alias `GET /api/referrals/code`.
+  Read-only `GET /api/referrals/summary`, `GET /api/referrals` (masked label,
+  no email) and `GET /api/referrals/terms` return server-computed progress
+  (`target` 10, `left`, `progress_percent`), reward status `planned`, and the
+  current terms version `2026-12-30`.
+- UI: Billing page "Referrals" panel shows the code, `/register?ref=<code>`
+  link, pending/confirmed/total counts, accessible `X / 10` progress ring,
+  remaining count, the 100-credit bonus message, a note that the 10% renewal
+  reward is planned and not active yet, and a collapsible terms block.
+- Tests: credit bonus/idempotency in `tests/test_credits.py`; end-to-end flow
+  in `tests/test_referral_flow.py`; referral progress/list/terms APIs and ring
+  UI in `tests/test_referral_api.py`; PostgreSQL RLS webhook and referral flow
+  in `tests/test_postgres_billing_webhook.py`, including signup with a referral
+  code through `MobileAuthService.register_user`; referral table RLS in
+  `tests/test_postgres_rls.py`.
+
+Not built: the 10% renewal discount, reward earn/apply/expire/revoke states,
+the 30-day refund window and chargeback rejection flow, self-referral checks
+by payment/device, `referral_rewards` rows, audit events, and bucket choice
+for referral bonus credits. Sections 1–10 below are the target design for that
+remaining work. The code does not include the credit expiry or bucket choice
+described in `CREDIT_MEMBERSHIP_PLAN.md`.
 
 ## 1. Goal
 
@@ -23,7 +69,7 @@ the next renewal. The user does not need a code at checkout.
   - signed up with a valid referral code;
   - has a paid membership plan (not a free plan or a trial only);
   - paid its first invoice in full;
-  - is still active after the refund window (default 14 days);
+  - is still active after the refund window (default 30 days);
   - is not the same person, email, payment method or device as the referrer.
 - A refund, chargeback or fraud finding moves the referral to `rejected`. If
   the reward was already used, the system records a debt on the next invoice

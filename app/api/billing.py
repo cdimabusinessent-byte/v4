@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -125,6 +125,42 @@ def build_billing_router(
             "pending": sum(1 for row in rows if row.status == "pending"),
             "confirmed": sum(1 for row in rows if row.status == "confirmed"),
         }
+
+    @router.get("/api/referrals/summary")
+    async def referral_summary_endpoint(
+        request: Request,
+        _: None = Depends(operator_dependency),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        principal = request.state.principal
+        code = referral_service.create_referral_code(
+            db, principal.tenant_id, getattr(principal, "user_id", None)
+        )
+        progress = referral_service.referral_progress(db, principal.tenant_id)
+        return {
+            "schema_version": "1.0",
+            "code": code,
+            "link": f"/register?ref={code}",
+            **progress,
+        }
+
+    @router.get("/api/referrals")
+    async def referrals_list(
+        request: Request,
+        limit: int = Query(default=50, ge=1, le=200),
+        _: None = Depends(operator_dependency),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        tenant_id = request.state.principal.tenant_id
+        items = referral_service.referral_list(db, tenant_id, limit=limit)
+        total = referral_service.referral_progress(db, tenant_id)["total"]
+        return {"schema_version": "1.0", "items": items, "total": total}
+
+    @router.get("/api/referrals/terms")
+    async def referrals_terms(
+        _: None = Depends(operator_dependency),
+    ) -> dict[str, Any]:
+        return {"schema_version": "1.0", **referral_service.referral_terms()}
 
     @router.post("/api/billing/credits/topup")
     async def topup_checkout(

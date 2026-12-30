@@ -75,8 +75,12 @@
           <div class="chart-timeframe-chips" data-timeframe-chips aria-label="Timeframe">
             {% for item in signal_timeframes %}<button type="button" class="btn btn--sm {% if item == selected_timeframe %}is-active{% endif %}" data-timeframe-chip="{{ item }}">{{ item|upper }}</button>{% endfor %}
           </div>
-          <div class="button-row chart-overlay-toggles" aria-label="Chart overlays">
-            <button type="button" class="btn btn--sm btn--ghost" data-overlay-toggle="fvg">FVG overlay</button>
+          <div class="chart-toolbar" data-chart-toolbar>
+            <span class="chart-indicator-chip" data-chart-rsi>RSI 14: —</span>
+            <div class="button-row chart-overlay-toggles" aria-label="Chart overlays">
+              <button type="button" class="btn btn--sm btn--ghost" data-overlay-toggle="fvg" aria-pressed="true">FVG overlay</button>
+              <button type="button" class="btn btn--sm btn--ghost" data-chart-sheet-open aria-haspopup="dialog" aria-controls="chart-overlay-sheet" aria-expanded="false">Indicators &amp; overlays</button>
+            </div>
           </div>
           <div class="ticker-strip" id="chart-ticker" hidden></div>
           <div id="price-chart" class="price-chart" data-symbol="{{ selected_symbol }}" data-interval="{{ selected_timeframe }}" data-provider-aware="{{ 'true' if signal_chart_provider_aware else 'false' }}"></div>
@@ -138,6 +142,20 @@
       {% endif %}
     </aside>
   </section>
+
+  <div class="chart-sheet" id="chart-overlay-sheet" role="dialog" aria-modal="true" aria-labelledby="chart-overlay-sheet-title" hidden>
+    <div class="chart-sheet__panel">
+      <header class="chart-sheet__head">
+        <h2 id="chart-overlay-sheet-title">Indicators and overlays</h2>
+        <button type="button" class="more-sheet-close" data-chart-sheet-close aria-label="Close chart overlays">×</button>
+      </header>
+      <div class="chart-sheet__body">
+        <label class="chart-sheet__option"><input type="checkbox" data-chart-toggle="fvg"> <span><strong>FVG zones</strong><span class="muted">Server-computed fair value gaps</span></span></label>
+        <label class="chart-sheet__option"><input type="checkbox" data-chart-toggle="volume"> <span><strong>Volume</strong><span class="muted">Candle volume bars</span></span></label>
+        <p class="muted">RSI 14 is computed on the server from loaded candles.</p>
+      </div>
+    </div>
+  </div>
 
   <section class="panel" data-cross-pair-signals data-mobile-title="Cross-pair signals" aria-label="Cross-pair signals">
     <header class="panel-header">

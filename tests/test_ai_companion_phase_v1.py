@@ -7,6 +7,7 @@ keyboard/DOM order.
 
 from __future__ import annotations
 
+import json
 import re
 from html.parser import HTMLParser
 from pathlib import Path
@@ -17,7 +18,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.main import create_app, get_db
-from app.models import AppUser, Base
+from app.models import AppUser, Base, TenantEntitlement
 from app.schemas import MobileAuthLoginRequest, MobileAuthRegisterRequest
 from app.services.auth import MobileAuthService
 from app.services.plans import apply_plan
@@ -142,7 +143,12 @@ def test_companion_page_has_three_regions_and_context_rail() -> None:
 
 def test_companion_locked_panel_is_unchanged() -> None:
     db = make_db()
-    register(db, EMAIL_A)
+    tenant_id = register(db, EMAIL_A)
+    row = db.get(TenantEntitlement, tenant_id)
+    assert row is not None
+    row.features_json = json.dumps(["exec.paper"])
+    db.add(row)
+    db.commit()
     app = create_app()
     app.dependency_overrides[get_db] = lambda: db
     with TestClient(app) as client:
