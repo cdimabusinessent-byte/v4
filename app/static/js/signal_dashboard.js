@@ -185,7 +185,7 @@
     } else {
       const note = document.createElement("p");
       note.className = "muted";
-      note.textContent = "Upgrade your plan to view buy or sell signals for this pair.";
+      note.textContent = "Upgrade to view buy or sell signals for this pair.";
       card.appendChild(head);
       card.appendChild(note);
     }
@@ -234,6 +234,33 @@
 
   const watchSymbols = () => [...new Set([...document.querySelectorAll("[data-watch-symbol]")].map((row) => row.dataset.watchSymbol).filter(Boolean))];
 
+  const PAGE_SIZE = 3;
+  let crossPairOrdered = [];
+  let crossPairCursor = 0;
+  let crossPairMoreButton = null;
+
+  const ensureMoreButton = () => {
+    if (crossPairMoreButton) return crossPairMoreButton;
+    if (!crossPairList || !crossPairList.parentNode) return null;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn btn--sm btn--ghost";
+    button.textContent = "Load more";
+    button.dataset.crossPairMore = "1";
+    button.style.marginTop = "0.5rem";
+    button.addEventListener("click", () => loadCrossPairPage(false));
+    crossPairList.parentNode.insertBefore(button, crossPairList.nextSibling);
+    crossPairMoreButton = button;
+    return button;
+  };
+
+  const setMoreVisible = (visible) => {
+    const button = ensureMoreButton();
+    if (!button) return;
+    button.hidden = !visible;
+    button.disabled = !visible;
+  };
+
   const loadCrossPairChunk = async (timeframe, chunk) => {
     if (!chunk.length) return [];
     const params = new URLSearchParams();
@@ -245,35 +272,47 @@
     return data.items || [];
   };
 
-  const loadCrossPair = async () => {
+  const loadCrossPairPage = async (reset) => {
     if (!crossPairList) return;
     const timeframe = (timeframeSelect && timeframeSelect.value) || "1h";
-    crossPairStatus.textContent = "Loading…";
-    crossPairList.innerHTML = "";
-    const allSymbols = watchSymbols();
-    const selected = (select && select.value) || "";
-    const ordered = selected && allSymbols.includes(selected)
-      ? [selected, ...allSymbols.filter((item) => item !== selected)]
-      : allSymbols;
-    if (!ordered.length) {
-      crossPairStatus.textContent = "No pairs available.";
+    if (reset) {
+      crossPairList.innerHTML = "";
+      crossPairCursor = 0;
+      crossPairOrdered = [];
+      const allSymbols = watchSymbols();
+      const selected = (select && select.value) || "";
+      crossPairOrdered = selected && allSymbols.includes(selected)
+        ? [selected, ...allSymbols.filter((item) => item !== selected)]
+        : allSymbols;
+      setMoreVisible(false);
+      if (!crossPairOrdered.length) {
+        crossPairStatus.textContent = "No pairs available.";
+        return;
+      }
+    }
+    if (!crossPairOrdered.length) return;
+    const chunk = crossPairOrdered.slice(crossPairCursor, crossPairCursor + PAGE_SIZE);
+    if (!chunk.length) {
+      setMoreVisible(false);
+      crossPairStatus.textContent = crossPairList.children.length ? "" : "No pairs available.";
       return;
     }
+    crossPairStatus.textContent = crossPairCursor === 0 ? "Loading…" : "Loading more…";
     try {
-      const first = await loadCrossPairChunk(timeframe, [ordered[0]]);
-      first.forEach(renderCrossPairCard);
-      crossPairStatus.textContent = "";
-      const rest = ordered.slice(1);
-      const batchSize = 3;
-      for (let index = 0; index < rest.length; index += batchSize) {
-        crossPairStatus.textContent = "Loading more…";
-        const chunk = await loadCrossPairChunk(timeframe, rest.slice(index, index + batchSize));
-        chunk.forEach(renderCrossPairCard);
-      }
+      const items = await loadCrossPairChunk(timeframe, chunk);
+      items.forEach(renderCrossPairCard);
+      crossPairCursor += chunk.length;
+      const hasMore = crossPairCursor < crossPairOrdered.length;
+      setMoreVisible(hasMore);
       crossPairStatus.textContent = crossPairList.children.length ? "" : "No pairs available.";
     } catch (error) {
       crossPairStatus.textContent = error.message || "Could not load signals.";
+      setMoreVisible(false);
     }
+  };
+
+  const loadCrossPair = async () => {
+    await loadCrossPairPage(true);
   };
 
   // Timeframe chips drive the existing pair form.
