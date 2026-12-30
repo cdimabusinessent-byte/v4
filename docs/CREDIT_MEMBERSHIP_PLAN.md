@@ -1,6 +1,6 @@
 # Beacon — Credit-Based Membership Plan
 
-**Status:** Implemented in code (reconciled 2026-12-30 against `production-readiness` @ `a374e29`). Core, billing top-ups, enforcement, UI, read-only referral summary/list/terms APIs and the billing-page referral progress ring are built. The 10% membership-discount referral reward is not built; the code grants 100 bonus credits only. PostgreSQL RLS tests in `tests/test_postgres_rls.py` cover the credit tables (`credit_buckets`, `credit_transactions`, `credit_packs`) and the referral tables.
+**Status:** Implemented in code (reconciled 2026-12-30 against `production-readiness` @ `9a874ba`). Core, billing top-ups, enforcement, UI, read-only referral summary/list/terms APIs and the billing-page referral progress ring are built. The 10% membership-discount referral reward is also built: migration `20261230_000070_referral_rewards` adds `referral_rewards` with forced RLS; at 10 confirmed referrals the referrer earns one 10% reward (`earned`); `app/services/billing.py` applies it to the next paid plan checkout (server-computed); `mark_reward_applied` marks it `applied` on a paid invoice; rewards expire after 365 days. The code still grants 100 bonus credits per confirmed referral. Remaining open: 30-day refund-window job, chargeback rejection, payment/device self-referral checks, audit events, and bucket choice. PostgreSQL RLS tests in `tests/test_postgres_rls.py` cover the credit tables (`credit_buckets`, `credit_transactions`, `credit_packs`) and the referral tables.
 **Created:** 2026-12-29
 **Baseline:** `production-readiness` branch, SaaS plan code in `app/services/plans.py`
 **Related:** `SAAS_MEMBERSHIP_PLAN.md` (feature gates and billing stay), `docs/AI_COMPANION_PLAN.md` (companion costs)
@@ -146,7 +146,7 @@ Rules:
 
 ## 7. Referral rewards (current code state)
 
-The code builds only the credit bonus, not the membership discount:
+The code builds both the credit bonus and the membership discount:
 
 - Built: each confirmed paid referral grants 100 bonus credits to the referrer.
   The default bucket is `general`, split 40/30/20/10 across trading, companion,
@@ -156,12 +156,19 @@ The code builds only the credit bonus, not the membership discount:
   reason `referral`; the grant is idempotent by invoice id.
 - Built: read-only `GET /api/referrals/summary`, `GET /api/referrals` and
   `GET /api/referrals/terms`, plus the billing-page progress ring (`X / 10`),
-  remaining count and terms block. Reward status is reported as `planned`.
-- Not built: the 10% membership discount per 10 confirmed paid referrals, the
-  `referral_rewards` table and renewal application. The "existing rule" in
-  the first draft did not exist in code. See `docs/REFERRAL_REWARDS_PLAN.md`.
+  remaining count and terms block. Reward status is reported as `planned`,
+  `earned` or `applied`.
+- Built: the 10% membership discount per 10 confirmed paid referrals. Migration
+  `20261230_000070_referral_rewards` adds the `referral_rewards` table with
+  forced RLS. At 10 confirmed referrals the referrer earns one reward
+  (`earned`); `app/services/billing.py` applies it to the next paid plan
+  checkout (server-computed amount); `mark_reward_applied` marks it `applied`
+  on a paid invoice (idempotent by invoice id); rewards expire after 365 days.
+  See `docs/REFERRAL_REWARDS_PLAN.md`.
 - Not built: 90-day expiry for bonus credits. Top-up credits never expire;
   referral credits currently have no expiry field or job.
+- Still plan only: 30-day refund-window job, chargeback rejection, payment/device
+  self-referral checks, reward audit events, and bucket choice.
 
 ---
 
@@ -318,7 +325,7 @@ This matches the existing rule: a downgrade never blocks an exit.
 3. The three tables are added to `RLS_TENANT_TABLES` in `app/services/rls_manifest.py`.
 4. Migration 27 seed updates `TRADER` to 1500 cents.
 5. Credit costs, bucket shares, monthly credits and top-up packs live in `app/services/credits.py`, not in the database.
-6. Migration `20261229_000065_referral_attributions` adds `referral_codes` and `referral_attributions`. Migration `20261230_000067_referral_rls` adds forced RLS policies for both and lists them in the manifest. Migration `20261230_000068_billing_webhook_rls` adds the billing webhook tenant lookup and unmatched inbox policies.
+6. Migration `20261229_000065_referral_attributions` adds `referral_codes` and `referral_attributions`. Migration `20261230_000067_referral_rls` adds forced RLS policies for both and lists them in the manifest. Migration `20261230_000068_billing_webhook_rls` adds the billing webhook tenant lookup and unmatched inbox policies. Migration `20261230_000070_referral_rewards` adds `referral_rewards` with forced RLS and lists it in the manifest.
 
 ---
 
