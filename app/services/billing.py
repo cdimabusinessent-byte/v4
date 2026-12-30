@@ -35,7 +35,7 @@ from app.services.plans import (
     public_plan_payload,
     tenant_plan_payload,
 )
-from app.services.credits import BUCKETS as CREDIT_BUCKETS, TOPUP_PACKS, grant_topup
+from app.services.credits import BUCKETS as CREDIT_BUCKETS, TOPUP_PACKS, base_credits_by_bucket, grant_topup
 from app.services.tenancy import set_database_tenant
 
 Poster = Callable[..., Any]
@@ -708,12 +708,35 @@ def tenant_invoices(db: Session, tenant_id: str, limit: int = 50) -> list[dict[s
 
 def billing_context(db: Session, tenant_id: str) -> dict[str, Any]:
     """Everything the billing page and the plan gate read."""
+    from datetime import UTC, datetime
+
+    from app.models import CreditPack
     from app.services.referrals import create_referral_code, referral_summary
 
+    plan_payload = tenant_plan_payload(db, tenant_id)
+    plan_code = str((plan_payload.get("plan") or {}).get("code") or "").upper()
+
+    topup_allowed = True
+    topup_cap_reason = ""
+    if plan_code == "PAPER":
+        month_start = datetime.now(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        existing_pack = db.scalar(
+            select(CreditPack).where(
+                CreditPack.tenant_id == tenant_id,
+                CreditPack.created_at >= month_start,
+            )
+        )
+        if existing_pack is not None:
+            topup_allowed = False
+            topup_cap_reason = "The Paper plan allows one top-up pack per month."
+
     return {
-        "plan": tenant_plan_payload(db, tenant_id),
+        "plan": plan_payload,
         "plans": public_plan_payload(),
         "invoices": tenant_invoices(db, tenant_id),
         "referral_code": create_referral_code(db, tenant_id),
         "referral_summary": referral_summary(db, tenant_id),
+        "topup_allowed": topup_allowed,
+        "topup_cap_reason": topup_cap_reason,
+        "credit_allowances": base_credits_by_bucket(plan_code),
     }

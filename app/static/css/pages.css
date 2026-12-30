@@ -262,6 +262,15 @@ kbd { display: inline-block; min-width: 24px; padding: 2px 6px; color: var(--tex
   .panel, .metric-card, .risk-limit, .hero { break-inside: avoid; border-color: #999; box-shadow: none; background: #fff; }
 }
 
+/* Billing credits: stacked cards on phones. */
+.credit-bucket-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.credit-bucket-card { padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-subtle); }
+.credit-bucket-card__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.topup-cap-reason { margin-top: 8px; }
+@media (max-width: 767px) {
+  .credit-bucket-grid { grid-template-columns: 1fr; }
+  .credit-bucket-card { padding: 14px; }
+}
 /* Billing plan strip: same price-card design as the marketing site. */
 .billing-plans {
   --plan-card: #111b2d;

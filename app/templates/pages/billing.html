@@ -57,13 +57,25 @@
 <section class="panel">
   <header class="panel-header"><div><h2 class="panel-title">Credits this month</h2><div class="panel-subtitle">Each action spends credits from its bucket. An empty bucket blocks only that section.</div></div></header>
   <div class="panel-body stack">
-    {% for bucket in credit_buckets %}
-    <div>
-      <div class="muted">{{ bucket|title }} credits</div>
-      <div class="metric-value">{{ credit_balances.get(bucket, 0) }}</div>
-      <div class="muted">Used this month: {{ credit_used.get(bucket, 0) }}</div>
+    <div class="credit-bucket-grid">
+      {% for bucket in credit_buckets %}
+      {% set used = credit_used.get(bucket, 0) %}
+      {% set balance = credit_balances.get(bucket, 0) %}
+      {% set allowance = (billing.credit_allowances or {}).get(bucket, 0) %}
+      {% set total = balance + used %}
+      {% set meter = 0 if total <= 0 else [100, (used / total * 100)|round(0, 'floor')|int]|min %}
+      <article class="credit-bucket-card">
+        <div class="credit-bucket-card__head">
+          <span class="muted">{{ bucket|title }} credits</span>
+          <span class="metric-value">{{ balance }}</span>
+        </div>
+        <div class="meter" role="img" aria-label="{{ used }} of {{ allowance if allowance else total }} credits used this month">
+          <span style="--meter-value: {{ meter }}%"></span>
+        </div>
+        <div class="muted">Used this month: {{ used }}{% if allowance %} of {{ allowance }} monthly{% endif %}</div>
+      </article>
+      {% endfor %}
     </div>
-    {% endfor %}
   </div>
 </section>
 
@@ -84,10 +96,13 @@
         <h3 class="price-card__name">{{ pack.code|title }}</h3>
         <p class="price-card__amount">${{ '%.2f'|format(pack.price_cents / 100) }}</p>
         <p class="muted">{{ pack.credits }} credits</p>
-        {% if providers.enabled %}
+        {% if providers.enabled and billing.topup_allowed %}
         <button class="btn btn--primary price-card__cta" type="button" data-topup-checkout="{{ pack.code }}">Buy {{ pack.code|title }}</button>
         {% else %}
         <button class="btn price-card__cta" type="button" disabled>Buy {{ pack.code|title }}</button>
+        {% if not billing.topup_allowed and billing.topup_cap_reason %}
+        <p class="muted topup-cap-reason">{{ billing.topup_cap_reason }}</p>
+        {% endif %}
         {% endif %}
       </article>
       {% endfor %}
@@ -147,7 +162,9 @@
   <header class="panel-header"><div><h2 class="panel-title">Referrals</h2><div class="panel-subtitle">Share your code. You earn 100 credits when a referred account pays for a plan.</div></div></header>
   <div class="panel-body stack">
     <div><span class="muted">Your code</span><div class="metric-value mono">{{ billing.referral_code }}</div></div>
-    <div class="muted">Pending {{ billing.referral_summary.pending }} · Confirmed {{ billing.referral_summary.confirmed }}</div>
+    <div><span class="muted">Share link</span><div class="mono"><a href="/register?ref={{ billing.referral_code }}">/register?ref={{ billing.referral_code }}</a></div></div>
+    <div class="muted">Pending {{ billing.referral_summary.pending }} · Confirmed {{ billing.referral_summary.confirmed }} · Total {{ billing.referral_summary.total }}</div>
+    <div class="muted">Bonus status: {{ billing.referral_summary.confirmed }} confirmed referral{{ '' if billing.referral_summary.confirmed == 1 else 's' }}. Each confirmed referral grants 100 credits.</div>
   </div>
 </section>
 
