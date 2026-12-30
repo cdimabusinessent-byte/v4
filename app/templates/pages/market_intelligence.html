@@ -85,7 +85,9 @@
     <aside class="panel order-ticket" aria-label="Trade plan">
       <header class="panel-header"><div><h2 class="panel-title">Trade plan</h2><div class="panel-subtitle">Read-only plan for this account.</div></div></header>
       <div class="panel-body">
-        {% if snapshot %}
+        {% if mi_pair_upgrade_required %}
+        <p class="muted">This pair is not one of your execution pairs. Upgrade your plan to view buy or sell signals.</p>
+        {% elif snapshot %}
         <div class="ticket-row"><span>Pair</span><b>{{ snapshot.execution_symbol }}</b></div>
         <div class="ticket-row"><span>Bias</span><b>{{ snapshot.suggested_action }}</b></div>
         <div class="ticket-row"><span>Entry</span><b>{{ snapshot.latest_price|fmt_price if snapshot.latest_price is not none else '—' }}</b></div>

@@ -155,28 +155,47 @@
     head.appendChild(symbol);
     head.appendChild(timeframe);
 
-    const grid = document.createElement("div");
-    grid.className = "opportunity-grid";
-    const snap = item.snapshot || {};
-    const cells = [
-      ["Action", snap.suggested_action || "—"],
-      ["Confidence", snap.confidence != null ? Math.round(Number(snap.confidence) * 100) + "%" : "—"],
-      ["Price", fmtPrice(snap.latest_price)],
-      ["Stop", fmtPrice(snap.stop_loss)],
-      ["Target", fmtPrice(snap.take_profit)],
-      ["Regime", snap.regime || "—"],
-    ];
-    cells.forEach(([label, value]) => {
-      const cell = document.createElement("div");
-      cell.className = "opportunity-cell";
-      const span = document.createElement("span");
-      span.textContent = label;
-      const strong = document.createElement("b");
-      strong.textContent = String(value);
-      cell.appendChild(span);
-      cell.appendChild(strong);
-      grid.appendChild(cell);
-    });
+    const upgrade = Boolean(item.upgrade_required);
+
+    if (!upgrade) {
+      const grid = document.createElement("div");
+      grid.className = "opportunity-grid";
+      const snap = item.snapshot || {};
+      const cells = [
+        ["Action", snap.suggested_action || "—"],
+        ["Confidence", snap.confidence != null ? Math.round(Number(snap.confidence) * 100) + "%" : "—"],
+        ["Price", fmtPrice(snap.latest_price)],
+        ["Stop", fmtPrice(snap.stop_loss)],
+        ["Target", fmtPrice(snap.take_profit)],
+        ["Regime", snap.regime || "—"],
+      ];
+      cells.forEach(([label, value]) => {
+        const cell = document.createElement("div");
+        cell.className = "opportunity-cell";
+        const span = document.createElement("span");
+        span.textContent = label;
+        const strong = document.createElement("b");
+        strong.textContent = String(value);
+        cell.appendChild(span);
+        cell.appendChild(strong);
+        grid.appendChild(cell);
+      });
+      card.appendChild(head);
+      card.appendChild(grid);
+    } else {
+      const note = document.createElement("p");
+      note.className = "muted";
+      note.textContent = "Upgrade your plan to view buy or sell signals for this pair.";
+      card.appendChild(head);
+      card.appendChild(note);
+    }
+
+    if (item.error) {
+      const err = document.createElement("p");
+      err.className = "muted";
+      err.textContent = item.error;
+      card.appendChild(err);
+    }
 
     const actions = document.createElement("div");
     actions.className = "button-row";
@@ -187,34 +206,28 @@
     view.textContent = "View";
     actions.appendChild(view);
 
-    const remindBtn = document.createElement("button");
-    remindBtn.type = "button";
-    remindBtn.className = "btn btn--sm btn--ghost";
-    remindBtn.textContent = "Remind me";
-    remindBtn.addEventListener("click", async () => {
-      remindBtn.disabled = true;
-      try {
-        const answer = await window.BeaconApi.request("/api/signal-dashboard/remind", {
-          method: "POST",
-          body: JSON.stringify({ symbol: item.symbol, timeframe: item.timeframe || "1h" }),
-        });
-        crossPairSay(answer.message || "Reminder queued.");
-      } catch (error) {
-        crossPairSay(error.message || "The reminder could not be sent.", true);
-      } finally {
-        remindBtn.disabled = false;
-      }
-    });
-    actions.appendChild(remindBtn);
-
-    card.appendChild(head);
-    card.appendChild(grid);
-    if (item.error) {
-      const err = document.createElement("p");
-      err.className = "muted";
-      err.textContent = item.error;
-      card.appendChild(err);
+    if (!upgrade) {
+      const remindBtn = document.createElement("button");
+      remindBtn.type = "button";
+      remindBtn.className = "btn btn--sm btn--ghost";
+      remindBtn.textContent = "Remind me";
+      remindBtn.addEventListener("click", async () => {
+        remindBtn.disabled = true;
+        try {
+          const answer = await window.BeaconApi.request("/api/signal-dashboard/remind", {
+            method: "POST",
+            body: JSON.stringify({ symbol: item.symbol, timeframe: item.timeframe || "1h" }),
+          });
+          crossPairSay(answer.message || "Reminder queued.");
+        } catch (error) {
+          crossPairSay(error.message || "The reminder could not be sent.", true);
+        } finally {
+          remindBtn.disabled = false;
+        }
+      });
+      actions.appendChild(remindBtn);
     }
+
     card.appendChild(actions);
     crossPairList.appendChild(card);
   };
@@ -269,3 +282,4 @@
   if (crossPairRefresh) crossPairRefresh.addEventListener("click", loadCrossPair);
   if (crossPairRoot) loadCrossPair();
 })();
+PY

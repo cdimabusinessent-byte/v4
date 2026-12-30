@@ -616,6 +616,14 @@ def build_dashboard_router(
             symbols = context.get("dashboard_mt5_symbols") or []
             if selected_symbol and selected_symbol in symbols:
                 context["dashboard_mt5_primary_symbol"] = selected_symbol
+            selected_execution_symbols = context.get("selected_execution_symbols") or []
+            if not selected_execution_symbols and hasattr(trading_service, "get_selected_execution_symbols"):
+                selected_execution_symbols = trading_service.get_selected_execution_symbols() or []
+            selected_execution_symbols = [
+                str(item).strip() for item in selected_execution_symbols if str(item).strip()
+            ]
+            primary_symbol = str(context.get("dashboard_mt5_primary_symbol") or "").strip()
+            context["mi_pair_upgrade_required"] = bool(primary_symbol) and bool(selected_execution_symbols) and primary_symbol not in selected_execution_symbols
             if selected_timeframe in STRATEGY_TIMEFRAMES:
                 context["selected_chart_timeframe"] = selected_timeframe
 

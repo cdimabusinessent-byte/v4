@@ -86,7 +86,17 @@
     </div>
 
     <aside class="workspace-aside" aria-label="Signal details">
-      {% if snapshot %}
+      {% if pair_upgrade_required %}
+      <section class="locked-panel" role="note" aria-label="Locked feature">
+        <div class="locked-panel__body">
+          <div class="eyebrow">Plan upgrade</div>
+          <h3>More execution pairs</h3>
+          <p>This pair is not one of your execution pairs. Upgrade your plan to add more execution pairs and view its buy or sell signal.</p>
+          <p class="muted">Charts and market data stay available for every pair in your watchlist.</p>
+        </div>
+        <a class="btn btn--primary" href="/pricing">Compare plans</a>
+      </section>
+      {% elif snapshot %}
       <section class="panel order-ticket" data-signal-card>
         <header class="panel-header"><div><h2 class="panel-title">{{ selected_symbol }} signal</h2><div class="panel-subtitle">{{ selected_timeframe|upper }} · Provider {{ snapshot.market_data_provider|upper }}</div></div><span class="badge-row">{{ direction_badge(snapshot.suggested_action) }}</span></header>
         <div class="panel-body">

@@ -30,8 +30,12 @@ def test_signals_opportunities_returns_one_entry_per_pair() -> None:
             assert len(set(symbols)) == 3
             for item in body["items"]:
                 assert item["timeframe"] == "1h"
-                assert item["snapshot"]["suggested_action"] == "BUY"
                 assert item["error"] is None
+            execution_item = body["items"][0]
+            assert execution_item["snapshot"]["suggested_action"] == "BUY"
+            for item in body["items"][1:]:
+                assert item["snapshot"] is None
+                assert item.get("upgrade_required") is True
 
         chosen = client.get("/api/signals/opportunities", params={"timeframe": "4h"})
         assert chosen.status_code == 200, chosen.text[:300]

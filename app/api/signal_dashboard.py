@@ -34,6 +34,14 @@ def _is_metals_pair(symbol: str) -> bool:
 SIGNAL_TIMEFRAMES = STRATEGY_TIMEFRAMES
 
 
+def _execution_symbols(trading_service: TradingService, context: dict[str, Any] | None = None) -> list[str]:
+    """Return the saved execution pairs, or an empty list when none are known."""
+    values = (context or {}).get("selected_execution_symbols")
+    if not values and hasattr(trading_service, "get_selected_execution_symbols"):
+        values = trading_service.get_selected_execution_symbols()
+    return [str(item).strip() for item in (values or []) if str(item).strip()]
+
+
 class SignalRemindRequest(BaseModel):
     symbol: str = Field(min_length=1, max_length=40)
     timeframe: str | None = Field(default=None, max_length=10)
@@ -170,10 +178,15 @@ def build_signal_dashboard_router(
         chosen_timeframe = _clean_timeframe(timeframe) or _default_timeframe(settings)
         snapshot = None
         snapshot_error = None
+        selected_execution_symbols = _execution_symbols(trading_service, context)
+        pair_upgrade_required = bool(chosen) and bool(selected_execution_symbols) and chosen not in selected_execution_symbols
         # Block signal loading for expired Paper trials.
         if is_paper and signal_trial_expired:
             snapshot = None
             snapshot_error = "Your 14-day signal trial has ended. Upgrade to Trader to keep viewing signals."
+        elif pair_upgrade_required:
+            snapshot = None
+            snapshot_error = None
         elif chosen:
             snapshot, snapshot_error = await _symbol_snapshot(
                 settings, trading_service, db, chosen, chosen_timeframe
@@ -191,6 +204,7 @@ def build_signal_dashboard_router(
                 "signal_trial_expired": signal_trial_expired,
                 "signal_trial_days_left": signal_trial_days_left,
                 "signal_trial_is_paper": is_paper,
+                "pair_upgrade_required": pair_upgrade_required,
             }
         )
         return templates.TemplateResponse(
@@ -241,6 +255,7 @@ def build_signal_dashboard_router(
         """
         settings = request.app.state.settings
         symbols = _signal_symbols(settings, db)
+        selected_execution_symbols = _execution_symbols(trading_service)
         chosen_timeframe = _default_timeframe(settings)
         if timeframe is not None and timeframe.strip():
             cleaned = _clean_timeframe(timeframe)
@@ -258,6 +273,14 @@ def build_signal_dashboard_router(
         )
 
         async def _one(symbol: str) -> dict[str, Any]:
+            if selected_execution_symbols and symbol not in selected_execution_symbols:
+                return {
+                    "symbol": symbol,
+                    "timeframe": chosen_timeframe,
+                    "snapshot": None,
+                    "error": None,
+                    "upgrade_required": True,
+                }
             with session_factory() as session:
                 snapshot, error = await _symbol_snapshot(
                     settings, trading_service, session, symbol, chosen_timeframe
