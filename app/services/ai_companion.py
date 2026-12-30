@@ -80,7 +80,8 @@ from app.services.entitlements import (
     required_plans_for,
 )
 from app.services.plans import has_feature, limits_for
-from app.services.tenancy import TenantScope, set_database_tenant
+from app.services.tenancy import TenantScope
+from app.services.credits import bucket_row, consume_credits, cost_for, require_credits, set_database_tenant
 
 MODES = ("advice", "market", "education", "chat", "events")
 KNOWLEDGE_LEVELS = ("beginner", "intermediate", "advanced")
@@ -1063,6 +1064,9 @@ class AiCompanionService:
                 "as_of": None,
                 "stale": True,
             }
+        snapshot_credit = cost_for("market_snapshot_refresh")
+        if bucket_row(db, scope, snapshot_credit.bucket) is not None:
+            require_credits(db, scope, snapshot_credit.bucket, snapshot_credit.cost)
         block = await self._market_block(db, symbol, trading_service=trading_service)
         if not block.get("available"):
             return {
@@ -1073,6 +1077,8 @@ class AiCompanionService:
                 "as_of": None,
                 "stale": True,
             }
+        if bucket_row(db, scope, snapshot_credit.bucket) is not None:
+            consume_credits(db, scope, snapshot_credit.bucket, snapshot_credit.cost, "market_snapshot_refresh")
         return {
             "data": block,
             "source": "market_snapshot",
@@ -1083,7 +1089,12 @@ class AiCompanionService:
     def _tool_market_intelligence(self, db: Session, scope: TenantScope, args: dict[str, Any]) -> dict[str, Any]:
         from app.services.intelligence import MarketIntelligenceAggregator
 
+        intelligence_credit = cost_for("market_intelligence_refresh")
+        if bucket_row(db, scope, intelligence_credit.bucket) is not None:
+            require_credits(db, scope, intelligence_credit.bucket, intelligence_credit.cost)
         snapshot = MarketIntelligenceAggregator.build(db)
+        if bucket_row(db, scope, intelligence_credit.bucket) is not None:
+            consume_credits(db, scope, intelligence_credit.bucket, intelligence_credit.cost, "market_intelligence_refresh")
         return {
             "data": snapshot,
             "source": "market_intelligence",

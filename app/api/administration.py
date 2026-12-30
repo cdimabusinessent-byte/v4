@@ -17,7 +17,7 @@ from app.api.dependencies import (
     require_mobile_session,
 )
 from app.database import get_db
-from app.services.credits import consume_credits, cost_for, require_credits
+from app.services.credits import bucket_row, consume_credits, cost_for, require_credits
 from app.services.entitlements import require_feature, require_write_allowed
 from app.schemas import MobileAuthLoginRequest, MobileAuthRegisterRequest, Mt5ProfileActivateRequest, Mt5ProfileCreateRequest, Mt5ProfileUpdateRequest, OwnerScopedRequest
 from app.services.trading import TradingService
@@ -493,11 +493,19 @@ def build_administration_router(
         run_credit = None
         if command_type == "RUN_CYCLE":
             run_credit = cost_for("paper_cycle_run")
-            require_credits(db, principal.scope, run_credit.bucket, run_credit.cost)
+            if bucket_row(db, principal.scope, run_credit.bucket) is not None:
+                require_credits(db, principal.scope, run_credit.bucket, run_credit.cost)
+        automation_credit = None
+        if command_type == "SET_AUTOMATION" and bool(payload.get("enabled", False)):
+            automation_credit = cost_for("automation_tick")
+            if bucket_row(db, principal.scope, automation_credit.bucket) is not None:
+                require_credits(db, principal.scope, automation_credit.bucket, automation_credit.cost)
         try:
             result = request.app.state.tenant_runtime.enqueue(db, principal.scope, command_type, payload, x_idempotency_key)
-            if run_credit is not None:
+            if run_credit is not None and bucket_row(db, principal.scope, run_credit.bucket) is not None:
                 consume_credits(db, principal.scope, run_credit.bucket, run_credit.cost, "paper_cycle_run")
+            if automation_credit is not None and bucket_row(db, principal.scope, automation_credit.bucket) is not None:
+                consume_credits(db, principal.scope, automation_credit.bucket, automation_credit.cost, "automation_tick")
             return result
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc

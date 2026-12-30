@@ -1,6 +1,6 @@
 # Beacon — Credit-Based Membership Plan
 
-**Status:** Proposed — design plan. No code changed yet.
+**Status:** Implemented in code (core complete; some planned enforcement points remain reserved).
 **Created:** 2026-12-29
 **Baseline:** `production-readiness` branch, current SaaS plan code in `app/services/plans.py`
 **Related:** `SAAS_MEMBERSHIP_PLAN.md` (feature gates and billing stay), `docs/AI_COMPANION_PLAN.md` (companion costs)
@@ -246,6 +246,15 @@ HTTP mapping:
 | `POST /api/backtest/run` | research | 10 |
 | `POST /api/backtest/portfolio` | research | 25 |
 | CSV / audit export | research | 5 
+
+Implementation notes (2026-12-30):
+
+- `automation_tick` is charged when automation is turned on through a tenant command.
+- `strategy_scorecard_view` is charged when a tenant reads a strategy scorecard.
+- `market_snapshot_refresh` is charged when the companion uses the market
+  snapshot tool.
+- `market_intelligence_refresh` is charged when the companion uses the market
+  intelligence tool.
 
 Never charged and never gated:
 

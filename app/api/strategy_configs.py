@@ -26,6 +26,7 @@ from app.domain.strategy.engine import strategy_catalog_names
 from app.services.strategy_configs import StrategyConfigError, StrategyConfigService
 from app.services.tenant_scorecards import TenantScorecardError, TenantScorecardService
 from app.services.tenancy import CurrentPrincipal
+from app.services.credits import bucket_row, consume_credits, cost_for, require_credits
 
 
 class StrategyConfigCreateRequest(BaseModel):
@@ -214,10 +215,16 @@ def build_strategy_configs_router(
         principal: CurrentPrincipal = Depends(operator_dependency),
         db: Session = Depends(database_dependency),
     ) -> dict[str, Any]:
+        view_credit = cost_for("strategy_scorecard_view")
+        if bucket_row(db, principal.scope, view_credit.bucket) is not None:
+            require_credits(db, principal.scope, view_credit.bucket, view_credit.cost)
         try:
-            return {"scorecard": scorecards(request).get_scorecard(db, principal.scope, config_id)}
+            result = {"scorecard": scorecards(request).get_scorecard(db, principal.scope, config_id)}
         except TenantScorecardError as exc:
             raise _error(exc) from exc
+        if bucket_row(db, principal.scope, view_credit.bucket) is not None:
+            consume_credits(db, principal.scope, view_credit.bucket, view_credit.cost, "strategy_scorecard_view")
+        return result
 
     @router.post("/{config_id}/scorecard/refresh")
     async def refresh_scorecard(
