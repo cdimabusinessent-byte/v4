@@ -164,13 +164,17 @@
     return !failed;
   };
 
-  const hydrateWatchlist = async () => {
-    const rows = [...document.querySelectorAll("[data-watch-symbol]")];
-    if (!rows.length) return;
-    const list = document.querySelector(".watchlist-list");
-    if (list) list.setAttribute("aria-busy", "true");
+  const isRowVisible = (row) => {
+    const rect = row.getBoundingClientRect();
+    return rect.top < window.innerHeight + 120 && rect.bottom > -120;
+  };
+
+  const hydrateRows = async (rows) => {
+    const unique = [...new Set(rows)].filter((row) => row && row.dataset && row.dataset.watchSymbol && !row.dataset.hydrated);
+    if (!unique.length) return;
+    unique.forEach((row) => { row.dataset.hydrated = "1"; });
     const groups = new Map();
-    rows.forEach((row) => {
+    unique.forEach((row) => {
       const interval = row.dataset.watchInterval || "1h";
       if (!groups.has(interval)) groups.set(interval, []);
       groups.get(interval).push(row);
@@ -178,11 +182,31 @@
     const outcomes = await Promise.all(
       [...groups.entries()].map(([interval, groupRows]) => hydrateGroup(interval, groupRows))
     );
-    if (list) list.removeAttribute("aria-busy");
     const failed = outcomes.some((ok) => !ok);
-    showWatchStatus(failed ? "Some quotes could not load." : "");
+    if (failed) showWatchStatus("Some quotes could not load.");
     applyWatchFilter();
   };
+
+  const hydrateWatchlist = async () => {
+    const rows = [...document.querySelectorAll("[data-watch-symbol]")];
+    if (!rows.length) return;
+    const list = document.querySelector(".watchlist-list");
+    if (list) list.setAttribute("aria-busy", "true");
+    const selected = rows.filter((row) => row.getAttribute("aria-current") === "true");
+    const visible = rows.filter(isRowVisible);
+    await hydrateRows([...selected, ...visible]);
+    if (list) list.removeAttribute("aria-busy");
+    applyWatchFilter();
+  };
+
+  // Lazy-load the remaining watchlist rows when they scroll into view.
+  const watchObserver = new IntersectionObserver(
+    (entries) => {
+      const rows = entries.filter((entry) => entry.isIntersecting).map((entry) => entry.target);
+      if (rows.length) void hydrateRows(rows);
+    },
+    { rootMargin: "120px" }
+  );
 
   const applyWatchFilter = () => {
     const input = document.querySelector("[data-watchlist-filter]");
@@ -217,6 +241,7 @@
   const start = () => {
     wireWatchlistFilter();
     void hydrateWatchlist();
+    document.querySelectorAll("[data-watch-symbol]").forEach((row) => watchObserver.observe(row));
   };
 
   if (document.readyState === "loading") {

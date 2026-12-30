@@ -232,17 +232,45 @@
     crossPairList.appendChild(card);
   };
 
+  const watchSymbols = () => [...new Set([...document.querySelectorAll("[data-watch-symbol]")].map((row) => row.dataset.watchSymbol).filter(Boolean))];
+
+  const loadCrossPairChunk = async (timeframe, chunk) => {
+    if (!chunk.length) return [];
+    const params = new URLSearchParams();
+    params.set("timeframe", timeframe);
+    params.set("symbols", chunk.join(","));
+    const data = await window.BeaconApi.request(
+      "/api/signals/opportunities?" + params.toString()
+    );
+    return data.items || [];
+  };
+
   const loadCrossPair = async () => {
     if (!crossPairList) return;
     const timeframe = (timeframeSelect && timeframeSelect.value) || "1h";
     crossPairStatus.textContent = "Loading…";
     crossPairList.innerHTML = "";
+    const allSymbols = watchSymbols();
+    const selected = (select && select.value) || "";
+    const ordered = selected && allSymbols.includes(selected)
+      ? [selected, ...allSymbols.filter((item) => item !== selected)]
+      : allSymbols;
+    if (!ordered.length) {
+      crossPairStatus.textContent = "No pairs available.";
+      return;
+    }
     try {
-      const data = await window.BeaconApi.request(
-        "/api/signals/opportunities?timeframe=" + encodeURIComponent(timeframe)
-      );
-      crossPairStatus.textContent = data.items && data.items.length ? "" : "No pairs available.";
-      (data.items || []).forEach(renderCrossPairCard);
+      const first = await loadCrossPairChunk(timeframe, [ordered[0]]);
+      first.forEach(renderCrossPairCard);
+      crossPairStatus.textContent = "";
+      const rest = ordered.slice(1);
+      const batchSize = 3;
+      for (let index = 0; index < rest.length; index += batchSize) {
+        crossPairStatus.textContent = "Loading more…";
+        const chunk = await loadCrossPairChunk(timeframe, rest.slice(index, index + batchSize));
+        chunk.forEach(renderCrossPairCard);
+      }
+      crossPairStatus.textContent = crossPairList.children.length ? "" : "No pairs available.";
     } catch (error) {
       crossPairStatus.textContent = error.message || "Could not load signals.";
     }
@@ -282,4 +310,3 @@
   if (crossPairRefresh) crossPairRefresh.addEventListener("click", loadCrossPair);
   if (crossPairRoot) loadCrossPair();
 })();
-PY

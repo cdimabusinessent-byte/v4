@@ -310,15 +310,24 @@ async def _page_context(
         pass
     request.app.state.bot_state["selected_execution_symbols"] = selected_symbols
     if snapshot_error is None and runtime_settings.effective_market_data_provider == "mt5" and hasattr(trading_service, "build_snapshot_for_symbol"):
+        page_timeout = getattr(settings, "page_snapshot_timeout_seconds", 3.0)
         for symbol in runtime_settings.effective_mt5_symbols:
             try:
                 if active_profile is not None and hasattr(trading_service, "build_snapshot_with_runtime_settings"):
-                    item_snapshot = await trading_service.build_snapshot_with_runtime_settings(
-                        db, runtime_settings, market_data_symbol=symbol
+                    item_snapshot = await asyncio.wait_for(
+                        trading_service.build_snapshot_with_runtime_settings(
+                            db, runtime_settings, market_data_symbol=symbol
+                        ),
+                        timeout=page_timeout,
                     )
                 else:
-                    item_snapshot = await trading_service.build_snapshot_for_symbol(db, symbol)
+                    item_snapshot = await asyncio.wait_for(
+                        trading_service.build_snapshot_for_symbol(db, symbol),
+                        timeout=page_timeout,
+                    )
                 symbol_indications.append(_snapshot_dict(item_snapshot))
+            except asyncio.TimeoutError:
+                symbol_indications.append({"symbol": symbol, "suggested_action": "UNAVAILABLE", "error": "Could not load live market data in time."})
             except Exception as exc:
                 symbol_indications.append({"symbol": symbol, "suggested_action": "UNAVAILABLE", "error": str(exc)})
     # "Current opportunity" should reflect the best actionable opportunity

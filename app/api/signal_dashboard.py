@@ -265,6 +265,7 @@ def build_signal_dashboard_router(
     async def signal_opportunities(
         request: Request,
         timeframe: str | None = Query(default=None, max_length=10),
+        symbols: str | None = Query(default=None, max_length=4000),
         principal: CurrentPrincipal = Depends(operator_dependency),
         db: Session = Depends(database_dependency),
         trading_service: TradingService = Depends(trading_dependency),
@@ -276,7 +277,13 @@ def build_signal_dashboard_router(
         the browser only renders the list.
         """
         settings = request.app.state.settings
-        symbols = _signal_symbols(settings, db)
+        available_symbols = _signal_symbols(settings, db)
+        requested_symbols = [item.strip() for item in (symbols or "").split(",") if item.strip()]
+        if requested_symbols:
+            available_set = set(available_symbols)
+            symbols = [item for item in requested_symbols if item in available_set]
+        else:
+            symbols = list(available_symbols)
         selected_execution_symbols = _execution_symbols(
             trading_service, db=db, tenant_id=principal.tenant_id
         )
