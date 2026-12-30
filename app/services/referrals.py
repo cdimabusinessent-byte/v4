@@ -10,12 +10,12 @@ import secrets
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from app.models import ReferralAttribution, ReferralCode, TenantEntitlement
+from app.models import ReferralAttribution, ReferralCode, ReferralReward, TenantEntitlement
 from app.services.credits import grant_referral_bonus
-from app.services.tenancy import set_database_tenant
+from app.services.tenancy import TenantScope, record_tenant_audit, set_database_tenant
 
 REFERRAL_TARGET = 10
 REFERRAL_REWARD_PERCENT = 10
@@ -24,10 +24,12 @@ REFERRAL_REWARD_EXPIRY_DAYS = 365
 REFERRAL_TERMS_VERSION = "2026-12-30"
 REFERRAL_TERMS_TEXT = (
     "Paid referrals only. A referral confirms after the invited account pays for a "
-    "paid plan. Self-referrals are refused. Each confirmed referral currently "
-    "grants 100 bonus credits. Planned and not active yet: the 30-day refund "
-    "window and refund or chargeback rejection, and a 10% renewal reward after "
-    "10 confirmed referrals. Rewards have no cash value and cannot be transferred."
+    "paid plan. Self-referrals are refused. Each confirmed referral grants 100 bonus "
+    "credits. At 10 confirmed referrals the referrer earns one 10% discount on the "
+    "next membership renewal. The reward lasts 365 days and does not stack with other "
+    "discounts. Refunds, chargebacks or reversed payments inside the 30-day refund "
+    "window can reject a referral before confirmation. Rewards have no cash value "
+    "and cannot be transferred."
 )
 
 
@@ -161,10 +163,42 @@ def confirm_paid_referral(
             credits,
             ref_id=key,
         )
-        # The credit grant switches to the referrer tenant. Restore the
-        # caller's tenant before the final commit so the webhook row stays
-        # visible.
+        # The credit grant switches to the referrer tenant. Earn the renewal
+        # reward in the same transaction, then restore the caller's tenant so
+        # the webhook row stays visible.
+        set_database_tenant(db, str(attribution.referrer_tenant_id))
+        reward_before = _latest_reward(db, str(attribution.referrer_tenant_id))
+        reward = _ensure_reward(
+            db,
+            str(attribution.referrer_tenant_id),
+            user_id=attribution.referrer_user_id,
+        )
+        if reward is not None and reward_before is None:
+            record_tenant_audit(
+                db,
+                TenantScope(
+                    tenant_id=str(attribution.referrer_tenant_id),
+                    actor_user_id=attribution.referrer_user_id,
+                ),
+                action="referral.reward_earned",
+                resource_type="referral_reward",
+                resource_id=reward.id,
+                details={"confirmed_referrals": REFERRAL_TARGET, "percent": REFERRAL_REWARD_PERCENT},
+                commit=False,
+            )
         set_database_tenant(db, restore_tenant)
+        record_tenant_audit(
+            db,
+            TenantScope(
+                tenant_id=referred_tenant_id,
+                actor_user_id=attribution.referred_user_id,
+            ),
+            action="referral.confirmed",
+            resource_type="referral_attribution",
+            resource_id=attribution.id,
+            details={"invoice_id": invoice_id, "referrer_tenant_id": str(attribution.referrer_tenant_id)},
+            commit=False,
+        )
         db.commit()
         return int(granted or 0)
     except Exception:
@@ -173,6 +207,159 @@ def confirm_paid_referral(
     finally:
         if db.info.get("tenant_id") != restore_tenant:
             set_database_tenant(db, restore_tenant)
+
+
+def _reward_row(row: ReferralReward) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "percent": int(row.percent or 0),
+        "status": row.status,
+        "earned_at": row.earned_at.isoformat() if row.earned_at else None,
+        "expires_at": row.expires_at.isoformat() if row.expires_at else None,
+        "applied_at": row.applied_at.isoformat() if row.applied_at else None,
+        "applied_invoice_id": row.applied_invoice_id,
+    }
+
+
+def _expire_rewards(db: Session, tenant_id: str, now: datetime | None = None) -> None:
+    stamp = now or _now()
+    rows = db.scalars(
+        select(ReferralReward).where(
+            ReferralReward.tenant_id == tenant_id,
+            ReferralReward.status == "earned",
+        )
+    ).all()
+    changed = False
+    for row in rows:
+        expires = row.expires_at
+        if expires is not None:
+            if expires.tzinfo is None:
+                expires = expires.replace(tzinfo=UTC)
+            if expires <= stamp:
+                row.status = "expired"
+                db.add(row)
+                record_tenant_audit(
+                    db,
+                    TenantScope(tenant_id=tenant_id, actor_user_id=row.user_id),
+                    action="referral.reward_expired",
+                    resource_type="referral_reward",
+                    resource_id=row.id,
+                    details={"expired_at": stamp.isoformat()},
+                    commit=False,
+                )
+                changed = True
+    if changed:
+        db.commit()
+
+
+def _latest_reward(db: Session, tenant_id: str) -> ReferralReward | None:
+    return db.scalar(
+        select(ReferralReward)
+        .where(ReferralReward.tenant_id == tenant_id)
+        .order_by(ReferralReward.id.desc())
+        .limit(1)
+    )
+
+
+def _ensure_reward(
+    db: Session,
+    tenant_id: str,
+    *,
+    user_id: int | None = None,
+    now: datetime | None = None,
+) -> ReferralReward | None:
+    """Create the one 10% reward when confirmed referrals reach the target.
+
+    One reward per referrer tenant: the first 10 confirmed referrals earn it.
+    A second call never creates a second row.
+    """
+    set_database_tenant(db, tenant_id)
+    existing = _latest_reward(db, tenant_id)
+    if existing is not None:
+        return existing
+    confirmed = db.scalar(
+        select(func.count(ReferralAttribution.id)).where(
+            ReferralAttribution.referrer_tenant_id == tenant_id,
+            ReferralAttribution.status == "confirmed",
+        )
+    ) or 0
+    if int(confirmed) < REFERRAL_TARGET:
+        return None
+    stamp = now or _now()
+    from datetime import timedelta
+
+    row = ReferralReward(
+        tenant_id=tenant_id,
+        user_id=user_id,
+        percent=REFERRAL_REWARD_PERCENT,
+        status="earned",
+        earned_at=stamp,
+        expires_at=stamp + timedelta(days=REFERRAL_REWARD_EXPIRY_DAYS),
+    )
+    db.add(row)
+    db.flush()
+    return row
+
+
+def earned_reward(db: Session, tenant_id: str) -> dict[str, Any] | None:
+    """Return the usable earned reward for one tenant, or None."""
+    set_database_tenant(db, tenant_id)
+    _expire_rewards(db, tenant_id)
+    row = db.scalar(
+        select(ReferralReward)
+        .where(
+            ReferralReward.tenant_id == tenant_id,
+            ReferralReward.status == "earned",
+        )
+        .order_by(ReferralReward.id.asc())
+        .limit(1)
+    )
+    return _reward_row(row) if row is not None else None
+
+
+def mark_reward_applied(db: Session, tenant_id: str, invoice_id: str) -> bool:
+    """Mark the earned reward applied to one paid invoice. Idempotent."""
+    set_database_tenant(db, tenant_id)
+    _expire_rewards(db, tenant_id)
+    if invoice_id:
+        existing = db.scalar(
+            select(ReferralReward).where(ReferralReward.applied_invoice_id == invoice_id)
+        )
+        if existing is not None:
+            return False
+    row = db.scalar(
+        select(ReferralReward)
+        .where(
+            ReferralReward.tenant_id == tenant_id,
+            ReferralReward.status == "earned",
+        )
+        .order_by(ReferralReward.id.asc())
+        .limit(1)
+    )
+    if row is None:
+        return False
+    row.status = "applied"
+    row.applied_at = _now()
+    row.applied_invoice_id = invoice_id or None
+    db.add(row)
+    record_tenant_audit(
+        db,
+        TenantScope(tenant_id=tenant_id, actor_user_id=row.user_id),
+        action="referral.reward_applied",
+        resource_type="referral_reward",
+        resource_id=row.id,
+        details={"invoice_id": invoice_id, "percent": row.percent},
+        commit=False,
+    )
+    db.commit()
+    return True
+
+
+def reward_discount_cents(price_cents: int, percent: int) -> int:
+    """Price after the referral reward, never negative."""
+    base = max(0, int(price_cents))
+    pct = max(0, min(int(percent), REFERRAL_REWARD_PERCENT))
+    return max(0, base - (base * pct) // 100)
 
 
 def referral_summary(db: Session, tenant_id: str) -> dict[str, int]:
@@ -190,18 +377,24 @@ def referral_summary(db: Session, tenant_id: str) -> dict[str, int]:
 
 
 def referral_progress(db: Session, tenant_id: str) -> dict[str, Any]:
-    """Return counts plus read-only progress toward the 10-referral target."""
+    """Return counts, progress toward the target and the reward state."""
     counts = referral_summary(db, tenant_id)
     confirmed = int(counts["confirmed"])
     left = max(0, REFERRAL_TARGET - confirmed)
     percent = min(100, int(round(confirmed / REFERRAL_TARGET * 100))) if REFERRAL_TARGET else 0
+    set_database_tenant(db, tenant_id)
+    _expire_rewards(db, tenant_id)
+    _ensure_reward(db, tenant_id)
+    reward = _latest_reward(db, tenant_id)
     return {
         **counts,
         "target": REFERRAL_TARGET,
         "left": left,
         "progress_percent": percent,
         "reward_percent": REFERRAL_REWARD_PERCENT,
-        "reward_status": "planned",
+        "reward_status": reward.status if reward is not None else "locked",
+        "reward_available": bool(reward is not None and reward.status == "earned"),
+        "reward": _reward_row(reward) if reward is not None else None,
     }
 
 
@@ -252,6 +445,18 @@ def reject_referral(db: Session, referred_tenant_id: str, reason: str) -> None:
     attribution.status = "rejected"
     attribution.rejected_reason = (reason or "")[:120]
     db.add(attribution)
+    record_tenant_audit(
+        db,
+        TenantScope(
+            tenant_id=referred_tenant_id,
+            actor_user_id=attribution.referred_user_id,
+        ),
+        action="referral.rejected",
+        resource_type="referral_attribution",
+        resource_id=attribution.id,
+        details={"reason": attribution.rejected_reason},
+        commit=False,
+    )
     db.commit()
 
 

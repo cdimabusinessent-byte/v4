@@ -29,6 +29,18 @@ class MarkReadBody(BaseModel):
     notification_id: int
 
 
+class SnoozeBody(BaseModel):
+    notification_id: int
+    minutes: int = Field(default=60, ge=1, le=1440)
+
+
+class NotificationPreferencesBody(BaseModel):
+    muted_categories: list[str] | None = None
+    quiet_hours_start: int | None = Field(default=None, ge=0, le=23)
+    quiet_hours_end: int | None = Field(default=None, ge=0, le=23)
+    digest_frequency: str | None = None
+
+
 def _require_key_manager(request: Request) -> None:
     """Only the owner or an admin may create a personal API key."""
     principal = getattr(request.state, "principal", None)
@@ -95,10 +107,52 @@ def build_keys_router(
     @router.get("/api/me/notifications")
     async def list_notices(
         request: Request,
+        category: str | None = None,
         _: None = Depends(operator_dependency),
         db: Session = Depends(database_dependency),
     ) -> dict[str, Any]:
-        return {"schema_version": "1.0", **note_service.list_notifications(db, request.state.principal.scope)}
+        return {
+            "schema_version": "1.0",
+            **note_service.list_notifications(
+                db, request.state.principal.scope, category=category
+            ),
+        }
+
+    @router.post("/api/me/notifications/snooze")
+    async def snooze_notice(
+        body: SnoozeBody,
+        request: Request,
+        _: None = Depends(write_dependency),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        row = note_service.snooze(
+            db, request.state.principal.scope, body.notification_id, body.minutes
+        )
+        if row is None:
+            raise HTTPException(status_code=404, detail="Notice not found.")
+        return {"schema_version": "1.0", "notification": row, "message": "Notice snoozed."}
+
+    @router.get("/api/me/notification-preferences")
+    async def read_notification_preferences(
+        request: Request,
+        _: None = Depends(operator_dependency),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        return {
+            "schema_version": "1.0",
+            **note_service.get_preferences(db, request.state.principal.scope),
+        }
+
+    @router.post("/api/me/notification-preferences")
+    async def write_notification_preferences(
+        body: NotificationPreferencesBody,
+        request: Request,
+        _: None = Depends(write_dependency),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        updates = body.model_dump(exclude_unset=True)
+        prefs = note_service.set_preferences(db, request.state.principal.scope, updates)
+        return {"schema_version": "1.0", **prefs, "message": "Alert preferences saved."}
 
     @router.post("/api/me/notifications/read")
     async def mark_read(

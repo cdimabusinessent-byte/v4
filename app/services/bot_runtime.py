@@ -307,7 +307,7 @@ def _configure_http_middleware(app: FastAPI, settings: Settings) -> None:
         response.headers.setdefault("Permissions-Policy", policy)
         response.headers.setdefault(
             "Content-Security-Policy",
-            "default-src 'self'; script-src 'self' https://unpkg.com; style-src 'self' 'unsafe-inline'; "
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
             "img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; "
             "frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
         )

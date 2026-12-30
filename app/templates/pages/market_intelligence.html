@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Market Intelligence · {{ settings.app_name }}{% endblock %}
 {% block head %}
-<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js" defer></script>
+<script src="{{ static_url('vendor/lightweight-charts-4.2.0.standalone.production.js') }}" defer></script>
 <script src="{{ static_url('js/chart-theme.js') }}" defer></script>
 {% endblock %}
 {% block content %}
@@ -27,9 +27,46 @@
   </section>
 
   {% if snapshot_error %}<section class="safety-banner safety-banner--warning" role="alert"><strong>Market data error</strong><span>{{ snapshot_error }}</span></section>{% endif %}
+  {% if intelligence_today %}
+  <section class="panel today-strip" data-today-strip data-mobile-title="Today">
+    <header class="panel-header"><div><h2 class="panel-title">Today</h2><div class="panel-subtitle">What matters now. Stored facts only; nothing here places an order.</div></div></header>
+    <div class="panel-body">
+      <div class="grid grid--4">
+        <article class="metric-card"><div class="eyebrow">Next event</div>
+          {% if intelligence_today.next_event %}<strong>{{ intelligence_today.next_event.currency }} · {{ intelligence_today.next_event.title }}</strong><div class="muted">{{ intelligence_today.next_event.scheduled_at[:16]|replace('T', ' ') if intelligence_today.next_event.scheduled_at else 'Time not available' }}</div>
+          {% else %}<div class="muted">No upcoming event stored.</div>{% endif %}
+        </article>
+        <article class="metric-card"><div class="eyebrow">Currency strength</div>
+          {% if intelligence_today.leader %}<strong>Leader {{ intelligence_today.leader[0] }} {{ "%+.2f"|format(intelligence_today.leader[1].score) }}</strong>{% if intelligence_today.laggard %}<div class="muted">Laggard {{ intelligence_today.laggard[0] }} {{ "%+.2f"|format(intelligence_today.laggard[1].score) }}</div>{% endif %}
+          {% else %}<div class="muted">No strength snapshot stored.</div>{% endif %}
+        </article>
+        <article class="metric-card"><div class="eyebrow">Top anomaly</div>
+          {% if intelligence_today.top_anomaly %}<strong>{{ intelligence_today.top_anomaly.symbol }} · {{ intelligence_today.top_anomaly.kind }}</strong><div class="muted">{{ intelligence_today.top_anomaly.severity }} · {{ intelligence_today.top_anomaly.timeframe }}</div>
+          {% else %}<div class="muted">No active anomaly stored.</div>{% endif %}
+        </article>
+        <article class="metric-card"><div class="eyebrow">Fresh news</div>
+          {% if intelligence_today.fresh_news %}<strong>{{ intelligence_today.fresh_news.title }}</strong><div class="muted">{{ intelligence_today.fresh_news.source or 'Stored news' }}</div>
+          {% else %}<div class="muted">No news stored.</div>{% endif %}
+        </article>
+      </div>
+    </div>
+  </section>
+  {% endif %}
   {% if snapshot and (snapshot.news_stand_aside or not snapshot.strategy_session_allowed) %}
   <section class="safety-banner safety-banner--warning" role="status"><strong>No new entries</strong><span>{% if snapshot.news_stand_aside %}{{ snapshot.news_stand_aside_reason or 'High-impact news window.' }}{% else %}Outside the allowed trading session.{% endif %}</span></section>
   {% endif %}
+
+  <section class="panel" aria-label="Calendar reminders">
+    <header class="panel-header"><div><h2 class="panel-title">Calendar reminders</h2><div class="panel-subtitle">Choose which events create reminders and how early.</div></div></header>
+    <div class="panel-body stack">
+      <label><input type="checkbox" id="reminder-events"> Remind me about high-impact events</label>
+      <label><input type="checkbox" id="reminder-anomalies"> Remind me about anomalies</label>
+      <label class="field"><span>Minimum importance</span><select class="select" id="reminder-importance"><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
+      <label class="field"><span>Reminder lead time (minutes)</span><input class="input" id="reminder-lead" type="number" min="1" value="60"></label>
+      <div class="button-row"><button class="btn btn--sm" type="button" id="reminder-save">Save reminders</button></div>
+      <p class="result-panel" id="reminder-result" role="status" aria-live="polite"></p>
+    </div>
+  </section>
 
   <section class="workspace workspace--terminal" data-mobile-title="Chart" aria-label="Chart workspace">
     <aside class="panel watchlist" aria-label="Watchlist">
@@ -420,4 +457,5 @@
 {% endblock %}
 {% block scripts %}
 <script src="{{ static_url('js/workspace.js') }}" defer></script>
+<script src="{{ static_url('js/intelligence-preferences.js') }}" defer></script>
 {% endblock %}

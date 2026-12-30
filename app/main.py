@@ -25,6 +25,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api.auth import build_auth_router
 from app.api.administration import build_administration_router
+from app.api.alerts import build_alerts_router
 from app.api.billing import build_billing_router
 from app.api.members import build_members_router
 from app.api.keys import build_keys_router
@@ -553,6 +554,13 @@ def create_app() -> FastAPI:
     )
     app.include_router(
         build_keys_router(
+            operator_dependency=require_current_principal,
+            write_dependency=require_csrf,
+            database_dependency=get_db,
+        )
+    )
+    app.include_router(
+        build_alerts_router(
             operator_dependency=require_current_principal,
             write_dependency=require_csrf,
             database_dependency=get_db,

@@ -2,7 +2,7 @@
 
 **Verified against the code and config on 2026-12-30.** Code baseline:
 `production-readiness` @ `a374e29`.
-Migration head: `20261230_000068_billing_webhook_rls` (71 migrations).
+Migration head: `20261230_000071_paper_journal` (74 migrations).
 The release branch is `production-readiness`.
 
 This guide is for an administrator who deploys or updates the live Beacon
@@ -95,7 +95,7 @@ MIGRATION_DATABASE_URL='postgresql+psycopg://beacon_migrator:...@host:5432/postg
   .venv/bin/alembic upgrade head
 ```
 
-Check the head is `20261230_000068_billing_webhook_rls`:
+Check the head is `20261230_000071_paper_journal`:
 
 ```bash
 .venv/bin/alembic heads

@@ -11,7 +11,7 @@ This file is only the short staging recipe.
    secrets. Keep the file out of git.
 3. Run migrations as the migrator before the web tier starts:
    `MIGRATION_DATABASE_URL=... alembic upgrade head`. Check the head with
-   `alembic heads` (currently `20261230_000068_billing_webhook_rls`).
+   `alembic heads` (currently `20261230_000071_paper_journal`).
 4. Build and run the container from `Dockerfile`, for example:
    `docker compose up -d --build`.
 5. Seed the first TRADER user:

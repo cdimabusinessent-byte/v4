@@ -24,6 +24,12 @@ class EntryRequest(BaseModel):
     kind: str
     amount: float
     note: str | None = None
+    tags: str | None = None
+
+
+class EntryUpdateRequest(BaseModel):
+    note: str | None = None
+    tags: str | None = None
 
 
 class ResetRequest(BaseModel):
@@ -118,10 +124,46 @@ def build_paper_ledger_router(
                 kind=payload.kind,
                 amount=payload.amount,
                 note=payload.note,
+                tags=payload.tags,
             )
         except PaperLedgerError as exc:
             raise _error(exc) from exc
         return {"entry": entry}
+
+    @router.patch("/accounts/{account_id}/entries/{entry_id}")
+    async def update_entry(
+        account_id: int,
+        entry_id: int,
+        payload: EntryUpdateRequest,
+        principal: CurrentPrincipal = Depends(write_dependency),
+        db: Session = Depends(database_dependency),
+        service: PaperLedgerService = Depends(service_dependency),
+    ) -> dict[str, Any]:
+        fields = payload.model_dump(exclude_unset=True)
+        try:
+            entry = service.update_entry(
+                db,
+                principal.scope,
+                account_id,
+                entry_id,
+                note=fields.get("note"),
+                tags=fields.get("tags"),
+            )
+        except PaperLedgerError as exc:
+            raise _error(exc) from exc
+        return {"entry": entry}
+
+    @router.get("/accounts/{account_id}/journal")
+    async def journal(
+        account_id: int,
+        principal: CurrentPrincipal = Depends(operator_dependency),
+        db: Session = Depends(database_dependency),
+        service: PaperLedgerService = Depends(service_dependency),
+    ) -> dict[str, Any]:
+        try:
+            return service.journal_summary(db, principal.scope, account_id)
+        except PaperLedgerError as exc:
+            raise _error(exc) from exc
 
     @router.post("/accounts/{account_id}/reset")
     async def reset_account(

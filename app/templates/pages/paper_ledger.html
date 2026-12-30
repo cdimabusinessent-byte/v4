@@ -1,134 +1,167 @@
 {% extends "base.html" %}
 {% block title %}Paper Ledger · {{ settings.app_name }}{% endblock %}
+{% block head %}
+<script src="{{ static_url('vendor/lightweight-charts-4.2.0.standalone.production.js') }}" defer></script>
+{% endblock %}
 {% block content %}
-<section class="hero">
-  <div class="hero-copy">
+<header class="page-heading">
+  <div>
     <h1>Paper Ledger</h1>
     <p class="muted">Simulated results. Not real trading results.</p>
   </div>
-</section>
-<section class="panel">
-  <header class="panel-header"><div><h2 class="panel-title">Accounts</h2></div></header>
+  <a class="btn btn--sm btn--ghost" href="/ui/strategies">Paper strategy configs</a>
+</header>
+
+<section class="panel" data-mobile-title="Accounts">
+  <header class="panel-header"><div><h2 class="panel-title">Paper accounts</h2><div class="panel-subtitle">Each account runs one user paper strategy config. No broker order is ever sent.</div></div></header>
   <div class="panel-body stack">
-    <div id="accounts-list" class="muted">Loading…</div>
+    <div class="grid grid--3" id="paper-accounts" data-paper-accounts>
+      {% for item in paper_accounts %}
+      <article class="metric-card" data-paper-account-card data-account-id="{{ item.id }}" data-label="{{ item.label }}" data-currency="{{ item.currency }}" data-balance="{{ item.balance }}" data-equity="{{ item.equity }}" data-initial-balance="{{ item.initial_balance }}">
+        <div class="eyebrow">Paper account</div>
+        <h3>{{ item.label }}</h3>
+        <div class="metric-value">{{ '%.2f'|format(item.balance) }} {{ item.currency }}</div>
+        <div class="muted">Equity {{ '%.2f'|format(item.equity) }} · P&amp;L {{ '%+.2f'|format(item.balance - item.initial_balance) }}</div>
+        <div class="badge-row"><span class="badge badge--info">Simulated</span><span class="badge">{{ item.status }}</span></div>
+        <div class="button-row">
+          <button class="btn btn--sm btn--ghost" type="button" data-paper-pick="{{ item.id }}">Select account</button>
+        </div>
+      </article>
+      {% else %}
+      <div class="empty-state">
+        <span class="empty-state__message">No paper accounts yet.</span>
+        <span class="empty-state__step">Create a user paper strategy config, then open a paper account below.</span>
+      </div>
+      {% endfor %}
+    </div>
+    <p class="muted">Simulated results. Not real trading results.</p>
   </div>
 </section>
-<section class="panel">
-  <header class="panel-header"><div><h2 class="panel-title">Compare accounts</h2></div></header>
+
+{% if paper_accounts %}
+<section class="panel" data-mobile-title="Manage account">
+  <header class="panel-header"><div><h2 class="panel-title">Manage account</h2><div class="panel-subtitle">Pick an account, then post a cash entry, close a paper position, reset, or load its history.</div></div></header>
   <div class="panel-body stack">
-    <div id="compare-list" class="muted">Loading…</div>
+    <label class="field">
+      <span>Account</span>
+      <select class="select" id="paper-account-select">
+        {% for item in paper_accounts %}
+        <option value="{{ item.id }}">{{ item.label }} · {{ '%.2f'|format(item.balance) }} {{ item.currency }}</option>
+        {% endfor %}
+      </select>
+    </label>
+
+    <div class="grid grid--2">
+      <div class="stack">
+        <h3 class="panel-title">Post cash entry</h3>
+        <label class="field"><span>Kind</span>
+          <select class="select" id="paper-entry-kind">
+            <option value="DEPOSIT">Deposit</option>
+            <option value="WITHDRAWAL">Withdrawal</option>
+            <option value="ADJUSTMENT">Adjustment</option>
+          </select>
+        </label>
+        <label class="field"><span>Amount</span><input class="input" id="paper-entry-amount" type="number" step="0.01" value="100"></label>
+        <label class="field"><span>Note (optional)</span><input class="input" id="paper-entry-note" type="text" maxlength="255"></label>
+        <label class="field"><span>Tags (optional, comma-separated)</span><input class="input" id="paper-entry-tags" type="text" maxlength="200" placeholder="breakout, news"></label>
+        <div class="button-row"><button class="btn btn--primary" type="button" id="paper-post-entry">Post entry</button></div>
+        <p class="result-panel" id="paper-entry-result" role="status" aria-live="polite"></p>
+      </div>
+
+      <div class="stack">
+        <h3 class="panel-title">Close paper position</h3>
+        <label class="field"><span>Symbol</span><input class="input" id="paper-close-symbol" type="text" value="EURUSDz"></label>
+        <div class="button-row"><button class="btn" type="button" id="paper-close-position">Close position</button></div>
+        <p class="result-panel" id="paper-close-result" role="status" aria-live="polite"></p>
+
+        <h3 class="panel-title">Reset account</h3>
+        <label class="field"><span>New starting balance (optional)</span><input class="input" id="paper-reset-balance" type="number" step="0.01" placeholder="Use current opening balance"></label>
+        <div class="button-row"><button class="btn" type="button" id="paper-reset-account">Reset</button></div>
+        <p class="result-panel" id="paper-reset-result" role="status" aria-live="polite"></p>
+      </div>
+    </div>
   </div>
 </section>
-<section class="panel">
-  <header class="panel-header"><div><h2 class="panel-title">Create account</h2></div></header>
+
+<section class="panel" data-mobile-title="Journal" data-paper-journal>
+  <header class="panel-header"><div><h2 class="panel-title">Paper journal</h2><div class="panel-subtitle">Equity curve, weekly review and P&amp;L calendar for the selected account. Values come from stored ledger entries.</div></div></header>
   <div class="panel-body stack">
-    <div class="field"><label for="cfg-id">Strategy config id</label><input class="input" id="cfg-id" type="number" value="1"></div>
-    <div class="field"><label for="init-bal">Starting balance</label><input class="input" id="init-bal" type="number" value="10000"></div>
-    <button class="btn btn--primary" id="create-account">Create</button>
-    <div class="result-panel" id="create-result" role="status"></div>
+    <div class="grid grid--2">
+      <div class="stack">
+        <h3 class="panel-title">Equity curve</h3>
+        <div id="paper-equity-chart" class="price-chart" data-paper-equity-chart style="height: 240px"></div>
+        <p class="muted" id="paper-equity-status" role="status">Loading ledger entries…</p>
+      </div>
+      <div class="stack">
+        <h3 class="panel-title">Weekly review</h3>
+        <div id="paper-weekly-review" class="grid grid--2" data-paper-weekly></div>
+        <p class="muted" id="paper-weekly-focus" data-paper-weekly-focus></p>
+        <p class="muted">Simulated results. Not real trading results.</p>
+      </div>
+    </div>
+    <div class="stack">
+      <h3 class="panel-title">P&amp;L calendar</h3>
+      <p class="muted" data-paper-calendar-label></p>
+      <div class="table-shell" id="paper-pnl-calendar" data-paper-calendar role="status" aria-live="polite"></div>
+    </div>
+    <div class="stack">
+      <h3 class="panel-title">Trade note and tags</h3>
+      <p class="muted">Load Ledger history, then choose Edit on a row, or type the entry ID. Tags are comma-separated, for example breakout, news, followed plan.</p>
+      <div class="grid grid--3">
+        <label class="field"><span>Entry ID</span><input class="input" id="paper-journal-entry-id" type="number" min="1"></label>
+        <label class="field"><span>Note</span><input class="input" id="paper-journal-note" type="text" maxlength="255"></label>
+        <label class="field"><span>Tags</span><input class="input" id="paper-journal-tags" type="text" maxlength="200" placeholder="breakout, news"></label>
+      </div>
+      <div class="button-row"><button class="btn" type="button" id="paper-save-journal">Save note and tags</button></div>
+      <p class="result-panel" id="paper-journal-result" role="status" aria-live="polite"></p>
+    </div>
   </div>
 </section>
-<section class="panel">
-  <header class="panel-header"><div><h2 class="panel-title">Post entry</h2></div></header>
+
+<section class="panel" data-mobile-title="History">
+  <header class="panel-header"><div><h2 class="panel-title">Ledger history</h2><div class="panel-subtitle">Cash movements for the selected account.</div></div></header>
   <div class="panel-body stack">
-    <div class="field"><label for="entry-account">Account id</label><input class="input" id="entry-account" type="number" value="1"></div>
-    <div class="field"><label for="entry-kind">Kind</label><select class="input" id="entry-kind"><option>DEPOSIT</option><option>WITHDRAWAL</option><option>ADJUSTMENT</option></select></div>
-    <div class="field"><label for="entry-amount">Amount</label><input class="input" id="entry-amount" type="number" value="100"></div>
-    <div class="field"><label for="entry-note">Note</label><input class="input" id="entry-note" type="text" value=""></div>
-    <button class="btn btn--primary" id="post-entry">Post</button>
-    <div class="result-panel" id="entry-result" role="status"></div>
+    <div class="button-row"><button class="btn" type="button" id="paper-load-history">Load history</button></div>
+    <div id="paper-history-list" class="table-shell" aria-live="polite"><p class="muted">No history loaded.</p></div>
   </div>
 </section>
-<section class="panel">
-  <header class="panel-header"><div><h2 class="panel-title">Ledger history</h2></div></header>
+{% endif %}
+
+<section class="panel" data-mobile-title="Create account">
+  <header class="panel-header"><div><h2 class="panel-title">Create paper account</h2><div class="panel-subtitle">Choose a user paper strategy config. One paper account per config.</div></div></header>
   <div class="panel-body stack">
-    <div class="field"><label for="hist-account">Account id</label><input class="input" id="hist-account" type="number" value="1"></div>
-    <button class="btn" id="load-history">Load</button>
-    <div id="history-list" class="muted">No history loaded.</div>
+    {% if paper_configs %}
+    <label class="field">
+      <span>Strategy config</span>
+      <select class="select" id="paper-create-config">
+        {% for cfg in paper_configs %}
+        <option value="{{ cfg.id }}" {% if cfg.has_account %}disabled{% endif %}>{{ cfg.name }}{% if cfg.has_account %} · account exists{% endif %}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="field"><span>Starting balance</span><input class="input" id="paper-create-balance" type="number" step="0.01" value="10000"></label>
+    <label class="field"><span>Account label (optional)</span><input class="input" id="paper-create-label" type="text" maxlength="120" placeholder="My paper account"></label>
+    <div class="button-row"><button class="btn btn--primary" type="button" id="paper-create-account">Create account</button></div>
+    {% else %}
+    <p class="empty-state">No user paper strategy config exists yet. <a href="/ui/strategies">Create one on the Strategies page</a>, then come back here.</p>
+    {% endif %}
+    <p class="result-panel" id="paper-create-result" role="status" aria-live="polite"></p>
   </div>
 </section>
 {% endblock %}
 {% block scripts %}
-<script>
-  async function loadAccounts() {
-    try {
-      const data = await window.BeaconApi.request('/api/paper-ledger/accounts');
-      const list = document.getElementById('accounts-list');
-      const accounts = data.accounts || [];
-      if (!accounts.length) { list.textContent = 'No paper accounts yet.'; return; }
-      list.innerHTML = accounts.map(a =>
-        `<div class="panel"><strong>${a.label}</strong> (id ${a.id}) · Balance ${a.balance} ${a.currency} · Equity ${a.equity} <button class="btn btn--sm" onclick="closePos(${a.id})">Close open position</button> <button class="btn btn--sm" onclick="resetAcc(${a.id})">Reset</button></div>`
-      ).join('');
-      const cmp = document.getElementById('compare-list');
-      cmp.innerHTML = '<table class="data-table"><thead><tr><th>Account</th><th>Balance</th><th>Equity</th><th>PnL</th></tr></thead><tbody>' +
-        accounts.map(a => `<tr><td>${a.label} (${a.id})</td><td>${a.balance}</td><td>${a.equity}</td><td>${(a.balance - a.initial_balance).toFixed(2)}</td></tr>`).join('') +
-        '</tbody></table>';
-    } catch (e) {
-      document.getElementById('accounts-list').textContent = e.message || 'Error';
-    }
-  }
-  async function closePos(id) {
-    const sym = prompt('Symbol to close?', 'EURUSDz');
-    if (!sym) return;
-    try {
-      const data = await window.BeaconApi.request('/api/paper-ledger/accounts/' + id + '/close?symbol=' + encodeURIComponent(sym), {method:'POST'});
-      alert(JSON.stringify(data.result));
-    } catch (e) {
-      alert(e.message || 'Error');
-    }
-    loadAccounts();
-  }
-  async function resetAcc(id) {
-    try {
-      const data = await window.BeaconApi.request('/api/paper-ledger/accounts/' + id + '/reset', {method:'POST', body:{}});
-      alert('Reset to ' + data.account.balance);
-    } catch (e) {
-      alert(e.message || 'Error');
-    }
-    loadAccounts();
-  }
-  document.getElementById('create-account').addEventListener('click', async () => {
-    const body = {
-      strategy_config_id: parseInt(document.getElementById('cfg-id').value, 10),
-      initial_balance: parseFloat(document.getElementById('init-bal').value),
-    };
-    try {
-      const data = await window.BeaconApi.request('/api/paper-ledger/accounts', {method:'POST', body});
-      document.getElementById('create-result').textContent = 'Created account ' + data.account.id;
-    } catch (e) {
-      document.getElementById('create-result').textContent = e.message || 'Error';
-    }
-    loadAccounts();
-  });
-  document.getElementById('post-entry').addEventListener('click', async () => {
-    const id = document.getElementById('entry-account').value;
-    const body = {
-      kind: document.getElementById('entry-kind').value,
-      amount: parseFloat(document.getElementById('entry-amount').value),
-      note: document.getElementById('entry-note').value || null,
-    };
-    try {
-      const data = await window.BeaconApi.request('/api/paper-ledger/accounts/' + id + '/entries', {method:'POST', body});
-      document.getElementById('entry-result').textContent = 'Posted ' + data.entry.kind;
-    } catch (e) {
-      document.getElementById('entry-result').textContent = e.message || 'Error';
-    }
-    loadAccounts();
-  });
-  document.getElementById('load-history').addEventListener('click', async () => {
-    const id = document.getElementById('hist-account').value;
-    try {
-      const data = await window.BeaconApi.request('/api/paper-ledger/accounts/' + id + '/entries');
-      const list = document.getElementById('history-list');
-      const entries = data.entries || [];
-      if (!entries.length) { list.textContent = 'No entries.'; return; }
-      list.innerHTML = '<table class="data-table"><thead><tr><th>Time</th><th>Kind</th><th>Amount</th><th>Balance after</th></tr></thead><tbody>' +
-        entries.map(e => `<tr><td>${e.created_at}</td><td>${e.kind}</td><td>${e.amount}</td><td>${e.balance_after}</td></tr>`).join('') +
-        '</tbody></table>';
-    } catch (e) {
-      document.getElementById('history-list').textContent = e.message || 'Error';
-    }
-  });
-  loadAccounts();
-</script>
+<script src="{{ static_url('js/paper_ledger.js') }}" defer></script>
+
+<section class="panel" data-mobile-title="Track record" id="track-record-card" data-track-accounts="{{ paper_accounts|length }}">
+  <header class="panel-header"><div><h2 class="panel-title">Verified track record</h2><div class="panel-subtitle">Simulated results. Not real trading results.</div></div></header>
+  <div class="panel-body stack">
+    <p>Accounts: {{ paper_accounts|length }}</p>
+    <p>Total simulated P&L: {{ '%.2f'|format(paper_accounts|sum(attribute='balance') - paper_accounts|sum(attribute='initial_balance')) }}</p>
+    <label class="field"><span><input type="checkbox" id="share-toggle"> Make summary shareable</span></label>
+    <button class="btn btn--sm" type="button" id="copy-track-record">Copy summary</button>
+    <p class="muted" id="track-record-status" role="status" aria-live="polite"></p>
+  </div>
+</section>
+<script src="{{ static_url('js/track-record.js') }}" defer></script>
+
 {% endblock %}

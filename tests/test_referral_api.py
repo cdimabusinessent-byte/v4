@@ -101,7 +101,8 @@ def test_referral_summary_list_terms_and_billing_ring() -> None:
         assert payload["left"] == 9
         assert payload["progress_percent"] == 10
         assert payload["reward_percent"] == 10
-        assert payload["reward_status"] == "planned"
+        assert payload["reward_status"] == "locked"
+        assert payload["reward"] is None
 
         listed = client.get("/api/referrals")
         assert listed.status_code == 200, listed.text
@@ -133,7 +134,8 @@ def test_referral_summary_list_terms_and_billing_ring() -> None:
         assert "1 of 10 confirmed referrals" in page.text
         assert "9 more confirmed referrals" in page.text
         assert "Referral terms" in page.text
-        assert "The 10% renewal reward is planned and not active yet." in page.text
+        assert "earn 10% off your next renewal" in page.text
+        assert "The 10% renewal reward is planned" not in page.text
     finally:
         client.__exit__(None, None, None)
         db.close()

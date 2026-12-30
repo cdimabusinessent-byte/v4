@@ -218,6 +218,36 @@ class ReferralAttribution(Base):
     )
 
 
+class ReferralReward(Base):
+    """One earned 10% membership renewal reward from 10 confirmed referrals.
+
+    The row is created once per referrer tenant when the confirmed count
+    reaches the target. It stays ``earned`` until a paid plan invoice applies
+    it, or until it expires. One invoice can apply one reward.
+    """
+
+    __tablename__ = "referral_rewards"
+    __table_args__ = (
+        UniqueConstraint("applied_invoice_id", name="uq_referral_reward_applied_invoice"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("app_users.id"), nullable=True)
+    percent: Mapped[int] = mapped_column(Integer, default=10)
+    status: Mapped[str] = mapped_column(String(20), default="earned", index=True)
+    earned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    applied_invoice_id: Mapped[str | None] = mapped_column(String(160), nullable=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
+    )
+
+
 class CreditPack(Base):
     """A purchased top-up pack."""
 

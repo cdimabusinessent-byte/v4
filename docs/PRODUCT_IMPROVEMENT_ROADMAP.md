@@ -1,10 +1,12 @@
 # Beacon — Product Improvement Roadmap
 
-**Status:** Recommendation draft, 2026-12-30. Based on a code and document review of `production-readiness` @ `a374e29` plus the uncommitted PAPER trial and AI Companion work.
+**Status:** Recommendation draft, 2026-12-30. Based on a code and document review of `production-readiness` @ `3c33af3` plus the uncommitted PAPER trial and AI Companion work.
 **Scope:** Features, desktop UX, mobile UX, new panels, pricing and growth, and competitor gaps.
 **Related:** `README.md`, `ARCHITECTURE.md`, `SAAS_MEMBERSHIP_PLAN.md`, `SAAS_SECURITY.md`, `docs/AI_COMPANION_PLAN.md`, `docs/MOBILE_REDESIGN_AND_DESKTOP_PARITY_PLAN.md`, `docs/UI_UX_AUDIT.md`, `docs/MARKET_INTELLIGENCE_ENGINE_PLAN.md`, `docs/CREDIT_MEMBERSHIP_PLAN.md`, `docs/REFERRAL_REWARDS_PLAN.md`.
 
-> **Research note.** Live web search and page fetching were unavailable during this pass. Competitor strengths below come from public product positioning and known product behavior, not from fresh page reads. Treat prices, tier limits, trial terms and current feature lists as **unverified** until checked on the source URLs. The recommended product lessons do not depend on those numbers.
+> **Research note.** Live web search and page fetching were unavailable on 2026-12-30 (re-tried during implementation, still unavailable). Competitor strengths below come from public product positioning and known product behavior, not from fresh page reads. Treat prices, tier limits, trial terms and current feature lists as **unverified** until checked on the source URLs. The recommended product lessons do not depend on those numbers.
+>
+> **Implementation pass (2026-12-30):** Phase 0 is complete except the real-device and Lighthouse checks. Paper Ledger was rebuilt with safe DOM rendering, account cards, server-rendered forms and no browser `prompt`/`alert`. Home and Billing show a server-computed trial countdown and PAPER sees a trial entry banner. Chart library `lightweight-charts 4.2.0` is vendored locally and CSP allows same-origin scripts only. Home has a server-derived onboarding checklist (paper account, signal review, Beacon AI question, trial). The topbar inbox shows unread count, kind, time, deep links and mark read / read all. `/ui/alerts` is the Alerts center with category tabs, snooze 1h, mark read and per-category mute stored in `notification_preferences` (migration `20261230_000069_alerts_center`). Signal cards show top strategy reasons and an Ask Beacon AI why deep link that prefills the companion question. Risk gauges read daily loss and drawdown usage from `AccountRiskLedger`; the correlation matrix now shows measured pair correlation from stored candles (`app/services/risk_correlation.py`), with a colour legend and an explicit reason when data is missing or thin. Market Intelligence has a Today strip. Home keeps one emergency halt control; the remaining browser `alert` and `prompt` were removed. Referrals include copy/share actions, the progress ring, terms and the 10% renewal reward (earned at 10 confirmed referrals, applied at checkout, marked used on a paid invoice, expires after 365 days; migration `20261230_000070_referral_rewards`). Phase 1 progress: the Paper Journal now shows an equity curve, P&L calendar, weekly review, and note/tag editing on ledger entries (migration `20261230_000071_paper_journal`). Remaining: automatic refund-window rejection and reward audit events, the rest of Phase 1, and the Phase 8 device/Lighthouse checks.
 
 ---
 
@@ -30,13 +32,13 @@ The highest-value improvements are:
 | Markets / Market Intelligence | Chart workspace, watchlist, ticker strip, stored news, calendar, currency strength, anomalies, event study | Rich verified data and freshness labels | Weak discovery of what matters now; no calendar month view; no alert builder; no simple "why this matters" card |
 | Signals | Cross-pair opportunities, execution-pair gating, remind/push, strategy rationale fields | Cross-pair list and paper gating | Limited historical context, no "what changed" view, reminder flow basic, paper one-tap is not obvious |
 | Positions & Execution | Open/Orders/Closed tabs, management actions, typed confirmation, reconciliation states | Safe action model and mobile parity | No slide-over ticket, no bracket preview, no mobile sticky action bar, order status storytelling can improve |
-| Paper Ledger | Accounts, compare, deposit/withdraw, history via API | Ledger model exists | Page uses browser `prompt`/`alert`, raw IDs, no visual polish, no equity curve, weak mobile behavior |
+| Paper Ledger | Server-rendered account cards, account picker, deposit/withdraw/reset forms, history table, safe DOM module JS | Safe page with no browser dialogs or raw IDs | Still missing equity curve, P&L calendar, notes/tags and weekly review |
 | Research Lab | Single backtest form, experiment table, measured costs, locked portfolio/export | Honest methodology and cost evidence | Results are text/status only; no equity curve, drawdown chart, trade list, saved presets, comparison view |
 | Portfolio & Risk | Risk gauges, exposure bars, VaR/ES evidence, correlation matrix, risk decision journal | Clear limits and evidence badges | Several gauges say "not measured"; correlation cells are blank; no heatmap, stress test, or risk history |
 | Strategies | Lifecycle table, scorecards, strategy detail | Governance and evidence are strong | Hard to browse for a normal user; no saved strategies, no strategy library, no plain-language summary |
 | AI Companion | Chat, modes, tones, knowledge level, streaming, voice, context rail, course, proactive opt-in, usage | Distinctive feature; grounded in account data; paper access now enabled | Onboarding into the feature is thin; suggested questions are generic; no deep links from answers; course UX can be richer |
-| Billing & credits | Plans, 14-day PAPER→TRADER trial, checkout, portal, invoices, credit buckets, top-ups, referrals | Trial and credits are wired; server owns state | No trial countdown/banner; no annual plan; credit costs are not explained in context; top-up flow is basic |
-| Referrals | Code, link, counts, 100-credit bonus | Simple and working | Progress ring, 10% renewal reward, share actions, terms and email/refund-window checks are missing |
+| Billing & credits | Plans, 14-day PAPER→TRADER trial, Home/Billing trial banners, checkout, portal, invoices, credit buckets, top-ups, referrals | Trial state, countdown and credits are wired; server owns state | No annual plan; credit costs are not explained in context; top-up flow is basic |
+| Referrals | Code, link, counts, 100-credit bonus, progress ring and terms | Simple and working | Share actions, the 10% renewal reward and email/refund-window checks are missing |
 | Members & account | Invites by link, roles, API keys, MFA, notices, privacy | Core controls exist | No email invite, no session list in UI, no data-export button, no preference center |
 | Admin & operations | MT5 profiles, workers, incidents, alerts, evidence endpoints | Deep operator tooling | Setup still expects technical knowledge; no guided broker/symbol mapping wizard; no "test my setup" flow |
 | Platform / PWA | Service worker, offline page, push, manifest, themes, command palette, shortcuts | Solid base | Charts depend on `unpkg.com`; polling instead of live stream; skeletons only in places; Lighthouse/a11y sign-off open |
@@ -94,7 +96,7 @@ Each item lists the user problem, the upgrade, and an acceptance check.
 **Problem:** New users land in a dense terminal. `Welcome steps` live on the Account page, not where users start. Setup needs Administration knowledge.
 
 **Upgrades:**
-- Add a **Home checklist card** for new tenants: (1) open a paper cycle, (2) review a signal, (3) ask Beacon AI one question, (4) set one risk limit, (5) start the Trader trial. Store completion server-side.
+- Add a **Home checklist card** for new tenants: (1) open a paper cycle, (2) review a signal, (3) ask Beacon AI one question, (4) set one risk limit, (5) start the Trader trial. Store completion server-side. (Implemented with four actionable steps: paper account, signal review, Beacon AI question, trial. Risk limits are still server settings with no tenant UI, so the risk-limit step waits for that control.)
 - Add a **3-step setup wizard** on first login: choose experience level, set risk preset (Conservative / Balanced / Aggressive, with a preview of limits), confirm a paper account and primary symbol.
 - Let PAPER users run a **sample cycle** without a broker profile when demo market data is available; otherwise explain exactly what is missing and link to the setup field.
 - Add contextual empty states everywhere: one sentence of why, one primary action.
@@ -374,30 +376,30 @@ Effort: S = under 3 days, M = 1 to 2 weeks, L = 3 to 6 weeks. Order is a recomme
 
 | Item | Area | Effort | Done when |
 |---|---|---|---|
-| Rebuild Paper Ledger as a safe, card-based page; remove prompt/alert and raw IDs | Paper Journal | M | No browser dialogs; mobile and keyboard pass; no inline user HTML |
-| Vendor chart library locally | Platform | S | Home and Markets load charts with no CDN request |
-| Build Home onboarding checklist and empty-state links | Onboarding | M | New PAPER user can finish first three steps |
-| Trial countdown banner on Home and Billing | Billing | S | TRIALING sees days left; PAPER sees trial entry on Home |
-| Show measured daily loss and drawdown usage; fill or explain correlation matrix | Risk | M | No false not-measured text; values match risk engine |
-| Signal card rationale + Ask Beacon AI why | Signals / AI | M | Card shows reasons, gates, confidence, next actions |
-| Unified notification inbox and alert basics | Alerts | M | Unread count, mark read, deep links |
-| Fix remaining UI audit defects and finish Phase 8 checks | Platform | M | Lighthouse has no red items; device checklist has results |
-| Finish referral hub polish (share actions, progress ring, terms) | Billing | M | Share actions available; referral RLS tests stay green |
+| Rebuild Paper Ledger as a safe, card-based page; remove prompt/alert and raw IDs | Paper Journal | M | **Done 2026-12-30:** server-rendered account cards, safe DOM JS, no browser dialogs, no inline user HTML; focused tests added |
+| Vendor chart library locally | Platform | S | **Done 2026-12-30:** `lightweight-charts 4.2.0` stored under `app/static/vendor`; CSP is `script-src 'self'`; phase 6 tests updated |
+| Build Home onboarding checklist and empty-state links | Onboarding | M | **Done 2026-12-30:** server-derived steps from tenant activity (paper account, signal review, Beacon AI question, trial); browser-verified card shows progress and links |
+| Trial countdown banner on Home and Billing | Billing | S | **Done 2026-12-30:** server-computed days left for TRIALING; PAPER sees trial entry on Home; trial button handler restored |
+| Show measured daily loss and drawdown usage; fill or explain correlation matrix | Risk | M | **Done 2026-12-30:** gauges read `AccountRiskLedger` daily loss and drawdown and explain when no row exists; correlation matrix is measured from stored candles with a legend and an explicit reason when data is missing or thin |
+| Unified notification inbox and alert basics | Alerts | M | **Done 2026-12-30:** topbar inbox plus `/ui/alerts` Alerts center with category tabs, unread count, deep links, mark read / read all, snooze 1h and per-category mute stored server-side; automatic rule-based alert builder is Phase 1 |
+| Signal card rationale + Ask Beacon AI why | Signals / AI | M | **Done 2026-12-30:** ticket and cross-pair cards show top strategy reasons; Ask Beacon AI why links to `/ui/companion?symbol=...&ask=...` and prefills/focuses the question |
+| Fix remaining UI audit defects and finish Phase 8 checks | Platform | M | **Partial 2026-12-30:** one Home emergency halt control, browser `prompt`/`alert` removed from the audited pages, auto-trade status moved inline; Phase 8 real-device and Lighthouse checks remain manual checklist items (install, push, offline page, Lighthouse, keyboard, screen reader, contrast) that cannot run in this environment |
+| Finish referral hub polish (share actions, progress ring, terms) | Billing | M | **Done 2026-12-30:** progress ring, terms, copy code/link and WhatsApp, Telegram and X share actions are on Billing; the 10% renewal reward is earned at 10 confirmed referrals, applied at checkout and marked used on a paid invoice; reward audit events are recorded for confirmation, rejection, earn, apply and expiry; canceled paid plans reject pending referrals automatically; referral RLS tests pass |
 
 ### Phase 1 — Daily habit loop (30 to 90 days)
 
 | Item | Area | Effort | Done when |
 |---|---|---|---|
-| Paper Journal upgrades: equity curve, P&L calendar, notes and tags, weekly review | Journal | L | Users can review a week from stored data |
-| Research Lab result page with charts, comparison and saved presets | Research | L | One experiment shows summary, curve and trust status |
-| Alert builder with price, signal and event alerts plus quiet hours | Alerts | L | Alerts dedupe, respect opt-outs and deep link |
-| Desktop slide-over tickets and saved layout presets | Desktop UX | M | Ticket opens without losing chart context |
+| Paper Journal upgrades: equity curve, P&L calendar, notes and tags, weekly review | Journal | L | **Done 2026-12-30:** stored ledger entries drive an equity curve, current-month P&L calendar, seven-day weekly review with best/worst trade and most-used tag, plus note/tag editing; values are server-computed and labelled simulated |
+| Research Lab result page with charts, comparison and saved presets | Research | L | **Done 2026-12-30:** backtest runs now show summary cards, equity and drawdown charts, an out-of-sample trade list, trust and cost details; stored experiments can be compared side by side; form presets save and load in the browser; focused tests and browser checks pass |
+| Alert builder with price, signal and event alerts plus quiet hours | Alerts | L | **Done 2026-12-30:** Alert rules (price/signal/event) with CRUD API, UI builder, delivery respecting quiet hours; tests cover CRUD, isolation, quiet hours, triggering |
+| Desktop slide-over tickets and saved layout presets | Desktop UX | M | **Done 2026-12-30:** command center now has a slide-over trade ticket that opens without leaving the chart, plus browser-saved layout presets that show or hide watchlist, ticket, and lower dock regions; focused render and JS checks pass |
 | Mobile bottom sheets, indicator sheet, full-screen chart, sticky trade bar | Mobile UX | L | Phase 5 indicator work is complete; device tests pass |
-| Market Intelligence Today strip and calendar reminders | Intelligence | M | User sees next high-impact event and can set a reminder |
-| Annual plan, plan comparison table, credit cost hints and credit ledger | Billing | M | Checkout and top-up state are clear before payment |
-| Referral hub with progress ring, reward rules and terms | Billing | M | Reward states and terms match the plan |
-| Members email invite and role matrix | Members | M | Invite arrives by email; roles are explained |
-| Broker setup wizard and Setup health card | Admin | L | Non-expert can add and test a profile |
+| Market Intelligence Today strip and calendar reminders | Intelligence | M | **Done 2026-12-30:** Today strip shows next event, currency strength leader/laggard, top anomaly and fresh news; calendar reminders now use per-tenant preferences (enable, importance, lead time), fire automatically during cycles within the lead window, and are configurable via /api/intelligence/preferences and the Market Intelligence page |
+| Annual plan, plan comparison table, credit cost hints and credit ledger | Billing | M | **Done 2026-12-30:** annual plan variants, plan comparison table, credit cost hints and a tenant credit ledger API/UI are added |
+| Referral hub with progress ring, reward rules and terms | Billing | M | **Done 2026-12-30:** progress ring, terms, copy/share actions, 100-credit referral bonus, and 10% renewal reward with earn/apply/expiry audit events and automatic rejection on canceled paid plans are implemented; focused referral tests pass |
+| Members email invite and role matrix | Members | M | **Done 2026-12-30:** invites send email when SMTP is configured, with best-effort delivery and a fallback link; resend and expire-state polish added; a role permission matrix is shown; focused email tests pass with and without SMTP |
+| Broker setup wizard and Setup health card | Admin | L | **Done 2026-12-30:** profile intake wizard and a setup health card show encryption, profile count, active profile and test results |
 
 ### Phase 2 — Depth and differentiation (90 to 180 days)
 
@@ -410,7 +412,7 @@ Effort: S = under 3 days, M = 1 to 2 weeks, L = 3 to 6 weeks. Order is a recomme
 | Natural-language paper strategy draft | AI / Research | L | Draft is validated, previewed and saved only on explicit action |
 | Risk history and stress-test card | Risk | M | Historical limit usage and one simple what-if are shown |
 | Parameter sweep and batch results comparison | Research | L | Desk users can compare runs within quota |
-| Notification preference center and digest email | Platform | M | User controls categories, channels and quiet hours |
+| Notification preference center and digest email | Platform | M | **Done 2026-12-30:** Account page controls categories, quiet hours and digest; backed by `/api/me/notification-preferences` |
 | Goal tracker and review prompts | Engagement | M | Goals are informational and never override risk limits |
 
 ### Phase 3 — Consider later
@@ -462,3 +464,22 @@ Run small experiments on the checklist, trial banner copy, starter questions and
 
 Start with Phase 0. It improves trust, fixes visible rough edges and gives the new PAPER trial and AI Companion a clear path to value. The first three items to schedule are the Paper Journal rebuild, the Home checklist with trial entry, and the measured risk/usage fixes. These are small, testable and visible to every new user.
 
+
+---
+
+## Desktop density and visual hierarchy plan
+
+Apply these principles to the Command Center and desktop workspace:
+
+1. High-density information design: compact terminal bar and watchlist rows.
+2. Progressive disclosure: summary first, details on demand.
+3. Bento-style dashboard architecture: responsive card grid.
+4. Visual-first UI: badges, sparklines, status dots over text.
+5. Contextual data visualization: charts and gauges matched to data.
+6. Minimalist information architecture: one summary, one workspace.
+7. Responsive component design: 4 -> 2 -> 1 column reflow.
+8. Micro-interaction design: subtle hover, focus, and loading states.
+9. Adaptive visual hierarchy: system health and incidents first.
+10. Spatial efficiency: remove duplicate panels and tighten spacing.
+
+Implementation order: terminal bar and watchlist, workspace grid, progressive disclosure, micro-interactions. Check with desktop tests and manual resize.

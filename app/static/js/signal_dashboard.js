@@ -182,6 +182,17 @@
       });
       card.appendChild(head);
       card.appendChild(grid);
+      const details = Array.isArray(snap.strategy_details) ? snap.strategy_details : [];
+      const reasons = details
+        .filter((entry) => entry && entry.name)
+        .sort((a, b) => Number(b.confidence || 0) - Number(a.confidence || 0))
+        .slice(0, 2);
+      if (reasons.length) {
+        const why = document.createElement("p");
+        why.className = "muted";
+        why.textContent = "Why: " + reasons.map((entry) => entry.name + " " + (entry.action || "")).join(", ");
+        card.appendChild(why);
+      }
     } else {
       const note = document.createElement("p");
       note.className = "muted";

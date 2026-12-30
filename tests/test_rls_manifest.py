@@ -58,3 +58,9 @@ def test_rls_manifest_includes_referral_tables() -> None:
     # Migration 20261230_000067 enables forced RLS on both referral tables.
     assert "referral_codes" in RLS_TENANT_TABLES
     assert "referral_attributions" in RLS_TENANT_TABLES
+
+
+def test_rls_manifest_includes_alerts_and_rewards() -> None:
+    # Migrations 20261230_000069 and 000070 enable forced RLS on both tables.
+    assert "notification_preferences" in RLS_TENANT_TABLES
+    assert "referral_rewards" in RLS_TENANT_TABLES

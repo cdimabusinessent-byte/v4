@@ -105,4 +105,19 @@
   </aside>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ static_url('js/strategies.js') }}" defer></script>{% endblock %}
+{% block scripts %}<script src="{{ static_url('js/strategies.js') }}" defer></script>
+<section class="panel" data-mobile-title="Fact sheet">
+  <header class="panel-header"><div><h2 class="panel-title">Strategy fact sheet</h2><div class="panel-subtitle">Key metrics for each strategy. Simulated results.</div></div></header>
+  <div class="panel-body">
+    {% for item in strategies %}
+    {% set score = item.latest_scorecard %}
+    <article class="risk-limit">
+      <span class="muted">{{ item.display_name }}</span>
+      <strong>{{ score.sample_size if score.sample_size is defined else 0 }} tests, {{ score.expectancy if score.expectancy is defined else 'n/a' }} expectancy, {{ score.max_drawdown_pct if score.max_drawdown_pct is defined else 'n/a' }}% drawdown</strong>
+    </article>
+    {% else %}
+    <p class="muted">No strategies yet.</p>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

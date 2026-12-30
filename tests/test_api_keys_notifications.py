@@ -112,6 +112,49 @@ def test_notifications_are_tenant_scoped_and_markable_read(db):
     assert list_notifications(db, principal.scope)["unread_count"] == 0
 
 
+def test_notification_categories_snooze_and_muted_preferences(db):
+    from app.services.notifications import (
+        get_preferences,
+        notice_category,
+        set_preferences,
+        snooze,
+    )
+
+    tenant = _tenant(db, "alerts", "TRADER")
+    user = _user(db, tenant, "alerts@example.com")
+    principal = _principal(tenant, user)
+    notify(db, tenant.id, "Card failed", "Fix the card.", "BILLING")
+    notify(db, tenant.id, "High-impact event", "NFP soon.", "INTELLIGENCE")
+    notify(db, tenant.id, "Near stop", "EURUSD near stop.", "AI_EVENT_NEAR_STOP")
+    db.commit()
+    assert notice_category("BILLING") == "billing"
+    assert notice_category("INTELLIGENCE") == "event"
+    assert notice_category("AI_EVENT_NEAR_STOP") == "risk"
+    listed = list_notifications(db, principal.scope)
+    assert listed["unread_count"] == 3
+    assert {item["category"] for item in listed["notifications"]} == {"billing", "event", "risk"}
+    counts = {item["key"]: item["count"] for item in listed["categories"]}
+    assert counts["billing"] == 1 and counts["event"] == 1 and counts["risk"] == 1
+    only = list_notifications(db, principal.scope, category="risk")
+    assert [item["title"] for item in only["notifications"]] == ["Near stop"]
+    assert only["unread_count"] == 3
+    billing_row = next(item for item in listed["notifications"] if item["category"] == "billing")
+    snoozed = snooze(db, principal.scope, billing_row["id"], 60)
+    assert snoozed is not None and snoozed["is_snoozed"] is True
+    after = list_notifications(db, principal.scope)
+    assert after["unread_count"] == 2
+    assert all(item["id"] != billing_row["id"] for item in after["notifications"])
+    other_tenant = _tenant(db, "alerts2", "TRADER")
+    other_user = _user(db, other_tenant, "alerts2@example.com")
+    other_principal = _principal(other_tenant, other_user)
+    assert snooze(db, other_principal.scope, billing_row["id"], 60) is None
+    prefs = set_preferences(db, principal.scope, {"muted_categories": ["event", "unknown"]})
+    assert prefs["muted_categories"] == ["event"]
+    muted = list_notifications(db, principal.scope)
+    assert all(item["category"] != "event" for item in muted["notifications"])
+    assert get_preferences(db, principal.scope)["muted_categories"] == ["event"]
+
+
 def test_public_pages_render_without_login():
     from app.main import create_app
 

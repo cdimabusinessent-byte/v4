@@ -2020,6 +2020,17 @@ class TradingService:
         snapshot = await self.build_snapshot_for_symbol(db, symbol)
         result = self._build_cycle_result(snapshot)
 
+        # Fire any saved alert rules for this symbol/price/signal.
+        try:
+            from app.services import alert_rules as alert_rule_service
+
+            alert_rule_service.check_price_rules_all_tenants(db, symbol, float(snapshot.latest_price or 0.0))
+            alert_rule_service.check_signal_rules_all_tenants(
+                db, symbol, str(snapshot.suggested_action or ""), float(snapshot.confidence or 0.0)
+            )
+        except Exception:
+            pass
+
         if snapshot.suggested_action in {"BUY", "SELL"}:
             async with self._get_symbol_lock(snapshot.execution_symbol):
                 block_reason = await self._execution_block_reason(db, snapshot, request_id=request_id, scope=scope)
@@ -2127,6 +2138,13 @@ class TradingService:
                 continue
             await self.manage_open_positions(db, TenantScope(tenant_id=str(tenant_id)))
         await self._maybe_retrain_ml_model(db)
+        # Calendar reminders for upcoming high-impact economic events.
+        try:
+            from app.services.intelligence.notifications import notify_high_impact_events
+
+            notify_high_impact_events(db, self.settings)
+        except Exception:
+            pass
         # Auto-suspend setups with negative net expectancy (plan point 7).
         # Off by default; only runs when enabled.
         if bool(getattr(self.settings, "auto_suspend_enabled", False)):
@@ -2809,9 +2827,13 @@ class TradingService:
             partial_fill_events = 0
             trade_returns: list[float] = []
             equity_curve: list[dict[str, float | int]] = []
+            trades: list[dict[str, Any]] = []
+            entry_timestamp: int | None = None
+            entry_price: float = 0.0
 
             for index in range(start, end):
                 price = closes[index]
+                timestamp = int(series.get("timestamps", [index] * len(closes))[index])
                 window_series = {
                     "closes": closes[: index + 1],
                     "highs": highs[: index + 1],
@@ -2878,6 +2900,19 @@ class TradingService:
                                 winning_trades += 1
                             if realized_cost > 0:
                                 trade_returns.append(pnl / realized_cost)
+                            trades.append(
+                                {
+                                    "entry_time": entry_timestamp,
+                                    "exit_time": timestamp,
+                                    "side": "long",
+                                    "entry_price": round(entry_price, 8),
+                                    "exit_price": round(fill_price, 8),
+                                    "quantity": round(fill_quantity, 8),
+                                    "realized_pnl": round(pnl, 8),
+                                    "reason": "stop_loss" if hit_sl else "take_profit" if hit_tp else "signal_exit",
+                                    "win": bool(pnl > 0),
+                                }
+                            )
                             if open_quantity <= 0:
                                 stop_loss = 0.0
                                 take_profit = 0.0
@@ -2911,6 +2946,8 @@ class TradingService:
                                 cash_balance -= total_spend
                                 open_quantity = fill_quantity
                                 entry_cost = total_spend
+                                entry_timestamp = timestamp
+                                entry_price = fill_price
                                 stop_loss = float(decision.stop_loss or (price * 0.995))
                                 take_profit = float(decision.take_profit or (price * 1.01))
 
@@ -2919,7 +2956,6 @@ class TradingService:
                 if peak_equity > 0:
                     drawdown_pct = ((peak_equity - current_equity) / peak_equity) * 100
                     max_drawdown_pct = max(max_drawdown_pct, drawdown_pct)
-                timestamp = int(series.get("timestamps", [index] * len(closes))[index])
                 equity_curve.append({"timestamp": timestamp, "equity": round(current_equity, 8)})
 
             latest_price = closes[end - 1]
@@ -2948,6 +2984,7 @@ class TradingService:
                 "partial_fill_rate_pct": round(partial_fill_rate, 2),
                 "trade_returns": trade_returns,
                 "equity_curve": equity_curve,
+                "trades": trades,
             }
 
         confidence_candidates = sorted(
@@ -3096,10 +3133,11 @@ class TradingService:
             "max_drawdown_pct": oos_metrics["max_drawdown_pct"],
             "oos_equity_curve": oos_metrics["equity_curve"],
             "oos_trade_returns": oos_metrics["trade_returns"],
+            "oos_trades": oos_metrics["trades"],
             "windows": {
-                "train": {k: v for k, v in train_metrics.items() if k != "trade_returns"},
-                "validation": {k: v for k, v in validation_metrics.items() if k != "trade_returns"},
-                "out_of_sample": {k: v for k, v in oos_metrics.items() if k != "trade_returns"},
+                "train": {k: v for k, v in train_metrics.items() if k not in {"trade_returns", "trades"}},
+                "validation": {k: v for k, v in validation_metrics.items() if k not in {"trade_returns", "trades"}},
+                "out_of_sample": {k: v for k, v in oos_metrics.items() if k not in {"trade_returns", "trades"}},
             },
             "walk_forward": {
                 "steps": len(walk_forward_runs),

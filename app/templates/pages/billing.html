@@ -8,6 +8,13 @@
   <span class="badge badge--{{ 'healthy' if plan.status == 'ACTIVE' else 'warning' }}">{{ plan.status|replace('_', ' ') }}</span>
 </header>
 
+{% if plan_trial %}
+<section class="safety-banner safety-banner--warning trial-banner" role="status" data-trial-banner>
+  <strong>Trader trial · {{ plan_trial.days_left }} day{{ '' if plan_trial.days_left == 1 else 's' }} left</strong>
+  <span>Your trial ends {{ plan_trial.ends_at[:10] }}. Pick Trader below to keep every feature.</span>
+</section>
+{% endif %}
+
 <section class="grid grid--3" data-mobile-title="Summary">
   <article class="panel">
     <header class="panel-header"><div><h2 class="panel-title">Current plan</h2></div></header>
@@ -52,6 +59,31 @@
       {% if plan.limits.max_profiles %}<div class="muted">Profiles: {{ plan.limits.max_profiles }} · Active workers: {{ plan.limits.max_active_workers }}</div>{% endif %}
     </div>
   </article>
+</section>
+
+<section class="panel" aria-label="Plan comparison">
+  <header class="panel-header"><div><h2 class="panel-title">Plan comparison</h2><div class="panel-subtitle">Features and limits by plan. Annual plans save two months.</div></div></header>
+  <div class="table-shell"><table class="data-table" id="plan-comparison-table"><thead><tr><th>Plan</th><th>Price</th><th>Live execution</th><th>Profiles</th><th>Workers</th><th>Members</th><th>Research runs</th><th>AI messages</th></tr></thead><tbody>
+  {% for p in plans %}
+  <tr><td><strong>{{ p.name }}</strong></td><td>{{ ('$%.2f'|format(p.price_cents / 100)) if p.price_cents else 'Free' }} / {{ p.interval|lower }}</td><td>{{ 'Yes' if 'exec.live' in p.features else 'No' }}</td><td>{{ p.limits.max_profiles }}</td><td>{{ p.limits.max_active_workers }}</td><td>{{ p.limits.max_members }}</td><td>{{ p.limits.research_runs_per_month }}</td><td>{{ p.limits.ai_messages_per_month }}</td></tr>
+  {% endfor %}
+  </tbody></table></div>
+</section>
+
+<section class="panel">
+  <header class="panel-header"><div><h2 class="panel-title">Credit cost hints</h2><div class="panel-subtitle">Each action spends credits from its bucket.</div></div></header>
+  <div class="table-shell"><table class="data-table"><thead><tr><th>Action</th><th>Bucket</th><th>Cost</th></tr></thead><tbody>
+  {% for item in credit_costs %}
+  <tr><td>{{ item.action }}</td><td>{{ item.bucket|title }}</td><td>{{ item.cost }}</td></tr>
+  {% endfor %}
+  </tbody></table></div>
+</section>
+
+<section class="panel">
+  <header class="panel-header"><div><h2 class="panel-title">Credit ledger</h2><div class="panel-subtitle">Recent credit changes for this account.</div></div></header>
+  <div class="panel-body">
+    <div class="table-shell"><table class="data-table" id="credit-ledger-table"><thead><tr><th>Time</th><th>Bucket</th><th>Amount</th><th>Reason</th></tr></thead><tbody><tr><td colspan="4" class="empty-state">Loading…</td></tr></tbody></table></div>
+  </div>
 </section>
 
 <section class="panel">
@@ -138,7 +170,7 @@
           {% if item.code == plan.plan.code %}<span class="price-card__badge">Current plan</span>{% elif item.code == 'TRADER' %}<span class="price-card__badge">Recommended</span>{% elif item.code == 'DESK' %}<span class="price-card__badge price-card__badge--alt">For teams</span>{% endif %}
           <h3 class="price-card__name">{{ item.name }}</h3>
           <p class="price-card__desc">{% if item.code == 'PAPER' %}For exploring Beacon and developing strategies.{% elif item.code == 'TRADER' %}For individual traders looking for advanced trading tools.{% elif item.code == 'DESK' %}For traders and teams managing more advanced operations.{% else %}For organizations requiring customized access and commercial arrangements.{% endif %}</p>
-          <p class="price-card__amount">{% if item.code == 'ENTERPRISE' %}Custom{% elif item.price_cents %}${{ '%.0f'|format(item.price_cents / 100) }}<span class="price-card__per"> /month</span>{% else %}Free{% endif %}</p>
+          <p class="price-card__amount">{% if item.code == 'ENTERPRISE' %}Custom{% elif item.price_cents %}${{ '%.0f'|format(item.price_cents / 100) }}<span class="price-card__per"> /{{ 'year' if item.interval == 'YEAR' else 'month' }}</span>{% else %}Free{% endif %}</p>
           <ul class="price-card__list">
             <li><strong>{{ item.limits.get('max_members', '—') }}</strong> member{{ '' if item.limits.get('max_members') == 1 else 's' }}</li>
             <li><strong>{{ item.limits.get('max_profiles', '—') }}</strong> MT5 profiles</li>
@@ -168,19 +200,35 @@
   <header class="panel-header"><div><h2 class="panel-title">Referrals</h2><div class="panel-subtitle">Share your code. You earn 100 credits when a referred account pays for a plan.</div></div></header>
   <div class="panel-body stack">
     <div><span class="muted">Your code</span><div class="metric-value mono">{{ billing.referral_code }}</div></div>
+    {% set referral_url = (request.base_url|string ~ 'register?ref=' ~ billing.referral_code) %}
     <div><span class="muted">Share link</span><div class="mono"><a href="/register?ref={{ billing.referral_code }}">/register?ref={{ billing.referral_code }}</a></div></div>
+    <div class="button-row referral-share">
+      <button class="btn btn--sm" type="button" data-copy-referral="{{ billing.referral_code }}">Copy code</button>
+      <button class="btn btn--sm" type="button" data-copy-referral-link="{{ referral_url }}">Copy link</button>
+      <a class="btn btn--sm btn--ghost" href="https://wa.me/?text={{ ('Join Beacon with my referral code ' ~ billing.referral_code ~ ': ' ~ referral_url)|urlencode }}" target="_blank" rel="noopener noreferrer">Share on WhatsApp</a>
+      <a class="btn btn--sm btn--ghost" href="https://t.me/share/url?url={{ referral_url|urlencode }}&amp;text={{ ('Use my Beacon referral code ' ~ billing.referral_code)|urlencode }}" target="_blank" rel="noopener noreferrer">Share on Telegram</a>
+      <a class="btn btn--sm btn--ghost" href="https://twitter.com/intent/tweet?text={{ ('Use my Beacon referral code ' ~ billing.referral_code)|urlencode }}&amp;url={{ referral_url|urlencode }}" target="_blank" rel="noopener noreferrer">Share on X</a>
+    </div>
+    <p class="result-panel" id="referral-share-result" role="status" aria-live="polite"></p>
     <div class="referral-progress">
       <div class="referral-ring" style="--ring-progress: {{ billing.referral_progress.progress_percent }}%" role="img" aria-label="{{ billing.referral_progress.confirmed }} of {{ billing.referral_progress.target }} confirmed referrals">
         <span aria-hidden="true">{{ billing.referral_progress.confirmed }} / {{ billing.referral_progress.target }}</span>
       </div>
+      {% set rp = billing.referral_progress %}
       <div>
-        {% if billing.referral_progress.left %}
-        <div><strong>{{ billing.referral_progress.left }} more confirmed referral{{ '' if billing.referral_progress.left == 1 else 's' }}</strong> to reach the {{ billing.referral_progress.target }}-referral target.</div>
+        {% if rp.reward and rp.reward.status == 'earned' %}
+        <div><strong>{{ rp.reward.percent }}% off earned.</strong> It applies to your next renewal.{% if rp.reward.expires_at %} Expires {{ rp.reward.expires_at[:10] }}.{% endif %}</div>
+        {% elif rp.reward and rp.reward.status == 'applied' %}
+        <div><strong>{{ rp.reward.percent }}% off applied.</strong>{% if rp.reward.applied_invoice_id %} Invoice {{ rp.reward.applied_invoice_id }}.{% endif %}</div>
+        {% elif rp.reward and rp.reward.status == 'expired' %}
+        <div><strong>{{ rp.reward.percent }}% off expired.</strong> The reward lasts 365 days.</div>
+        {% elif rp.left %}
+        <div><strong>{{ rp.left }} more confirmed referral{{ '' if rp.left == 1 else 's' }}</strong> to earn {{ rp.reward_percent }}% off your next renewal.</div>
         {% else %}
-        <div><strong>Target reached.</strong> The 10% renewal reward is planned and not active yet.</div>
+        <div><strong>Target reached.</strong> The reward appears here after your next confirmed referral is checked.</div>
         {% endif %}
-        <div class="muted">Pending {{ billing.referral_progress.pending }} · Confirmed {{ billing.referral_progress.confirmed }} · Total {{ billing.referral_progress.total }} · Progress {{ billing.referral_progress.progress_percent }}%</div>
-        <div class="muted">Each confirmed referral grants 100 credits. The {{ billing.referral_progress.reward_percent }}% renewal reward is planned and not active yet.</div>
+        <div class="muted">Pending {{ rp.pending }} · Confirmed {{ rp.confirmed }} · Total {{ rp.total }} · Progress {{ rp.progress_percent }}%</div>
+        <div class="muted">Each confirmed referral grants 100 credits. At {{ rp.target }} confirmed referrals you earn one {{ rp.reward_percent }}% discount on your next renewal. The reward lasts 365 days and does not stack.</div>
       </div>
     </div>
     <details class="referral-terms">

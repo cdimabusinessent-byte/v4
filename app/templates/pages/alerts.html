@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Alerts · {{ settings.app_name }}{% endblock %}
+{% block content %}
+<div data-alerts>
+<header class="page-heading">
+  <div>
+    <h1>Alerts</h1>
+    <p class="muted">One place for signal, price, event, risk, billing and system notices. Every alert has a source, time and link.</p>
+  </div>
+  <a class="btn btn--sm btn--ghost" href="/ui/account">Account notices</a>
+</header>
+
+<section class="panel" data-mobile-title="Alerts">
+  <header class="panel-header">
+    <div><h2 class="panel-title">Inbox</h2><div class="panel-subtitle">{{ alerts.unread_count }} unread</div></div>
+    <button class="btn btn--sm btn--ghost" type="button" data-alerts-read-all>Mark all read</button>
+  </header>
+  <div class="panel-body stack">
+    <nav class="button-row" aria-label="Alert categories">
+      <a class="btn btn--sm{{ ' is-active' if not alert_category else '' }}" href="/ui/alerts" {% if not alert_category %}aria-current="page"{% endif %}>All</a>
+      {% for cat in alerts.categories %}
+      <a class="btn btn--sm{{ ' is-active' if alert_category == cat.key else '' }}" href="/ui/alerts?category={{ cat.key }}" {% if alert_category == cat.key %}aria-current="page"{% endif %}>{{ cat.label }} <span class="badge badge--info">{{ cat.count }}</span></a>
+      {% endfor %}
+    </nav>
+    <p class="result-panel" id="alerts-result" role="status" aria-live="polite"></p>
+    {% if alerts.notifications %}
+    <ul class="attention-list">
+      {% for item in alerts.notifications %}
+      <li class="attention-item" data-alert-item="{{ item.id }}">
+        <span class="badge badge--{{ 'warning' if not item.is_read else 'info' }}" data-alert-state>{{ 'New' if not item.is_read else 'Read' }}</span>
+        <span>
+          <strong>{{ item.title }}</strong><br>
+          <span class="muted">{{ item.body }}</span><br>
+          <span class="muted">{{ item.category_label }} · {{ item.kind|replace('_', ' ')|title }}{% if item.created_at %} · {{ item.created_at[:16]|replace('T', ' ') }}{% endif %}</span> · <a href="{{ item.href or '/ui/account' }}">{{ item.link_label or 'Open account' }}</a>
+          <span class="button-row">
+            <button class="btn btn--sm" type="button" data-alert-snooze="{{ item.id }}" data-snooze-minutes="60">Snooze 1h</button>
+            {% if not item.is_read %}<button class="btn btn--sm" type="button" data-alert-read="{{ item.id }}">Mark read</button>{% endif %}
+          </span>
+        </span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="empty-state">
+      <span class="empty-state__message">No alerts in this view.</span>
+      <span class="empty-state__step">New alerts appear here when the server records one. You can mute categories below.</span>
+    </div>
+    {% endif %}
+  </div>
+</section>
+
+<section class="panel" data-mobile-title="Alert builder">
+  <header class="panel-header"><div><h2 class="panel-title">Alert builder</h2><div class="panel-subtitle">Create price, signal or event alerts. Delivery respects quiet hours.</div></div></header>
+  <div class="panel-body stack">
+    <p class="result-panel" id="alert-builder-result" role="status" aria-live="polite"></p>
+    <form id="alert-rule-form" class="form-grid">
+      <div class="field"><label for="alert-rule-name">Name</label><input class="input" id="alert-rule-name" name="name" type="text" maxlength="120" placeholder="EURUSD above 1.10"></div>
+      <div class="field"><label for="alert-rule-type">Type</label><select class="select" id="alert-rule-type" name="alert_type"><option value="price">Price</option><option value="signal">Signal</option><option value="event">Event</option></select></div>
+      <div class="field"><label for="alert-rule-symbol">Symbol (optional)</label><input class="input" id="alert-rule-symbol" name="symbol" type="text" placeholder="EURUSD"></div>
+      <div class="field"><label for="alert-rule-condition">Condition (JSON)</label><input class="input" id="alert-rule-condition" name="condition" type="text" placeholder='{"operator":"above","threshold":1.1}'></div>
+      <div class="field"><label for="alert-rule-channels">Channels</label><select class="select" id="alert-rule-channels" name="channels" multiple><option value="in_app" selected>In app</option><option value="push">Push</option><option value="email">Email</option></select></div>
+      <div class="button-row"><button class="btn btn--primary" type="submit">Create alert</button></div>
+    </form>
+    <div class="table-shell">
+      <table class="data-table" id="alert-rules-table">
+        <thead><tr><th>Name</th><th>Type</th><th>Symbol</th><th>Condition</th><th>Channels</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+        {% for rule in alert_rules %}
+          <tr data-rule-id="{{ rule.id }}">
+            <td>{{ rule.name }}</td>
+            <td>{{ rule.alert_type }}</td>
+            <td>{{ rule.symbol or '—' }}</td>
+            <td class="mono">{{ rule.condition }}</td>
+            <td>{{ rule.channels|join(', ') }}</td>
+            <td>{% if rule.enabled %}Enabled{% else %}Disabled{% endif %}{% if rule.expires_at %} · expires {{ rule.expires_at[:10] }}{% endif %}</td>
+            <td><button class="btn btn--sm btn--ghost" type="button" data-alert-rule-delete="{{ rule.id }}">Delete</button></td>
+          </tr>
+        {% else %}
+          <tr><td colspan="7" class="empty-state">No alert rules yet.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="panel" data-mobile-title="Preferences">
+  <header class="panel-header"><div><h2 class="panel-title">Alert preferences</h2><div class="panel-subtitle">Turn a category off to hide its alerts from the inbox and the unread count. The server stores this for your space.</div></div></header>
+  <div class="panel-body stack">
+    <form id="alert-preferences-form" class="stack">
+      <fieldset class="stack">
+        <legend class="muted">Categories</legend>
+        {% for cat in notification_preferences.categories %}
+        <label class="badge"><input type="checkbox" data-mute-category value="{{ cat.key }}" {% if cat.muted %}checked{% endif %}> Mute {{ cat.label }}</label>
+        {% endfor %}
+      </fieldset>
+      <div class="button-row"><button class="btn btn--primary" type="submit">Save preferences</button></div>
+    </form>
+  </div>
+</section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ static_url('js/alerts.js') }}" defer></script>{% endblock %}

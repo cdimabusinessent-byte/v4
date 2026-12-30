@@ -466,4 +466,22 @@
     window.addEventListener("resize", syncBar);
     syncBar();
   }
+
+  // --- Full-screen chart ---------------------------------------------------
+  const chartShell = document.querySelector(".chart-shell");
+  const fullscreenButton = document.querySelector("[data-chart-fullscreen]");
+  if (chartShell && fullscreenButton) {
+    fullscreenButton.addEventListener("click", () => {
+      const open = !chartShell.classList.contains("chart-shell--fullscreen");
+      chartShell.classList.toggle("chart-shell--fullscreen", open);
+      fullscreenButton.setAttribute("aria-pressed", String(open));
+      fullscreenButton.textContent = open ? "Exit full screen" : "Full screen";
+      document.body.classList.toggle("chart-fullscreen-open", open);
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && chartShell.classList.contains("chart-shell--fullscreen")) {
+        fullscreenButton.click();
+      }
+    });
+  }
 })();

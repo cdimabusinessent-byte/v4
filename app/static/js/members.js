@@ -24,7 +24,11 @@
         method: "POST",
         body: body ? JSON.stringify(body) : undefined,
       });
-      say("Done.");
+      if (answer && answer.email_sent) {
+        say("Done. The invite email was sent.");
+      } else {
+        say("Done. Copy the invite link and send it yourself.");
+      }
       if (answer && answer.invite_url) {
         if (linkRow) linkRow.hidden = false;
         if (linkText) linkText.textContent = answer.invite_url;
@@ -43,6 +47,12 @@
     const email = document.querySelector("#member-email")?.value || "";
     const role = document.querySelector("#member-role")?.value || "VIEWER";
     void post("/api/tenant/members/invites", { email, role });
+  });
+
+  document.querySelectorAll("[data-invite-resend]").forEach((button) => {
+    button.addEventListener("click", () => {
+      void post(`/api/tenant/members/invites/${button.dataset.inviteResend}/resend`, null);
+    });
   });
 
   document.querySelectorAll("[data-invite-revoke]").forEach((button) => {

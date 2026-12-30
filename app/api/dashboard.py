@@ -8,21 +8,22 @@ import time
 from typing import Any, Callable
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, Response, StreamingResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
 from app.config import PUBLIC_FALLBACK_SYMBOL, STRATEGY_TIMEFRAMES
 from app.domain.strategy.engine import strategy_catalog_names
-from app.services.billing import billing_context, provider_options
+from app.services.billing import billing_context, provider_options, trial_available
 from app.services.api_keys import API_KEY_SCOPES, list_keys
-from app.services.notifications import list_notifications
+from app.services.notifications import NOTICE_CATEGORIES, get_preferences, list_notifications
+from app.services import alert_rules as alert_rule_service
 from app.services.members import list_invites, list_members
 from app.services.dashboard import DashboardService
-from app.services.credits import BUCKETS as CREDIT_BUCKETS, TOPUP_PACKS, balances as credit_balances, consume_credits, cost_for, require_credits, used_this_month
+from app.services.credits import BUCKETS as CREDIT_BUCKETS, CREDIT_COSTS, TOPUP_PACKS, balances as credit_balances, consume_credits, cost_for, require_credits, used_this_month
 from app.services.entitlements import PlanRequired, require_feature, usage_for
 from app.services.ai_companion import AiCompanionService
-from app.services.plans import FEATURE_LABELS, PLAN_CATALOG, PLAN_NAMES, public_plan_payload, tenant_plan_payload
+from app.services.plans import FEATURE_LABELS, PLAN_CATALOG, PLAN_NAMES, billing_plan_payload, public_plan_payload, tenant_plan_payload
 from app.services.mt5_profiles import Mt5ProfileService
 from app.services.static_assets import static_url
 from app.services.trading import TradingService
@@ -224,6 +225,92 @@ def _snapshot_dict(snapshot: Any) -> dict[str, Any]:
         "macro_as_of": snapshot.macro_as_of,
         "macro_stale": snapshot.macro_stale,
         "macro_proxy": snapshot.macro_proxy,
+    }
+
+
+def _plan_trial_state(db: Session, tenant_id: str, settings: Any) -> dict[str, Any] | None:
+    """Server-computed trial countdown for the Home and Billing banners."""
+    from datetime import UTC, datetime
+    from app.models import Subscription
+
+    try:
+        subscription = db.get(Subscription, tenant_id)
+    except Exception:
+        return None
+    if subscription is None or str(subscription.status or "").upper() != "TRIALING":
+        return None
+    ends = subscription.trial_ends_at
+    if ends is None:
+        return None
+    if ends.tzinfo is None:
+        ends = ends.replace(tzinfo=UTC)
+    seconds = max(0.0, (ends - datetime.now(UTC)).total_seconds())
+    days_left = max(0, int((seconds + 86399) // 86400))
+    return {
+        "status": "TRIALING",
+        "ends_at": ends.isoformat(),
+        "days_left": days_left,
+        "trial_days": int(getattr(settings, "billing_trial_days", 14) or 14),
+    }
+
+
+def _trial_entry_available(db: Session, tenant_id: str) -> bool:
+    try:
+        return bool(trial_available(db, tenant_id))
+    except Exception:
+        return False
+
+
+def _notification_inbox(db: Session, scope: Any) -> dict[str, Any]:
+    try:
+        return list_notifications(db, scope)
+    except Exception:
+        return {"notifications": [], "unread_count": 0}
+
+
+def _onboarding_steps(db: Session, tenant_id: str) -> dict[str, Any]:
+    """Home checklist derived from real tenant activity, not browser storage."""
+    from sqlalchemy import func, select as _select
+    from app.models import AiConversation, PaperAccount, SignalJournal, Subscription, TenantEntitlement
+    from app.services.tenancy import set_database_tenant
+
+    def count(model: Any) -> int:
+        try:
+            set_database_tenant(db, tenant_id)
+            return int(
+                db.scalar(
+                    _select(func.count()).select_from(model).where(model.tenant_id == tenant_id)
+                )
+                or 0
+            )
+        except Exception:
+            return 0
+
+    paper_done = count(PaperAccount) > 0
+    signal_done = count(SignalJournal) > 0
+    companion_done = count(AiConversation) > 0
+    trial_done = False
+    try:
+        set_database_tenant(db, tenant_id)
+        entitlement = db.get(TenantEntitlement, tenant_id)
+        subscription = db.get(Subscription, tenant_id)
+        plan_code = str(getattr(entitlement, "plan_code", "") or "").upper()
+        trial_done = (bool(plan_code) and plan_code != "PAPER") or bool(
+            subscription is not None and str(subscription.status or "").upper() == "TRIALING"
+        )
+    except Exception:
+        trial_done = False
+    steps = [
+        {"key": "paper", "title": "Open a paper account", "href": "/ui/paper-ledger", "action": "Open Paper Ledger", "done": paper_done},
+        {"key": "signal", "title": "Review one signal", "href": "/ui/signal-dashboard", "action": "Open signals", "done": signal_done},
+        {"key": "companion", "title": "Ask Beacon AI one question", "href": "/ui/companion", "action": "Ask Beacon AI", "done": companion_done},
+        {"key": "trial", "title": "Start your Trader trial", "href": "/ui/billing", "action": "See plans", "done": trial_done},
+    ]
+    return {
+        "steps": steps,
+        "done": sum(1 for step in steps if step["done"]),
+        "total": len(steps),
+        "complete": all(step["done"] for step in steps),
     }
 
 
@@ -440,6 +527,11 @@ async def _page_context(
             # The plan snapshot the shell reads. One payload, no joins in the
             # template, and the same shape the API returns.
             "plan": tenant_plan_payload(db, principal.tenant_id),
+            "plan_trial": _plan_trial_state(db, principal.tenant_id, settings),
+            "trial_entry_available": _trial_entry_available(db, principal.tenant_id),
+            "trial_days": int(getattr(settings, "billing_trial_days", 14) or 14),
+            "onboarding": _onboarding_steps(db, principal.tenant_id),
+            "notifications_inbox": _notification_inbox(db, principal.scope),
             "credit_balances": credit_balances(db, principal.scope),
             "plan_names": PLAN_NAMES,
             "feature_labels": FEATURE_LABELS,
@@ -462,6 +554,7 @@ def build_dashboard_router(
 
     pages = {
         "/ui/paper-ledger": ("paper-ledger", "pages/paper_ledger.html"),
+        "/ui/alerts": ("alerts", "pages/alerts.html"),
         "/ui/companion": ("companion", "pages/companion.html"),
         "/ui/command-center": ("command-center", "pages/command_center.html"),
         "/ui/market-intelligence": ("market-intelligence", "pages/market_intelligence.html"),
@@ -488,6 +581,9 @@ def build_dashboard_router(
         context = await _page_context(request, db, trading_service, profile_service, page_id)
         if page_id == "companion":
             scope = context["current_principal"].scope
+            symbol_param = (request.query_params.get("symbol") or "").strip()
+            if symbol_param:
+                context["dashboard_mt5_primary_symbol"] = symbol_param
             companion = AiCompanionService(request.app.state.settings)
             locked = False
             try:
@@ -530,7 +626,7 @@ def build_dashboard_router(
             ordered = sorted(PLAN_CATALOG.values(), key=lambda spec: spec.sort_order)
             context.update(
                 {
-                    "plans": public_plan_payload(),
+                    "plans": billing_plan_payload(),
                     "usage": usage_for(db, scope, "research_runs_per_month"),
                     "unlock_plans": {
                         feature: [spec.name for spec in ordered if feature in spec.features]
@@ -541,6 +637,10 @@ def build_dashboard_router(
                     "credit_buckets": list(CREDIT_BUCKETS),
                     "topup_packs": [dict(p) for p in TOPUP_PACKS],
                     "credit_used": used_this_month(db, scope.tenant_id),
+                    "credit_costs": [
+                        {"action": action, "bucket": cost[0], "cost": cost[1]}
+                        for action, cost in sorted(CREDIT_COSTS.items())
+                    ],
                 }
             )
         if page_id == "account":
@@ -578,6 +678,107 @@ def build_dashboard_router(
                         "strategy_catalog_names": strategy_catalog_names(),
                     }
                 )
+        if page_id == "paper-ledger":
+            scope = context["current_principal"].scope
+            from sqlalchemy import select as _select
+            from app.models import StrategyConfig
+            from app.services.paper_ledger import PaperLedgerService
+            from app.services.tenancy import set_database_tenant
+
+            ledger = getattr(request.app.state, "paper_ledger_service", None) or PaperLedgerService()
+            try:
+                paper_accounts = ledger.list_accounts(db, scope)
+            except Exception:
+                paper_accounts = []
+            paper_configs: list[dict[str, Any]] = []
+            try:
+                set_database_tenant(db, scope.tenant_id)
+                rows = db.scalars(
+                    _select(StrategyConfig)
+                    .where(
+                        StrategyConfig.tenant_id == scope.tenant_id,
+                        StrategyConfig.track == StrategyConfig.TRACK_USER_PAPER,
+                    )
+                    .order_by(StrategyConfig.id.asc())
+                ).all()
+                account_configs = {item["strategy_config_id"] for item in paper_accounts}
+                paper_configs = [
+                    {
+                        "id": row.id,
+                        "name": row.name,
+                        "status": row.status,
+                        "has_account": row.id in account_configs,
+                    }
+                    for row in rows
+                ]
+            except Exception:
+                paper_configs = []
+            context.update({"paper_accounts": paper_accounts, "paper_configs": paper_configs})
+        if page_id == "portfolio-risk":
+            scope = context["current_principal"].scope
+            from sqlalchemy import select as _select
+            from app.models import AccountRiskLedger
+            from app.services.tenancy import set_database_tenant
+
+            rows = []
+            try:
+                set_database_tenant(db, scope.tenant_id)
+                rows = db.scalars(
+                    _select(AccountRiskLedger).where(AccountRiskLedger.tenant_id == scope.tenant_id)
+                ).all()
+            except Exception:
+                rows = []
+            daily_values: list[float] = []
+            drawdown_values: list[float] = []
+            for row in rows:
+                try:
+                    day_start = float(row.day_start_equity or 0)
+                    current = float(row.current_equity or 0)
+                    high = float(row.high_water_equity or 0)
+                    if day_start > 0:
+                        daily_values.append(max(0.0, (day_start - current) / day_start * 100))
+                    if high > 0:
+                        drawdown_values.append(max(0.0, (high - current) / high * 100))
+                except Exception:
+                    continue
+            context["risk_usage"] = {
+                "daily_loss_pct": max(daily_values) if daily_values else None,
+                "drawdown_pct": max(drawdown_values) if drawdown_values else None,
+                "accounts": len(rows),
+            }
+            from app.services.risk_correlation import measure_correlation
+
+            exposure_symbols = [
+                str(item.get("symbol"))
+                for item in (context.get("portfolio_exposures") or [])
+                if item.get("symbol")
+            ]
+            try:
+                correlation = measure_correlation(db, exposure_symbols)
+            except Exception:
+                correlation = {
+                    "symbols": exposure_symbols,
+                    "values": {},
+                    "observations": 0,
+                    "min_observations": 20,
+                    "interval": None,
+                    "as_of": None,
+                    "reason": "Correlation could not be measured from stored candles.",
+                }
+            context["correlation"] = correlation
+        if page_id == "alerts":
+            scope = context["current_principal"].scope
+            category = (request.query_params.get("category") or "").strip().lower()
+            if category not in NOTICE_CATEGORIES:
+                category = ""
+            context.update(
+                {
+                    "alerts": list_notifications(db, scope, category=category or None),
+                    "alert_category": category or None,
+                    "notification_preferences": get_preferences(db, scope),
+                    "alert_rules": alert_rule_service.list_rules(db, scope),
+                }
+            )
         if page_id == "signal-journals":
             scope = context["current_principal"].scope
             context.update(
@@ -675,6 +876,35 @@ def build_dashboard_router(
                 intelligence_snapshot = None
                 intelligence_instrument = None
                 intelligence_sources = []
+            intelligence_today = None
+            if intelligence_snapshot:
+                try:
+                    cur = intelligence_snapshot.get("currencies") or {}
+                    currencies = cur.get("currencies") or {}
+                    ranked = sorted(
+                        (
+                            (code, item)
+                            for code, item in currencies.items()
+                            if isinstance(item, dict) and item.get("score") is not None
+                        ),
+                        key=lambda pair: float(pair[1].get("score") or 0),
+                        reverse=True,
+                    )
+                    events = intelligence_snapshot.get("events") or {}
+                    upcoming = events.get("upcoming") or []
+                    anomalies = intelligence_snapshot.get("anomalies") or {}
+                    anomaly_items = anomalies.get("items") or []
+                    news = intelligence_snapshot.get("news") or {}
+                    news_items = news.get("items") or []
+                    intelligence_today = {
+                        "next_event": upcoming[0] if upcoming else None,
+                        "leader": ranked[0] if ranked else None,
+                        "laggard": ranked[-1] if len(ranked) > 1 else None,
+                        "top_anomaly": anomaly_items[0] if anomaly_items else None,
+                        "fresh_news": news_items[0] if news_items else None,
+                    }
+                except Exception:
+                    intelligence_today = None
             context.update(
                 {
                     "intelligence_snapshot": intelligence_snapshot,
@@ -683,6 +913,7 @@ def build_dashboard_router(
                     "intelligence_currency_options": SUPPORTED_CURRENCIES,
                     "intelligence_is_admin": is_platform_admin,
                     "intelligence_sources": intelligence_sources,
+                    "intelligence_today": intelligence_today,
                 }
             )
         return templates.TemplateResponse(request=request, name=template_name, context=context)
@@ -897,5 +1128,26 @@ def build_dashboard_router(
             writer.writerow(safe)
         consume_credits(db, request.state.principal.scope, export_credit.bucket, export_credit.cost, "journal_export")
         return Response(output.getvalue(), media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="beacon-{dataset}.csv"'})
+
+    @router.get("/api/stream")
+    async def stream(request: Request, _: None = Depends(operator_dependency), db: Session = Depends(database_dependency)):
+        tenant_id = request.state.principal.tenant_id
+        async def events():
+            while True:
+                if await request.is_disconnected():
+                    break
+                try:
+                    projection = DashboardService.ui_context(db, request.app.state, tenant_id)
+                    payload = {
+                        "system_status": projection["system_health"]["status"],
+                        "open_positions": projection["portfolio_risk"]["open_managed_positions"],
+                        "incidents": projection["operations_summary"]["open_incidents"],
+                    }
+                    yield "event: update\ndata: " + json.dumps(payload) + "\n\n"
+                except Exception:
+                    yield "event: heartbeat\ndata: {\"ok\": true}\n\n"
+                await asyncio.sleep(5)
+
+        return StreamingResponse(events(), media_type="text/event-stream")
 
     return router

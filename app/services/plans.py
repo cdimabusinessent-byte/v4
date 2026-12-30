@@ -14,7 +14,7 @@ Feature codes never change. Plans change which codes they include.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace as _replace
 from typing import Any
 
 from sqlalchemy import select
@@ -132,6 +132,20 @@ PLAN_CATALOG: dict[str, PlanSpec] = {
         sort_order=40,
     ),
 }
+
+# Annual variants reuse a monthly plan's features and limits at a ten-month
+# price, so the catalog does not repeat them.
+for _base, _annual, _order in (("TRADER", "TRADER_ANNUAL", 21), ("DESK", "DESK_ANNUAL", 31)):
+    _spec = PLAN_CATALOG[_base]
+    PLAN_CATALOG[_annual] = _replace(
+        _spec,
+        code=_annual,
+        name=f"{_spec.name} Annual",
+        price_cents=_spec.price_cents * 10,
+        interval="YEAR",
+        sort_order=_order,
+        is_public=False,
+    )
 
 PLAN_CODES: tuple[str, ...] = tuple(PLAN_CATALOG)
 
@@ -266,19 +280,32 @@ def apply_plan(db: Session, tenant_id: str, plan_code: str, *, status: str = "AC
     return entitlement
 
 
+def _plan_payload(spec: PlanSpec) -> dict[str, Any]:
+    return {
+        "code": spec.code,
+        "name": spec.name,
+        "price_cents": spec.price_cents,
+        "currency": spec.currency,
+        "interval": spec.interval,
+        "features": list(spec.features),
+        "limits": dict(spec.limits),
+    }
+
+
 def public_plan_payload() -> list[dict[str, Any]]:
     return [
-        {
-            "code": spec.code,
-            "name": spec.name,
-            "price_cents": spec.price_cents,
-            "currency": spec.currency,
-            "interval": spec.interval,
-            "features": list(spec.features),
-            "limits": dict(spec.limits),
-        }
+        _plan_payload(spec)
         for spec in sorted(PLAN_CATALOG.values(), key=lambda item: item.sort_order)
         if spec.is_public
+    ]
+
+
+def billing_plan_payload() -> list[dict[str, Any]]:
+    """Plans offered on the billing page, including annual variants."""
+    return [
+        _plan_payload(spec)
+        for spec in sorted(PLAN_CATALOG.values(), key=lambda item: item.sort_order)
+        if spec.is_public or spec.code.endswith("_ANNUAL")
     ]
 
 

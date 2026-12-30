@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -74,6 +75,71 @@ def test_create_and_reset_account(client_and_db):
     r4 = client.get(f"/api/paper-ledger/accounts/{aid}/entries", headers=headers)
     assert r4.status_code == 200
     assert len(r4.json()["entries"]) == 1
+
+
+def test_paper_ledger_page_renders_without_browser_dialogs():
+    root = Path(__file__).resolve().parent.parent
+    template = (root / "app" / "templates" / "pages" / "paper_ledger.html").read_text(encoding="utf-8")
+    script = (root / "app" / "static" / "js" / "paper_ledger.js").read_text(encoding="utf-8")
+    assert "prompt(" not in template and "alert(" not in template
+    assert "<script>" not in template
+    assert "paper_ledger.js" in template
+    assert "innerHTML" not in script
+    assert "prompt(" not in script and "alert(" not in script
+    assert "paper_accounts" in template
+
+
+def test_paper_journal_notes_tags_and_weekly_review(client_and_db):
+    client, headers, cfg_id, _db = client_and_db
+    created = client.post(
+        "/api/paper-ledger/accounts",
+        json={"strategy_config_id": cfg_id, "initial_balance": 1000.0},
+        headers=headers,
+    )
+    aid = created.json()["account"]["id"]
+    posted = client.post(
+        f"/api/paper-ledger/accounts/{aid}/entries",
+        json={"kind": "REALIZED_PNL", "amount": 25.0, "note": "Broke out", "tags": "Breakout, News, breakout"},
+        headers=headers,
+    )
+    assert posted.status_code == 200, posted.text
+    entry = posted.json()["entry"]
+    assert entry["tags"] == ["breakout", "news"]
+    updated = client.patch(
+        f"/api/paper-ledger/accounts/{aid}/entries/{entry['id']}",
+        json={"note": "Followed the plan", "tags": "breakout, followed plan"},
+        headers=headers,
+    )
+    assert updated.status_code == 200, updated.text
+    saved = updated.json()["entry"]
+    assert saved["note"] == "Followed the plan"
+    assert saved["tags"] == ["breakout", "followed plan"]
+    journal = client.get(f"/api/paper-ledger/accounts/{aid}/journal", headers=headers)
+    assert journal.status_code == 200, journal.text
+    payload = journal.json()
+    assert payload["simulated"] is True
+    assert payload["disclaimer"] == "Simulated results. Not real trading results."
+    assert len(payload["equity_curve"]) == 2
+    assert payload["equity_curve"][-1]["value"] == 1025.0
+    assert payload["weekly"]["trade_count"] == 1
+    assert payload["weekly"]["net_pnl"] == 25.0
+    assert payload["weekly"]["most_used_tag"] == "breakout"
+    assert payload["weekly"]["best_trade"]["id"] == entry["id"]
+    assert payload["month"]["days"]
+
+
+def test_paper_ledger_page_serves_account_cards(client_and_db):
+    client, _headers, _cfg_id, _db = client_and_db
+    client.post(
+        "/api/auth/login",
+        json={"email": EMAIL, "password": PASSWORD, "device_name": "Beacon Web"},
+    )
+    page = client.get("/ui/paper-ledger")
+    assert page.status_code == 200, page.text[:300]
+    assert "Paper accounts" in page.text
+    assert "data-paper-accounts" in page.text
+    assert "paper_ledger.js" in page.text
+    assert "prompt(" not in page.text and "alert(" not in page.text
 
 
 def test_fvg_setup_endpoint():

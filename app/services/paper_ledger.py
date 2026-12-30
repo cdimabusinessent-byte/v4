@@ -11,7 +11,7 @@ account add up to its balance.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -25,6 +25,30 @@ DEFAULT_CURRENCY = "USD"
 DEFAULT_INITIAL_BALANCE = 10_000.0
 DEFAULT_LEVERAGE = 100
 ENTRY_KINDS = frozenset({"DEPOSIT", "WITHDRAWAL", "REALIZED_PNL", "COMMISSION", "SWAP", "ADJUSTMENT"})
+PNL_KINDS = frozenset({"REALIZED_PNL", "COMMISSION", "SWAP"})
+TAG_LIMIT = 8
+TAG_LENGTH = 24
+
+
+def parse_tags(raw: Any) -> list[str]:
+    """Normalise a tag input to a short lowercase list without duplicates."""
+    if raw is None:
+        return []
+    if isinstance(raw, (list, tuple, set)):
+        items = list(raw)
+    else:
+        items = str(raw).replace(";", ",").split(",")
+    cleaned: list[str] = []
+    for item in items:
+        text = str(item).strip().lower()[:TAG_LENGTH]
+        if text and text not in cleaned:
+            cleaned.append(text)
+    return cleaned[:TAG_LIMIT]
+
+
+def tags_text(tags: Any) -> str | None:
+    joined = ",".join(parse_tags(tags))
+    return joined[:200] or None
 
 
 class PaperLedgerError(ValueError):
@@ -159,12 +183,133 @@ class PaperLedgerService:
         amount: float,
         trade_id: int | None = None,
         note: str | None = None,
+        tags: Any = None,
     ) -> dict[str, Any]:
         account = self.get_account(db, scope, account_id)
-        entry = self._apply_entry(db, account, kind=kind, amount=amount, trade_id=trade_id, note=note)
+        entry = self._apply_entry(
+            db, account, kind=kind, amount=amount, trade_id=trade_id, note=note, tags=tags
+        )
         db.commit()
         db.refresh(entry)
         return self.serialize_entry(entry)
+
+    def update_entry(
+        self,
+        db: Session,
+        scope: TenantScope,
+        account_id: int,
+        entry_id: int,
+        *,
+        note: Any = None,
+        tags: Any = None,
+    ) -> dict[str, Any]:
+        """Update the note and tags of one paper ledger entry."""
+        self.get_account(db, scope, account_id)
+        entry = db.scalar(
+            select(PaperLedgerEntry).where(
+                PaperLedgerEntry.id == entry_id,
+                PaperLedgerEntry.tenant_id == scope.tenant_id,
+                PaperLedgerEntry.account_id == account_id,
+            )
+        )
+        if entry is None:
+            raise PaperLedgerError("Paper ledger entry not found.")
+        if note is not None:
+            entry.note = (str(note) or "").strip()[:255] or None
+        if tags is not None:
+            entry.tags = tags_text(tags)
+        db.add(entry)
+        db.commit()
+        db.refresh(entry)
+        return self.serialize_entry(entry)
+
+    def journal_summary(self, db: Session, scope: TenantScope, account_id: int) -> dict[str, Any]:
+        """Build the paper journal view from stored entries only.
+
+        Returns the equity curve (balance after each entry), daily P&L for the
+        current month's calendar, and a seven-day weekly review. The browser
+        renders these server values and never computes a P&L.
+        """
+        entries = self.list_entries(db, scope, account_id)
+        curve = [
+            {
+                "time": str(item.get("created_at") or "")[:19],
+                "value": float(item.get("balance_after") or 0.0),
+            }
+            for item in entries
+            if item.get("created_at")
+        ]
+        daily: dict[str, float] = {}
+        for item in entries:
+            if str(item.get("kind")).upper() not in PNL_KINDS:
+                continue
+            day = str(item.get("created_at") or "")[:10]
+            if day:
+                daily[day] = round(daily.get(day, 0.0) + float(item.get("amount") or 0.0), 2)
+        now = datetime.now(UTC)
+        month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        if month_start.month == 12:
+            next_month = month_start.replace(year=month_start.year + 1, month=1)
+        else:
+            next_month = month_start.replace(month=month_start.month + 1)
+        days_in_month = (next_month - timedelta(days=1)).day
+        first_weekday = month_start.weekday()
+        calendar_days: list[dict[str, Any]] = [
+            {"day": None, "date": None, "pnl": None} for _ in range(first_weekday)
+        ]
+        for day_number in range(1, days_in_month + 1):
+            date_key = f"{month_start.year:04d}-{month_start.month:02d}-{day_number:02d}"
+            calendar_days.append(
+                {"day": day_number, "date": date_key, "pnl": daily.get(date_key)}
+            )
+        week_start = (now - timedelta(days=7)).date().isoformat()
+        week_entries = [item for item in entries if str(item.get("created_at") or "")[:10] >= week_start]
+        closed = [
+            item for item in week_entries if str(item.get("kind")).upper() == "REALIZED_PNL"
+        ]
+        best = max(closed, key=lambda item: float(item.get("amount") or 0.0), default=None)
+        worst = min(closed, key=lambda item: float(item.get("amount") or 0.0), default=None)
+        tag_counts: dict[str, int] = {}
+        for item in week_entries:
+            for tag in item.get("tags") or []:
+                tag_counts[tag] = tag_counts.get(tag, 0) + 1
+        most_used_tag = (
+            max(tag_counts, key=lambda tag: tag_counts[tag]) if tag_counts else None
+        )
+        week_pnl = round(
+            sum(float(item.get("amount") or 0.0) for item in week_entries if str(item.get("kind")).upper() in PNL_KINDS),
+            2,
+        )
+        if not closed:
+            focus = "Log a paper trade result to start the weekly review."
+        elif worst is not None and best is not None and float(worst.get("amount") or 0.0) < 0:
+            focus = "Open the losing trade, add a tag for why it happened, and check the plan next time."
+        else:
+            focus = "Keep adding a note and a tag to every closed paper trade."
+        return {
+            "account_id": account_id,
+            "simulated": True,
+            "disclaimer": PAPER_DISCLAIMER,
+            "equity_curve": curve,
+            "month": {
+                "label": now.strftime("%B %Y"),
+                "year": month_start.year,
+                "month": month_start.month,
+                "first_weekday": first_weekday,
+                "days": calendar_days,
+            },
+            "daily_pnl": [{"date": day, "pnl": value} for day, value in sorted(daily.items())],
+            "weekly": {
+                "since": week_start,
+                "trade_count": len(closed),
+                "net_pnl": week_pnl,
+                "best_trade": _trade_brief(best),
+                "worst_trade": _trade_brief(worst),
+                "most_used_tag": most_used_tag,
+                "tag_counts": tag_counts,
+                "focus": focus,
+            },
+        }
 
     def record_trade_result(
         self,
@@ -269,6 +414,7 @@ class PaperLedgerService:
         amount: float,
         trade_id: int | None = None,
         note: str | None = None,
+        tags: Any = None,
     ) -> PaperLedgerEntry:
         normalized = str(kind or "").strip().upper()
         if normalized not in ENTRY_KINDS:
@@ -296,6 +442,7 @@ class PaperLedgerService:
             balance_after=new_balance,
             trade_id=trade_id,
             note=(note or "")[:255] or None,
+            tags=tags_text(tags),
             created_at=now,
         )
         db.add(entry)
@@ -330,5 +477,18 @@ class PaperLedgerService:
             "balance_after": float(entry.balance_after),
             "trade_id": entry.trade_id,
             "note": entry.note,
+            "tags": parse_tags(entry.tags),
             "created_at": entry.created_at.isoformat() if entry.created_at else None,
         }
+
+
+def _trade_brief(item: dict[str, Any] | None) -> dict[str, Any] | None:
+    if item is None:
+        return None
+    return {
+        "id": item.get("id"),
+        "amount": float(item.get("amount") or 0.0),
+        "note": item.get("note"),
+        "tags": item.get("tags") or [],
+        "created_at": item.get("created_at"),
+    }

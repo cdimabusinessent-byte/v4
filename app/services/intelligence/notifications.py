@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.models import TenantNotification
 from app.models.intelligence import EconomicEvent, IntelligenceUserPreference
 from app.services.notifications import notify
+from app.services.tenancy import TenantScope
 
 IMPORTANCE_ORDER = {"low": 0, "medium": 1, "high": 2}
 
@@ -64,7 +65,12 @@ def notify_high_impact_events(
         if not getattr(preference, "notify_events", True):
             continue
         minimum = getattr(preference, "min_importance", "high") or "high"
+        lead_minutes = int(getattr(preference, "reminder_lead_minutes", 60) or 60)
+        lead_cutoff = stamp + timedelta(minutes=max(1, lead_minutes))
         for event in upcoming:
+            event_time = _aware(event.scheduled_at) or stamp
+            if event_time < stamp - timedelta(minutes=5) or event_time > lead_cutoff:
+                continue
             if not _meets_min_importance(event.importance, minimum):
                 continue
             title = f"High-impact event: {event.title}"[:200]
@@ -88,6 +94,19 @@ def notify_high_impact_events(
             db.add(notice)
             db.flush()
             created += 1
+            # Fire tenant event alert rules for this economic event.
+            try:
+                from app.services import alert_rules as alert_rule_service
+
+                alert_rule_service.trigger_event_rules(
+                    db,
+                    TenantScope(tenant_id=str(preference.tenant_id)),
+                    "economic_event",
+                    f"Event alert: {event.title}",
+                    f"{event.currency} {event.title}",
+                )
+            except Exception:
+                pass
 
     if created:
         db.commit()

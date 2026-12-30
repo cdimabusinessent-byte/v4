@@ -204,11 +204,11 @@ def test_page_shows_panels_missing_data_and_only_existing_external_script() -> N
         # Source health is admin only.
         assert "Source health" not in page.text
         assert "data-intel-sources" not in page.text
-        # No new external script. The one existing chart script is allowed.
+        # The chart library is self-hosted: no external script is needed.
         sources = re.findall(r'<script[^>]+src="([^"]+)"', page.text)
         external = [src for src in sources if src.startswith("http://") or src.startswith("https://")]
-        assert len(external) <= 1
-        assert all(src.startswith("https://unpkg.com/lightweight-charts@") for src in external)
+        assert external == []
+        assert "vendor/lightweight-charts-4.2.0.standalone.production.js" in page.text
     finally:
         client.__exit__(None, None, None)
         db.close()

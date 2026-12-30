@@ -7,6 +7,8 @@
 {% set decision_total = risk_decisions|length %}
 {% set rejection_share = (portfolio_risk.recent_rejections / decision_total * 100) if decision_total else none %}
 {% set max_exposure = portfolio_exposures|map(attribute='gross_notional')|max if portfolio_exposures else none %}
+{% set daily_usage = risk_usage.daily_loss_pct if risk_usage is defined else none %}
+{% set drawdown_usage = risk_usage.drawdown_pct if risk_usage is defined else none %}
 <section class="hero">
   <div class="hero-copy">
     <h1>Portfolio risk</h1>
@@ -43,20 +45,20 @@
       <span class="gauge__meta">{% if decision_total %}Recent pre-trade decisions that failed a rule.{% else %}No risk decisions recorded yet.{% endif %}</span>
     </div>
   </article>
-  <article class="gauge gauge--empty">
-    <div class="gauge__ring" aria-hidden="true"><b>—</b></div>
+  <article class="gauge{% if daily_usage is none %} gauge--empty{% endif %}" data-risk-usage="daily">
+    <div class="gauge__ring" aria-hidden="true"{% if daily_usage is not none %} style="--gauge: {{ [100, daily_usage]|min|round(1) }}"{% endif %}><b>{% if daily_usage is not none %}{{ "%.0f"|format(daily_usage) }}%{% else %}—{% endif %}</b></div>
     <div>
       <span class="gauge__label">Daily loss usage</span>
       <span class="gauge__value">Limit {{ portfolio_risk.daily_loss_limit_pct }}%</span>
-      <span class="gauge__meta">Current loss is not measured on this page.</span>
+      <span class="gauge__meta">{% if daily_usage is not none %}Measured from the account risk ledger.{% else %}No risk ledger row yet, so current loss is not measured.{% endif %}</span>
     </div>
   </article>
-  <article class="gauge gauge--empty">
-    <div class="gauge__ring" aria-hidden="true"><b>—</b></div>
+  <article class="gauge{% if drawdown_usage is none %} gauge--empty{% endif %}" data-risk-usage="drawdown">
+    <div class="gauge__ring" aria-hidden="true"{% if drawdown_usage is not none %} style="--gauge: {{ [100, drawdown_usage]|min|round(1) }}"{% endif %}><b>{% if drawdown_usage is not none %}{{ "%.0f"|format(drawdown_usage) }}%{% else %}—{% endif %}</b></div>
     <div>
       <span class="gauge__label">Drawdown usage</span>
       <span class="gauge__value">Limit {{ portfolio_risk.drawdown_limit_pct }}%</span>
-      <span class="gauge__meta">Current drawdown is not measured on this page.</span>
+      <span class="gauge__meta">{% if drawdown_usage is not none %}Measured from the account risk ledger.{% else %}No risk ledger row yet, so current drawdown is not measured.{% endif %}</span>
     </div>
   </article>
 </section>
@@ -66,9 +68,15 @@
   <article class="panel">
     <header class="panel-header"><div><h2 class="panel-title">Correlation matrix</h2></div>{{ evidence_badge(portfolio_risk.correlation_evidence) }}</header>
     <div class="panel-body stack">
+      {% set corr = correlation if correlation is defined else none %}
       {% if portfolio_exposures %}
-      <div class="table-shell"><table class="data-table correlation-matrix"><thead><tr><th scope="col">Symbol</th>{% for item in portfolio_exposures %}<th scope="col">{{ item.symbol }}</th>{% endfor %}</tr></thead><tbody>{% for row in portfolio_exposures %}<tr><th scope="row">{{ row.symbol }}</th>{% for column in portfolio_exposures %}<td>—</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
-      <p class="muted">Each pair stays blank until the server measures its correlation. No value is filled in here.</p>
+      <div class="table-shell"><table class="data-table correlation-matrix" data-correlation><thead><tr><th scope="col">Symbol</th>{% for item in portfolio_exposures %}<th scope="col">{{ item.symbol }}</th>{% endfor %}</tr></thead><tbody>{% for row in portfolio_exposures %}<tr><th scope="row">{{ row.symbol }}</th>{% for column in portfolio_exposures %}{% set value = corr.values.get(row.symbol, {}).get(column.symbol) if corr and corr.values else none %}{% if value is none %}<td data-correlation-cell="{{ row.symbol }}/{{ column.symbol }}">—</td>{% else %}<td data-correlation-cell="{{ row.symbol }}/{{ column.symbol }}" data-value="{{ '%.2f'|format(value) }}" class="corr-cell {{ 'corr-cell--pos-strong' if value >= 0.7 else 'corr-cell--pos' if value >= 0.3 else 'corr-cell--neg-strong' if value <= -0.7 else 'corr-cell--neg' if value <= -0.3 else 'corr-cell--neutral' }}">{{ '%.2f'|format(value) }}</td>{% endif %}{% endfor %}</tr>{% endfor %}</tbody></table></div>
+      {% if corr and corr.reason %}
+      <p class="muted" data-correlation-reason>{{ corr.reason }}</p>
+      {% elif corr %}
+      <p class="muted" data-correlation-reason>Measured from {{ corr.observations }} aligned {{ corr.interval or 'stored' }} candle returns{% if corr.as_of %} as of {{ corr.as_of[:16]|replace('T', ' ') }}{% endif %}.</p>
+      {% endif %}
+      <p class="muted">Green means the pair moves together; red means it moves opposite. A pair stays blank until the server has at least {{ corr.min_observations if corr else 20 }} aligned returns.</p>
       {% else %}
       <p class="muted">No open managed exposure to compare yet.</p>
       {% endif %}
@@ -88,4 +96,22 @@
   </article>
 </section>
 <section class="panel" data-journal-table><header class="panel-header"><div><h2 class="panel-title">Pre-trade risk decisions</h2></div><span class="badge-row">{{ freshness_chip(portfolio_risk) }}</span><input class="input" data-journal-filter aria-label="Search risk decisions" placeholder="Search risk decisions"></header><div class="table-shell"><table class="data-table" id="risk-table" data-journal="risk_decisions"><thead><tr><th>Time</th><th>Scope</th><th>Instrument</th><th>Action</th><th>Decision</th><th>Failed rule / reason</th></tr></thead><tbody>{% for item in risk_decisions %}<tr><td><time datetime="{{ item.created_at }}">{{ item.created_at[:19]|replace('T',' ') }}</time></td><td>{{ item.account_scope }}</td><td><strong>{{ item.execution_symbol }}</strong></td><td>{{ item.action }}</td><td><span class="badge badge--{{ 'passed' if item.approved else 'rejected' }}">{{ 'Approved' if item.approved else 'Rejected' }}</span></td><td>{{ item.reason or 'All configured rules passed.' }}</td></tr>{% else %}{{ empty_state(6, 'No risk decisions have been recorded.', '', 'insufficient') }}{% endfor %}</tbody></table></div><div class="journal-pager"><button class="btn" type="button" data-journal-prev>Previous</button><span class="muted" data-journal-page role="status"></span><button class="btn" type="button" data-journal-next>Next</button><span class="muted" data-journal-status aria-live="polite"></span></div></section>
+<section class="panel" data-mobile-title="Risk history">
+  <header class="panel-header"><div><h2 class="panel-title">Risk history</h2><div class="panel-subtitle">Current usage from the risk ledger.</div></div></header>
+  <div class="panel-body stack">
+    <div class="risk-limit-grid">
+      <div class="risk-limit"><span class="muted">Daily loss usage</span><strong>{{ daily_usage if daily_usage is not none else 'n/a' }}%</strong></div>
+      <div class="risk-limit"><span class="muted">Drawdown usage</span><strong>{{ drawdown_usage if drawdown_usage is not none else 'n/a' }}%</strong></div>
+    </div>
+    <p class="muted">History builds as cycles run and the risk ledger updates.</p>
+  </div>
+</section>
+<section class="panel" id="stress-card" data-total-exposure="{{ portfolio_risk.gross_open_notional }}" data-mobile-title="Stress test">
+  <header class="panel-header"><div><h2 class="panel-title">What-if stress test</h2><div class="panel-subtitle">Estimated impact on current gross exposure.</div></div></header>
+  <div class="panel-body stack">
+    <label class="field"><span>Market move %</span><input class="input" id="stress-move" type="number" value="1" step="0.1"></label>
+    <p class="muted" id="stress-result" role="status" aria-live="polite">Estimated impact: -</p>
+  </div>
+</section>
+<script src="{{ static_url('js/risk-stress.js') }}" defer></script>
 {% endblock %}

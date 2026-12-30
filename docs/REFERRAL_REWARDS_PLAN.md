@@ -1,11 +1,16 @@
 # Referral rewards plan
 
-Status: **partly implemented (reconciled against code on 2026-12-30,
-`production-readiness` @ `a374e29`).** The referral code, signup attribution,
-paid-webhook confirmation, 100-credit bonus, read-only summary/list/terms
-APIs, billing-page progress ring and terms panel are built. The 10% membership
-renewal discount, reward rows, refund-window job, audit events and bucket
-choice are still plan only.
+Status: **mostly implemented (reconciled against code on 2026-12-30,
+`production-readiness`).** The referral code, signup attribution,
+paid-webhook confirmation, 100-credit bonus, summary/list/terms APIs,
+billing-page progress ring, terms panel, copy/share actions, and the 10%
+renewal reward are built. Migration `20261230_000070_referral_rewards` adds
+`referral_rewards` with forced RLS and an RLS manifest entry. At 10 confirmed
+referrals the referrer earns one reward (`earned`); a paid plan checkout gets
+the 10% discount from the server; a paid plan invoice marks it `applied`
+once; it expires after 365 days. The automatic 30-day refund-window job,
+chargeback rejection after confirmation, reward audit events, payment/device
+self-referral checks and bucket choice are still plan only.
 
 ## 0. Current code state (2026-12-30)
 

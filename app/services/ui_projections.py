@@ -162,6 +162,7 @@ class UiProjectionService:
         ("strategies", "Strategies", "/ui/strategies"),
         ("trading-settings", "Trade management", "/ui/trading-settings"),
         ("paper-ledger", "Paper Ledger", "/ui/paper-ledger"),
+        ("alerts", "Alerts", "/ui/alerts"),
         ("portfolio-risk", "Portfolio & Risk", "/ui/portfolio-risk"),
         ("positions-execution", "Positions & Execution", "/ui/positions-execution"),
         ("research-lab", "Research Lab", "/ui/research-lab"),
@@ -186,7 +187,7 @@ class UiProjectionService:
                 "administration",
             ),
         ),
-        ("Workspace", ("billing", "members")),
+        ("Workspace", ("alerts", "billing", "members")),
     )
 
     TIMEFRAME_HIERARCHY = (

@@ -81,6 +81,20 @@ def build_members_router(
             raise _refuse(exc) from exc
         return {"schema_version": "1.0", **result}
 
+    @router.post("/api/tenant/members/invites/{invite_id}/resend")
+    async def resend_invite(
+        invite_id: int,
+        request: Request,
+        _: Any = Depends(write_dependency),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        principal = request.state.principal
+        try:
+            result = member_service.resend_invite(db, principal.scope, principal, invite_id)
+        except MemberError as exc:
+            raise _refuse(exc) from exc
+        return {"schema_version": "1.0", **result}
+
     @router.post("/api/tenant/members/invites/{invite_id}/revoke")
     async def revoke_invite(
         invite_id: int,

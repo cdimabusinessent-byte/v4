@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from .tenancy import Base, Tenant, TenantMembership, TenantAuditEvent, TenantPrivacyRequest, TenantEntitlement, TenantRuntimeState, TenantCommand
-from .billing import BillingWebhookEvent, CreditBucket, CreditPack, CreditTransaction, Invoice, Plan, ReferralAttribution, ReferralCode, Subscription, UsageCounter
+from .billing import BillingWebhookEvent, CreditBucket, CreditPack, CreditTransaction, Invoice, Plan, ReferralAttribution, ReferralCode, ReferralReward, Subscription, UsageCounter
 from .trading import Trade, SignalJournal, PositionManagementState
 from .mt5 import Mt5Profile, Mt5ExecutionJob, Mt5WorkerLease
 from .users import AppUser, MobileSession, AuthRateLimitEntry
@@ -13,7 +13,7 @@ from .paper import PaperAccount, PaperLedgerEntry
 from .execution import ExecutionRequest, BrokerFillJournal, BrokerPositionJournal, ExecutionCostObservation, ExecutionCostProfile
 from .members import TenantInvite
 from .api_keys import PersonalApiKey
-from .notifications import TenantNotification
+from .notifications import AlertRule, NotificationPreference, TenantNotification
 from .operations import OperationalEvent, DeploymentEvidence, AlertDelivery, RestoreDrillRecord, SecretRotationRecord
 from .push import PushNotification, PushNotificationDelivery, PushSubscription
 from .macro import MacroSnapshot
@@ -53,6 +53,8 @@ __all__ = [
     "TenantInvite",
     "PersonalApiKey",
     "TenantNotification",
+    "NotificationPreference",
+    "AlertRule",
     # Billing
     "Plan",
     "Subscription",
@@ -62,6 +64,7 @@ __all__ = [
     "CreditTransaction",
     "ReferralCode",
     "ReferralAttribution",
+    "ReferralReward",
     # Trading
     "Trade",
     "SignalJournal",

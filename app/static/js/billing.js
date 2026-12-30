@@ -7,13 +7,7 @@
     result.textContent = text;
     result.classList.add("is-visible");
     result.classList.toggle("is-error", Boolean(isError));
-  };
-
-  // Show the success line for a few seconds before the reload. A quick
-  // reload hides it, so the user never reads what happened.
-  const reloadAfterMessage = () => {
-    result?.scrollIntoView({ block: "center" });
-    window.setTimeout(() => window.location.reload(), 3000);
+    result.scrollIntoView({ block: "center" });
   };
 
   async function post(path, body) {
@@ -35,12 +29,13 @@
     }
   }
 
-  document.querySelectorAll("[data-billing-trial]").forEach((button) => {
+  document.querySelectorAll("button").forEach((button) => {
+    if (!button.dataset.billingTrial) return;
     button.addEventListener("click", async () => {
       const answer = window.confirm("Start a free trial of the Trader plan? One trial per account.");
       if (!answer) return;
       if (await post("/api/billing/trial", { plan_code: button.dataset.billingTrial })) {
-        reloadAfterMessage();
+        window.setTimeout(() => window.location.reload(), 3000);
       }
     });
   });
@@ -83,4 +78,95 @@
     say("Opening your payment provider…");
     void post("/api/billing/portal", null);
   });
+
+  const shareResult = document.querySelector("#referral-share-result");
+  const sayShare = (text, isError) => {
+    if (!shareResult) return;
+    shareResult.textContent = text;
+    shareResult.classList.add("is-visible");
+    shareResult.classList.toggle("is-error", Boolean(isError));
+  };
+
+  const copyText = async (text) => {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+    const field = document.createElement("textarea");
+    field.value = text;
+    field.setAttribute("readonly", "");
+    field.style.position = "fixed";
+    field.style.opacity = "0";
+    document.body.appendChild(field);
+    field.select();
+    const ok = document.execCommand("copy");
+    field.remove();
+    if (!ok) throw new Error("Copy failed.");
+  };
+
+  document.querySelectorAll("[data-copy-referral]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      try {
+        await copyText(button.getAttribute("data-copy-referral") || "");
+        sayShare("Referral code copied.");
+      } catch (error) {
+        sayShare("Could not copy the referral code.", true);
+      }
+    });
+  });
+
+  document.querySelectorAll("[data-copy-referral-link]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      try {
+        await copyText(button.getAttribute("data-copy-referral-link") || "");
+        sayShare("Referral link copied.");
+      } catch (error) {
+        sayShare("Could not copy the referral link.", true);
+      }
+    });
+  });
+})();
+
+(() => {
+  const loadLedger = async () => {
+    const table = document.getElementById("credit-ledger-table");
+    if (!table) return;
+    const body = table.querySelector("tbody");
+    try {
+      const data = await window.BeaconApi.request("/api/billing/credits/ledger");
+      const rows = Array.isArray(data.transactions) ? data.transactions : [];
+      if (!body) return;
+      body.replaceChildren();
+      if (!rows.length) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 4;
+        td.className = "empty-state";
+        td.textContent = "No credit changes yet.";
+        tr.appendChild(td);
+        body.appendChild(tr);
+        return;
+      }
+      rows.forEach((row) => {
+        const tr = document.createElement("tr");
+        const time = document.createElement("td");
+        time.textContent = row.created_at ? row.created_at.slice(0, 19).replace("T", " ") : "—";
+        const bucket = document.createElement("td");
+        bucket.textContent = row.bucket;
+        const amount = document.createElement("td");
+        amount.textContent = row.amount;
+        const reason = document.createElement("td");
+        reason.textContent = row.reason;
+        tr.append(time, bucket, amount, reason);
+        body.appendChild(tr);
+      });
+    } catch (error) {
+      if (body) body.replaceChildren();
+    }
+  };
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", loadLedger);
+  } else {
+    loadLedger();
+  }
 })();

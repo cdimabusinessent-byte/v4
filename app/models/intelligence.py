@@ -147,6 +147,7 @@ class IntelligenceUserPreference(Base):
     notify_events: Mapped[bool] = mapped_column(default=True)
     notify_anomalies: Mapped[bool] = mapped_column(default=True)
     min_importance: Mapped[str] = mapped_column(String(20), default="high")
+    reminder_lead_minutes: Mapped[int] = mapped_column(Integer, default=60)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(UTC),

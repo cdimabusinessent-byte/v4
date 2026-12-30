@@ -404,7 +404,7 @@ async def test_golden_backtest_binance_no_trades():
         "ending_equity", "estimated_transaction_costs", "execution_symbol", "fee_rate",
         "initial_balance", "interval", "latest_price", "latest_rsi", "market_data_provider",
         "market_data_symbol", "max_drawdown_pct", "monte_carlo", "net_pnl",
-        "oos_equity_curve", "oos_trade_returns", "open_position_quantity",
+        "oos_equity_curve", "oos_trade_returns", "oos_trades", "open_position_quantity",
         "parameter_sensitivity", "random_seed", "roi_pct", "selected_confidence_threshold",
         "sell_signals", "signal_symbol", "simulation_assumptions", "simulation_mode",
         "strategy_mode", "symbol", "trade_amount", "trust_assessment", "walk_forward",

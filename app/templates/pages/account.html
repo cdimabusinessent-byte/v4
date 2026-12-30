@@ -19,7 +19,7 @@
 {% for item in api_keys %}<tr><td>{{ item.label }}</td><td class="mono">{{ item.key_prefix }}…</td><td>{{ item.scopes|join(', ') if item.scopes else 'Read-only' }}</td><td><span class="badge badge--{{ 'healthy' if item.status == 'ACTIVE' else 'info' }}">{{ item.status|title }}</span></td><td>{{ item.created_at[:10] if item.created_at else '—' }}</td><td>{{ item.last_used_at[:10] if item.last_used_at else 'Never' }}</td><td>{% if item.status == 'ACTIVE' %}<button class="btn" type="button" data-api-key-revoke="{{ item.id }}">Revoke</button>{% endif %}</td></tr>{% endfor %}
 </tbody></table></div>{% else %}<p class="muted">No keys yet.{% if has_api_access %} Create one above.{% endif %}</p>{% endif %}
 </div></section>
-<section class="panel"><header class="panel-header"><div><h2 class="panel-title">Notices</h2><div class="panel-subtitle">Payment problems and trial ends show here.</div></div><span class="badge badge--{{ 'warning' if notices.unread_count else 'info' }}">{{ notices.unread_count }} unread</span></header>
+<section class="panel"><header class="panel-header"><div><h2 class="panel-title">Notices</h2><div class="panel-subtitle">Payment problems and trial ends show here. Use the <a href="/ui/alerts">Alerts center</a> for categories, snooze and preferences.</div></div><span class="badge badge--{{ 'warning' if notices.unread_count else 'info' }}">{{ notices.unread_count }} unread</span></header>
 <div class="panel-body stack">
 <div class="button-row"><button class="btn" type="button" id="notices-read-all">Mark all read</button></div>
 <div class="result-panel" id="notice-result" role="status" aria-live="polite"></div>
@@ -36,6 +36,21 @@
 </div>
 <div class="result-panel" id="mfa-recovery-result" role="status" aria-live="polite"></div>
 </div></section>
+<section class="panel" aria-label="Notification preferences">
+  <header class="panel-header"><div><h2 class="panel-title">Notification preferences</h2><div class="panel-subtitle">Channels, categories, quiet hours and digest frequency.</div></div></header>
+  <div class="panel-body stack">
+    <div class="button-row">
+      {% for cat in ['signal','price','event','risk','billing','system'] %}
+      <label><input type="checkbox" data-notice-category="{{ cat }}" checked> {{ cat|title }}</label>
+      {% endfor %}
+    </div>
+    <div class="field"><label for="quiet-start">Quiet hours start</label><select class="select" id="quiet-start"><option value="">Off</option>{% for h in range(24) %}<option value="{{ h }}">{{ h }}:00</option>{% endfor %}</select></div>
+    <div class="field"><label for="quiet-end">Quiet hours end</label><select class="select" id="quiet-end"><option value="">Off</option>{% for h in range(24) %}<option value="{{ h }}">{{ h }}:00</option>{% endfor %}</select></div>
+    <div class="field"><label for="digest-frequency">Digest</label><select class="select" id="digest-frequency"><option value="off">Off</option><option value="daily">Daily</option><option value="weekly">Weekly</option></select></div>
+    <div class="button-row"><button class="btn btn--sm" type="button" id="notice-pref-save">Save preferences</button></div>
+    <p class="result-panel" id="notice-pref-result" role="status" aria-live="polite"></p>
+  </div>
+</section>
 <section class="panel"><header class="panel-header"><div><h2 class="panel-title">Privacy</h2></div></header><div class="panel-body stack"><p class="muted">Privacy and terms: <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="/status">Status</a></p></div></section>
 {% endblock %}
-{% block scripts %}<script src="{{ static_url('js/account.js') }}" defer></script>{% endblock %}
+{% block scripts %}<script src="{{ static_url('js/account.js') }}" defer></script><script src="{{ static_url('js/notice-preferences.js') }}" defer></script>{% endblock %}

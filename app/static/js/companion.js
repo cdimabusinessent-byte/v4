@@ -1248,6 +1248,14 @@
   }
 
 
+  // Deep link from a signal card: prefill the question and focus the input.
+  const params = new URLSearchParams(window.location.search);
+  const prefill = (params.get("ask") || params.get("message") || "").trim();
+  if (prefill && messageInput) {
+    messageInput.value = prefill;
+    messageInput.focus();
+  }
+
   loadPreferences();
   loadConversations();
   loadContext();

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Signal Dashboard · {{ settings.app_name }}{% endblock %}
 {% block head %}
-<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js" defer></script>
+<script src="{{ static_url('vendor/lightweight-charts-4.2.0.standalone.production.js') }}" defer></script>
 <script src="{{ static_url('js/chart-theme.js') }}" defer></script>
 {% endblock %}
 {% block content %}
@@ -110,6 +110,11 @@
           <div class="ticket-row"><span>Stop loss</span><b>{{ snapshot.stop_loss|fmt_price }}</b></div>
           <div class="ticket-row"><span>Target</span><b>{{ snapshot.take_profit|fmt_price }}</b></div>
           <div class="ticket-row"><span>Regime</span><b>{{ snapshot.regime or '—' }}</b></div>
+          <div class="ticket-row"><span>Session</span><b>{{ snapshot.pro_analysis_session_name or '—' }}</b></div>
+          {% if snapshot.strategy_details %}
+          {% set top_reasons = snapshot.strategy_details|sort(attribute='confidence', reverse=true) %}
+          <div><span class="muted">Top reasons</span><ul class="attention-list">{% for item in top_reasons[:2] %}<li><strong>{{ item.name|strategy_display_name }}</strong> · {{ item.action }}{% if item.confidence is not none %} · {{ "%.0f"|format(item.confidence * 100) }}%{% endif %}{% if item.entry_rule %} · {{ item.entry_rule }}{% endif %}</li>{% endfor %}</ul></div>
+          {% endif %}
           {% if snapshot.news_stand_aside or not snapshot.strategy_session_allowed %}
           <div class="safety-banner safety-banner--warning" role="status"><strong>No new entries</strong><span>{% if snapshot.news_stand_aside %}{{ snapshot.news_stand_aside_reason or 'High-impact news window.' }}{% else %}Outside the allowed trading session.{% endif %}</span></div>
           {% endif %}
@@ -117,6 +122,7 @@
           <p class="ticket-note">Paper plan only. This panel does not place an order. Manual entry stays on Positions &amp; Execution.</p>
           <div class="ticket-actions">
             <button type="button" class="btn btn--primary" data-signal-remind data-symbol="{{ selected_symbol }}" data-timeframe="{{ selected_timeframe }}">Remind me</button>
+            <a class="btn btn--sm btn--ghost" href="/ui/companion?symbol={{ selected_symbol }}&amp;ask={{ ('Why is ' ~ selected_symbol ~ ' a ' ~ snapshot.suggested_action ~ ' signal?')|urlencode }}">Ask Beacon AI why</a>
           </div>
           <p class="result-panel" id="signal-result" role="status" aria-live="polite"></p>
         </div>

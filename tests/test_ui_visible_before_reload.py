@@ -59,7 +59,7 @@ def test_members_actions_keep_success_visible_before_reload():
     assert script.count("window.setTimeout(() => window.location.reload(), 3000)") == 1
     assert "500" not in script
     assert "scrollIntoView" in script
-    assert 'say("Done.")' in script
+    assert 'say("Done.' in script
     # Invite creation with a link must not reload. The link is shown once.
     assert "if (answer && answer.invite_url)" in script
 

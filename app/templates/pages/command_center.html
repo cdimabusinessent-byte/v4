@@ -3,7 +3,7 @@
 {% block title %}Command Center · {{ settings.app_name }}{% endblock %}
 {% block body_class %}no-shell-dock{% endblock %}
 {% block head %}
-<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js" defer></script>
+<script src="{{ static_url('vendor/lightweight-charts-4.2.0.standalone.production.js') }}" defer></script>
 <script src="{{ static_url('js/chart-theme.js') }}" defer></script>
 {% endblock %}
 {% block content %}
@@ -47,12 +47,38 @@
         <div><span>Freshness</span><b>{% if system_health.freshness_seconds %}{{ system_health.freshness_seconds|fmt_duration }} ago{% elif system_health.last_cycle %}Just now{% else %}No cycle{% endif %}</b></div>
       </div>
       <div class="button-row">
-        <button class="btn btn--danger btn--sm" data-action="emergency-halt" data-enabled="true" data-result="#home-account-emergency-result">Activate entry halt</button>
-        <button class="btn btn--sm" data-action="emergency-halt" data-enabled="false" data-result="#home-account-emergency-result">Release halt</button>
+        <a class="btn btn--sm btn--ghost" href="#emergency-control">Open emergency entry control</a>
       </div>
-      <div class="result-panel" id="home-account-emergency-result" role="status"></div>
     </div>
   </section>
+
+  {% if plan_trial %}
+  <section class="safety-banner safety-banner--warning trial-banner" role="status" data-trial-banner>
+    <strong>Trader trial · {{ plan_trial.days_left }} day{{ '' if plan_trial.days_left == 1 else 's' }} left</strong>
+    <span>All Trader features are open until {{ plan_trial.ends_at[:10] }}. Keep Trader to stay on this plan. <a href="/ui/billing">Compare plans</a></span>
+  </section>
+  {% elif plan.plan.code == 'PAPER' and trial_entry_available and trial_days %}
+  <section class="safety-banner safety-banner--safe trial-banner" role="status" data-trial-banner>
+    <strong>Try Trader free for {{ trial_days }} days</strong>
+    <span>No card needed. One trial per account. <a href="/ui/billing">Start trial</a></span>
+  </section>
+  {% endif %}
+
+  {% if onboarding and not onboarding.complete %}
+  <section class="panel onboarding-card" data-onboarding data-mobile-title="Get started">
+    <header class="panel-header"><div><h2 class="panel-title">Get started</h2><div class="panel-subtitle">{{ onboarding.done }} of {{ onboarding.total }} steps done</div></div></header>
+    <div class="panel-body stack">
+      <ol class="attention-list">
+        {% for step in onboarding.steps %}
+        <li class="attention-item" data-onboarding-step="{{ step.key }}">
+          <span class="badge badge--{{ 'healthy' if step.done else 'info' }}">{{ 'Done' if step.done else loop.index }}</span>
+          <span>{{ step.title }}{% if not step.done %} · <a href="{{ step.href }}">{{ step.action }}</a>{% endif %}</span>
+        </li>
+        {% endfor %}
+      </ol>
+    </div>
+  </section>
+  {% endif %}
 
   {% if snapshot_error %}
   <section class="safety-banner safety-banner--warning" role="alert"><strong>Market Data Error</strong><span>{{ snapshot_error }}</span></section>
@@ -62,8 +88,27 @@
   {{ locked_panel("Scheduled automation", "Scheduled strategy evaluation and its start and stop controls. Manual runs and paper cycles stay available on your plan.", ['TRADER','DESK','ENTERPRISE'], plan_names) }}
   {% endif %}
 
+  <section class="panel home-layout-strip" aria-label="Saved layouts">
+    <header class="panel-header"><div><h2 class="panel-title">Saved layouts</h2><div class="panel-subtitle">Save which regions stay visible on this browser.</div></div></header>
+    <div class="panel-body stack">
+      <label class="field"><span>Preset name</span><input class="input" id="layout-preset-name" type="text" maxlength="80" placeholder="Default desk"></label>
+      <div class="button-row">
+        <button class="btn btn--sm" type="button" id="layout-preset-save">Save layout</button>
+        <button class="btn btn--sm btn--ghost" type="button" id="layout-preset-load">Load</button>
+        <button class="btn btn--sm btn--ghost" type="button" id="layout-preset-delete">Delete</button>
+      </div>
+      <label class="field"><span>Saved layouts</span><select class="select" id="layout-preset-list"><option value="">No layouts saved</option></select></label>
+      <div class="button-row">
+        <label><input type="checkbox" data-layout-toggle="watchlist" checked> Watchlist</label>
+        <label><input type="checkbox" data-layout-toggle="ticket" checked> Ticket</label>
+        <label><input type="checkbox" data-layout-toggle="lower" checked> Lower dock</label>
+      </div>
+      <p class="result-panel" id="layout-preset-result" role="status" aria-live="polite"></p>
+    </div>
+  </section>
+
   <section class="workspace workspace--terminal" data-mobile-title="Workspace">
-    <div class="workspace-col workspace-col--watchlist">
+    <div class="workspace-col workspace-col--watchlist" data-layout-region="watchlist">
     <aside class="panel watchlist" aria-label="Watchlist">
       <header class="panel-header"><div><h2 class="panel-title">Watchlist</h2><div class="panel-subtitle">{{ dashboard_mt5_symbols|length }} pairs</div></div></header>
       <div class="watchlist-search"><input class="input" type="search" data-watchlist-filter placeholder="Filter pairs" aria-label="Filter watchlist"></div>
@@ -82,7 +127,7 @@
       </div>
     </aside>
 
-    <article class="panel" aria-label="Emergency entry control">
+    <article class="panel" id="emergency-control" aria-label="Emergency entry control">
       <header class="panel-header"><div><h2 class="panel-title">Emergency entry control</h2></div></header>
       <div class="panel-body stack">
         <div class="field"><label for="emergency-reason">Reason (required)</label><textarea class="textarea" id="emergency-reason" placeholder="Write what you saw"></textarea></div>
@@ -107,6 +152,7 @@
         <div class="panel-body stack">
           <div class="market-toolbar">
             <div class="button-row">
+              <button class="btn btn--sm" type="button" data-chart-fullscreen aria-pressed="false">Full screen</button>
               <a class="btn btn--sm" href="/ui/market-intelligence?symbol={{ dashboard_mt5_primary_symbol }}">Full chart</a>
               <a class="btn btn--sm btn--ghost" href="/ui/signal-dashboard?symbol={{ dashboard_mt5_primary_symbol }}">Signal dashboard</a>
             </div>
@@ -142,9 +188,9 @@
       </article>
     </div>
 
-    <div class="workspace-col workspace-col--ticket">
+    <div class="workspace-col workspace-col--ticket" data-layout-region="ticket">
     <aside class="panel order-ticket" aria-label="Trade plan">
-      <header class="panel-header"><div><h2 class="panel-title">Trade plan</h2><div class="panel-subtitle">Read-only plan for this account.</div></div></header>
+      <header class="panel-header"><div><h2 class="panel-title">Trade plan</h2><div class="panel-subtitle">Read-only plan for this account.</div></div><button class="btn btn--sm" type="button" data-ticket-open>Open ticket</button></header>
       <div class="panel-body">
         <div class="ticket-row"><span>Pair</span><b>{{ snapshot.execution_symbol if snapshot else dashboard_mt5_primary_symbol }}</b></div>
         <div class="ticket-row"><span>Bias</span><b>{{ snapshot.suggested_action if snapshot else 'UNAVAILABLE' }}</b></div>
@@ -157,12 +203,15 @@
           <a class="btn btn--sm" href="/ui/signal-dashboard?symbol={{ snapshot.execution_symbol if snapshot else dashboard_mt5_primary_symbol }}">Review signal</a>
           <a class="btn btn--sm btn--ghost" href="/ui/positions-execution">Open blotter</a>
         </div>
-        <div class="risk-limit-grid">
-          <div class="risk-limit"><span class="muted">Daily limit</span><strong>{{ portfolio_risk.daily_loss_limit_pct }}%</strong></div>
-          <div class="risk-limit"><span class="muted">Daily kill</span><strong>{{ portfolio_risk.daily_kill_pct }}%</strong></div>
-          <div class="risk-limit"><span class="muted">Weekly</span><strong>{{ portfolio_risk.weekly_loss_limit_pct }}%</strong></div>
-          <div class="risk-limit"><span class="muted">Drawdown</span><strong>{{ portfolio_risk.drawdown_limit_pct }}%</strong></div>
-        </div>
+        <details class="risk-limits">
+          <summary>Risk limits</summary>
+          <div class="risk-limit-grid">
+            <div class="risk-limit"><span class="muted">Daily limit</span><strong>{{ portfolio_risk.daily_loss_limit_pct }}%</strong></div>
+            <div class="risk-limit"><span class="muted">Daily kill</span><strong>{{ portfolio_risk.daily_kill_pct }}%</strong></div>
+            <div class="risk-limit"><span class="muted">Weekly</span><strong>{{ portfolio_risk.weekly_loss_limit_pct }}%</strong></div>
+            <div class="risk-limit"><span class="muted">Drawdown</span><strong>{{ portfolio_risk.drawdown_limit_pct }}%</strong></div>
+          </div>
+        </details>
       </div>
     </aside>
     <article class="panel" aria-label="MT5 profile"><header class="panel-header"><div><h2 class="panel-title">MT5 profile</h2></div></header><div class="panel-body"><strong>Primary broker symbol:</strong> <span class="mono">{{ dashboard_mt5_primary_symbol }}</span> · <a href="/ui/administration">Open profile administration</a></div></article>
@@ -186,7 +235,29 @@
     </div>
   </section>
 
-  <section class="terminal-lower" data-mobile-title="Controls">
+  <div class="side-drawer" id="ticket-drawer" role="dialog" aria-modal="true" aria-labelledby="ticket-drawer-title" hidden>
+    <div class="side-drawer__backdrop" data-ticket-close></div>
+    <aside class="side-drawer__panel">
+      <header class="side-drawer__head">
+        <h2 id="ticket-drawer-title">Trade ticket</h2>
+        <button class="more-sheet-close" type="button" data-ticket-close aria-label="Close ticket">×</button>
+      </header>
+      <div class="side-drawer__body stack">
+        <div class="ticket-row"><span>Pair</span><b id="ticket-symbol">{{ snapshot.execution_symbol if snapshot else dashboard_mt5_primary_symbol }}</b></div>
+        <div class="ticket-row"><span>Bias</span><b id="ticket-bias">{{ snapshot.suggested_action if snapshot else 'UNAVAILABLE' }}</b></div>
+        <div class="ticket-row"><span>Entry</span><b id="ticket-entry">{{ snapshot.latest_price|fmt_price if snapshot else '—' }}</b></div>
+        <div class="ticket-row"><span>Stop</span><b id="ticket-stop">{{ snapshot.stop_loss|fmt_price if snapshot and snapshot.stop_loss is not none else '—' }}</b></div>
+        <div class="ticket-row"><span>Target</span><b id="ticket-target">{{ snapshot.take_profit|fmt_price if snapshot and snapshot.take_profit is not none else '—' }}</b></div>
+        <label class="field"><span>Size (units)</span><input class="input" id="ticket-size" type="number" min="0" step="0.01" value="1"></label>
+        <label class="field"><span>Side</span><select class="select" id="ticket-side"><option value="buy">Buy</option><option value="sell">Sell</option></select></label>
+        <label class="field"><input type="checkbox" id="ticket-confirm"> I confirm the plan and risk</label>
+        <div class="button-row"><button class="btn btn--primary" type="button" id="ticket-submit" disabled>Record paper ticket</button></div>
+        <p class="result-panel" id="ticket-result" role="status" aria-live="polite"></p>
+      </div>
+    </aside>
+  </div>
+
+  <section class="terminal-lower" data-layout-region="lower" data-mobile-title="Controls">
     <div class="stack">
       <article class="panel">
         <header class="panel-header"><div><h2 class="panel-title">Scheduler</h2></div></header>
@@ -214,4 +285,5 @@
 {% block scripts %}
 <script src="{{ static_url('js/workspace.js') }}" defer></script>
 <script src="{{ static_url('js/command-center-terminal.js') }}" defer></script>
+<script src="{{ static_url('js/desktop-ux.js') }}" defer></script>
 {% endblock %}

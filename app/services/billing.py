@@ -148,7 +148,7 @@ def start_checkout(
     """Open a hosted checkout page for one paid plan."""
     code = (plan_code or "").strip().upper()
     spec = PLAN_CATALOG.get(code)
-    if spec is None or not spec.is_public:
+    if spec is None or (not spec.is_public and not code.endswith("_ANNUAL")):
         raise BillingError("That plan does not exist.")
     if spec.price_cents <= 0:
         raise BillingError("That plan has no price. Ask support for a quotation.")
@@ -156,6 +156,19 @@ def start_checkout(
     if not chosen:
         raise BillingError("Billing is not open yet. Ask support to grant a plan.")
     reference = f"beacon-{tenant_id[:12]}-{uuid.uuid4().hex[:12]}"
+    # A referral reward earned at 10 confirmed referrals discounts the next
+    # paid plan checkout. The server computes the amount; the browser never
+    # sends a price or a discount.
+    reward = None
+    try:
+        from app.services.referrals import earned_reward, reward_discount_cents
+
+        reward = earned_reward(db, tenant_id)
+    except Exception:
+        reward = None
+    amount_cents = spec.price_cents
+    if reward:
+        amount_cents = reward_discount_cents(spec.price_cents, int(reward.get("percent") or 0))
     request = gateways.checkout_request(
         settings,
         chosen,
@@ -163,7 +176,7 @@ def start_checkout(
         email=email,
         plan_code=spec.code,
         plan_name=spec.name,
-        amount_cents=spec.price_cents,
+        amount_cents=amount_cents,
         currency=spec.currency,
         interval=spec.interval,
         success_url=_public_url(settings, "/ui/billing?checkout=done"),
@@ -173,7 +186,14 @@ def start_checkout(
     url = _send(request, settings, poster)
     # The provider is written on the subscription only when its webhook first
     # confirms a payment. A browser callback proves nothing.
-    return {"provider": chosen, "url": url, "reference": reference, "plan_code": spec.code}
+    return {
+        "provider": chosen,
+        "url": url,
+        "reference": reference,
+        "plan_code": spec.code,
+        "amount_cents": amount_cents,
+        "discount_percent": int(reward.get("percent") or 0) if reward else 0,
+    }
 
 
 def tenant_credit_summary(db: Session, tenant_id: str) -> dict[str, Any]:
@@ -472,6 +492,14 @@ def _apply(db: Session, event: gateways.BillingEvent, tenant_id: str, now: datet
         db.add(subscription)
         if not event.period_end or event.period_end <= now:
             _downgrade(db, tenant_id)
+        # Automatic refund-window rejection: a canceled paid plan rejects any
+        # pending referral for this tenant before it can be confirmed.
+        try:
+            from app.services.referrals import reject_referral
+
+            reject_referral(db, tenant_id, "subscription canceled")
+        except Exception:
+            pass
         return
 
     if event.kind not in {gateways.PAID, gateways.UPDATED}:
@@ -517,6 +545,14 @@ def _apply(db: Session, event: gateways.BillingEvent, tenant_id: str, now: datet
                 tenant_id,
                 invoice_id=event.invoice_id or event.event_id,
             )
+        except Exception:
+            pass
+        # A paid plan invoice uses the tenant's earned referral reward once.
+        try:
+            from app.services.referrals import mark_reward_applied
+
+            set_database_tenant(db, tenant_id)
+            mark_reward_applied(db, tenant_id, event.invoice_id or event.event_id)
         except Exception:
             pass
 

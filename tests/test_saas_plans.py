@@ -204,7 +204,7 @@ def test_migration_seeds_plans_and_backfills_existing_tenants(tmp_path: Path) ->
             text("SELECT plan_code, status, provider FROM subscriptions WHERE tenant_id = 'tenant-legacy'")
         ).one()
 
-    assert codes == {"PAPER", "TRADER", "DESK", "ENTERPRISE"}
+    assert codes == {"PAPER", "TRADER", "TRADER_ANNUAL", "DESK", "DESK_ANNUAL", "ENTERPRISE"}
     assert entitlement[0] == "TRADER"
     assert entitlement[1] == PLAN_CATALOG["TRADER"].limits["max_profiles"]
     assert "exec.live" in json.loads(entitlement[2])

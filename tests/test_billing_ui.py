@@ -74,6 +74,8 @@ def test_pricing_page_is_public_and_lists_every_plan() -> None:
             page = client.get("/pricing")
             assert page.status_code == 200, page.text
             for spec in PLAN_CATALOG.values():
+                if not spec.is_public:
+                    continue
                 assert spec.name in page.text
             assert "$15" in page.text
             assert "Live broker execution" in page.text

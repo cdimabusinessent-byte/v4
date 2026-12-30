@@ -21,6 +21,9 @@ Keep this manifest in sync with the migrations that enable row-level security:
 * ``20261229_000064_credit_buckets`` - credit buckets, transactions, packs
 * ``20261230_000067_referral_rls`` - referral codes and attributions
 * ``20261230_000068_billing_webhook_rls`` - billing lookup and unmatched inbox policies
+* ``20261230_000069_alerts_center`` - notification preferences
+* ``20261230_000072_alert_builder`` - alert rules
+* ``20261230_000070_referral_rewards`` - referral renewal rewards
 
 ``macro_snapshots`` (migration ``20261217_000039_macro_snapshots``) is a global
 public-data table and is intentionally outside tenant RLS. The intelligence
@@ -42,6 +45,7 @@ from __future__ import annotations
 
 RLS_TENANT_TABLES: tuple[str, ...] = (
     "account_risk_ledger",
+    "alert_rules",
     "ai_conversations",
     "ai_course_progress",
     "ai_idempotency_keys",
@@ -77,6 +81,8 @@ RLS_TENANT_TABLES: tuple[str, ...] = (
     "push_subscriptions",
     "referral_attributions",
     "referral_codes",
+    "referral_rewards",
+    "notification_preferences",
     "research_experiments",
     "restore_drill_records",
     "risk_control_events",

@@ -177,11 +177,18 @@ def balances(db: Session, scope: TenantScope) -> dict[str, int]:
 
 
 def require_credits(db: Session, scope: TenantScope, bucket: str, cost: int) -> None:
-    """Raise CreditsExhausted when the bucket cannot cover the cost. Read only."""
+    """Raise CreditsExhausted when the bucket cannot cover the cost. Read only.
+
+    A tenant without a bucket row is not gated, so legacy and free tenants
+    stay open until credits are provisioned for them.
+    """
     if cost <= 0:
         return
     set_database_tenant(db, scope.tenant_id)
-    current = balance(db, scope, bucket)
+    row = bucket_row(db, scope, bucket)
+    if row is None:
+        return
+    current = int(row.balance or 0)
     if current < cost:
         _, resets_at = _month_window()
         raise CreditsExhausted(bucket, cost, current, resets_at, TOPUP_MIN_CENTS)
@@ -220,6 +227,9 @@ def consume_credits(
     if cost == 0:
         return balance(db, scope, bucket)
 
+    set_database_tenant(db, scope.tenant_id)
+    if bucket_row(db, scope, bucket) is None:
+        return 0
     require_credits(db, scope, bucket, cost)
 
     set_database_tenant(db, scope.tenant_id)

@@ -63,6 +63,7 @@
   <script src="{{ static_url('js/shortcuts.js') }}" defer></script>
   <script src="{{ static_url('js/mobile-screens.js') }}" defer></script>
   <script src="{{ static_url('js/mobile-ux.js') }}" defer></script>
+  <script src="{{ static_url('js/live-updates.js') }}" defer></script>
   {% block head %}{% endblock %}
 </head>
 <body class="{% block body_class %}has-shell-dock{% endblock %}" data-workspace="{{ active_page }}">
@@ -134,6 +135,27 @@
         </div>
         {% endif %}
         <div class="topbar-actions">
+          {% if notifications_inbox is defined %}
+          <details class="notice-inbox" data-notice-inbox>
+            <summary class="btn btn--ghost btn--sm" aria-label="Notifications">Alerts{% if notifications_inbox.unread_count %} <span class="badge badge--warning">{{ notifications_inbox.unread_count }}</span>{% endif %}</summary>
+            <div class="notice-inbox__panel" role="region" aria-label="Notifications">
+              <div class="row-between"><strong>Notifications</strong><button class="btn btn--sm btn--ghost" type="button" data-notice-inbox-read-all>Mark all read</button></div>
+              {% if notifications_inbox.notifications %}
+              <ul class="attention-list">
+                {% for item in notifications_inbox.notifications[:8] %}
+                <li class="attention-item" data-notice-item="{{ item.id }}">
+                  <span class="badge badge--{{ 'warning' if not item.is_read else 'info' }}" data-notice-state>{{ 'New' if not item.is_read else 'Read' }}</span>
+                  <span><strong>{{ item.title }}</strong><br><span class="muted">{{ item.body }}</span><br><span class="muted">{{ item.kind|replace('_', ' ')|title }}{% if item.created_at %} · {{ item.created_at[:16]|replace('T', ' ') }}{% endif %}</span> · <a href="{{ item.href or '/ui/account' }}">{{ item.link_label or 'Open account' }}</a>{% if not item.is_read %} <button class="btn btn--sm" type="button" data-notice-inbox-read="{{ item.id }}">Mark read</button>{% endif %}</span>
+                </li>
+                {% endfor %}
+              </ul>
+              <a class="btn btn--sm btn--ghost" href="/ui/alerts">All alerts</a>
+              {% else %}
+              <p class="muted">No notifications yet.</p>
+              {% endif %}
+            </div>
+          </details>
+          {% endif %}
           <a class="plan-badge plan-badge--{{ (plan.status|default('ACTIVE'))|lower }}" href="/ui/billing" title="Your plan and usage">
             <span class="plan-badge__name">{{ plan.plan.name if plan else 'Plan' }}</span>
             {% if plan and plan.status != 'ACTIVE' %}<span class="plan-badge__state">{{ plan.status|replace('_', ' ') }}</span>{% endif %}
@@ -238,7 +260,7 @@
     </div>
   </div>
   {% set more_pages = ['portfolio-risk', 'strategies', 'paper-ledger', 'companion', 'research-lab', 'operations', 'administration', 'billing', 'members', 'trading-settings'] %}
-  {% if active_page in ['market-intelligence', 'signal-dashboard'] %}
+  {% if active_page in ['command-center', 'market-intelligence', 'signal-dashboard'] %}
   <div class="trade-bar" data-trade-bar role="group" aria-label="Trade plan" hidden>
     <button class="btn trade-bar__sell" type="button" data-trade-ticket="sell">Sell</button>
     <button class="btn btn--primary trade-bar__buy" type="button" data-trade-ticket="buy">Buy</button>
@@ -337,6 +359,7 @@
   <script src="{{ static_url('js/mobile-nav.js') }}" defer></script>
   <script src="{{ static_url('js/sparkline.js') }}" defer></script>
   <script src="{{ static_url('js/command-palette.js') }}" defer></script>
+  <script src="{{ static_url('js/notifications.js') }}" defer></script>
   <script src="{{ static_url('js/theme-toggle.js') }}" defer></script>
   {% if navigation is defined %}
   <script type="application/json" id="beacon-nav-data">{{ navigation|tojson }}</script>

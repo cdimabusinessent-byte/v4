@@ -22,6 +22,7 @@ from app.models import (
     Base,
     BillingWebhookEvent,
     Invoice,
+    Plan,
     Subscription,
     TenantEntitlement,
 )
@@ -790,4 +791,66 @@ def test_invoices_are_tenant_scoped() -> None:
     assert other.status_code == 200
     assert other.json()["total"] == 0
     client_b.__exit__(None, None, None)
+    db.close()
+
+
+def test_annual_checkout_uses_year_interval(monkeypatch) -> None:
+    db, _ = make_db()
+    client, headers, tenant_id = signed_client(db, "annual@example.com")
+    app_settings = client.app.state.settings
+    for name, value in {
+        "billing_enabled": True,
+        "billing_provider": "stripe",
+        "stripe_secret_key": "sk_test_value",
+        "stripe_webhook_secret": "whsec_stripe",
+    }.items():
+        monkeypatch.setattr(app_settings, name, value)
+
+    class Answer:
+        ok = True
+        status_code = 200
+
+        @staticmethod
+        def json() -> dict:
+            return {"id": "cs_annual", "url": "https://checkout.stripe.test/annual"}
+
+    seen: list[dict] = []
+
+    def fake_post(url, *, headers=None, data=None, json=None, timeout=None):
+        seen.append({"url": url, "data": data})
+        return Answer()
+
+    monkeypatch.setattr(billing, "_post", fake_post)
+
+    answer = client.post("/api/billing/checkout", json={"plan_code": "TRADER_ANNUAL"}, headers=headers)
+    assert answer.status_code == 200, answer.text
+    body = answer.json()
+    assert body["url"] == "https://checkout.stripe.test/annual"
+    assert body["plan_code"] == "TRADER_ANNUAL"
+    assert seen and "year" in seen[0]["data"].lower()
+    client.__exit__(None, None, None)
+    db.close()
+
+
+def test_annual_paid_webhook_applies_annual_plan() -> None:
+    db, _ = make_db()
+    from app.services.plans import seed_plans
+
+    seed_plans(db)
+    db.commit()
+    tenant_id = register(db, "annual-paid@example.com")
+    db.commit()
+    config = settings()
+    payload = paid_payload(tenant_id)
+    payload["data"]["object"]["metadata"]["plan_code"] = "TRADER_ANNUAL"
+    raw = json.dumps(payload).encode()
+
+    result = billing.record_webhook(db, config, "stripe", stripe_signature("whsec_stripe", raw), raw)
+    assert result["status"] == "applied", result
+    entitlement = db.get(TenantEntitlement, tenant_id)
+    assert entitlement is not None
+    assert entitlement.plan_code == "TRADER_ANNUAL"
+    plan = db.get(Plan, "TRADER_ANNUAL")
+    assert plan is not None
+    assert plan.interval == "YEAR"
     db.close()

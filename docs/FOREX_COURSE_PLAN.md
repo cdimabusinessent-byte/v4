@@ -330,6 +330,6 @@ The automated review checked the version 1 catalog against the content rules:
   and a PostgreSQL course progress RLS test; commit `2d8d3a4` fixed the safety
   filter for apostrophes; the market intelligence failures were fixed in
   `ca56777`; profile/notification test expectations were updated in `ed7e862`.
-  Migration head is now `20261230_000068_billing_webhook_rls` (the course migration is
+  Migration head is now `20261230_000071_paper_journal` (the course migration is
   `20261229_000063_ai_course_progress`). The course review is still
   `pending_human_review`.

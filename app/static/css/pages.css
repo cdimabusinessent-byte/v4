@@ -229,6 +229,11 @@ th[aria-sort="descending"] .sort-button::after { content: "↓"; color: var(--bl
 .exposure-bar { display: block; height: 5px; margin-top: 6px; overflow: hidden; background: var(--bg-0); border-radius: 999px; }
 .exposure-bar > span { display: block; height: 100%; background: linear-gradient(90deg, var(--blue), var(--green)); border-radius: inherit; }
 .correlation-matrix th, .correlation-matrix td { text-align: center; }
+.correlation-matrix .corr-cell--pos-strong { background: color-mix(in srgb, var(--green) 30%, transparent); }
+.correlation-matrix .corr-cell--pos { background: color-mix(in srgb, var(--green) 15%, transparent); }
+.correlation-matrix .corr-cell--neutral { background: transparent; }
+.correlation-matrix .corr-cell--neg { background: color-mix(in srgb, var(--red) 15%, transparent); }
+.correlation-matrix .corr-cell--neg-strong { background: color-mix(in srgb, var(--red) 30%, transparent); }
 .incident-filters { display: flex; flex-wrap: wrap; gap: 6px; }
 .timeline-item time { color: var(--text-dim); font: 600 11px var(--font-mono); }
 .timeline-item p { margin: 4px 0; }
@@ -806,3 +811,31 @@ kbd { display: inline-block; min-width: 24px; padding: 2px 6px; color: var(--tex
   .chart-timeframe-chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chart-timeframe-chips .btn { min-height: 36px; }
 }
+
+.chart-shell--fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: var(--bg, #0b1020);
+  padding: 12px;
+  min-height: 100vh;
+}
+.chart-shell--fullscreen #price-chart {
+  height: calc(100vh - 80px);
+  min-height: 240px;
+}
+body.chart-fullscreen-open {
+  overflow: hidden;
+}
+
+/* --- Desktop density and progressive disclosure tuning ------------------ */
+.cc-terminal { gap: 10px; }
+.terminal-bar { padding: 10px 12px; gap: 8px; }
+.terminal-stat { min-width: 92px; padding: 4px 8px; }
+.terminal-stat b { font-size: 14px; }
+.opportunity-cell { padding: 6px 8px; }
+.opportunity-cell b { font-size: 13px; }
+.ticket-row { padding: 4px 0; }
+.risk-limits { margin-top: 4px; }
+.risk-limits summary { cursor: pointer; color: var(--text-dim); font-size: 11px; font-weight: 700; }
+.risk-limits[open] summary { margin-bottom: 6px; }

@@ -34,6 +34,7 @@ def provisioned_local_plan():
     tests/test_plan_gating.py, owns the refusal cases.
     """
     from app.models import Tenant, TenantEntitlement
+    from app.services.credits import grant_monthly_credits
     from app.services.plans import PLAN_CATALOG
 
     # On a fresh checkout (CI) beacon.db is an empty file. These tests run
@@ -59,6 +60,8 @@ def provisioned_local_plan():
         row.status = "ACTIVE"
         row.source = "MANUAL_GRANT"
         db.commit()
+        # A DESK tenant holds DESK credits; grant them so metered actions work.
+        grant_monthly_credits(db, TEST_PRINCIPAL.tenant_id, "DESK")
     finally:
         db.close()
     yield

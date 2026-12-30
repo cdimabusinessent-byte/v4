@@ -89,7 +89,7 @@
           <td><span class="badge badge--{{ 'healthy' if item.status == 'PENDING' else 'info' if item.status == 'ACCEPTED' else 'warning' }}">{{ item.status|replace('_', ' ')|title }}</span></td>
           <td class="mono">{{ item.created_at[:10] if item.created_at else '—' }}</td>
           <td class="mono">{{ item.expires_at[:10] if item.expires_at else '—' }}</td>
-          <td>{% if item.status == 'PENDING' %}<button class="btn" type="button" data-invite-revoke="{{ item.invite_id }}">Revoke</button>{% endif %}</td>
+          <td>{% if item.status in ['PENDING', 'EXPIRED'] %}<button class="btn btn--sm" type="button" data-invite-resend="{{ item.invite_id }}">Resend</button>{% endif %} {% if item.status == 'PENDING' %}<button class="btn btn--sm" type="button" data-invite-revoke="{{ item.invite_id }}">Revoke</button>{% endif %}</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -98,6 +98,20 @@
   {% else %}
   <div class="empty-state">No invites yet.</div>
   {% endif %}
+</section>
+<section class="panel">
+  <header class="panel-header"><div><h2 class="panel-title">Role permissions</h2><div class="panel-subtitle">What each role can do in this workspace.</div></div></header>
+  <div class="table-shell">
+    <table class="data-table" aria-label="Role permissions">
+      <thead><tr><th>Role</th><th>Read</th><th>Work</th><th>Invite</th><th>Remove</th><th>Change role</th><th>Billing</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Owner</strong></td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+        <tr><td><strong>Admin</strong></td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>No</td><td>No</td></tr>
+        <tr><td><strong>Trader</strong></td><td>Yes</td><td>Yes</td><td>No</td><td>No</td><td>No</td><td>No</td></tr>
+        <tr><td><strong>Viewer</strong></td><td>Yes</td><td>No</td><td>No</td><td>No</td><td>No</td><td>No</td></tr>
+      </tbody>
+    </table>
+  </div>
 </section>
 {% endblock %}
 {% block scripts %}

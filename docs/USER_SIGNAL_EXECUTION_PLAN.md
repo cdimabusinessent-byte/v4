@@ -5,7 +5,7 @@ deterministic parser/validation helpers with unit tests. Still not built: the
 `external_signal_tickets` model or migration, ticket routes, RLS, ticket state
 machine, lot/risk sizing, manual BUY gate, execution and UI.** Search of
 `app/` finds no `/api/signal-tickets` routes. Migration head is
-`20261230_000068_billing_webhook_rls`; the ticket table is still future work.
+`20261230_000071_paper_journal`; the ticket table is still future work.
 The plan was revised after fresh-eyes review (2026-12-29) and re-verified
 against the code on 2026-12-30 (`production-readiness` @ `a374e29`).
 This document answers the question "Can I tell Beacon to execute a trading
@@ -283,7 +283,7 @@ is a short path from signal to confirmed order without hidden steps.
 
 ## 4. Data model
 
-New table `external_signal_tickets` (migration next after the current head `20261230_000068_billing_webhook_rls`; not created yet),
+New table `external_signal_tickets` (migration next after the current head `20261230_000071_paper_journal`; not created yet),
 tenant-scoped, forced RLS:
 
 - `id`, `tenant_id`, `created_by_user_id`

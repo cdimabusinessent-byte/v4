@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from typing import Any, Callable
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import (
@@ -22,9 +23,11 @@ from app.api.dependencies import (
     require_current_principal,
     require_platform_access,
     require_platform_write,
+    require_scoped_write,
 )
 from app.services.bot_runtime import build_intelligence_candle_reader
 from app.services.intelligence import MarketIntelligenceAggregator
+from app.models.intelligence import IntelligenceUserPreference
 from app.services.intelligence.dashboard import (
     apply_snapshot_filters,
     build_instrument_context,
@@ -241,5 +244,68 @@ def build_intelligence_router(
             read_candles=build_intelligence_candle_reader(request.app),
         )
         return {"refresh": result}
+
+    @router.get("/preferences")
+    async def get_preferences(
+        request: Request,
+        _principal: Any = Depends(require_current_principal),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        scope = request.state.principal.scope
+        pref = db.scalar(
+            select(IntelligenceUserPreference).where(
+                IntelligenceUserPreference.tenant_id == scope.tenant_id
+            )
+        )
+        if pref is None:
+            pref = IntelligenceUserPreference(tenant_id=scope.tenant_id)
+            db.add(pref)
+            db.commit()
+            db.refresh(pref)
+        return {
+            "notify_events": bool(pref.notify_events),
+            "notify_anomalies": bool(pref.notify_anomalies),
+            "min_importance": pref.min_importance,
+            "reminder_lead_minutes": int(pref.reminder_lead_minutes or 60),
+        }
+
+    @router.post("/preferences")
+    async def set_preferences(
+        request: Request,
+        _principal: Any = Depends(require_current_principal),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        from pydantic import BaseModel
+
+        payload = await request.json()
+        scope = request.state.principal.scope
+        pref = db.scalar(
+            select(IntelligenceUserPreference).where(
+                IntelligenceUserPreference.tenant_id == scope.tenant_id
+            )
+        )
+        if pref is None:
+            pref = IntelligenceUserPreference(tenant_id=scope.tenant_id)
+            db.add(pref)
+        if "notify_events" in payload:
+            pref.notify_events = bool(payload.get("notify_events"))
+        if "notify_anomalies" in payload:
+            pref.notify_anomalies = bool(payload.get("notify_anomalies"))
+        if "min_importance" in payload:
+            pref.min_importance = str(payload.get("min_importance") or "high")
+        if "reminder_lead_minutes" in payload:
+            try:
+                pref.reminder_lead_minutes = max(1, int(payload.get("reminder_lead_minutes")))
+            except (TypeError, ValueError):
+                pass
+        db.add(pref)
+        db.commit()
+        db.refresh(pref)
+        return {
+            "notify_events": bool(pref.notify_events),
+            "notify_anomalies": bool(pref.notify_anomalies),
+            "min_importance": pref.min_importance,
+            "reminder_lead_minutes": int(pref.reminder_lead_minutes or 60),
+        }
 
     return router

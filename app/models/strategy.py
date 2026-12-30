@@ -192,7 +192,7 @@ class StrategyTradeAttribution(Base):
 
 class ResearchExperiment(Base):
     __tablename__ = "research_experiments"
-    __table_args__ = (UniqueConstraint("strategy_id", "artifact_hash", name="uq_research_strategy_artifact"),)
+    __table_args__ = (UniqueConstraint("tenant_id", "strategy_id", "artifact_hash", name="uq_research_tenant_strategy_artifact"),)
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     tenant_id: Mapped[str] = mapped_column(String(36), index=True, default="local")

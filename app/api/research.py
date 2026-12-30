@@ -4,6 +4,7 @@ import inspect
 from typing import Any, Callable
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import require_platform_access
@@ -17,6 +18,9 @@ from app.services.entitlements import (
 )
 from app.services.execution_costs import ExecutionCostService
 from app.services.tenancy import CurrentPrincipal, PlatformScope
+import json
+
+from app.models import ResearchExperiment
 from app.services.trading import TradingService
 
 
@@ -146,5 +150,35 @@ def build_research_router(
         profile = ExecutionCostService.record(db, scope=principal.scope, provider=payload.provider, execution_symbol=payload.execution_symbol, session_label=payload.session_label, spread_bps=payload.spread_bps, slippage_bps=payload.slippage_bps, fee_bps=payload.fee_bps, source=payload.source)
         db.commit()
         return ExecutionCostService.to_dict(profile)
+
+    @router.get("/api/research/experiments/{experiment_id}")
+    async def experiment_detail(
+        experiment_id: int,
+        principal: CurrentPrincipal = Depends(operator_dependency),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        row = db.scalar(
+            select(ResearchExperiment).where(
+                ResearchExperiment.id == experiment_id,
+                ResearchExperiment.tenant_id == principal.scope.tenant_id,
+            )
+        )
+        if row is None:
+            raise HTTPException(status_code=404, detail="Experiment not found.")
+        try:
+            result = json.loads(row.artifact_json)
+        except (TypeError, ValueError):
+            result = {}
+        return {
+            "schema_version": "1.0",
+            "experiment_id": row.id,
+            "strategy_id": row.strategy_id,
+            "evaluation_stage": row.evaluation_stage,
+            "dataset_fingerprint": row.dataset_fingerprint,
+            "artifact_hash": row.artifact_hash,
+            "scorecard_id": row.scorecard_id,
+            "created_at": row.created_at.isoformat() if row.created_at else None,
+            "result": result,
+        }
 
     return router

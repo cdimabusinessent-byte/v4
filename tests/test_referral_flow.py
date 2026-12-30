@@ -23,12 +23,17 @@ from app.schemas import MobileAuthRegisterRequest
 from app.services import billing
 from app.services.auth import MobileAuthService
 from app.services.credits import balances
+from app.services.plans import apply_plan
 from app.services.referrals import (
     attribute_referral,
     confirm_paid_referral,
     create_referral_code,
+    earned_reward,
+    mark_reward_applied,
+    referral_progress,
     referral_summary,
     reject_referral,
+    reward_discount_cents,
 )
 from app.services.tenancy import TenantScope
 
@@ -242,6 +247,38 @@ def test_self_referral_and_rejected_referral_do_not_pay() -> None:
         db,
         TenantScope(tenant_id=referrer_tenant, actor_user_id=referrer_user, role="OWNER"),
     ) == before
+    db.close()
+
+
+def test_ten_confirmed_referrals_earn_one_renewal_reward() -> None:
+    from app.models import ReferralReward
+
+    db = make_db()
+    referrer_tenant, referrer_user = register(db, "reward-referrer@example.com")
+    code = create_referral_code(db, referrer_tenant, referrer_user)
+    for index in range(10):
+        referred_tenant, _ = register(db, f"reward-{index}@example.com", referral_code=code)
+        apply_plan(db, referred_tenant, "TRADER", status="ACTIVE", source="PROVIDER")
+        db.commit()
+        assert confirm_paid_referral(db, referred_tenant, invoice_id=f"inv-reward-{index}") == 100
+    progress = referral_progress(db, referrer_tenant)
+    assert progress["confirmed"] == 10
+    assert progress["left"] == 0
+    assert progress["reward_status"] == "earned"
+    assert progress["reward"]["percent"] == 10
+    rows = db.scalars(select(ReferralReward).where(ReferralReward.tenant_id == referrer_tenant)).all()
+    assert len(rows) == 1
+    reward = earned_reward(db, referrer_tenant)
+    assert reward is not None and reward["status"] == "earned"
+    assert reward_discount_cents(4900, 10) == 4410
+    # One reward only: applying it once clears it, and a repeat does nothing.
+    assert mark_reward_applied(db, referrer_tenant, "inv-renew-1") is True
+    assert mark_reward_applied(db, referrer_tenant, "inv-renew-1") is False
+    assert earned_reward(db, referrer_tenant) is None
+    assert referral_progress(db, referrer_tenant)["reward_status"] == "applied"
+    rows = db.scalars(select(ReferralReward)).all()
+    assert len(rows) == 1
+    assert rows[0].applied_invoice_id == "inv-renew-1"
     db.close()
 
 

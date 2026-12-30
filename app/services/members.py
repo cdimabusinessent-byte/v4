@@ -272,6 +272,27 @@ def invite_member(
         resource_id=invite.id,
         details={"email": normalized_email, "role": normalized_role},
     )
+    workspace_name = None
+    from app.models import Tenant
+
+    tenant = db.get(Tenant, scope.tenant_id)
+    if tenant is not None:
+        workspace_name = tenant.name
+    email_sent = False
+    try:
+        from app.services.email import build_member_invite_deliverer
+
+        deliverer = build_member_invite_deliverer()
+        if deliverer is not None:
+            deliverer(
+                normalized_email,
+                f"/invite/{raw_token}",
+                normalized_role,
+                workspace_name or "",
+            )
+            email_sent = True
+    except Exception:
+        email_sent = False
     return {
         "invite_id": invite.id,
         "email": invite.email,
@@ -279,6 +300,76 @@ def invite_member(
         "token": raw_token,
         "invite_url": f"/invite/{raw_token}",
         "expires_at": invite.expires_at.isoformat(),
+        "email_sent": email_sent,
+    }
+
+
+def resend_invite(db: Session, scope: TenantScope, principal: CurrentPrincipal, invite_id: int) -> dict[str, Any]:
+    """Send a fresh invite token for an open or expired invite."""
+    require_manage_role(principal)
+    require_write_allowed(db, scope)
+    invite = db.scalar(
+        select(TenantInvite).where(TenantInvite.id == invite_id, TenantInvite.tenant_id == scope.tenant_id)
+    )
+    if invite is None:
+        raise MemberError("That invite is not available.")
+    if invite.status not in {"PENDING", "EXPIRED"}:
+        # Allow resending a pending or expired invite. Accepted and revoked
+        # invites keep their history and are not reopened.
+        raise MemberError("That invite cannot be resent.")
+    if invite.status == "EXPIRED":
+        # An expired invite may be reopened with a new token.
+        pass
+
+    now = _now()
+    raw_token = secrets.token_urlsafe(32)
+    invite.token_hash = _hash_token(raw_token)
+    invite.status = "PENDING"
+    invite.expires_at = now + timedelta(days=INVITE_DAYS)
+    invite.revoked_at = None
+    invite.accepted_at = None
+    invite.accepted_by_user_id = None
+    db.add(invite)
+    db.commit()
+    db.refresh(invite)
+
+    workspace_name = None
+    from app.models import Tenant
+
+    tenant = db.get(Tenant, scope.tenant_id)
+    if tenant is not None:
+        workspace_name = tenant.name
+    email_sent = False
+    try:
+        from app.services.email import build_member_invite_deliverer
+
+        deliverer = build_member_invite_deliverer()
+        if deliverer is not None:
+            deliverer(
+                invite.email,
+                f"/invite/{raw_token}",
+                invite.role,
+                workspace_name or "",
+            )
+            email_sent = True
+    except Exception:
+        email_sent = False
+    record_tenant_audit(
+        db,
+        scope,
+        action="MEMBER_INVITE_RESENT",
+        resource_type="TENANT_INVITE",
+        resource_id=invite.id,
+        details={"email": invite.email, "role": invite.role, "email_sent": email_sent},
+    )
+    return {
+        "invite_id": invite.id,
+        "email": invite.email,
+        "role": invite.role,
+        "token": raw_token,
+        "invite_url": f"/invite/{raw_token}",
+        "expires_at": invite.expires_at.isoformat(),
+        "email_sent": email_sent,
     }
 
 

@@ -18,7 +18,7 @@
           {% if item.code == 'TRADER' %}<span class="price-card__badge">Recommended</span>{% elif item.code == 'DESK' %}<span class="price-card__badge price-card__badge--alt">For teams</span>{% endif %}
           <h2 class="price-card__name">{{ item.name }}</h2>
           <p class="price-card__desc">{% if item.code == 'PAPER' %}For exploring Beacon and developing strategies.{% elif item.code == 'TRADER' %}For individual traders looking for advanced trading tools.{% elif item.code == 'DESK' %}For traders and teams managing more advanced operations.{% else %}For organizations requiring customized access and commercial arrangements.{% endif %}</p>
-          <div class="price-card__amount">{% if item.code == 'ENTERPRISE' %}Custom{% elif item.price_cents %}${{ '%.0f'|format(item.price_cents / 100) }}<span class="price-card__per"> / month</span>{% else %}Free{% endif %}</div>
+          <div class="price-card__amount">{% if item.code == 'ENTERPRISE' %}Custom{% elif item.price_cents %}${{ '%.0f'|format(item.price_cents / 100) }}<span class="price-card__per"> / {{ 'year' if item.interval == 'YEAR' else 'month' }}</span>{% else %}Free{% endif %}</div>
           <ul class="price-card__list">
             <li><strong>{{ item.limits.get('max_profiles', '—') }}</strong> MT5 profiles</li>
             <li><strong>{{ item.limits.get('max_active_workers', '—') }}</strong> active worker{{ '' if item.limits.get('max_active_workers') == 1 else 's' }}</li>

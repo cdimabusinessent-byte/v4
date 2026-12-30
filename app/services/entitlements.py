@@ -52,7 +52,11 @@ class SubscriptionInactive(PermissionError):
 
 
 def required_plans_for(feature: str) -> list[str]:
-    return [code for code, spec in PLAN_CATALOG.items() if feature in spec.features]
+    return [
+        code
+        for code, spec in PLAN_CATALOG.items()
+        if feature in spec.features and not code.endswith("_ANNUAL")
+    ]
 
 
 def _month_window(now: datetime | None = None) -> tuple[datetime, datetime]:

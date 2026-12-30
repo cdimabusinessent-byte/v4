@@ -4,18 +4,40 @@
   function initAutoTradeToggles() {
     const root = document.querySelector("#auto-trade-toggles");
     if (!root) return;
+    const status = document.querySelector("#auto-trade-status");
+    const say = (text, isError) => {
+      if (!status) return;
+      status.textContent = text;
+      status.classList.add("is-visible");
+      status.classList.toggle("is-error", Boolean(isError));
+    };
     const render = (items) => {
+      root.replaceChildren();
       if (!items || !items.length) {
-        root.innerHTML = "<p class=\"muted\">No execution pairs configured.</p>";
+        const empty = document.createElement("p");
+        empty.className = "muted";
+        empty.textContent = "No execution pairs configured.";
+        root.appendChild(empty);
         return;
       }
-      root.innerHTML = items
-        .map(
-          (item) =>
-            `<label class="screen-row"><input type="checkbox" data-auto-trade-symbol="${item.symbol}" ${item.enabled ? "checked" : ""}> <span><strong>${item.symbol}</strong> ${item.enabled ? "auto trading on" : "auto trading off (manual)"}</span></label>`
-        )
-        .join("");
-      root.querySelectorAll("input[data-auto-trade-symbol]").forEach((box) => {
+      items.forEach((item) => {
+        const label = document.createElement("label");
+        label.className = "screen-row";
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.dataset.autoTradeSymbol = String(item.symbol || "");
+        box.checked = Boolean(item.enabled);
+        const text = document.createElement("span");
+        const name = document.createElement("strong");
+        name.textContent = String(item.symbol || "");
+        text.appendChild(name);
+        text.appendChild(
+          document.createTextNode(item.enabled ? " auto trading on" : " auto trading off (manual)")
+        );
+        label.appendChild(box);
+        label.appendChild(document.createTextNode(" "));
+        label.appendChild(text);
+        root.appendChild(label);
         box.addEventListener("change", async () => {
           const symbol = box.getAttribute("data-auto-trade-symbol");
           try {
@@ -26,10 +48,11 @@
             });
             if (!res.ok) throw new Error("Save failed");
             const data = await res.json();
+            say("Saved auto trading for " + symbol + ".");
             render(data.items || []);
           } catch (e) {
             box.checked = !box.checked;
-            alert(e.message);
+            say(e.message || "Save failed", true);
           }
         });
       });
@@ -38,7 +61,11 @@
       .then((r) => r.json())
       .then((d) => render(d.items || []))
       .catch(() => {
-        root.innerHTML = "<p class=\"muted\">Could not load pairs.</p>";
+        root.replaceChildren();
+        const failed = document.createElement("p");
+        failed.className = "muted";
+        failed.textContent = "Could not load pairs.";
+        root.appendChild(failed);
       });
   }
 

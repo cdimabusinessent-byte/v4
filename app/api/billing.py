@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import ReferralAttribution
+from app.models import CreditTransaction, ReferralAttribution
 from app.services import billing as billing_service
 from app.services.billing import BillingError
 from app.services import referrals as referral_service
@@ -104,6 +104,35 @@ def build_billing_router(
     ) -> dict[str, Any]:
         tenant_id = request.state.principal.tenant_id
         return {"schema_version": "1.0", **billing_service.tenant_credit_summary(db, tenant_id)}
+
+    @router.get("/api/billing/credits/ledger")
+    async def credit_ledger(
+        request: Request,
+        limit: int = Query(50, ge=1, le=200),
+        _: None = Depends(operator_dependency),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        tenant_id = request.state.principal.tenant_id
+        rows = db.scalars(
+            select(CreditTransaction)
+            .where(CreditTransaction.tenant_id == tenant_id)
+            .order_by(CreditTransaction.created_at.desc(), CreditTransaction.id.desc())
+            .limit(limit)
+        ).all()
+        return {
+            "schema_version": "1.0",
+            "transactions": [
+                {
+                    "id": row.id,
+                    "bucket": row.bucket,
+                    "amount": row.amount,
+                    "reason": row.reason,
+                    "ref_id": row.ref_id,
+                    "created_at": row.created_at.isoformat() if row.created_at else None,
+                }
+                for row in rows
+            ],
+        }
 
     @router.get("/api/billing/referral-code")
     @router.get("/api/referrals/code")

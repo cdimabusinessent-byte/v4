@@ -42,7 +42,7 @@
   });
 
   document.querySelector("#ai-refresh")?.addEventListener("click", async () => {
-    const headlines = window.prompt("Headlines (optional):", "") || "";
+    const headlines = document.querySelector("#ai-headlines")?.value.trim() || "";
     await call("/api/me/ai-credentials/refresh", { method: "POST", body: { headlines } }, (data) => data.error ? `Refresh failed: ${data.error}` : `News bias: ${data.bias} (${(data.tags || []).join(", ")})`);
   });
 
