@@ -59,6 +59,7 @@ PLAN_ROWS = (
                 "max_profiles": 1,
                 "max_active_workers": 1,
                 "max_members": 1,
+                "max_execution_pairs": 2,
                 "research_runs_per_month": 50,
                 "api_requests_per_minute": 0,
             }
@@ -75,9 +76,10 @@ PLAN_ROWS = (
         "features_json": json.dumps(TRADER_FEATURES),
         "limits_json": json.dumps(
             {
-                "max_profiles": 5,
+                "max_profiles": 1,
                 "max_active_workers": 1,
                 "max_members": 1,
+                "max_execution_pairs": 2,
                 "research_runs_per_month": 500,
                 "api_requests_per_minute": 0,
             }
@@ -97,6 +99,7 @@ PLAN_ROWS = (
                 "max_profiles": 15,
                 "max_active_workers": 3,
                 "max_members": 5,
+                "max_execution_pairs": 10,
                 "research_runs_per_month": 5000,
                 "api_requests_per_minute": 120,
             }
@@ -116,6 +119,7 @@ PLAN_ROWS = (
                 "max_profiles": 50,
                 "max_active_workers": 10,
                 "max_members": 50,
+                "max_execution_pairs": 50,
                 "research_runs_per_month": 100000,
                 "api_requests_per_minute": 600,
             }

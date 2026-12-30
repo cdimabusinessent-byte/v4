@@ -2405,3 +2405,4 @@ def test_create_app_skips_invalid_saved_mt5_runtime_profile_on_startup(monkeypat
         assert configured_app.state.active_mt5_profile is None
     finally:
         get_settings.cache_clear()
+

@@ -237,6 +237,9 @@ class Settings(BaseSettings):
     mt5_deviation: int = 20
     mt5_magic: int = 20260318
 
+    # Execution pair limits. A plan may override this value.
+    max_execution_pairs: int = 2
+
     # SaaS settings
     saas_auth_required: bool = True
     saas_registration_enabled: bool = False

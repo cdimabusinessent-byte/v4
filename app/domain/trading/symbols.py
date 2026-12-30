@@ -16,6 +16,32 @@ class SymbolService:
             settings.effective_mt5_live_order_enabled_symbols
         )
 
+    @property
+    def max_execution_pairs(self) -> int:
+        value = getattr(self.settings, "max_execution_pairs", 2)
+        try:
+            return max(1, int(value))
+        except (TypeError, ValueError):
+            return 2
+
+    @staticmethod
+    def _is_allowed_execution_pair(symbol: str) -> bool:
+        value = str(symbol or "").strip().upper()
+        if not value:
+            return False
+        blocked_tokens = (
+            "XAU", "XAG", "GOLD", "SILVER",
+            "BTC", "ETH", "USDT", "USDC", "XRP", "SOL", "DOGE", "LTC", "ADA", "DOT", "AVAX", "MATIC", "LINK", "CRYPTO",
+        )
+        if any(token in value for token in blocked_tokens):
+            return False
+        # An FX pair starts with six letters (base + quote), with an optional
+        # broker suffix such as "m" or "z".
+        base = value[:6]
+        if len(base) < 6 or not base.isalpha():
+            return False
+        return True
+
     def get_available_execution_symbols(self) -> list[str]:
         if self.settings.effective_execution_provider == "mt5":
             return list(dict.fromkeys(self.settings.effective_mt5_symbols))
@@ -47,6 +73,16 @@ class SymbolService:
         invalid = [symbol for symbol in normalized if symbol not in available]
         if invalid:
             raise ValueError(f"Unknown execution symbol(s): {', '.join(invalid)}")
+        disallowed = [symbol for symbol in normalized if not self._is_allowed_execution_pair(symbol)]
+        if disallowed:
+            raise ValueError(
+                "Execution pairs must be FX pairs and cannot include gold, silver, or crypto: "
+                + ", ".join(disallowed)
+            )
+        if len(normalized) > self.max_execution_pairs:
+            raise ValueError(
+                f"You can select at most {self.max_execution_pairs} execution pair(s)."
+            )
         if not normalized:
             raise ValueError("Select at least one execution symbol before running the bot.")
 

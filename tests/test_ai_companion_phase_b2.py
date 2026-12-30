@@ -563,7 +563,7 @@ def test_migration_000051_upgrade_downgrade_and_backfill(tmp_path: Path) -> None
         t1_features, t1_limits = rows["t1"]
         assert "ai.companion" in t1_features
         assert t1_limits["ai_messages_per_month"] == 3000
-        assert t1_limits["max_profiles"] == 5
+        assert t1_limits["max_profiles"] == 1
         # Empty features: catalog resolves features, but limits are explicit.
         t2_features, t2_limits = rows["t2"]
         assert t2_features == []

@@ -35,9 +35,10 @@ PLAN_MESSAGES: dict[str, int] = {"TRADER": 3000, "DESK": 12000, "ENTERPRISE": 10
 # other limits. Copy the catalog first, then overlay stored values.
 PLAN_LIMITS: dict[str, dict[str, int]] = {
     "TRADER": {
-        "max_profiles": 5,
+        "max_profiles": 1,
         "max_active_workers": 1,
         "max_members": 1,
+        "max_execution_pairs": 2,
         "research_runs_per_month": 500,
         "ai_messages_per_month": 3000,
         "api_requests_per_minute": 0,
@@ -46,6 +47,7 @@ PLAN_LIMITS: dict[str, dict[str, int]] = {
         "max_profiles": 15,
         "max_active_workers": 3,
         "max_members": 5,
+        "max_execution_pairs": 10,
         "research_runs_per_month": 5000,
         "ai_messages_per_month": 12000,
         "api_requests_per_minute": 120,
@@ -54,6 +56,7 @@ PLAN_LIMITS: dict[str, dict[str, int]] = {
         "max_profiles": 50,
         "max_active_workers": 10,
         "max_members": 50,
+        "max_execution_pairs": 50,
         "research_runs_per_month": 100000,
         "ai_messages_per_month": 100000,
         "api_requests_per_minute": 600,
