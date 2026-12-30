@@ -25,34 +25,43 @@ Built:
   a paid invoice event. The referrer receives 100 bonus credits through
   `grant_referral_bonus` (default `general`, split 40/30/20/10 across trading,
   companion, learning and research). Grants are idempotent by invoice id.
-- Data: migration `20261229_000065_referral_attributions` creates only
-  `referral_codes` and `referral_attributions`. There is no `referral_rewards`
-  table. Migration `20261230_000067_referral_rls` adds forced RLS policies for
-  both referral tables, and both are in `app/services/rls_manifest.py`.
-  Migration `20261230_000068_billing_webhook_rls` adds the billing lookup and
-  unmatched inbox policies used by the paid webhook path.
+- Referral reward (built): migration `20261230_000070_referral_rewards` creates
+  the `referral_rewards` table with forced RLS, and it is in
+  `app/services/rls_manifest.py`. At 10 confirmed referrals the referrer earns
+  one 10% reward (`earned`); `app/services/billing.py` applies it to the next
+  paid plan checkout (server-computed amount, never from the browser);
+  `mark_reward_applied` marks it `applied` on a paid invoice (idempotent by
+  invoice id); rewards expire after 365 days (`_expire_rewards`).
+  `earned_reward`, `mark_reward_applied` and `reward_discount_cents` are the
+  public helpers; `tests/test_referral_flow.py` covers earn/apply/expire and
+  idempotency.
+- Data: migration `20261229_000065_referral_attributions` creates
+  `referral_codes` and `referral_attributions`. Migration
+  `20261230_000067_referral_rls` adds forced RLS policies for both referral
+  tables. Migration `20261230_000068_billing_webhook_rls` adds the billing
+  lookup and unmatched inbox policies used by the paid webhook path.
 - API: `GET /api/billing/referral-code` and alias `GET /api/referrals/code`.
   Read-only `GET /api/referrals/summary`, `GET /api/referrals` (masked label,
   no email) and `GET /api/referrals/terms` return server-computed progress
-  (`target` 10, `left`, `progress_percent`), reward status `planned`, and the
-  current terms version `2026-12-30`.
+  (`target` 10, `left`, `progress_percent`), reward status (`planned`,
+  `earned` or `applied`), and the current terms version `2026-12-30`.
 - UI: Billing page "Referrals" panel shows the code, `/register?ref=<code>`
   link, pending/confirmed/total counts, accessible `X / 10` progress ring,
-  remaining count, the 100-credit bonus message, a note that the 10% renewal
-  reward is planned and not active yet, and a collapsible terms block.
+  remaining count, the 100-credit bonus message, the reward status, and a
+  collapsible terms block.
 - Tests: credit bonus/idempotency in `tests/test_credits.py`; end-to-end flow
-  in `tests/test_referral_flow.py`; referral progress/list/terms APIs and ring
-  UI in `tests/test_referral_api.py`; PostgreSQL RLS webhook and referral flow
-  in `tests/test_postgres_billing_webhook.py`, including signup with a referral
+  and reward earn/apply/expire in `tests/test_referral_flow.py`; referral
+  progress/list/terms APIs and ring UI in `tests/test_referral_api.py`;
+  PostgreSQL RLS webhook and referral flow in
+  `tests/test_postgres_billing_webhook.py`, including signup with a referral
   code through `MobileAuthService.register_user`; referral table RLS in
   `tests/test_postgres_rls.py`.
 
-Not built: the 10% renewal discount, reward earn/apply/expire/revoke states,
-the 30-day refund window and chargeback rejection flow, self-referral checks
-by payment/device, `referral_rewards` rows, audit events, and bucket choice
-for referral bonus credits. Sections 1–10 below are the target design for that
-remaining work. The code does not include the credit expiry or bucket choice
-described in `CREDIT_MEMBERSHIP_PLAN.md`.
+Still plan only: the 30-day refund-window job, chargeback rejection after
+confirmation, self-referral checks by payment/device, reward audit events,
+and bucket choice for referral bonus credits. Sections 1–10 below describe
+that remaining work. The code does not include the credit expiry or bucket
+choice described in `CREDIT_MEMBERSHIP_PLAN.md`.
 
 ## 1. Goal
 
