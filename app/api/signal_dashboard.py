@@ -34,11 +34,31 @@ def _is_metals_pair(symbol: str) -> bool:
 SIGNAL_TIMEFRAMES = STRATEGY_TIMEFRAMES
 
 
-def _execution_symbols(trading_service: TradingService, context: dict[str, Any] | None = None) -> list[str]:
+def _execution_symbols(
+    trading_service: TradingService,
+    context: dict[str, Any] | None = None,
+    db: Session | None = None,
+    tenant_id: Any = None,
+) -> list[str]:
     """Return the saved execution pairs, or an empty list when none are known."""
     values = (context or {}).get("selected_execution_symbols")
     if not values and hasattr(trading_service, "get_selected_execution_symbols"):
-        values = trading_service.get_selected_execution_symbols()
+        try:
+            values = trading_service.get_selected_execution_symbols()
+        except Exception:
+            values = []
+    if not values and db is not None and tenant_id is not None:
+        try:
+            from app.models import TenantRuntimeState
+            import json as _json
+
+            state = db.get(TenantRuntimeState, tenant_id)
+            if state is not None:
+                parsed = _json.loads(state.selected_symbols_json or "[]")
+                if isinstance(parsed, list):
+                    values = parsed
+        except Exception:
+            values = []
     return [str(item).strip() for item in (values or []) if str(item).strip()]
 
 
@@ -178,7 +198,9 @@ def build_signal_dashboard_router(
         chosen_timeframe = _clean_timeframe(timeframe) or _default_timeframe(settings)
         snapshot = None
         snapshot_error = None
-        selected_execution_symbols = _execution_symbols(trading_service, context)
+        selected_execution_symbols = _execution_symbols(
+            trading_service, context, db=db, tenant_id=principal.tenant_id
+        )
         pair_upgrade_required = bool(chosen) and bool(selected_execution_symbols) and chosen not in selected_execution_symbols
         # Block signal loading for expired Paper trials.
         if is_paper and signal_trial_expired:
@@ -243,7 +265,7 @@ def build_signal_dashboard_router(
     async def signal_opportunities(
         request: Request,
         timeframe: str | None = Query(default=None, max_length=10),
-        _: CurrentPrincipal = Depends(operator_dependency),
+        principal: CurrentPrincipal = Depends(operator_dependency),
         db: Session = Depends(database_dependency),
         trading_service: TradingService = Depends(trading_dependency),
     ) -> dict[str, Any]:
@@ -255,7 +277,9 @@ def build_signal_dashboard_router(
         """
         settings = request.app.state.settings
         symbols = _signal_symbols(settings, db)
-        selected_execution_symbols = _execution_symbols(trading_service)
+        selected_execution_symbols = _execution_symbols(
+            trading_service, db=db, tenant_id=principal.tenant_id
+        )
         chosen_timeframe = _default_timeframe(settings)
         if timeframe is not None and timeframe.strip():
             cleaned = _clean_timeframe(timeframe)
