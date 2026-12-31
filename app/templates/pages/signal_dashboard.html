@@ -28,9 +28,107 @@
   <section class="safety-banner safety-banner--warning" role="alert"><strong>Signal trial ended</strong><span>Your 14-day signal trial has ended. <a href="/ui/billing">Upgrade to Trader</a> to keep viewing signals.</span></section>
   {% endif %}
 
-  <section class="workspace workspace--terminal" data-mobile-title="Chart" aria-label="Chart workspace">
-    <aside class="panel watchlist" aria-label="Watchlist">
-      <header class="panel-header"><div><h2 class="panel-title">Watchlist</h2><div class="panel-subtitle">{{ signal_symbols|length }} pairs</div></div></header>
+  {% set band_ready = snapshot and snapshot.stop_loss is not none and snapshot.take_profit is not none and snapshot.latest_price is not none and snapshot.stop_loss != snapshot.take_profit %}
+  {% set band_lo = [snapshot.stop_loss, snapshot.take_profit]|min if band_ready else 0 %}
+  {% set band_hi = [snapshot.stop_loss, snapshot.take_profit]|max if band_ready else 1 %}
+  {% set band_pct = (((snapshot.latest_price - band_lo) / (band_hi - band_lo) * 100) if band_ready and band_hi != band_lo else 50) %}
+  {% set band_pct_clamped = [[band_pct, 0]|max, 100]|min %}
+  {% set confidence_pct = (snapshot.confidence * 100) if snapshot and snapshot.confidence is not none else none %}
+  {% set rr = (((snapshot.take_profit - snapshot.latest_price)|abs) / (((snapshot.latest_price - snapshot.stop_loss)|abs) or 1)) if band_ready and snapshot.latest_price else none %}
+  {% set top_reasons = snapshot.strategy_details|sort(attribute='confidence', reverse=true) if snapshot and snapshot.strategy_details else [] %}
+  <section class="bento-grid bento-grid--overview" data-mobile-title="Signal pulse" aria-label="Signal overview">
+    <article class="bento-card {{ 'bento-card--4' if snapshot else 'bento-card--12' }}" data-bento-card="signal" data-signal-card>
+      <header class="bento-card__head">
+        <div><span class="bento-eyebrow">Signal pulse</span><h2 class="bento-title">{{ selected_symbol }} signal</h2></div>
+        {% if snapshot %}{{ direction_badge(snapshot.suggested_action) }}{% endif %}
+      </header>
+      <div class="bento-card__body stack">
+        <div class="bento-equity">
+          <div class="bento-metric bento-metric--hero">
+            <span class="bento-metric__label">Latest price</span>
+            <b class="bento-metric__value">{% if snapshot %}{{ snapshot.latest_price|fmt_price }}{% else %}—{% endif %}</b>
+            <span class="bento-meta">{{ selected_timeframe|upper }}{% if snapshot %} · Provider {{ snapshot.market_data_provider|upper }}{% endif %}</span>
+          </div>
+          <div class="bento-radial{{ ' bento-radial--compact' if not snapshot else '' }}{{ ' bento-radial--warn' if confidence_pct is not none and confidence_pct < 50 else '' }}" style="--bento-value: {{ ([100, confidence_pct]|min|round(0)) if confidence_pct is not none else 0 }}" role="img" aria-label="Signal confidence {% if confidence_pct is not none %}{{ '%.1f'|format(confidence_pct) }} percent{% else %}not available{% endif %}">
+            <span class="bento-radial__inner"><b>{% if confidence_pct is not none %}{{ '%.0f'|format(confidence_pct) }}%{% else %}—{% endif %}</b><small>confidence</small></span>
+          </div>
+        </div>
+        <p class="result-panel" id="signal-result" role="status" aria-live="polite"></p>
+      </div>
+      <footer class="bento-card__foot">
+        {% if snapshot %}
+        <button type="button" class="btn btn--sm btn--primary" data-signal-remind data-symbol="{{ selected_symbol }}" data-timeframe="{{ selected_timeframe }}">Remind me</button>
+        <a class="btn btn--sm btn--ghost" href="/ui/companion?symbol={{ selected_symbol }}&amp;ask={{ ('Why is ' ~ selected_symbol ~ ' a ' ~ snapshot.suggested_action ~ ' signal?')|urlencode }}">Ask Beacon AI why</a>
+        {% else %}
+        <span class="bento-meta">No live signal is available for {{ selected_symbol or 'this pair' }} right now.</span>
+        {% endif %}
+      </footer>
+    </article>
+
+    {% if snapshot %}
+    <article class="bento-card bento-card--4" data-bento-card="levels">
+      <header class="bento-card__head">
+        <div><span class="bento-eyebrow">Entry band</span><h2 class="bento-title">Trade levels</h2></div>
+        {% if rr is not none %}<span class="badge badge--info">{{ '%.1f'|format(rr) }}R</span>{% endif %}
+      </header>
+      <div class="bento-card__body stack">
+        {% if band_ready %}
+        <div class="bento-signal-head"><span class="bento-meta">Price in band</span><b>{{ snapshot.latest_price|fmt_price }}</b></div>
+        <div class="bento-gauge" style="--bento-position: {{ band_pct_clamped|round(1) }}" role="img" aria-label="Price position between stop and target">
+          <span class="bento-gauge__marker" aria-hidden="true"></span>
+        </div>
+        <div class="bento-gauge-labels"><span>Stop {{ snapshot.stop_loss|fmt_price }}</span><span>Target {{ snapshot.take_profit|fmt_price }}</span></div>
+        {% else %}
+        <div class="bento-empty">No stop and target yet.</div>
+        {% endif %}
+        <div class="bento-metric-grid">
+          <div class="bento-tile"><span>Stop loss</span><b>{{ snapshot.stop_loss|fmt_price }}</b></div>
+          <div class="bento-tile"><span>Target</span><b>{{ snapshot.take_profit|fmt_price }}</b></div>
+          <div class="bento-tile"><span>Regime</span><b>{{ snapshot.regime or '—' }}</b></div>
+        </div>
+      </div>
+      <footer class="bento-card__foot">
+        <span class="bento-meta">Session {{ snapshot.pro_analysis_session_name or '—' }}</span>
+        <span class="bento-meta">Paper plan only</span>
+      </footer>
+    </article>
+
+    <article class="bento-card bento-card--4" data-bento-card="reasons">
+      <header class="bento-card__head">
+        <div><span class="bento-eyebrow">Why</span><h2 class="bento-title">Reasons and blocks</h2></div>
+        <span class="badge badge--info">{{ snapshot.strategy_details|length }} strategies</span>
+      </header>
+      <div class="bento-card__body stack">
+        {% if top_reasons %}
+        <ol class="bento-timeline">
+          {% for item in top_reasons[:2] %}
+          <li class="bento-timeline__item" data-severity="INFO">
+            <span class="bento-timeline__dot" aria-hidden="true"></span>
+            <span class="bento-timeline__text"><strong>{{ item.name|strategy_display_name }}</strong> · {{ item.action }}{% if item.entry_rule %} · {{ item.entry_rule }}{% endif %}</span>
+            <span class="bento-timeline__sev">{% if item.confidence is not none %}{{ '%.0f'|format(item.confidence * 100) }}%{% endif %}</span>
+          </li>
+          {% endfor %}
+        </ol>
+        {% else %}
+        <div class="bento-empty">No strategy reasons reported for this pair.</div>
+        {% endif %}
+        {% if snapshot.news_stand_aside or not snapshot.strategy_session_allowed %}
+        <div class="bento-tile"><span>No new entries</span><b>{% if snapshot.news_stand_aside %}{{ snapshot.news_stand_aside_reason or 'High-impact news window.' }}{% else %}Outside the allowed trading session.{% endif %}</b></div>
+        {% endif %}
+        {% if snapshot.pro_analysis_gate_reasons %}
+        <div class="bento-tile"><span>Block reasons</span><b>{{ snapshot.pro_analysis_gate_reasons|join(' · ') }}</b></div>
+        {% endif %}
+      </div>
+      <footer class="bento-card__foot">
+        <span class="bento-meta">EV gate uses contributor confidence until 30 closed trades.</span>
+      </footer>
+    </article>
+    {% endif %}
+  </section>
+
+  <section class="bento-grid" data-mobile-title="Chart" aria-label="Chart workspace">
+    <aside class="bento-card bento-card--3 bento-card--fill-sm watchlist" aria-label="Watchlist">
+      <header class="bento-card__head"><div><span class="bento-eyebrow">Watch</span><h2 class="bento-title">Watchlist</h2></div><span class="badge badge--info">{{ signal_symbols|length }} pairs</span></header>
       <div class="watchlist-search"><input class="input" type="search" data-watchlist-filter placeholder="Filter pairs" aria-label="Filter watchlist"></div>
       <div class="watchlist-list">
         {% for item in signal_symbols %}
@@ -47,107 +145,83 @@
       </div>
     </aside>
 
-    <div class="workspace-main">
-      <section class="panel market-panel" data-price-chart>
-        <header class="panel-header">
-          <div>
-            <h2 class="panel-title">Price chart</h2>
-            <div class="panel-subtitle">{{ selected_symbol }} · {{ selected_timeframe|upper }} candles{% if snapshot %} · Provider {{ snapshot.market_data_provider|upper }}{% endif %}</div>
-          </div>
-        </header>
-        <div class="panel-body stack">
-          <form id="signal-pair-form" method="get" action="/ui/signal-dashboard" class="row-actions">
-            <label for="signal-pair-input">Pair</label>
-            <div class="combobox" data-combobox>
-              <input type="hidden" id="signal-pair" name="symbol" value="{{ selected_symbol }}">
-              <input class="input combobox__input" id="signal-pair-input" type="text" role="combobox" aria-expanded="false" aria-controls="signal-pair-listbox" aria-autocomplete="list" autocomplete="off" value="{{ selected_symbol }}" placeholder="Search pairs">
-              <ul class="combobox__list" id="signal-pair-listbox" role="listbox" aria-label="Pairs" hidden>
-                {% for item in signal_symbols %}<li class="combobox__option" role="option" id="signal-pair-opt-{{ loop.index }}" data-value="{{ item }}" aria-selected="{{ 'true' if item == selected_symbol else 'false' }}">{{ item }}</li>{% endfor %}
-              </ul>
-            </div>
-            <label for="signal-timeframe">Timeframe</label>
-            <select id="signal-timeframe" name="timeframe" class="select" aria-label="Timeframe">
-              {% for item in signal_timeframes %}<option value="{{ item }}" {% if item == selected_timeframe %}selected{% endif %}>{{ item|upper }}</option>{% endfor %}
-            </select>
-            <button class="btn btn--primary" type="submit">Show signal</button>
-          </form>
-          <p class="muted">Signals come from the same strategy engine as the trading cycle. They are not a profit promise.</p>
-          <div class="chart-timeframe-chips" data-timeframe-chips aria-label="Timeframe">
-            {% for item in signal_timeframes %}<button type="button" class="btn btn--sm {% if item == selected_timeframe %}is-active{% endif %}" data-timeframe-chip="{{ item }}">{{ item|upper }}</button>{% endfor %}
-          </div>
-          <div class="chart-toolbar" data-chart-toolbar>
-            <span class="chart-indicator-chip" data-chart-rsi>RSI 14: —</span>
-            <div class="button-row chart-overlay-toggles" aria-label="Chart overlays">
-              <button type="button" class="btn btn--sm btn--ghost" data-overlay-toggle="fvg" aria-pressed="true">FVG overlay</button>
-              <button type="button" class="btn btn--sm btn--ghost" data-chart-sheet-open aria-haspopup="dialog" aria-controls="chart-overlay-sheet" aria-expanded="false">Indicators &amp; overlays</button>
-            </div>
-          </div>
-          <div class="ticker-strip" id="chart-ticker" hidden></div>
-          <div id="price-chart" class="price-chart" data-symbol="{{ selected_symbol }}" data-interval="{{ selected_timeframe }}" data-provider-aware="{{ 'true' if signal_chart_provider_aware else 'false' }}"></div>
-          <div class="chart-state chart-state--loading" id="price-chart-status" role="status" aria-live="polite"><span class="chart-state__spinner" aria-hidden="true"></span><span class="chart-state__text">Loading chart…</span></div>
+    <article class="bento-card bento-card--9" data-price-chart>
+      <header class="bento-card__head">
+        <div>
+          <span class="bento-eyebrow">Chart</span>
+          <h2 class="bento-title">Price chart</h2>
+          <div class="panel-subtitle">{{ selected_symbol }} · {{ selected_timeframe|upper }} candles{% if snapshot %} · Provider {{ snapshot.market_data_provider|upper }}{% endif %}</div>
         </div>
-      </section>
-    </div>
-
-    <aside class="workspace-aside" aria-label="Signal details">
-      {% if pair_upgrade_required %}
-      <section class="locked-panel" role="note" aria-label="Locked feature">
-        <div class="locked-panel__body">
-          <div class="eyebrow">Plan upgrade</div>
-          <h3>More execution pairs</h3>
-          <p>This pair is not one of your execution pairs. Upgrade your plan to add more execution pairs and view its buy or sell signal.</p>
-          <p class="muted">Charts and market data stay available for every pair in your watchlist.</p>
-        </div>
-        <a class="btn btn--primary" href="/pricing">Compare plans</a>
-      </section>
-      {% elif snapshot %}
-      <section class="panel order-ticket" data-signal-card>
-        <header class="panel-header"><div><h2 class="panel-title">{{ selected_symbol }} signal</h2><div class="panel-subtitle">{{ selected_timeframe|upper }} · Provider {{ snapshot.market_data_provider|upper }}</div></div><span class="badge-row">{{ direction_badge(snapshot.suggested_action) }}</span></header>
-        <div class="panel-body">
-          <div class="ticket-row"><span>Action</span><b>{{ snapshot.suggested_action }}</b></div>
-          <div class="ticket-row"><span>Confidence</span><b>{% if snapshot.confidence is not none %}{{ "%.1f"|format(snapshot.confidence * 100) }}%{% else %}—{% endif %}</b></div>
-          <div class="ticket-row"><span>Price</span><b>{{ snapshot.latest_price|fmt_price }}</b></div>
-          <div class="ticket-row"><span>Stop loss</span><b>{{ snapshot.stop_loss|fmt_price }}</b></div>
-          <div class="ticket-row"><span>Target</span><b>{{ snapshot.take_profit|fmt_price }}</b></div>
-          <div class="ticket-row"><span>Regime</span><b>{{ snapshot.regime or '—' }}</b></div>
-          <div class="ticket-row"><span>Session</span><b>{{ snapshot.pro_analysis_session_name or '—' }}</b></div>
-          {% if snapshot.strategy_details %}
-          {% set top_reasons = snapshot.strategy_details|sort(attribute='confidence', reverse=true) %}
-          <div><span class="muted">Top reasons</span><ul class="attention-list">{% for item in top_reasons[:2] %}<li><strong>{{ item.name|strategy_display_name }}</strong> · {{ item.action }}{% if item.confidence is not none %} · {{ "%.0f"|format(item.confidence * 100) }}%{% endif %}{% if item.entry_rule %} · {{ item.entry_rule }}{% endif %}</li>{% endfor %}</ul></div>
-          {% endif %}
-          {% if snapshot.news_stand_aside or not snapshot.strategy_session_allowed %}
-          <div class="safety-banner safety-banner--warning" role="status"><strong>No new entries</strong><span>{% if snapshot.news_stand_aside %}{{ snapshot.news_stand_aside_reason or 'High-impact news window.' }}{% else %}Outside the allowed trading session.{% endif %}</span></div>
-          {% endif %}
-          {% if snapshot.pro_analysis_gate_reasons %}<div><span class="muted">Block reasons</span><ul class="attention-list">{% for reason in snapshot.pro_analysis_gate_reasons %}<li>{{ reason }}</li>{% endfor %}</ul></div>{% endif %}
-          <p class="ticket-note">Paper plan only. This panel does not place an order. Manual entry stays on Positions &amp; Execution.</p>
-          <div class="ticket-actions">
-            <button type="button" class="btn btn--primary" data-signal-remind data-symbol="{{ selected_symbol }}" data-timeframe="{{ selected_timeframe }}">Remind me</button>
-            <a class="btn btn--sm btn--ghost" href="/ui/companion?symbol={{ selected_symbol }}&amp;ask={{ ('Why is ' ~ selected_symbol ~ ' a ' ~ snapshot.suggested_action ~ ' signal?')|urlencode }}">Ask Beacon AI why</a>
+      </header>
+      <div class="bento-card__body stack">
+        <form id="signal-pair-form" method="get" action="/ui/signal-dashboard" class="row-actions">
+          <label for="signal-pair-input">Pair</label>
+          <div class="combobox" data-combobox>
+            <input type="hidden" id="signal-pair" name="symbol" value="{{ selected_symbol }}">
+            <input class="input combobox__input" id="signal-pair-input" type="text" role="combobox" aria-expanded="false" aria-controls="signal-pair-listbox" aria-autocomplete="list" autocomplete="off" value="{{ selected_symbol }}" placeholder="Search pairs">
+            <ul class="combobox__list" id="signal-pair-listbox" role="listbox" aria-label="Pairs" hidden>
+              {% for item in signal_symbols %}<li class="combobox__option" role="option" id="signal-pair-opt-{{ loop.index }}" data-value="{{ item }}" aria-selected="{{ 'true' if item == selected_symbol else 'false' }}">{{ item }}</li>{% endfor %}
+            </ul>
           </div>
-          <p class="result-panel" id="signal-result" role="status" aria-live="polite"></p>
+          <label for="signal-timeframe">Timeframe</label>
+          <select id="signal-timeframe" name="timeframe" class="select" aria-label="Timeframe">
+            {% for item in signal_timeframes %}<option value="{{ item }}" {% if item == selected_timeframe %}selected{% endif %}>{{ item|upper }}</option>{% endfor %}
+          </select>
+          <button class="btn btn--primary" type="submit">Show signal</button>
+        </form>
+        <p class="muted">Signals come from the same strategy engine as the trading cycle. They are not a profit promise.</p>
+        <div class="chart-timeframe-chips" data-timeframe-chips aria-label="Timeframe">
+          {% for item in signal_timeframes %}<button type="button" class="btn btn--sm {% if item == selected_timeframe %}is-active{% endif %}" data-timeframe-chip="{{ item }}">{{ item|upper }}</button>{% endfor %}
         </div>
-      </section>
-      <section class="panel" data-fvg-setup>
-        <header class="panel-header"><div><h2 class="panel-title">FVG sell setup</h2><div class="panel-subtitle">4H/15m fair value gap sell setup for {{ selected_symbol }}</div></div></header>
-        <div class="panel-body stack">
-          <p class="muted" id="fvg-status">Not checked yet.</p>
-          <div class="button-row">
-            <button type="button" class="btn" id="fvg-check" data-symbol="{{ selected_symbol }}">Check setup</button>
-            <button type="button" class="btn btn--primary" id="fvg-toggle">FVG execution: Off</button>
+        <div class="chart-toolbar" data-chart-toolbar>
+          <span class="chart-indicator-chip" data-chart-rsi>RSI 14: —</span>
+          <div class="button-row chart-overlay-toggles" aria-label="Chart overlays">
+            <button type="button" class="btn btn--sm btn--ghost" data-overlay-toggle="fvg" aria-pressed="true">FVG overlay</button>
+            <button type="button" class="btn btn--sm btn--ghost" data-chart-sheet-open aria-haspopup="dialog" aria-controls="chart-overlay-sheet" aria-expanded="false">Indicators &amp; overlays</button>
           </div>
-          <p class="result-panel" id="fvg-result" role="status" aria-live="polite"></p>
         </div>
-      </section>
-      {% else %}
-      <section class="panel">
-        <div class="panel-body stack">
-          <p class="empty-state">No live signal is available for {{ selected_symbol or 'this pair' }} right now.</p>
-          <p class="result-panel" id="signal-result" role="status" aria-live="polite"></p>
-        </div>
-      </section>
-      {% endif %}
-    </aside>
+        <div class="ticker-strip" id="chart-ticker" hidden></div>
+        <div id="price-chart" class="price-chart" data-symbol="{{ selected_symbol }}" data-interval="{{ selected_timeframe }}" data-provider-aware="{{ 'true' if signal_chart_provider_aware else 'false' }}"></div>
+        <div class="chart-state chart-state--loading" id="price-chart-status" role="status" aria-live="polite"><span class="chart-state__spinner" aria-hidden="true"></span><span class="chart-state__text">Loading chart…</span></div>
+      </div>
+    </article>
   </section>
+
+  {% if pair_upgrade_required %}
+  <section class="bento-grid" data-mobile-title="Plan upgrade" aria-label="Plan upgrade">
+    <article class="bento-card bento-card--12" data-bento-card="pair-upgrade">
+      <header class="bento-card__head">
+        <div><span class="bento-eyebrow">Plan upgrade</span><h2 class="bento-title">More execution pairs</h2></div>
+        <span class="badge badge--info">Locked</span>
+      </header>
+      <div class="bento-card__body stack">
+        <p>Upgrade your plan to add more execution pairs and view its buy or sell signal.</p>
+        <p class="bento-meta">Charts and market data stay available for every pair in your watchlist.</p>
+      </div>
+      <footer class="bento-card__foot">
+        <span class="bento-meta">Current plan: {{ plan.plan.name }}</span>
+        <a class="btn btn--primary btn--sm" href="/pricing">Compare plans</a>
+      </footer>
+    </article>
+  </section>
+  {% elif snapshot %}
+  <section class="bento-grid" data-mobile-title="FVG setup" aria-label="FVG setup">
+    <article class="bento-card bento-card--12" data-bento-card="fvg" data-fvg-setup>
+      <header class="bento-card__head">
+        <div><span class="bento-eyebrow">Execution filter</span><h2 class="bento-title">FVG sell setup</h2><div class="panel-subtitle">4H/15m fair value gap sell setup for {{ selected_symbol }}</div></div>
+        <span class="badge badge--info">{{ selected_symbol }}</span>
+      </header>
+      <div class="bento-card__body stack">
+        <p class="muted" id="fvg-status">Not checked yet.</p>
+        <div class="button-row">
+          <button type="button" class="btn" id="fvg-check" data-symbol="{{ selected_symbol }}">Check setup</button>
+          <button type="button" class="btn btn--primary" id="fvg-toggle">FVG execution: Off</button>
+        </div>
+        <p class="result-panel" id="fvg-result" role="status" aria-live="polite"></p>
+      </div>
+    </article>
+  </section>
+  {% endif %}
 
   <div class="chart-sheet" id="chart-overlay-sheet" role="dialog" aria-modal="true" aria-labelledby="chart-overlay-sheet-title" hidden>
     <div class="chart-sheet__panel">
@@ -163,25 +237,31 @@
     </div>
   </div>
 
-  <section class="panel" data-cross-pair-signals data-mobile-title="Cross-pair signals" aria-label="Cross-pair signals">
-    <header class="panel-header">
-      <div>
-        <h2 class="panel-title">Cross-pair signals</h2>
-        <div class="panel-subtitle">Server snapshots for every available pair.</div>
+  <section data-cross-pair-signals data-mobile-title="Cross-pair signals" aria-label="Cross-pair signals">
+    <div class="bento-card bento-card--12" data-bento-card="cross-pair">
+      <header class="bento-card__head">
+        <div>
+          <span class="bento-eyebrow">Scan</span>
+          <h2 class="bento-title">Cross-pair signals</h2>
+          <div class="panel-subtitle">Server snapshots for every available pair.</div>
+        </div>
+        <button class="btn btn--sm btn--ghost" type="button" data-cross-pair-refresh>Refresh</button>
+      </header>
+      <div class="bento-card__body stack">
+        <p class="muted" data-cross-pair-status role="status" aria-live="polite">Loading…</p>
+        <div class="signal-card-list" data-cross-pair-list></div>
+        <p class="result-panel" data-cross-pair-result role="status" aria-live="polite"></p>
       </div>
-      <button class="btn btn--sm btn--ghost" type="button" data-cross-pair-refresh>Refresh</button>
-    </header>
-    <div class="panel-body stack">
-      <p class="muted" data-cross-pair-status role="status" aria-live="polite">Loading…</p>
-      <div class="signal-card-list" data-cross-pair-list></div>
-      <p class="result-panel" data-cross-pair-result role="status" aria-live="polite"></p>
     </div>
   </section>
 
   {% if snapshot %}
-  <div class="terminal-lower" data-mobile-title="Details">
-    <section class="panel">
-      <header class="panel-header"><div><h2 class="panel-title">Strategies</h2></div></header>
+  <section class="bento-grid" data-mobile-title="Details" aria-label="Signal details">
+    <article class="bento-card bento-card--8" data-bento-card="strategies">
+      <header class="bento-card__head">
+        <div><span class="bento-eyebrow">Strategy vote</span><h2 class="bento-title">Strategies</h2></div>
+        <span class="badge badge--info">{{ snapshot.strategy_details|length }} reported</span>
+      </header>
       <div class="table-shell">
         <table class="data-table">
           <thead><tr><th>Strategy</th><th>Action</th><th>Confidence</th><th>Entry rule</th></tr></thead>
@@ -194,17 +274,22 @@
           </tbody>
         </table>
       </div>
-      <p class="muted">The EV gate uses contributor confidence until a cell has 30 closed trades; then it uses the measured hit rate.</p>
-    </section>
-    <section class="panel" data-macro-bias>
-      <header class="panel-header"><div><h2 class="panel-title">Macro bias</h2></div><span class="badge-row">{{ 'Stale' if snapshot.macro_stale else ('Fresh' if snapshot.macro_bias_available else 'Not used') }}</span></header>
-      <div class="panel-body stack">
-        <div><span class="muted">Score</span><div class="mono">{{ "%+.2f"|format(snapshot.macro_bias) }}{% if not snapshot.macro_bias_allowed %} <span class="badge">FOMC stand-aside</span>{% endif %}</div></div>
-        <div><span class="muted">Source</span><div>{{ snapshot.macro_proxy or snapshot.macro_bias_source or 'Manual bias' }}</div></div>
-        <div><span class="muted">As of</span><div>{{ snapshot.macro_as_of[:10] if snapshot.macro_as_of else '—' }}</div></div>
+      <footer class="bento-card__foot">
+        <span class="bento-meta">The EV gate uses contributor confidence until a cell has 30 closed trades; then it uses the measured hit rate.</span>
+      </footer>
+    </article>
+    <article class="bento-card bento-card--4" data-macro-bias data-bento-card="macro">
+      <header class="bento-card__head">
+        <div><span class="bento-eyebrow">Context</span><h2 class="bento-title">Macro bias</h2></div>
+        <span class="badge badge--{{ 'warning' if snapshot.macro_stale else 'info' }}">{{ 'Stale' if snapshot.macro_stale else ('Fresh' if snapshot.macro_bias_available else 'Not used') }}</span>
+      </header>
+      <div class="bento-card__body stack">
+        <div class="bento-tile"><span>Score</span><b>{{ "%+.2f"|format(snapshot.macro_bias) }}{% if not snapshot.macro_bias_allowed %} · FOMC stand-aside{% endif %}</b></div>
+        <div class="bento-tile"><span>Source</span><b>{{ snapshot.macro_proxy or snapshot.macro_bias_source or 'Manual bias' }}</b></div>
+        <div class="bento-tile"><span>As of</span><b>{{ snapshot.macro_as_of[:10] if snapshot.macro_as_of else '—' }}</b></div>
       </div>
-    </section>
-  </div>
+    </article>
+  </section>
   {% endif %}
 
 </div>

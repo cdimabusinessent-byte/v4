@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Alerts · {{ settings.app_name }}{% endblock %}
 {% block content %}
-<div data-alerts>
+<div data-alerts data-mobile-screens-root>
 <header class="page-heading">
   <div>
     <h1>Alerts</h1>
@@ -10,93 +10,214 @@
   <a class="btn btn--sm btn--ghost" href="/ui/account">Account notices</a>
 </header>
 
-<section class="panel" data-mobile-title="Alerts">
-  <header class="panel-header">
-    <div><h2 class="panel-title">Inbox</h2><div class="panel-subtitle">{{ alerts.unread_count }} unread</div></div>
-    <button class="btn btn--sm btn--ghost" type="button" data-alerts-read-all>Mark all read</button>
-  </header>
-  <div class="panel-body stack">
-    <nav class="button-row" aria-label="Alert categories">
-      <a class="btn btn--sm{{ ' is-active' if not alert_category else '' }}" href="/ui/alerts" {% if not alert_category %}aria-current="page"{% endif %}>All</a>
-      {% for cat in alerts.categories %}
-      <a class="btn btn--sm{{ ' is-active' if alert_category == cat.key else '' }}" href="/ui/alerts?category={{ cat.key }}" {% if alert_category == cat.key %}aria-current="page"{% endif %}>{{ cat.label }} <span class="badge badge--info">{{ cat.count }}</span></a>
-      {% endfor %}
-    </nav>
-    <p class="result-panel" id="alerts-result" role="status" aria-live="polite"></p>
-    {% if alerts.notifications %}
-    <ul class="attention-list">
-      {% for item in alerts.notifications %}
-      <li class="attention-item" data-alert-item="{{ item.id }}">
-        <span class="badge badge--{{ 'warning' if not item.is_read else 'info' }}" data-alert-state>{{ 'New' if not item.is_read else 'Read' }}</span>
-        <span>
-          <strong>{{ item.title }}</strong><br>
-          <span class="muted">{{ item.body }}</span><br>
-          <span class="muted">{{ item.category_label }} · {{ item.kind|replace('_', ' ')|title }}{% if item.created_at %} · {{ item.created_at[:16]|replace('T', ' ') }}{% endif %}</span> · <a href="{{ item.href or '/ui/account' }}">{{ item.link_label or 'Open account' }}</a>
-          <span class="button-row">
-            <button class="btn btn--sm" type="button" data-alert-snooze="{{ item.id }}" data-snooze-minutes="60">Snooze 1h</button>
-            {% if not item.is_read %}<button class="btn btn--sm" type="button" data-alert-read="{{ item.id }}">Mark read</button>{% endif %}
+{% set unread = alerts.unread_count %}
+{% set cats = namespace(active=0) %}
+{% for c in alerts.categories %}{% set cats.active = cats.active + c.count %}{% endfor %}
+{% set unread_pct = ((unread / cats.active * 100)|round(0, 'floor')|int) if cats.active else 0 %}
+{% set rules_enabled = alert_rules|selectattr('enabled')|list|length %}
+{% set rules_total = alert_rules|length %}
+{% set rules_pct = ((rules_enabled / rules_total * 100)|round(0, 'floor')|int) if rules_total else 0 %}
+{% set prefs = notification_preferences %}
+{% set muted_count = prefs.muted_categories|length %}
+{% set cat_total = prefs.categories|length %}
+{% set muted_pct = ((muted_count / cat_total * 100)|round(0, 'floor')|int) if cat_total else 0 %}
+
+<section class="bento-grid bento-grid--overview" data-mobile-title="Summary" aria-label="Alert summary">
+  <article class="bento-card bento-card--4" data-bento-card="alerts-inbox">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Inbox</span><h2 class="bento-title">Unread alerts</h2></div>
+      <span class="badge badge--{{ 'warning' if unread else 'healthy' }}">{{ unread }} unread</span>
+    </header>
+    <div class="bento-card__body stack">
+      <div class="bento-equity">
+        <div class="bento-metric bento-metric--hero">
+          <span class="bento-metric__label">Unread</span>
+          <b class="bento-metric__value">{{ unread }}</b>
+          <span class="bento-meta">{{ cats.active }} active notice{{ '' if cats.active == 1 else 's' }} across all categories</span>
+        </div>
+        <div class="bento-radial{{ ' bento-radial--compact' if not cats.active else '' }}" style="--bento-value: {{ unread_pct }}" role="img" aria-label="{{ unread }} of {{ cats.active }} active notices are unread">
+          <span class="bento-radial__inner"><b>{{ unread_pct }}%</b><small>unread</small></span>
+        </div>
+      </div>
+      <div class="bento-metric-grid">
+        <div class="bento-tile"><span>Active</span><b>{{ cats.active }}</b></div>
+        <div class="bento-tile"><span>Shown</span><b>{{ alerts.notifications|length }}</b></div>
+        <div class="bento-tile"><span>Muted</span><b>{{ muted_count }}</b></div>
+      </div>
+    </div>
+    <footer class="bento-card__foot">
+      <span class="bento-meta">Muted categories stay out of the inbox</span>
+      <a class="btn btn--sm btn--ghost" href="#alerts-inbox-section">Open inbox</a>
+    </footer>
+  </article>
+
+  <article class="bento-card bento-card--4" data-bento-card="alert-rules">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Builder</span><h2 class="bento-title">Alert rules</h2></div>
+      <span class="badge badge--{{ 'healthy' if rules_enabled and not (rules_total - rules_enabled) else 'warning' if rules_total else 'info' }}">{{ rules_total }} rule{{ '' if rules_total == 1 else 's' }}</span>
+    </header>
+    <div class="bento-card__body stack">
+      <div class="bento-equity">
+        <div class="bento-metric bento-metric--hero">
+          <span class="bento-metric__label">Enabled rules</span>
+          <b class="bento-metric__value">{{ rules_enabled }}</b>
+          <span class="bento-meta">Price, signal and event rules are checked by the server</span>
+        </div>
+        <div class="bento-radial{{ ' bento-radial--compact' if not rules_total else '' }}{{ ' bento-radial--warn' if rules_total and rules_enabled < rules_total else '' }}" style="--bento-value: {{ rules_pct }}" role="img" aria-label="{{ rules_enabled }} of {{ rules_total }} rules are enabled">
+          <span class="bento-radial__inner"><b>{{ rules_pct }}%</b><small>enabled</small></span>
+        </div>
+      </div>
+      <div class="bento-metric-grid">
+        <div class="bento-tile"><span>Rules</span><b>{{ rules_total }}</b></div>
+        <div class="bento-tile"><span>Enabled</span><b>{{ rules_enabled }}</b></div>
+        <div class="bento-tile"><span>Paused</span><b>{{ rules_total - rules_enabled }}</b></div>
+      </div>
+    </div>
+    <footer class="bento-card__foot">
+      <span class="bento-meta">Delivery respects quiet hours</span>
+      <a class="btn btn--sm btn--ghost" href="#alert-builder-section">Open builder</a>
+    </footer>
+  </article>
+
+  <article class="bento-card bento-card--4" data-bento-card="alert-delivery">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Preferences</span><h2 class="bento-title">Delivery rules</h2></div>
+      <span class="badge badge--{{ 'warning' if muted_count else 'info' }}">{{ muted_count }} muted</span>
+    </header>
+    <div class="bento-card__body stack">
+      <div class="bento-equity">
+        <div class="bento-metric bento-metric--hero">
+          <span class="bento-metric__label">Muted categories</span>
+          <b class="bento-metric__value">{{ muted_count }}</b>
+          <span class="bento-meta">The server stores this for your space</span>
+        </div>
+        <div class="bento-radial{{ ' bento-radial--compact' if not cat_total else '' }}{{ ' bento-radial--warn' if muted_count else '' }}" style="--bento-value: {{ muted_pct }}" role="img" aria-label="{{ muted_count }} of {{ cat_total }} categories are muted">
+          <span class="bento-radial__inner"><b>{{ muted_pct }}%</b><small>muted</small></span>
+        </div>
+      </div>
+      <div class="bento-metric-grid">
+        <div class="bento-tile"><span>Quiet start</span><b>{{ '%02d:00'|format(prefs.quiet_hours_start) if prefs.quiet_hours_start is not none else 'Off' }}</b></div>
+        <div class="bento-tile"><span>Quiet end</span><b>{{ '%02d:00'|format(prefs.quiet_hours_end) if prefs.quiet_hours_end is not none else 'Off' }}</b></div>
+        <div class="bento-tile"><span>Digest</span><b>{{ prefs.digest_frequency|title }}</b></div>
+      </div>
+    </div>
+    <footer class="bento-card__foot">
+      <span class="bento-meta">Turn a category off to hide its alerts</span>
+      <a class="btn btn--sm btn--ghost" href="#alerts-preferences-section">Open preferences</a>
+    </footer>
+  </article>
+</section>
+
+<section class="bento-grid" id="alerts-inbox-section" data-mobile-title="Inbox" aria-label="Alert inbox">
+  <article class="bento-card bento-card--12" data-bento-card="alert-inbox-list">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Inbox</span><h2 class="bento-title">Inbox</h2><div class="panel-subtitle">{{ unread }} unread</div></div>
+      <button class="btn btn--sm btn--ghost" type="button" data-alerts-read-all>Mark all read</button>
+    </header>
+    <div class="bento-card__body stack">
+      <nav class="button-row" aria-label="Alert categories">
+        <a class="btn btn--sm{{ ' is-active' if not alert_category else '' }}" href="/ui/alerts" {% if not alert_category %}aria-current="page"{% endif %}>All</a>
+        {% for cat in alerts.categories %}
+        <a class="btn btn--sm{{ ' is-active' if alert_category == cat.key else '' }}" href="/ui/alerts?category={{ cat.key }}" {% if alert_category == cat.key %}aria-current="page"{% endif %}>{{ cat.label }} <span class="badge badge--info">{{ cat.count }}</span></a>
+        {% endfor %}
+      </nav>
+      <p class="result-panel" id="alerts-result" role="status" aria-live="polite"></p>
+      {% if alerts.notifications %}
+      <ul class="attention-list bento-alert-list">
+        {% for item in alerts.notifications %}
+        <li class="attention-item" data-alert-item="{{ item.id }}" data-severity="{{ 'WARNING' if not item.is_read else 'INFO' }}">
+          <span class="badge badge--{{ 'warning' if not item.is_read else 'info' }}" data-alert-state>{{ 'New' if not item.is_read else 'Read' }}</span>
+          <span class="stack">
+            <strong>{{ item.title }}</strong>
+            <span class="muted">{{ item.body }}</span>
+            <span class="muted">{{ item.category_label }} · {{ item.kind|replace('_', ' ')|title }}{% if item.created_at %} · {{ item.created_at[:16]|replace('T', ' ') }}{% endif %} · <a href="{{ item.href or '/ui/account' }}">{{ item.link_label or 'Open account' }}</a></span>
+            <span class="button-row">
+              <button class="btn btn--sm" type="button" data-alert-snooze="{{ item.id }}" data-snooze-minutes="60">Snooze 1h</button>
+              {% if not item.is_read %}<button class="btn btn--sm" type="button" data-alert-read="{{ item.id }}">Mark read</button>{% endif %}
+            </span>
           </span>
-        </span>
-      </li>
-      {% endfor %}
-    </ul>
-    {% else %}
-    <div class="empty-state">
-      <span class="empty-state__message">No alerts in this view.</span>
-      <span class="empty-state__step">New alerts appear here when the server records one. You can mute categories below.</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="empty-state bento-empty">
+        <span class="empty-state__message">No alerts in this view.</span>
+        <span class="empty-state__step">New alerts appear here when the server records one. You can mute categories below.</span>
+      </div>
+      {% endif %}
     </div>
-    {% endif %}
-  </div>
+    <footer class="bento-card__foot">
+      <span class="bento-meta">Alerts come from the server and keep their source, time and link</span>
+    </footer>
+  </article>
 </section>
 
-<section class="panel" data-mobile-title="Alert builder">
-  <header class="panel-header"><div><h2 class="panel-title">Alert builder</h2><div class="panel-subtitle">Create price, signal or event alerts. Delivery respects quiet hours.</div></div></header>
-  <div class="panel-body stack">
-    <p class="result-panel" id="alert-builder-result" role="status" aria-live="polite"></p>
-    <form id="alert-rule-form" class="form-grid">
-      <div class="field"><label for="alert-rule-name">Name</label><input class="input" id="alert-rule-name" name="name" type="text" maxlength="120" placeholder="EURUSD above 1.10"></div>
-      <div class="field"><label for="alert-rule-type">Type</label><select class="select" id="alert-rule-type" name="alert_type"><option value="price">Price</option><option value="signal">Signal</option><option value="event">Event</option></select></div>
-      <div class="field"><label for="alert-rule-symbol">Symbol (optional)</label><input class="input" id="alert-rule-symbol" name="symbol" type="text" placeholder="EURUSD"></div>
-      <div class="field"><label for="alert-rule-condition">Condition (JSON)</label><input class="input" id="alert-rule-condition" name="condition" type="text" placeholder='{"operator":"above","threshold":1.1}'></div>
-      <div class="field"><label for="alert-rule-channels">Channels</label><select class="select" id="alert-rule-channels" name="channels" multiple><option value="in_app" selected>In app</option><option value="push">Push</option><option value="email">Email</option></select></div>
-      <div class="button-row"><button class="btn btn--primary" type="submit">Create alert</button></div>
-    </form>
-    <div class="table-shell">
-      <table class="data-table" id="alert-rules-table">
-        <thead><tr><th>Name</th><th>Type</th><th>Symbol</th><th>Condition</th><th>Channels</th><th>Status</th><th></th></tr></thead>
-        <tbody>
-        {% for rule in alert_rules %}
-          <tr data-rule-id="{{ rule.id }}">
-            <td>{{ rule.name }}</td>
-            <td>{{ rule.alert_type }}</td>
-            <td>{{ rule.symbol or '—' }}</td>
-            <td class="mono">{{ rule.condition }}</td>
-            <td>{{ rule.channels|join(', ') }}</td>
-            <td>{% if rule.enabled %}Enabled{% else %}Disabled{% endif %}{% if rule.expires_at %} · expires {{ rule.expires_at[:10] }}{% endif %}</td>
-            <td><button class="btn btn--sm btn--ghost" type="button" data-alert-rule-delete="{{ rule.id }}">Delete</button></td>
-          </tr>
-        {% else %}
-          <tr><td colspan="7" class="empty-state">No alert rules yet.</td></tr>
-        {% endfor %}
-        </tbody>
-      </table>
+<section class="bento-grid" id="alert-builder-section" data-mobile-title="Alert builder" aria-label="Alert builder">
+  <article class="bento-card bento-card--12" data-bento-card="alert-builder">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Builder</span><h2 class="bento-title">Alert builder</h2><div class="panel-subtitle">Create price, signal or event alerts. Delivery respects quiet hours.</div></div>
+      <span class="badge badge--info">{{ rules_total }} rule{{ '' if rules_total == 1 else 's' }}</span>
+    </header>
+    <div class="bento-card__body stack">
+      <p class="result-panel" id="alert-builder-result" role="status" aria-live="polite"></p>
+      <form id="alert-rule-form" class="form-grid">
+        <div class="field"><label for="alert-rule-name">Name</label><input class="input" id="alert-rule-name" name="name" type="text" maxlength="120" placeholder="EURUSD above 1.10"></div>
+        <div class="field"><label for="alert-rule-type">Type</label><select class="select" id="alert-rule-type" name="alert_type"><option value="price">Price</option><option value="signal">Signal</option><option value="event">Event</option></select></div>
+        <div class="field"><label for="alert-rule-symbol">Symbol (optional)</label><input class="input" id="alert-rule-symbol" name="symbol" type="text" placeholder="EURUSD"></div>
+        <div class="field"><label for="alert-rule-condition">Condition (JSON)</label><input class="input" id="alert-rule-condition" name="condition" type="text" placeholder='{"operator":"above","threshold":1.1}'></div>
+        <div class="field"><label for="alert-rule-channels">Channels</label><select class="select" id="alert-rule-channels" name="channels" multiple><option value="in_app" selected>In app</option><option value="push">Push</option><option value="email">Email</option></select></div>
+        <div class="button-row"><button class="btn btn--primary" type="submit">Create alert</button></div>
+      </form>
+      <div class="table-shell">
+        <table class="data-table" id="alert-rules-table">
+          <thead><tr><th>Name</th><th>Type</th><th>Symbol</th><th>Condition</th><th>Channels</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+          {% for rule in alert_rules %}
+            <tr data-rule-id="{{ rule.id }}">
+              <td><strong>{{ rule.name }}</strong></td>
+              <td>{{ rule.alert_type }}</td>
+              <td>{{ rule.symbol or '—' }}</td>
+              <td class="mono">{{ rule.condition }}</td>
+              <td>{{ rule.channels|join(', ') }}</td>
+              <td><span class="badge badge--{{ 'healthy' if rule.enabled else 'info' }}">{{ 'Enabled' if rule.enabled else 'Disabled' }}</span>{% if rule.expires_at %} · expires {{ rule.expires_at[:10] }}{% endif %}</td>
+              <td><button class="btn btn--sm btn--ghost" type="button" data-alert-rule-delete="{{ rule.id }}">Delete</button></td>
+            </tr>
+          {% else %}
+            <tr><td colspan="7" class="empty-state">No alert rules yet.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
     </div>
-  </div>
+    <footer class="bento-card__foot">
+      <span class="bento-meta">Each rule fires at most once per cooldown window</span>
+    </footer>
+  </article>
 </section>
 
-<section class="panel" data-mobile-title="Preferences">
-  <header class="panel-header"><div><h2 class="panel-title">Alert preferences</h2><div class="panel-subtitle">Turn a category off to hide its alerts from the inbox and the unread count. The server stores this for your space.</div></div></header>
-  <div class="panel-body stack">
-    <form id="alert-preferences-form" class="stack">
-      <fieldset class="stack">
-        <legend class="muted">Categories</legend>
-        {% for cat in notification_preferences.categories %}
-        <label class="badge"><input type="checkbox" data-mute-category value="{{ cat.key }}" {% if cat.muted %}checked{% endif %}> Mute {{ cat.label }}</label>
-        {% endfor %}
-      </fieldset>
-      <div class="button-row"><button class="btn btn--primary" type="submit">Save preferences</button></div>
-    </form>
-  </div>
+<section class="bento-grid" id="alerts-preferences-section" data-mobile-title="Preferences" aria-label="Alert preferences">
+  <article class="bento-card bento-card--12" data-bento-card="alert-preferences">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Preferences</span><h2 class="bento-title">Alert preferences</h2><div class="panel-subtitle">Turn a category off to hide its alerts from the inbox and the unread count. The server stores this for your space.</div></div>
+      <span class="badge badge--{{ 'warning' if muted_count else 'info' }}">{{ muted_count }} muted</span>
+    </header>
+    <div class="bento-card__body">
+      <form id="alert-preferences-form" class="stack">
+        <fieldset class="bento-fieldset">
+          <legend>Categories</legend>
+          <div class="bento-choice-grid">
+            {% for cat in prefs.categories %}
+            <label class="bento-choice"><input type="checkbox" data-mute-category value="{{ cat.key }}" {% if cat.muted %}checked{% endif %}> Mute {{ cat.label }}</label>
+            {% endfor %}
+          </div>
+        </fieldset>
+        <div class="button-row"><button class="btn btn--primary" type="submit">Save preferences</button></div>
+      </form>
+    </div>
+    <footer class="bento-card__foot">
+      <span class="bento-meta">Muted categories stay hidden until you turn them back on</span>
+    </footer>
+  </article>
 </section>
 </div>
 {% endblock %}

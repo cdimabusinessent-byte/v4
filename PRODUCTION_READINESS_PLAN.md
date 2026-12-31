@@ -523,10 +523,10 @@ CI jobs:
 Production release is blocked until all are true:
 
 - [ ] No anonymous access to any private route; route-security matrix green.
-- [ ] Two-tenant API/browser suites pass for every private resource and export.
+- [ ] Two-tenant API matrix is expanding but not yet exhaustive: tests/test_two_tenant_matrix.py now covers 39 scenarios (journal executions/signals, operations events/alerts, emergency stop, tenant commands, audit export/list, all 5 CSV exports, MT5 profiles, strategy configs, paper ledger/accounts/entries, billing invoices/credits/plan, alert rules, API keys, favorite symbols, referrals, privacy requests, AI credentials, tenant members/invites, notifications, execution-cost profiles, research experiment detail, AI companion conversations/preferences/usage/course, intelligence preferences, tenant scorecards, account risk ledger, tenant runtime state, push notifications/subscriptions, deployment/restore/secret evidence, risk decisions journal). Remaining private resources with no tenant JSON API endpoint in this codebase: credit_packs catalog, broker_fill_journal and broker_position_journal, mt5_execution_jobs and mt5_worker_leases, strategy_trade_attribution, ai_idempotency_keys, and usage_counters (rendered only in page context, not a JSON endpoint). Browser smoke remains a separate gate.
 - [ ] PostgreSQL RLS runs as `beacon_app` with `NOBYPASSRLS`; wrong-GUC tests return zero rows.
 - [ ] Worker claim requires a valid lease + fencing token; heartbeat/release are tenant-aware.
-- [ ] Tenant projections contain no platform evidence, global emergency state, or foreign costs. — P2 projection/cost suites green (`ff607a4`); exhaustive two-tenant resource/export matrix still incremental.
+- [ ] Tenant projections contain no platform evidence, global emergency state, or foreign costs. — P2 projection/cost suites green (`ff607a4`); two-tenant API matrix expanded but not exhaustive (`tests/test_two_tenant_matrix.py`, 39 scenarios).
 - [ ] Privacy export/delete and entitlement enforcement are operational.
 - [ ] `SAAS_REGISTRATION_ENABLED=false`, `LIVE_TRADING_ARMED=false`, `AUTO_TRADING_ENABLED=false` by default.
 - [ ] `.env.production.example` validates with `MT5_EXECUTION_MODE=queue`.

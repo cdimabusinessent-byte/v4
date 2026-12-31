@@ -64,6 +64,140 @@
   </section>
   {% endif %}
 
+  {% set total_exposure = portfolio_risk.gross_open_notional %}
+  {% set exposure_max = (portfolio_exposures|map(attribute='gross_notional')|max) if portfolio_exposures else none %}
+  {% set day_pnl = account_metrics.day_pnl if account_metrics is defined and account_metrics.equity is not none else none %}
+  {% set day_pnl_pct = account_metrics.day_pnl_pct if account_metrics is defined and account_metrics.equity is not none else none %}
+  {% set daily_limit = portfolio_risk.daily_loss_limit_pct if portfolio_risk.daily_loss_limit_pct else 0 %}
+  {% set daily_usage = ([0, (0 - day_pnl_pct)]|max / daily_limit * 100) if day_pnl_pct is not none and daily_limit else none %}
+  {% set onboarding_pct = (onboarding.done / onboarding.total * 100) if onboarding and onboarding.total else 0 %}
+  {% set band_ready = snapshot and snapshot.stop_loss is not none and snapshot.take_profit is not none and snapshot.latest_price is not none and snapshot.stop_loss != snapshot.take_profit %}
+  {% set band_lo = [snapshot.stop_loss, snapshot.take_profit]|min if band_ready else 0 %}
+  {% set band_hi = [snapshot.stop_loss, snapshot.take_profit]|max if band_ready else 1 %}
+  {% set band_pct = (((snapshot.latest_price - band_lo) / (band_hi - band_lo) * 100) if band_ready and band_hi != band_lo else 50) %}
+  {% set band_pct_clamped = [[band_pct, 0]|max, 100]|min %}
+  <section class="bento-grid bento-grid--overview" aria-label="Bento overview" data-mobile-title="Pulse">
+    <article class="bento-card bento-card--5" data-bento-card="equity">
+      <header class="bento-card__head">
+        <div><span class="bento-eyebrow">Account pulse</span><h2 class="bento-title">Equity &amp; risk</h2></div>
+        <span class="badge badge--{{ 'critical' if system_health.status == 'CRITICAL' else 'warning' if system_health.status == 'DEGRADED' else 'healthy' }}">{{ system_health.status|replace('_', ' ') }}</span>
+      </header>
+      <div class="bento-card__body bento-equity">
+        <div class="bento-metric bento-metric--hero">
+          <span class="bento-metric__label">Equity</span>
+          <b class="bento-metric__value">{{ account_metrics.equity|fmt_money if account_metrics is defined and account_metrics.equity is not none else '—' }}</b>
+          <span class="bento-delta bento-delta--{{ 'up' if day_pnl is not none and day_pnl >= 0 else 'down' if day_pnl is not none else 'flat' }}">{% if day_pnl is not none %}{{ '%+.2f'|format(day_pnl) }} ({{ '%+.2f'|format(day_pnl_pct) }}%){% else %}No day anchor{% endif %}</span>
+        </div>
+        <div class="bento-radial{{ ' bento-radial--danger' if daily_usage is not none and daily_usage >= 100 else ' bento-radial--warn' if daily_usage is not none and daily_usage >= 70 else '' }}" style="--bento-value: {{ ([100, daily_usage]|min|round(1)) if daily_usage is not none else 0 }}" role="img" aria-label="Daily loss usage {% if daily_usage is not none %}{{ '%.0f'|format(daily_usage) }} percent{% else %}not measured{% endif %}">
+          <span class="bento-radial__inner"><b>{% if daily_usage is not none %}{{ '%.0f'|format(daily_usage) }}%{% else %}—{% endif %}</b><small>of limit</small></span>
+        </div>
+      </div>
+      <footer class="bento-card__foot">
+        <span class="sparkline sparkline--area" data-symbol="{{ dashboard_mt5_primary_symbol }}" aria-hidden="true"></span>
+        <span class="bento-meta">Daily limit {{ portfolio_risk.daily_loss_limit_pct }}% · {{ dashboard_mt5_primary_symbol }}</span>
+      </footer>
+    </article>
+
+    <article class="bento-card bento-card--4" data-bento-card="exposure">
+      <header class="bento-card__head">
+        <div><span class="bento-eyebrow">Portfolio mix</span><h2 class="bento-title">Exposure</h2></div>
+        <span class="badge badge--info">{{ portfolio_risk.open_managed_positions }} open</span>
+      </header>
+      <div class="bento-card__body">
+        {% if portfolio_exposures %}
+        <div class="bento-exposure">
+          <div class="bento-donut" data-bento-donut="{% for item in portfolio_exposures[:6] %}{{ item.symbol }}:{{ '%.2f'|format(item.gross_notional) }}{% if not loop.last %},{% endif %}{% endfor %}" role="img" aria-label="Gross exposure by symbol"></div>
+          <ul class="bento-legend">
+            {% for item in portfolio_exposures[:4] %}
+            <li><span class="bento-legend__dot" style="--swatch: {{ loop.cycle('var(--blue)', 'var(--green)', 'var(--amber)', 'var(--red)') }}"></span><span>{{ item.symbol }}</span><b>{{ '%.2f'|format(item.gross_notional) }}</b></li>
+            {% endfor %}
+          </ul>
+        </div>
+        <div class="bento-heat" aria-hidden="true">
+          {% for item in portfolio_exposures[:10] %}
+          <span class="bento-heat__cell" style="--heat: {{ ((item.gross_notional / exposure_max) if exposure_max else 0)|round(2) }}"></span>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="bento-empty">No open exposure yet. Positions appear here after a paper or live fill.</div>
+        {% endif %}
+      </div>
+      <footer class="bento-card__foot">
+        <span class="bento-meta">Gross {{ total_exposure|fmt_money }}</span>
+        <a class="btn btn--sm btn--ghost" href="/ui/portfolio-risk">Portfolio risk</a>
+      </footer>
+    </article>
+
+    <article class="bento-card bento-card--3" data-bento-card="attention">
+      <header class="bento-card__head">
+        <div><span class="bento-eyebrow">What needs you</span><h2 class="bento-title">Attention</h2></div>
+        <span class="badge badge--{{ 'critical' if operations_summary.critical_incidents else 'warning' if portfolio_risk.recent_rejections else 'info' }}">{{ command_center.attention_items|length }}</span>
+      </header>
+      <div class="bento-card__body">
+        <ol class="bento-timeline">
+          {% for item in command_center.attention_items[:4] %}
+          <li class="bento-timeline__item" data-severity="{{ item.severity }}">
+            <span class="bento-timeline__dot" aria-hidden="true"></span>
+            <span class="bento-timeline__text">{{ item.message }}</span>
+            <span class="bento-timeline__sev">{{ item.severity }}</span>
+          </li>
+          {% endfor %}
+        </ol>
+      </div>
+    </article>
+
+    <article class="bento-card bento-card--4" data-bento-card="metrics">
+      <header class="bento-card__head">
+        <div><span class="bento-eyebrow">At a glance</span><h2 class="bento-title">Metric tiles</h2></div>
+      </header>
+      <div class="bento-card__body bento-metric-grid">
+        <div class="bento-tile"><span>Positions</span><b>{{ portfolio_risk.open_managed_positions }}</b></div>
+        <div class="bento-tile"><span>Gross</span><b>{{ portfolio_risk.gross_open_notional|fmt_money }}</b></div>
+        <div class="bento-tile"><span>Incidents</span><b>{{ operations_summary.open_incidents }}</b></div>
+        <div class="bento-tile"><span>Rejections</span><b>{{ portfolio_risk.recent_rejections }}</b></div>
+        <div class="bento-tile"><span>Mode</span><b>{{ system_health.execution_mode|replace('_', ' ') }}</b></div>
+        <div class="bento-tile"><span>Freshness</span><b>{% if system_health.freshness_seconds %}{{ system_health.freshness_seconds|fmt_duration }}{% elif system_health.last_cycle %}Now{% else %}—{% endif %}</b></div>
+      </div>
+    </article>
+
+    <article class="bento-card bento-card--3" data-bento-card="setup">
+      <header class="bento-card__head">
+        <div><span class="bento-eyebrow">First run</span><h2 class="bento-title">Setup</h2></div>
+      </header>
+      <div class="bento-card__body bento-setup">
+        <div class="bento-radial bento-radial--compact" style="--bento-value: {{ onboarding_pct|round(1) }}" role="img" aria-label="Setup progress {{ onboarding.done }} of {{ onboarding.total }} steps">
+          <span class="bento-radial__inner"><b>{{ onboarding.done }}/{{ onboarding.total }}</b><small>steps</small></span>
+        </div>
+        <div class="stack">
+          <span class="bento-meta">{{ 'Paper setup ready' if onboarding and onboarding.complete else 'Finish the Home checklist' }}</span>
+          <a class="btn btn--sm btn--ghost" href="/ui/billing">{{ 'Plan & trial' if plan.plan.code == 'PAPER' else 'Billing' }}</a>
+        </div>
+      </div>
+    </article>
+
+    <article class="bento-card bento-card--5" data-bento-card="signal">
+      <header class="bento-card__head">
+        <div><span class="bento-eyebrow">Signal band</span><h2 class="bento-title">{{ snapshot.execution_symbol if snapshot else dashboard_mt5_primary_symbol }}</h2></div>
+        {% if snapshot %}<span class="badge badge--{{ 'healthy' if snapshot.suggested_action == 'BUY' else 'critical' if snapshot.suggested_action == 'SELL' else 'info' }}">{{ snapshot.suggested_action }}</span>{% endif %}
+      </header>
+      <div class="bento-card__body">
+        {% if band_ready %}
+        <div class="bento-signal-head"><span class="bento-meta">Entry band</span><b>{{ snapshot.latest_price|fmt_price }}</b></div>
+        <div class="bento-gauge" style="--bento-position: {{ band_pct_clamped|round(1) }}" role="img" aria-label="Price position between stop and target">
+          <span class="bento-gauge__marker" aria-hidden="true"></span>
+        </div>
+        <div class="bento-gauge-labels"><span>{{ snapshot.stop_loss|fmt_price }}</span><span>{{ snapshot.take_profit|fmt_price }}</span></div>
+        {% else %}
+        <div class="bento-empty">No stop and target yet.</div>
+        {% endif %}
+      </div>
+      <footer class="bento-card__foot">
+        <span class="bento-meta">{% if snapshot and snapshot.confidence is not none %}{{ '%.0f'|format(snapshot.confidence * 100) }}% confidence{% else %}Read-only plan{% endif %}</span>
+        <a class="btn btn--sm btn--ghost" href="/ui/signal-dashboard?symbol={{ snapshot.execution_symbol if snapshot else dashboard_mt5_primary_symbol }}">Review</a>
+      </footer>
+    </article>
+  </section>
+
   {% if onboarding and not onboarding.complete %}
   <section class="panel onboarding-card" data-onboarding data-mobile-title="Get started">
     <header class="panel-header"><div><h2 class="panel-title">Get started</h2><div class="panel-subtitle">{{ onboarding.done }} of {{ onboarding.total }} steps done</div></div></header>

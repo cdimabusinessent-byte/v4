@@ -27,50 +27,121 @@
   </section>
 
   {% if snapshot_error %}<section class="safety-banner safety-banner--warning" role="alert"><strong>Market data error</strong><span>{{ snapshot_error }}</span></section>{% endif %}
-  {% if intelligence_today %}
-  <section class="panel today-strip" data-today-strip data-mobile-title="Today">
-    <header class="panel-header"><div><h2 class="panel-title">Today</h2><div class="panel-subtitle">What matters now. Stored facts only; nothing here places an order.</div></div></header>
-    <div class="panel-body">
-      <div class="grid grid--4">
-        <article class="metric-card"><div class="eyebrow">Next event</div>
-          {% if intelligence_today.next_event %}<strong>{{ intelligence_today.next_event.currency }} · {{ intelligence_today.next_event.title }}</strong><div class="muted">{{ intelligence_today.next_event.scheduled_at[:16]|replace('T', ' ') if intelligence_today.next_event.scheduled_at else 'Time not available' }}</div>
-          {% else %}<div class="muted">No upcoming event stored.</div>{% endif %}
-        </article>
-        <article class="metric-card"><div class="eyebrow">Currency strength</div>
-          {% if intelligence_today.leader %}<strong>Leader {{ intelligence_today.leader[0] }} {{ "%+.2f"|format(intelligence_today.leader[1].score) }}</strong>{% if intelligence_today.laggard %}<div class="muted">Laggard {{ intelligence_today.laggard[0] }} {{ "%+.2f"|format(intelligence_today.laggard[1].score) }}</div>{% endif %}
-          {% else %}<div class="muted">No strength snapshot stored.</div>{% endif %}
-        </article>
-        <article class="metric-card"><div class="eyebrow">Top anomaly</div>
-          {% if intelligence_today.top_anomaly %}<strong>{{ intelligence_today.top_anomaly.symbol }} · {{ intelligence_today.top_anomaly.kind }}</strong><div class="muted">{{ intelligence_today.top_anomaly.severity }} · {{ intelligence_today.top_anomaly.timeframe }}</div>
-          {% else %}<div class="muted">No active anomaly stored.</div>{% endif %}
-        </article>
-        <article class="metric-card"><div class="eyebrow">Fresh news</div>
-          {% if intelligence_today.fresh_news %}<strong>{{ intelligence_today.fresh_news.title }}</strong><div class="muted">{{ intelligence_today.fresh_news.source or 'Stored news' }}</div>
-          {% else %}<div class="muted">No news stored.</div>{% endif %}
-        </article>
-      </div>
-    </div>
-  </section>
-  {% endif %}
   {% if snapshot and (snapshot.news_stand_aside or not snapshot.strategy_session_allowed) %}
   <section class="safety-banner safety-banner--warning" role="status"><strong>No new entries</strong><span>{% if snapshot.news_stand_aside %}{{ snapshot.news_stand_aside_reason or 'High-impact news window.' }}{% else %}Outside the allowed trading session.{% endif %}</span></section>
   {% endif %}
 
-  <section class="panel" aria-label="Calendar reminders">
-    <header class="panel-header"><div><h2 class="panel-title">Calendar reminders</h2><div class="panel-subtitle">Choose which events create reminders and how early.</div></div></header>
-    <div class="panel-body stack">
-      <label><input type="checkbox" id="reminder-events"> Remind me about high-impact events</label>
-      <label><input type="checkbox" id="reminder-anomalies"> Remind me about anomalies</label>
-      <label class="field"><span>Minimum importance</span><select class="select" id="reminder-importance"><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
-      <label class="field"><span>Reminder lead time (minutes)</span><input class="input" id="reminder-lead" type="number" min="1" value="60"></label>
-      <div class="button-row"><button class="btn btn--sm" type="button" id="reminder-save">Save reminders</button></div>
-      <p class="result-panel" id="reminder-result" role="status" aria-live="polite"></p>
-    </div>
+  <section class="bento-grid bento-grid--overview" data-mobile-title="Today" data-today-strip aria-label="Today and reminders">
+    {% if intelligence_today %}
+    <article class="bento-card bento-card--3" data-bento-card="today-event">
+      <header class="bento-card__head">
+        <div><span class="bento-eyebrow">Today · Next event</span><h2 class="bento-title">Next event</h2></div>
+      </header>
+      <div class="bento-card__body">
+        {% if intelligence_today.next_event %}
+        <div class="stack">
+          <span class="bento-metric__label">Event</span>
+          <strong>{{ intelligence_today.next_event.currency }} · {{ intelligence_today.next_event.title }}</strong>
+          <span class="bento-meta">{{ intelligence_today.next_event.scheduled_at[:16]|replace('T', ' ') if intelligence_today.next_event.scheduled_at else 'Time not available' }}</span>
+        </div>
+        {% else %}
+        <div class="bento-empty">No upcoming event stored.</div>
+        {% endif %}
+      </div>
+      <footer class="bento-card__foot"><span class="bento-meta">What matters now. Stored facts only; nothing here places an order.</span></footer>
+    </article>
+
+    <article class="bento-card bento-card--3" data-bento-card="today-strength">
+      <header class="bento-card__head">
+        <div><span class="bento-eyebrow">Today · FX strength</span><h2 class="bento-title">Currency strength</h2></div>
+      </header>
+      <div class="bento-card__body">
+        {% if intelligence_today.leader %}
+        <div class="stack">
+          <div class="bento-metric bento-metric--hero">
+            <span class="bento-metric__label">Leader</span>
+            <b class="bento-metric__value">{{ intelligence_today.leader[0] }} {{ "%+.2f"|format(intelligence_today.leader[1].score) }}</b>
+          </div>
+          {% if intelligence_today.laggard %}<span class="bento-meta">Laggard {{ intelligence_today.laggard[0] }} {{ "%+.2f"|format(intelligence_today.laggard[1].score) }}</span>{% endif %}
+        </div>
+        {% else %}
+        <div class="bento-empty">No strength snapshot stored.</div>
+        {% endif %}
+      </div>
+    </article>
+
+    <article class="bento-card bento-card--3" data-bento-card="today-anomaly">
+      <header class="bento-card__head">
+        <div><span class="bento-eyebrow">Today · Anomaly</span><h2 class="bento-title">Top anomaly</h2></div>
+      </header>
+      <div class="bento-card__body">
+        {% if intelligence_today.top_anomaly %}
+        <div class="stack">
+          <span class="bento-metric__label">Detection</span>
+          <strong>{{ intelligence_today.top_anomaly.symbol }} · {{ intelligence_today.top_anomaly.kind }}</strong>
+          <span class="bento-meta">{{ intelligence_today.top_anomaly.severity }} · {{ intelligence_today.top_anomaly.timeframe }}</span>
+        </div>
+        {% else %}
+        <div class="bento-empty">No active anomaly stored.</div>
+        {% endif %}
+      </div>
+    </article>
+
+    <article class="bento-card bento-card--3" data-bento-card="today-news">
+      <header class="bento-card__head">
+        <div><span class="bento-eyebrow">Today · News</span><h2 class="bento-title">Fresh news</h2></div>
+      </header>
+      <div class="bento-card__body">
+        {% if intelligence_today.fresh_news %}
+        <div class="stack">
+          <span class="bento-metric__label">Headline</span>
+          <strong>{{ intelligence_today.fresh_news.title }}</strong>
+          <span class="bento-meta">{{ intelligence_today.fresh_news.source or 'Stored news' }}</span>
+        </div>
+        {% else %}
+        <div class="bento-empty">No news stored.</div>
+        {% endif %}
+      </div>
+    </article>
+    {% else %}
+    <article class="bento-card bento-card--12" data-bento-card="today-empty">
+      <header class="bento-card__head">
+        <div><span class="bento-eyebrow">Today</span><h2 class="bento-title">What matters now</h2></div>
+      </header>
+      <div class="bento-card__body stack">
+        <p class="bento-meta">Stored facts only; nothing here places an order.</p>
+        <div class="bento-empty">No stored today summary is available.</div>
+      </div>
+    </article>
+    {% endif %}
+
+    <article class="bento-card bento-card--12" data-bento-card="reminders" aria-label="Calendar reminders">
+      <header class="bento-card__head">
+        <div><span class="bento-eyebrow">Alerts</span><h2 class="bento-title">Calendar reminders</h2></div>
+        <span class="badge badge--info">Preferences</span>
+      </header>
+      <div class="bento-card__body stack">
+        <p class="bento-meta">Choose which events create reminders and how early.</p>
+        <div class="grid grid--2">
+          <label class="bento-choice"><input type="checkbox" id="reminder-events"> <span>Remind me about high-impact events</span></label>
+          <label class="bento-choice"><input type="checkbox" id="reminder-anomalies"> <span>Remind me about anomalies</span></label>
+        </div>
+        <div class="grid grid--2">
+          <label class="field"><span>Minimum importance</span><select class="select" id="reminder-importance"><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
+          <label class="field"><span>Reminder lead time (minutes)</span><input class="input" id="reminder-lead" type="number" min="1" value="60"></label>
+        </div>
+        <div class="button-row"><button class="btn btn--sm" type="button" id="reminder-save">Save reminders</button></div>
+        <p class="result-panel" id="reminder-result" role="status" aria-live="polite"></p>
+      </div>
+    </article>
   </section>
 
-  <section class="workspace workspace--terminal" data-mobile-title="Chart" aria-label="Chart workspace">
-    <aside class="panel watchlist" aria-label="Watchlist">
-      <header class="panel-header"><div><h2 class="panel-title">Watchlist</h2><div class="panel-subtitle">{{ dashboard_mt5_symbols|length }} pairs</div></div></header>
+  <section class="bento-grid" data-mobile-title="Chart" aria-label="Chart workspace">
+    <aside class="bento-card bento-card--3 bento-mi-watchlist watchlist" aria-label="Watchlist" data-bento-card="watchlist">
+      <header class="bento-card__head">
+        <div><span class="bento-eyebrow">Markets</span><h2 class="bento-title">Watchlist</h2></div>
+        <span class="badge badge--info">{{ dashboard_mt5_symbols|length }} pairs</span>
+      </header>
       <div class="watchlist-search"><input class="input" type="search" data-watchlist-filter placeholder="Filter pairs" aria-label="Filter watchlist"></div>
       <div class="watchlist-list">
         {% for item in dashboard_mt5_symbols %}
@@ -87,17 +158,18 @@
       </div>
     </aside>
 
-    <div class="workspace-main">
-      <section class="panel market-panel" data-price-chart>
-        <header class="panel-header">
-          <div>
-            <h2 class="panel-title">Price chart</h2>
-            <div class="panel-subtitle" id="market-chart-subtitle">{{ dashboard_mt5_primary_symbol }} · {{ (selected_chart_timeframe or settings.effective_strategy_candle_interval)|upper }} candles</div>
-          </div>
-          <span class="badge-row">{{ freshness_chip(system_health) }}</span>
-        </header>
-        <div class="panel-body stack">
-          <form method="get" action="/ui/market-intelligence" class="row-actions" id="market-chart-form">
+    <article class="bento-card bento-card--6 bento-mi-chart market-panel" data-price-chart data-bento-card="chart">
+      <header class="bento-card__head">
+        <div>
+          <span class="bento-eyebrow">Chart</span>
+          <h2 class="bento-title">Price chart</h2>
+          <div class="bento-meta" id="market-chart-subtitle">{{ dashboard_mt5_primary_symbol }} · {{ (selected_chart_timeframe or settings.effective_strategy_candle_interval)|upper }} candles</div>
+        </div>
+        <span class="badge-row">{{ freshness_chip(system_health) }}</span>
+      </header>
+      <div class="bento-card__body stack">
+        <form method="get" action="/ui/market-intelligence" class="bento-chart-form" id="market-chart-form">
+          <div class="field">
             <label for="market-chart-symbol-input">Pair</label>
             <div class="combobox" data-combobox>
               <input type="hidden" id="market-chart-symbol" name="symbol" value="{{ dashboard_mt5_primary_symbol }}">
@@ -106,30 +178,35 @@
                 {% for item in dashboard_mt5_symbols %}<li class="combobox__option" role="option" id="market-chart-symbol-opt-{{ loop.index }}" data-value="{{ item }}" aria-selected="{{ 'true' if item == dashboard_mt5_primary_symbol else 'false' }}">{{ item }}</li>{% endfor %}
               </ul>
             </div>
+          </div>
+          <div class="field">
             <label for="market-chart-timeframe">Timeframe</label>
             <select id="market-chart-timeframe" class="select" aria-label="Timeframe" name="timeframe">
               {% for item in dashboard_chart_timeframes %}<option value="{{ item }}" {% if item == (selected_chart_timeframe or settings.effective_strategy_candle_interval) %}selected{% endif %}>{{ item|upper }}</option>{% endfor %}
             </select>
-            <button class="btn btn--sm" type="submit">Apply</button>
-          </form>
-          <div class="chart-toolbar" data-chart-toolbar>
-            <span class="chart-indicator-chip" data-chart-rsi>RSI 14: —</span>
-            <div class="button-row chart-overlay-toggles" aria-label="Chart overlays">
-              <button type="button" class="btn btn--sm btn--ghost" data-chart-sheet-open aria-haspopup="dialog" aria-controls="chart-overlay-sheet" aria-expanded="false">Indicators &amp; overlays</button>
-            </div>
           </div>
-          <div class="ticker-strip" id="chart-ticker" hidden></div>
-          <div id="price-chart" class="price-chart" data-symbol="{{ dashboard_mt5_primary_symbol }}" data-interval="{{ selected_chart_timeframe or settings.effective_strategy_candle_interval }}" data-provider-aware="{{ 'true' if dashboard_mt5_chart_provider_aware else 'false' }}" data-fallback-symbol="{{ dashboard_chart_fallback_symbol }}"></div>
-          <div class="chart-state chart-state--loading" id="price-chart-status" role="status" aria-live="polite"><span class="chart-state__spinner" aria-hidden="true"></span><span class="chart-state__text">Loading chart…</span></div>
+          <button class="btn btn--sm" type="submit">Apply</button>
+        </form>
+        <div class="chart-toolbar" data-chart-toolbar>
+          <span class="chart-indicator-chip" data-chart-rsi>RSI 14: —</span>
+          <div class="button-row chart-overlay-toggles" aria-label="Chart overlays">
+            <button type="button" class="btn btn--sm btn--ghost" data-chart-sheet-open aria-haspopup="dialog" aria-controls="chart-overlay-sheet" aria-expanded="false">Indicators &amp; overlays</button>
+          </div>
         </div>
-      </section>
-    </div>
+        <div class="ticker-strip" id="chart-ticker" hidden></div>
+        <div id="price-chart" class="price-chart" data-symbol="{{ dashboard_mt5_primary_symbol }}" data-interval="{{ selected_chart_timeframe or settings.effective_strategy_candle_interval }}" data-provider-aware="{{ 'true' if dashboard_mt5_chart_provider_aware else 'false' }}" data-fallback-symbol="{{ dashboard_chart_fallback_symbol }}"></div>
+        <div class="chart-state chart-state--loading" id="price-chart-status" role="status" aria-live="polite"><span class="chart-state__spinner" aria-hidden="true"></span><span class="chart-state__text">Loading chart…</span></div>
+      </div>
+    </article>
 
-    <aside class="panel order-ticket" aria-label="Trade plan">
-      <header class="panel-header"><div><h2 class="panel-title">Trade plan</h2><div class="panel-subtitle">Read-only plan for this account.</div></div></header>
-      <div class="panel-body">
+    <aside class="bento-card bento-card--3 bento-mi-ticket order-ticket" aria-label="Trade plan" data-bento-card="trade-plan">
+      <header class="bento-card__head">
+        <div><span class="bento-eyebrow">Read-only</span><h2 class="bento-title">Trade plan</h2></div>
+      </header>
+      <div class="bento-card__body stack">
+        <p class="bento-meta">Read-only plan for this account.</p>
         {% if mi_pair_upgrade_required %}
-        <p class="muted">This pair is not one of your execution pairs. Upgrade your plan to view buy or sell signals.</p>
+        <p class="bento-meta">This pair is not one of your execution pairs. Upgrade your plan to view buy or sell signals.</p>
         {% elif snapshot %}
         <div class="ticket-row"><span>Pair</span><b>{{ snapshot.execution_symbol }}</b></div>
         <div class="ticket-row"><span>Bias</span><b>{{ snapshot.suggested_action }}</b></div>
@@ -140,7 +217,7 @@
         <div class="ticket-row"><span>Regime</span><b>{{ snapshot.regime or '—' }}</b></div>
         <div class="ticket-row"><span>Confidence</span><b>{% if snapshot.confidence is not none %}{{ "%.0f"|format(snapshot.confidence * 100) }}%{% else %}—{% endif %}</b></div>
         {% else %}
-        <p class="muted">No snapshot is available for this pair. The plan appears when the next cycle returns data.</p>
+        <p class="bento-meta">No snapshot is available for this pair. The plan appears when the next cycle returns data.</p>
         {% endif %}
         <p class="ticket-note">Paper plan only. This panel does not place an order. Manual entry stays on Positions &amp; Execution.</p>
         <div class="ticket-actions">
@@ -172,285 +249,333 @@
   </div>
 
   {% set intel = intelligence_snapshot %}
-  <section class="panel" id="intelligence-engine" data-mobile-title="Intelligence" aria-label="Market intelligence engine">
-    <header class="panel-header">
-      <div>
-        <h2 class="panel-title">Market intelligence engine</h2>
-        <div class="panel-subtitle">Stored news, calendar, currency strength and anomaly data. Nothing here places an order.</div>
+  <section class="bento-grid" id="intelligence-engine" data-mobile-title="Intelligence" aria-label="Market intelligence engine">
+    {% if not intel %}
+    <article class="bento-card bento-card--12" data-bento-card="intel-empty">
+      <header class="bento-card__head">
+        <div>
+          <span class="bento-eyebrow">Stored context</span>
+          <h2 class="bento-title">Market intelligence engine</h2>
+          <p class="bento-meta">Stored news, calendar, currency strength and anomaly data. Nothing here places an order.</p>
+        </div>
+        <span class="badge-row"><span class="badge badge--evidence">Verified fact</span></span>
+      </header>
+      <div class="bento-card__body">
+        <p class="bento-meta"><strong>Not available.</strong> The market intelligence snapshot could not be loaded.</p>
       </div>
-      <span class="badge-row">
-        <span class="badge badge--evidence">Verified fact</span>
-        {% if intel %}
-        <span class="badge badge--{{ 'warning' if intel.stale else 'info' }}">{{ 'Stale' if intel.stale else 'Fresh' }}</span>
-        {% endif %}
-      </span>
-    </header>
-    <div class="panel-body stack">
-      {% if not intel %}
-      <p class="muted"><strong>Not available.</strong> The market intelligence snapshot could not be loaded.</p>
-      {% else %}
-      <form method="get" action="/ui/market-intelligence" class="intel-filters" aria-label="Intelligence filters">
-        <input type="hidden" name="symbol" value="{{ dashboard_mt5_primary_symbol }}">
-        {% if selected_chart_timeframe %}<input type="hidden" name="timeframe" value="{{ selected_chart_timeframe }}">{% endif %}
-        <div class="field intel-filter">
-          <label for="intel-filter-currency">Currency</label>
-          <select id="intel-filter-currency" class="select" name="currency">
-            <option value="">All currencies</option>
-            {% for code in intelligence_currency_options %}<option value="{{ code }}" {% if intelligence_filters.currency == code %}selected{% endif %}>{{ code }}</option>{% endfor %}
-          </select>
+    </article>
+    {% else %}
+    <article class="bento-card bento-card--12" data-bento-card="intel-overview">
+      <header class="bento-card__head">
+        <div>
+          <span class="bento-eyebrow">Stored context</span>
+          <h2 class="bento-title">Market intelligence engine</h2>
+          <p class="bento-meta">Stored news, calendar, currency strength and anomaly data. Nothing here places an order.</p>
         </div>
-        <div class="field intel-filter">
-          <label for="intel-filter-importance">Importance</label>
-          <select id="intel-filter-importance" class="select" name="importance">
-            <option value="">All importance</option>
-            {% for value in ['high', 'medium', 'low'] %}<option value="{{ value }}" {% if intelligence_filters.importance == value %}selected{% endif %}>{{ value|title }}</option>{% endfor %}
-          </select>
-        </div>
-        <div class="field intel-filter">
-          <label for="intel-filter-window">Calendar</label>
-          <select id="intel-filter-window" class="select" name="event_window">
-            <option value="all" {% if intelligence_filters.event_window == 'all' %}selected{% endif %}>Upcoming and released</option>
-            <option value="upcoming" {% if intelligence_filters.event_window == 'upcoming' %}selected{% endif %}>Upcoming only</option>
-            <option value="released" {% if intelligence_filters.event_window == 'released' %}selected{% endif %}>Released only</option>
-          </select>
-        </div>
-        <div class="field intel-filter">
-          <label for="intel-filter-severity">Anomaly severity</label>
-          <select id="intel-filter-severity" class="select" name="anomaly_severity">
-            <option value="">All severity</option>
-            {% for value in ['critical', 'high', 'medium', 'low'] %}<option value="{{ value }}" {% if intelligence_filters.anomaly_severity == value %}selected{% endif %}>{{ value|title }}</option>{% endfor %}
-          </select>
-        </div>
-        <div class="button-row intel-filter-actions">
-          <button class="btn btn--sm" type="submit">Apply filters</button>
-          <a class="btn btn--sm btn--ghost" href="/ui/market-intelligence?symbol={{ dashboard_mt5_primary_symbol }}{% if selected_chart_timeframe %}&timeframe={{ selected_chart_timeframe }}{% endif %}">Reset</a>
-        </div>
-      </form>
+        <span class="badge-row">
+          <span class="badge badge--evidence">Verified fact</span>
+          <span class="badge badge--{{ 'warning' if intel.stale else 'info' }}">{{ 'Stale' if intel.stale else 'Fresh' }}</span>
+        </span>
+      </header>
+      <div class="bento-card__body stack">
+        <form method="get" action="/ui/market-intelligence" class="intel-filters" aria-label="Intelligence filters">
+          <input type="hidden" name="symbol" value="{{ dashboard_mt5_primary_symbol }}">
+          {% if selected_chart_timeframe %}<input type="hidden" name="timeframe" value="{{ selected_chart_timeframe }}">{% endif %}
+          <div class="field intel-filter">
+            <label for="intel-filter-currency">Currency</label>
+            <select id="intel-filter-currency" class="select" name="currency">
+              <option value="">All currencies</option>
+              {% for code in intelligence_currency_options %}<option value="{{ code }}" {% if intelligence_filters.currency == code %}selected{% endif %}>{{ code }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="field intel-filter">
+            <label for="intel-filter-importance">Importance</label>
+            <select id="intel-filter-importance" class="select" name="importance">
+              <option value="">All importance</option>
+              {% for value in ['high', 'medium', 'low'] %}<option value="{{ value }}" {% if intelligence_filters.importance == value %}selected{% endif %}>{{ value|title }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="field intel-filter">
+            <label for="intel-filter-window">Calendar</label>
+            <select id="intel-filter-window" class="select" name="event_window">
+              <option value="all" {% if intelligence_filters.event_window == 'all' %}selected{% endif %}>Upcoming and released</option>
+              <option value="upcoming" {% if intelligence_filters.event_window == 'upcoming' %}selected{% endif %}>Upcoming only</option>
+              <option value="released" {% if intelligence_filters.event_window == 'released' %}selected{% endif %}>Released only</option>
+            </select>
+          </div>
+          <div class="field intel-filter">
+            <label for="intel-filter-severity">Anomaly severity</label>
+            <select id="intel-filter-severity" class="select" name="anomaly_severity">
+              <option value="">All severity</option>
+              {% for value in ['critical', 'high', 'medium', 'low'] %}<option value="{{ value }}" {% if intelligence_filters.anomaly_severity == value %}selected{% endif %}>{{ value|title }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="button-row intel-filter-actions">
+            <button class="btn btn--sm" type="submit">Apply filters</button>
+            <a class="btn btn--sm btn--ghost" href="/ui/market-intelligence?symbol={{ dashboard_mt5_primary_symbol }}{% if selected_chart_timeframe %}&timeframe={{ selected_chart_timeframe }}{% endif %}">Reset</a>
+          </div>
+        </form>
 
-      <div class="risk-limit-grid" aria-label="Market overview">
-        <article class="risk-limit">
-          <span class="muted">Regime</span>
-          <strong>{{ intel.regime or 'Not available' }}</strong>
-          <span class="muted">Analytical interpretation</span>
-        </article>
-        <article class="risk-limit">
-          <span class="muted">Overall confidence</span>
-          <strong>{% if intel.overall_confidence is not none %}{{ "%.0f"|format(intel.overall_confidence * 100) }}%{% else %}Not available{% endif %}</strong>
-          <span class="muted">Analytical interpretation</span>
-        </article>
-        <article class="risk-limit">
-          <span class="muted">Freshness</span>
-          <strong>{{ 'Stale' if intel.stale else 'Fresh' }}</strong>
-          <span class="muted">Verified fact</span>
-        </article>
-        <article class="risk-limit">
-          <span class="muted">As of</span>
-          <strong>{{ intel.as_of[:19]|replace('T', ' ') if intel.as_of else 'Not available' }}</strong>
-          <span class="muted">Verified fact</span>
-        </article>
+        <div class="bento-metric-grid bento-metric-grid--4" aria-label="Market overview">
+          <div class="bento-tile">
+            <span>Regime</span>
+            <b>{{ intel.regime or 'Not available' }}</b>
+            <div class="bento-meta">Analytical interpretation</div>
+          </div>
+          <div class="bento-tile">
+            <span>Overall confidence</span>
+            <b>{% if intel.overall_confidence is not none %}{{ "%.0f"|format(intel.overall_confidence * 100) }}%{% else %}Not available{% endif %}</b>
+            <div class="bento-meta">Analytical interpretation</div>
+          </div>
+          <div class="bento-tile">
+            <span>Freshness</span>
+            <b>{{ 'Stale' if intel.stale else 'Fresh' }}</b>
+            <div class="bento-meta">Verified fact</div>
+          </div>
+          <div class="bento-tile">
+            <span>As of</span>
+            <b>{{ intel.as_of[:19]|replace('T', ' ') if intel.as_of else 'Not available' }}</b>
+            <div class="bento-meta">Verified fact</div>
+          </div>
+        </div>
       </div>
+    </article>
 
-      <div class="stack">
-        <article class="panel" aria-label="Currency strength">
-          {% set cur = intel.currencies or {} %}
-          <header class="panel-header">
-            <div><h3 class="panel-title">Currency strength</h3><div class="panel-subtitle">Rank and change from stored pair returns.</div></div>
-            <span class="badge-row"><span class="badge badge--evidence">Analytical interpretation</span><span class="badge badge--{{ 'warning' if cur.stale else 'info' }}">{{ 'Stale' if cur.stale else 'Fresh' }}</span></span>
-          </header>
-          <div class="panel-body stack">
-            <p class="muted">As of {{ cur.as_of[:19]|replace('T', ' ') if cur.as_of else 'Not available' }}</p>
-            {% if not cur.available %}
-            <p class="muted"><strong>Not available.</strong> {{ cur.reason or 'No strength snapshot stored.' }}</p>
+    {% set cur = intel.currencies or {} %}
+    <article class="bento-card bento-card--6" data-bento-card="currency-strength" aria-label="Currency strength">
+      <header class="bento-card__head">
+        <div><span class="bento-eyebrow">FX strength</span><h2 class="bento-title">Currency strength</h2><p class="bento-meta">Rank and change from stored pair returns.</p></div>
+        <span class="badge-row"><span class="badge badge--evidence">Analytical interpretation</span><span class="badge badge--{{ 'warning' if cur.stale else 'info' }}">{{ 'Stale' if cur.stale else 'Fresh' }}</span></span>
+      </header>
+      <div class="bento-card__body stack">
+        <p class="bento-meta">As of {{ cur.as_of[:19]|replace('T', ' ') if cur.as_of else 'Not available' }}</p>
+        {% if not cur.available %}
+        <p class="bento-meta"><strong>Not available.</strong> {{ cur.reason or 'No strength snapshot stored.' }}</p>
+        {% else %}
+        <div class="bento-metric-grid bento-metric-grid--4">
+          {% for code in ['USD', 'EUR', 'GBP', 'JPY', 'CHF', 'CAD', 'AUD', 'NZD'] %}
+          {% set item = (cur.currencies or {}).get(code) %}
+          <div class="bento-tile">
+            <span>{{ code }}</span>
+            {% if item %}
+            <b>#{{ item.rank }} · {{ "%+.2f"|format(item.score) if item.score is not none else '—' }}</b>
+            <div class="bento-meta">Change {{ "%+.2f"|format(item.change) if item.change is not none else '—' }}</div>
             {% else %}
-            <div class="risk-limit-grid">
-              {% for code in ['USD', 'EUR', 'GBP', 'JPY', 'CHF', 'CAD', 'AUD', 'NZD'] %}
-              {% set item = (cur.currencies or {}).get(code) %}
-              <article class="risk-limit">
-                <span class="muted">{{ code }}</span>
-                {% if item %}
-                <strong>#{{ item.rank }} · {{ "%+.2f"|format(item.score) if item.score is not none else '—' }}</strong>
-                <span class="muted">Change {{ "%+.2f"|format(item.change) if item.change is not none else '—' }}</span>
-                {% else %}
-                <strong>Not available</strong><span class="muted">Missing pair data</span>
-                {% endif %}
-              </article>
-              {% endfor %}
-            </div>
-            <p class="muted">Confidence {% if cur.confidence is not none %}{{ "%.0f"|format(cur.confidence * 100) }}%{% else %}Not available{% endif %}. Supporting pairs: {{ cur.supporting|join(', ') if cur.supporting else 'None' }}. Conflicting pairs: {{ cur.conflicting|join(', ') if cur.conflicting else 'None' }}. Missing pairs: {{ cur.missing|join(', ') if cur.missing else 'None' }}.</p>
+            <b>Not available</b>
+            <div class="bento-meta">Missing pair data</div>
             {% endif %}
           </div>
-        </article>
+          {% endfor %}
+        </div>
+        <p class="bento-meta">Confidence {% if cur.confidence is not none %}{{ "%.0f"|format(cur.confidence * 100) }}%{% else %}Not available{% endif %}. Supporting pairs: {{ cur.supporting|join(', ') if cur.supporting else 'None' }}. Conflicting pairs: {{ cur.conflicting|join(', ') if cur.conflicting else 'None' }}. Missing pairs: {{ cur.missing|join(', ') if cur.missing else 'None' }}.</p>
+        {% endif %}
+      </div>
+    </article>
 
-        <article class="panel" aria-label="Anomalies">
-          {% set an = intel.anomalies or {} %}
-          <header class="panel-header">
-            <div><h3 class="panel-title">Anomalies</h3><div class="panel-subtitle">Active detections with their evidence.</div></div>
-            <span class="badge-row"><span class="badge badge--evidence">Unconfirmed observation</span><span class="badge badge--{{ 'warning' if an.stale else 'info' }}">{{ 'Stale' if an.stale else 'Fresh' }}</span></span>
-          </header>
-          <div class="panel-body stack">
-            <p class="muted">As of {{ an.as_of[:19]|replace('T', ' ') if an.as_of else 'Not available' }}</p>
-            {% if not an.available %}
-            <p class="muted"><strong>Not available.</strong> {{ an.reason or 'No anomaly data is available.' }}</p>
-            {% elif not an['items'] %}
-            <p class="muted">No active anomalies match this filter.</p>
-            {% else %}
-            <div class="table-shell"><table class="data-table" aria-label="Active anomalies"><thead><tr><th>Symbol</th><th>Timeframe</th><th>Kind</th><th>Severity</th><th>Confidence</th><th>Detected</th><th>Evidence</th></tr></thead><tbody>
-              {% for item in an['items'] %}
-              <tr><td><strong>{{ item.symbol }}</strong></td><td>{{ item.timeframe }}</td><td>{{ item.kind }}</td><td><span class="badge badge--{{ 'critical' if item.severity in ['critical', 'high'] else 'warning' if item.severity == 'medium' else 'info' }}">{{ item.severity }}</span></td><td class="number">{% if item.confidence is not none %}{{ "%.0f"|format(item.confidence * 100) }}%{% else %}—{% endif %}</td><td><time datetime="{{ item.detected_at }}">{{ item.detected_at[:19]|replace('T', ' ') if item.detected_at else '—' }}</time></td><td class="mono">{{ item.measurements|tojson }}</td></tr>
+    {% set an = intel.anomalies or {} %}
+    <article class="bento-card bento-card--6" data-bento-card="anomalies" aria-label="Anomalies">
+      <header class="bento-card__head">
+        <div><span class="bento-eyebrow">Detections</span><h2 class="bento-title">Anomalies</h2><p class="bento-meta">Active detections with their evidence.</p></div>
+        <span class="badge-row"><span class="badge badge--evidence">Unconfirmed observation</span><span class="badge badge--{{ 'warning' if an.stale else 'info' }}">{{ 'Stale' if an.stale else 'Fresh' }}</span></span>
+      </header>
+      <div class="bento-card__body stack">
+        <p class="bento-meta">As of {{ an.as_of[:19]|replace('T', ' ') if an.as_of else 'Not available' }}</p>
+        {% if not an.available %}
+        <p class="bento-meta"><strong>Not available.</strong> {{ an.reason or 'No anomaly data is available.' }}</p>
+        {% elif not an['items'] %}
+        <p class="bento-meta">No active anomalies match this filter.</p>
+        {% else %}
+        <div class="table-shell"><table class="data-table" aria-label="Active anomalies"><thead><tr><th>Symbol</th><th>Timeframe</th><th>Kind</th><th>Severity</th><th>Confidence</th><th>Detected</th><th>Evidence</th></tr></thead><tbody>
+          {% for item in an['items'] %}
+          <tr><td><strong>{{ item.symbol }}</strong></td><td>{{ item.timeframe }}</td><td>{{ item.kind }}</td><td><span class="badge badge--{{ 'critical' if item.severity in ['critical', 'high'] else 'warning' if item.severity == 'medium' else 'info' }}">{{ item.severity }}</span></td><td class="number">{% if item.confidence is not none %}{{ "%.0f"|format(item.confidence * 100) }}%{% else %}—{% endif %}</td><td><time datetime="{{ item.detected_at }}">{{ item.detected_at[:19]|replace('T', ' ') if item.detected_at else '—' }}</time></td><td class="mono">{{ item.measurements|tojson }}</td></tr>
+          {% endfor %}
+        </tbody></table></div>
+        {% endif %}
+      </div>
+    </article>
+
+    {% set ev = intel.events or {} %}
+    <article class="bento-card bento-card--12" data-bento-card="economic-calendar" aria-label="Economic calendar">
+      <header class="bento-card__head">
+        <div><span class="bento-eyebrow">Calendar</span><h2 class="bento-title">Economic calendar</h2><p class="bento-meta">Stored events with actual, forecast and previous values.</p></div>
+        <span class="badge-row"><span class="badge badge--evidence">Verified fact</span><span class="badge badge--{{ 'warning' if ev.stale else 'info' }}">{{ 'Stale' if ev.stale else 'Fresh' }}</span></span>
+      </header>
+      <div class="bento-card__body stack">
+        <p class="bento-meta">As of {{ ev.as_of[:19]|replace('T', ' ') if ev.as_of else 'Not available' }}</p>
+        {% if not ev.available %}
+        <p class="bento-meta"><strong>Not available.</strong> {{ ev.reason or 'No economic events stored.' }}</p>
+        {% else %}
+        <div class="stack">
+          <div>
+            <h3 class="bento-title">Upcoming <span class="badge badge--evidence">Unconfirmed observation</span></h3>
+            <div class="table-shell"><table class="data-table" aria-label="Upcoming economic events"><thead><tr><th>Time</th><th>Currency</th><th>Event</th><th>Importance</th><th>Forecast</th><th>Previous</th><th>Source</th></tr></thead><tbody>
+              {% for item in ev.upcoming %}
+              <tr><td><time datetime="{{ item.scheduled_at }}">{{ item.scheduled_at[:19]|replace('T', ' ') if item.scheduled_at else '—' }}</time></td><td><strong>{{ item.currency }}</strong></td><td>{{ item.title }}</td><td>{{ item.importance or '—' }}</td><td class="number">{{ item.forecast if item.forecast is not none else '—' }}</td><td class="number">{{ item.previous if item.previous is not none else '—' }}</td><td>{% if item.source_url and item.source_url.startswith('http') %}<a href="{{ item.source_url }}" target="_blank" rel="noopener noreferrer">Source</a>{% else %}—{% endif %}</td></tr>
+              {% else %}
+              <tr><td colspan="7" class="muted">No upcoming events match this filter.</td></tr>
               {% endfor %}
             </tbody></table></div>
-            {% endif %}
-          </div>
-        </article>
-      </div>
-
-      <article class="panel" aria-label="Economic calendar">
-        {% set ev = intel.events or {} %}
-        <header class="panel-header">
-          <div><h3 class="panel-title">Economic calendar</h3><div class="panel-subtitle">Stored events with actual, forecast and previous values.</div></div>
-          <span class="badge-row"><span class="badge badge--evidence">Verified fact</span><span class="badge badge--{{ 'warning' if ev.stale else 'info' }}">{{ 'Stale' if ev.stale else 'Fresh' }}</span></span>
-        </header>
-        <div class="panel-body stack">
-          <p class="muted">As of {{ ev.as_of[:19]|replace('T', ' ') if ev.as_of else 'Not available' }}</p>
-          {% if not ev.available %}
-          <p class="muted"><strong>Not available.</strong> {{ ev.reason or 'No economic events stored.' }}</p>
-          {% else %}
-          <div class="stack">
-            <div>
-              <h4>Upcoming <span class="badge badge--evidence">Unconfirmed observation</span></h4>
-              <div class="table-shell"><table class="data-table" aria-label="Upcoming economic events"><thead><tr><th>Time</th><th>Currency</th><th>Event</th><th>Importance</th><th>Forecast</th><th>Previous</th><th>Source</th></tr></thead><tbody>
-                {% for item in ev.upcoming %}
-                <tr><td><time datetime="{{ item.scheduled_at }}">{{ item.scheduled_at[:19]|replace('T', ' ') if item.scheduled_at else '—' }}</time></td><td><strong>{{ item.currency }}</strong></td><td>{{ item.title }}</td><td>{{ item.importance or '—' }}</td><td class="number">{{ item.forecast if item.forecast is not none else '—' }}</td><td class="number">{{ item.previous if item.previous is not none else '—' }}</td><td>{% if item.source_url and item.source_url.startswith('http') %}<a href="{{ item.source_url }}" target="_blank" rel="noopener noreferrer">Source</a>{% else %}—{% endif %}</td></tr>
-                {% else %}
-                <tr><td colspan="7" class="muted">No upcoming events match this filter.</td></tr>
-                {% endfor %}
-              </tbody></table></div>
-            </div>
-            <div>
-              <h4>Released <span class="badge badge--evidence">Verified fact</span></h4>
-              <div class="table-shell"><table class="data-table" aria-label="Released economic events"><thead><tr><th>Time</th><th>Currency</th><th>Event</th><th>Importance</th><th>Actual</th><th>Forecast</th><th>Previous</th><th>Source</th></tr></thead><tbody>
-                {% for item in ev.recent %}
-                <tr><td><time datetime="{{ item.scheduled_at }}">{{ item.scheduled_at[:19]|replace('T', ' ') if item.scheduled_at else '—' }}</time></td><td><strong>{{ item.currency }}</strong></td><td>{{ item.title }}</td><td>{{ item.importance or '—' }}</td><td class="number">{{ item.actual if item.actual is not none else '—' }}</td><td class="number">{{ item.forecast if item.forecast is not none else '—' }}</td><td class="number">{{ item.previous if item.previous is not none else '—' }}</td><td>{% if item.source_url and item.source_url.startswith('http') %}<a href="{{ item.source_url }}" target="_blank" rel="noopener noreferrer">Source</a>{% else %}—{% endif %}</td></tr>
-                {% else %}
-                <tr><td colspan="8" class="muted">No released events match this filter.</td></tr>
-                {% endfor %}
-              </tbody></table></div>
-            </div>
-          </div>
-          {% endif %}
-        </div>
-      </article>
-
-      <article class="panel" aria-label="News intelligence">
-        {% set news = intel.news or {} %}
-        <header class="panel-header">
-          <div><h3 class="panel-title">News intelligence</h3><div class="panel-subtitle">Classified items with source links and confidence.</div></div>
-          <span class="badge-row"><span class="badge badge--evidence">Analytical interpretation</span><span class="badge badge--{{ 'warning' if news.stale else 'info' }}">{{ 'Stale' if news.stale else 'Fresh' }}</span></span>
-        </header>
-        <div class="panel-body stack">
-          <p class="muted">As of {{ news.as_of[:19]|replace('T', ' ') if news.as_of else 'Not available' }}</p>
-          {% if not news.available %}
-          <p class="muted"><strong>Not available.</strong> {{ news.reason or 'No market news stored.' }}</p>
-          {% elif not news['items'] %}
-          <p class="muted">No news items match this filter.</p>
-          {% else %}
-          <div class="table-shell"><table class="data-table" aria-label="News intelligence"><thead><tr><th>Published</th><th>Source</th><th>Currency</th><th>Category</th><th>Sentiment</th><th>Confidence</th><th>Headline</th></tr></thead><tbody>
-            {% for item in news['items'] %}
-            <tr><td><time datetime="{{ item.published_at }}">{{ item.published_at[:19]|replace('T', ' ') if item.published_at else '—' }}</time></td><td>{{ item.source or item.source_code or '—' }}</td><td>{{ item.currencies|join(', ') if item.currencies else '—' }}</td><td>{{ item.category or '—' }}</td><td>{{ item.sentiment or '—' }}</td><td class="number">{% if item.confidence is not none %}{{ "%.0f"|format(item.confidence * 100) }}%{% else %}—{% endif %}</td><td>{% if item.url and item.url.startswith('http') %}<a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">{{ item.title }}</a>{% else %}{{ item.title }}{% endif %}</td></tr>
-            {% endfor %}
-          </tbody></table></div>
-          {% endif %}
-        </div>
-      </article>
-
-      {% set inst = intelligence_instrument %}
-      <article class="panel" aria-label="Instrument context" data-intel-instrument>
-        <header class="panel-header">
-          <div><h3 class="panel-title">Instrument context · {{ dashboard_mt5_primary_symbol }}</h3><div class="panel-subtitle">Fundamental context, events, news, anomalies and signal context for the selected pair.</div></div>
-          <span class="badge-row"><span class="badge badge--evidence">Analytical interpretation</span>{% if inst %}<span class="badge badge--{{ 'warning' if inst.stale else 'info' }}">{{ 'Stale' if inst.stale else 'Fresh' }}</span>{% endif %}</span>
-        </header>
-        <div class="panel-body stack">
-          {% if not inst %}
-          <p class="muted"><strong>Not available.</strong> The instrument context could not be built.</p>
-          {% else %}
-          <p class="muted">As of {{ inst.as_of[:19]|replace('T', ' ') if inst.as_of else 'Not available' }}</p>
-          {% if not inst.available %}
-          <p class="muted"><strong>Not available.</strong> {{ inst.reason or 'No stored intelligence for this instrument.' }}</p>
-          {% else %}
-          <div class="grid grid--2">
-            <div>
-              <h4>Fundamental context</h4>
-              {% if not inst.fundamental.available %}<p class="muted"><strong>Not available.</strong> {{ inst.fundamental.reason or 'No strength snapshot stored.' }}</p>{% else %}<dl class="hero-facts">{% for code, item in (inst.fundamental.currencies or {}).items() %}<div><dt>{{ code }}</dt><dd>#{{ item.rank }} · {{ "%+.2f"|format(item.score) if item.score is not none else '—' }}</dd></div>{% else %}<div><dt>Currencies</dt><dd>Not available</dd></div>{% endfor %}</dl>{% endif %}
-            </div>
-            <div>
-              <h4>Signal context</h4>
-              {% if not inst.signal_context.available %}<p class="muted"><strong>Not available.</strong> {{ inst.signal_context.reason or 'No stored intelligence for this instrument.' }}</p>{% else %}<dl class="hero-facts"><div><dt>Regime</dt><dd>{{ inst.signal_context.regime or 'Not available' }}</dd></div><div><dt>Overall confidence</dt><dd>{% if inst.signal_context.overall_confidence is not none %}{{ "%.0f"|format(inst.signal_context.overall_confidence * 100) }}%{% else %}Not available{% endif %}</dd></div><div><dt>Risk conditions</dt><dd>{{ 'Stale' if inst.signal_context.stale else 'Current' }}</dd></div></dl>{% endif %}
-            </div>
-          </div>
-          <div class="grid grid--2">
-            <div>
-              <h4>Events</h4>
-              {% if not inst.events.available %}<p class="muted"><strong>Not available.</strong> {{ inst.events.reason or 'No economic events stored.' }}</p>{% elif not inst.events.upcoming and not inst.events.recent %}<p class="muted">No events stored for this instrument.</p>{% else %}<ul class="attention-list">{% for item in inst.events.upcoming[:5] %}<li class="attention-item" data-severity="WARNING"><span class="badge badge--info">{{ item.currency }}</span><span><strong>{{ item.title }}</strong> · {{ item.scheduled_at[:19]|replace('T', ' ') if item.scheduled_at else '—' }}</span></li>{% endfor %}{% for item in inst.events.recent[:5] %}<li class="attention-item"><span class="badge badge--evidence">Released</span><span><strong>{{ item.title }}</strong> · {{ item.scheduled_at[:19]|replace('T', ' ') if item.scheduled_at else '—' }}</span></li>{% endfor %}</ul>{% endif %}
-            </div>
-            <div>
-              <h4>News</h4>
-              {% if not inst.news.available %}<p class="muted"><strong>Not available.</strong> {{ inst.news.reason or 'No market news stored.' }}</p>{% elif not inst.news['items'] %}<p class="muted">No news stored for this instrument.</p>{% else %}<ul class="attention-list">{% for item in inst.news['items'][:5] %}<li class="attention-item"><span class="badge badge--evidence">News</span><span>{% if item.url and item.url.startswith('http') %}<a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">{{ item.title }}</a>{% else %}{{ item.title }}{% endif %}</span></li>{% endfor %}</ul>{% endif %}
-            </div>
           </div>
           <div>
-            <h4>Anomalies</h4>
-            {% if not inst.anomalies.available %}<p class="muted"><strong>Not available.</strong> {{ inst.anomalies.reason or 'No anomaly data is available.' }}</p>{% elif not inst.anomalies['items'] %}<p class="muted">No active anomalies for this instrument.</p>{% else %}<ul class="attention-list">{% for item in inst.anomalies['items'][:5] %}<li class="attention-item" data-severity="{{ 'CRITICAL' if item.severity in ['critical', 'high'] else 'WARNING' }}"><span class="badge badge--{{ 'critical' if item.severity in ['critical', 'high'] else 'warning' }}">{{ item.severity }}</span><span><strong>{{ item.kind }}</strong> {{ item.timeframe }} · {{ item.symbol }}</span></li>{% endfor %}</ul>{% endif %}
+            <h3 class="bento-title">Released <span class="badge badge--evidence">Verified fact</span></h3>
+            <div class="table-shell"><table class="data-table" aria-label="Released economic events"><thead><tr><th>Time</th><th>Currency</th><th>Event</th><th>Importance</th><th>Actual</th><th>Forecast</th><th>Previous</th><th>Source</th></tr></thead><tbody>
+              {% for item in ev.recent %}
+              <tr><td><time datetime="{{ item.scheduled_at }}">{{ item.scheduled_at[:19]|replace('T', ' ') if item.scheduled_at else '—' }}</time></td><td><strong>{{ item.currency }}</strong></td><td>{{ item.title }}</td><td>{{ item.importance or '—' }}</td><td class="number">{{ item.actual if item.actual is not none else '—' }}</td><td class="number">{{ item.forecast if item.forecast is not none else '—' }}</td><td class="number">{{ item.previous if item.previous is not none else '—' }}</td><td>{% if item.source_url and item.source_url.startswith('http') %}<a href="{{ item.source_url }}" target="_blank" rel="noopener noreferrer">Source</a>{% else %}—{% endif %}</td></tr>
+              {% else %}
+              <tr><td colspan="8" class="muted">No released events match this filter.</td></tr>
+              {% endfor %}
+            </tbody></table></div>
           </div>
-          {% endif %}
-          {% endif %}
         </div>
-      </article>
+        {% endif %}
+      </div>
+    </article>
 
-      {% if intelligence_is_admin %}
-      <article class="panel" aria-label="Source health" data-intel-sources>
-        <header class="panel-header">
-          <div><h3 class="panel-title">Source health</h3><div class="panel-subtitle">Administrator view of registered public sources and their newest poll.</div></div>
-          <span class="badge-row"><span class="badge badge--evidence">Verified fact</span>{% if intel and intel.as_of %}<span class="badge badge--info">As of {{ intel.as_of[:19]|replace('T', ' ') }}</span>{% endif %}<span class="badge badge--{{ 'warning' if intel and intel.stale else 'info' }}">{{ 'Stale' if intel and intel.stale else 'Fresh' }}</span></span>
-        </header>
-        <div class="panel-body stack">
-          {% if not intelligence_sources %}
-          <p class="muted"><strong>Not available.</strong> No intelligence sources registered.</p>
-          {% else %}
-          <div class="table-shell"><table class="data-table" aria-label="Intelligence source health"><thead><tr><th>Code</th><th>Name</th><th>Kind</th><th>Enabled</th><th>Terms reviewed</th><th>Last check</th><th>Latest result</th><th>Error</th></tr></thead><tbody>
-            {% for item in intelligence_sources %}
-            <tr><td><strong>{{ item.code }}</strong></td><td>{{ item.name }}</td><td>{{ item.kind }}</td><td>{{ 'Enabled' if item.enabled else 'Disabled' }}</td><td>{{ item.terms_reviewed_at[:19]|replace('T', ' ') if item.terms_reviewed_at else 'Not reviewed' }}</td><td>{{ item.last_checked_at[:19]|replace('T', ' ') if item.last_checked_at else '—' }}</td><td>{{ 'OK' if item.latest_ok else 'Failed' if item.latest_ok is not none else 'Not checked' }}</td><td>{{ item.latest_error or '—' }}</td></tr>
-            {% endfor %}
-          </tbody></table></div>
-          {% endif %}
+    {% set news = intel.news or {} %}
+    <article class="bento-card bento-card--12" data-bento-card="news" aria-label="News intelligence">
+      <header class="bento-card__head">
+        <div><span class="bento-eyebrow">News</span><h2 class="bento-title">News intelligence</h2><p class="bento-meta">Classified items with source links and confidence.</p></div>
+        <span class="badge-row"><span class="badge badge--evidence">Analytical interpretation</span><span class="badge badge--{{ 'warning' if news.stale else 'info' }}">{{ 'Stale' if news.stale else 'Fresh' }}</span></span>
+      </header>
+      <div class="bento-card__body stack">
+        <p class="bento-meta">As of {{ news.as_of[:19]|replace('T', ' ') if news.as_of else 'Not available' }}</p>
+        {% if not news.available %}
+        <p class="bento-meta"><strong>Not available.</strong> {{ news.reason or 'No market news stored.' }}</p>
+        {% elif not news['items'] %}
+        <p class="bento-meta">No news items match this filter.</p>
+        {% else %}
+        <div class="table-shell"><table class="data-table" aria-label="News intelligence"><thead><tr><th>Published</th><th>Source</th><th>Currency</th><th>Category</th><th>Sentiment</th><th>Confidence</th><th>Headline</th></tr></thead><tbody>
+          {% for item in news['items'] %}
+          <tr><td><time datetime="{{ item.published_at }}">{{ item.published_at[:19]|replace('T', ' ') if item.published_at else '—' }}</time></td><td>{{ item.source or item.source_code or '—' }}</td><td>{{ item.currencies|join(', ') if item.currencies else '—' }}</td><td>{{ item.category or '—' }}</td><td>{{ item.sentiment or '—' }}</td><td class="number">{% if item.confidence is not none %}{{ "%.0f"|format(item.confidence * 100) }}%{% else %}—{% endif %}</td><td>{% if item.url and item.url.startswith('http') %}<a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">{{ item.title }}</a>{% else %}{{ item.title }}{% endif %}</td></tr>
+          {% endfor %}
+        </tbody></table></div>
+        {% endif %}
+      </div>
+    </article>
+
+    {% set inst = intelligence_instrument %}
+    <article class="bento-card bento-card--12" data-bento-card="instrument-context" aria-label="Instrument context" data-intel-instrument>
+      <header class="bento-card__head">
+        <div><span class="bento-eyebrow">Selected pair</span><h2 class="bento-title">Instrument context · {{ dashboard_mt5_primary_symbol }}</h2><p class="bento-meta">Fundamental context, events, news, anomalies and signal context for the selected pair.</p></div>
+        <span class="badge-row"><span class="badge badge--evidence">Analytical interpretation</span>{% if inst %}<span class="badge badge--{{ 'warning' if inst.stale else 'info' }}">{{ 'Stale' if inst.stale else 'Fresh' }}</span>{% endif %}</span>
+      </header>
+      <div class="bento-card__body stack">
+        {% if not inst %}
+        <p class="bento-meta"><strong>Not available.</strong> The instrument context could not be built.</p>
+        {% else %}
+        <p class="bento-meta">As of {{ inst.as_of[:19]|replace('T', ' ') if inst.as_of else 'Not available' }}</p>
+        {% if not inst.available %}
+        <p class="bento-meta"><strong>Not available.</strong> {{ inst.reason or 'No stored intelligence for this instrument.' }}</p>
+        {% else %}
+        <div class="grid grid--2">
+          <div>
+            <h3 class="bento-title">Fundamental context</h3>
+            {% if not inst.fundamental.available %}<p class="bento-meta"><strong>Not available.</strong> {{ inst.fundamental.reason or 'No strength snapshot stored.' }}</p>{% else %}<dl class="hero-facts">{% for code, item in (inst.fundamental.currencies or {}).items() %}<div><dt>{{ code }}</dt><dd>#{{ item.rank }} · {{ "%+.2f"|format(item.score) if item.score is not none else '—' }}</dd></div>{% else %}<div><dt>Currencies</dt><dd>Not available</dd></div>{% endfor %}</dl>{% endif %}
+          </div>
+          <div>
+            <h3 class="bento-title">Signal context</h3>
+            {% if not inst.signal_context.available %}<p class="bento-meta"><strong>Not available.</strong> {{ inst.signal_context.reason or 'No stored intelligence for this instrument.' }}</p>{% else %}<dl class="hero-facts"><div><dt>Regime</dt><dd>{{ inst.signal_context.regime or 'Not available' }}</dd></div><div><dt>Overall confidence</dt><dd>{% if inst.signal_context.overall_confidence is not none %}{{ "%.0f"|format(inst.signal_context.overall_confidence * 100) }}%{% else %}Not available{% endif %}</dd></div><div><dt>Risk conditions</dt><dd>{{ 'Stale' if inst.signal_context.stale else 'Current' }}</dd></div></dl>{% endif %}
+          </div>
         </div>
-      </article>
-      {% endif %}
-      {% endif %}
-    </div>
+        <div class="grid grid--2">
+          <div>
+            <h3 class="bento-title">Events</h3>
+            {% if not inst.events.available %}<p class="bento-meta"><strong>Not available.</strong> {{ inst.events.reason or 'No economic events stored.' }}</p>{% elif not inst.events.upcoming and not inst.events.recent %}<p class="bento-meta">No events stored for this instrument.</p>{% else %}<ul class="attention-list">{% for item in inst.events.upcoming[:5] %}<li class="attention-item" data-severity="WARNING"><span class="badge badge--info">{{ item.currency }}</span><span><strong>{{ item.title }}</strong> · {{ item.scheduled_at[:19]|replace('T', ' ') if item.scheduled_at else '—' }}</span></li>{% endfor %}{% for item in inst.events.recent[:5] %}<li class="attention-item"><span class="badge badge--evidence">Released</span><span><strong>{{ item.title }}</strong> · {{ item.scheduled_at[:19]|replace('T', ' ') if item.scheduled_at else '—' }}</span></li>{% endfor %}</ul>{% endif %}
+          </div>
+          <div>
+            <h3 class="bento-title">News</h3>
+            {% if not inst.news.available %}<p class="bento-meta"><strong>Not available.</strong> {{ inst.news.reason or 'No market news stored.' }}</p>{% elif not inst.news['items'] %}<p class="bento-meta">No news stored for this instrument.</p>{% else %}<ul class="attention-list">{% for item in inst.news['items'][:5] %}<li class="attention-item"><span class="badge badge--evidence">News</span><span>{% if item.url and item.url.startswith('http') %}<a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">{{ item.title }}</a>{% else %}{{ item.title }}{% endif %}</span></li>{% endfor %}</ul>{% endif %}
+          </div>
+        </div>
+        <div>
+          <h3 class="bento-title">Anomalies</h3>
+          {% if not inst.anomalies.available %}<p class="bento-meta"><strong>Not available.</strong> {{ inst.anomalies.reason or 'No anomaly data is available.' }}</p>{% elif not inst.anomalies['items'] %}<p class="bento-meta">No active anomalies for this instrument.</p>{% else %}<ul class="attention-list">{% for item in inst.anomalies['items'][:5] %}<li class="attention-item" data-severity="{{ 'CRITICAL' if item.severity in ['critical', 'high'] else 'WARNING' }}"><span class="badge badge--{{ 'critical' if item.severity in ['critical', 'high'] else 'warning' }}">{{ item.severity }}</span><span><strong>{{ item.kind }}</strong> {{ item.timeframe }} · {{ item.symbol }}</span></li>{% endfor %}</ul>{% endif %}
+        </div>
+        {% endif %}
+        {% endif %}
+      </div>
+    </article>
+
+    {% if intelligence_is_admin %}
+    <article class="bento-card bento-card--12" data-bento-card="source-health" aria-label="Source health" data-intel-sources>
+      <header class="bento-card__head">
+        <div><span class="bento-eyebrow">Admin</span><h2 class="bento-title">Source health</h2><p class="bento-meta">Administrator view of registered public sources and their newest poll.</p></div>
+        <span class="badge-row"><span class="badge badge--evidence">Verified fact</span>{% if intel and intel.as_of %}<span class="badge badge--info">As of {{ intel.as_of[:19]|replace('T', ' ') }}</span>{% endif %}<span class="badge badge--{{ 'warning' if intel and intel.stale else 'info' }}">{{ 'Stale' if intel and intel.stale else 'Fresh' }}</span></span>
+      </header>
+      <div class="bento-card__body stack">
+        {% if not intelligence_sources %}
+        <p class="bento-meta"><strong>Not available.</strong> No intelligence sources registered.</p>
+        {% else %}
+        <div class="table-shell"><table class="data-table" aria-label="Intelligence source health"><thead><tr><th>Code</th><th>Name</th><th>Kind</th><th>Enabled</th><th>Terms reviewed</th><th>Last check</th><th>Latest result</th><th>Error</th></tr></thead><tbody>
+          {% for item in intelligence_sources %}
+          <tr><td><strong>{{ item.code }}</strong></td><td>{{ item.name }}</td><td>{{ item.kind }}</td><td>{{ 'Enabled' if item.enabled else 'Disabled' }}</td><td>{{ item.terms_reviewed_at[:19]|replace('T', ' ') if item.terms_reviewed_at else 'Not reviewed' }}</td><td>{{ item.last_checked_at[:19]|replace('T', ' ') if item.last_checked_at else '—' }}</td><td>{{ 'OK' if item.latest_ok else 'Failed' if item.latest_ok is not none else 'Not checked' }}</td><td>{{ item.latest_error or '—' }}</td></tr>
+          {% endfor %}
+        </tbody></table></div>
+        {% endif %}
+      </div>
+    </article>
+    {% endif %}
+    {% endif %}
   </section>
 
-  <section class="panel" data-mobile-title="Details" aria-label="Market details">
-    <div class="panel-body stack">
-      <div class="button-row button-row--tabs" data-tabs="mi-info" role="tablist" aria-label="Market details">
-        <button class="btn btn--sm is-active" type="button" role="tab" id="mi-tab-macro" aria-controls="mi-panel-macro" aria-selected="true">Macro bias</button>
-        <button class="btn btn--sm" type="button" role="tab" id="mi-tab-timeframes" aria-controls="mi-panel-timeframes" aria-selected="false">Timeframes</button>
-        <button class="btn btn--sm" type="button" role="tab" id="mi-tab-instruments" aria-controls="mi-panel-instruments" aria-selected="false">Instruments</button>
-      </div>
+  <section class="bento-grid" data-mobile-title="Details" aria-label="Market details">
+    <article class="bento-card bento-card--12" data-bento-card="details">
+      <header class="bento-card__head">
+        <div><span class="bento-eyebrow">Reference</span><h2 class="bento-title">Market details</h2></div>
+        <span class="badge badge--info">Stored reference</span>
+      </header>
+      <div class="bento-card__body stack">
+        <div class="button-row button-row--tabs" data-tabs="mi-info" role="tablist" aria-label="Market details">
+          <button class="btn btn--sm is-active" type="button" role="tab" id="mi-tab-macro" aria-controls="mi-panel-macro" aria-selected="true">Macro bias</button>
+          <button class="btn btn--sm" type="button" role="tab" id="mi-tab-timeframes" aria-controls="mi-panel-timeframes" aria-selected="false">Timeframes</button>
+          <button class="btn btn--sm" type="button" role="tab" id="mi-tab-instruments" aria-controls="mi-panel-instruments" aria-selected="false">Instruments</button>
+        </div>
 
-      <div id="mi-panel-macro" data-tab-group="mi-info" data-macro-bias>
-        <header class="panel-header"><div><h3 class="panel-title">Macro bias</h3></div>{% if macro_snapshot %}<span class="badge-row">{{ 'Stale' if (macro_snapshot.stale or macro_snapshot.stale_now) else 'Fresh' }}</span>{% endif %}</header>
-        {% if macro_snapshot %}<div class="stack"><div><span class="muted">Score</span><div class="mono">{{ "%+.2f"|format(macro_snapshot.macro_bias) }}{% if not macro_snapshot.macro_bias_allowed %} <span class="badge">FOMC stand-aside</span>{% endif %}</div></div><div><span class="muted">Source</span><div>{{ macro_snapshot.proxy_label or macro_snapshot.source }}</div></div><dl class="hero-facts"><div><dt>As of</dt><dd>{{ macro_snapshot.as_of[:10] if macro_snapshot.as_of else '—' }}</dd></div><div><dt>Real yield 10Y</dt><dd>{{ "%.2f%%"|format(macro_snapshot.real_yield_10y) if macro_snapshot.real_yield_10y is not none else '—' }}</dd></div><div><dt>Breakeven 10Y</dt><dd>{{ "%.2f%%"|format(macro_snapshot.breakeven_10y) if macro_snapshot.breakeven_10y is not none else '—' }}</dd></div><div><dt>CPI YoY</dt><dd>{{ "%.1f%%"|format(macro_snapshot.cpi_yoy) if macro_snapshot.cpi_yoy is not none else '—' }}</dd></div><div><dt>Fed funds</dt><dd>{{ "%.2f%%"|format(macro_snapshot.fed_funds) if macro_snapshot.fed_funds is not none else '—' }}</dd></div><div><dt>Next FOMC</dt><dd>{{ macro_snapshot.fomc_next_date[:10] if macro_snapshot.fomc_next_date else '—' }}</dd></div></dl><p class="muted">Macro bias is a filter input, not a profit claim. {{ 'Macro feed is off; the manual bias is used as the signal input.' if not macro_bias_enabled else 'Macro feed is on; signals use this score when it is fresh.' }}</p></div>{% else %}<p class="muted">No macro snapshot yet. Run <code>python tools/refresh_macro.py</code> to fetch the free Treasury and FRED data.</p>{% endif %}
-      </div>
+        <div id="mi-panel-macro" data-tab-group="mi-info" data-macro-bias>
+          <div class="bento-section-head">
+            <h3 class="bento-title">Macro bias</h3>
+          </div>
+          {% if macro_snapshot %}
+          <div class="stack">
+            <div class="bento-metric-grid bento-metric-grid--4">
+              <div class="bento-tile"><span>Score</span><b>{{ "%+.2f"|format(macro_snapshot.macro_bias) }}</b>{% if not macro_snapshot.macro_bias_allowed %}<div class="bento-meta"><span class="badge">FOMC stand-aside</span></div>{% endif %}</div>
+              <div class="bento-tile"><span>Source</span><b>{{ macro_snapshot.proxy_label or macro_snapshot.source }}</b></div>
+              <div class="bento-tile"><span>As of</span><b>{{ macro_snapshot.as_of[:10] if macro_snapshot.as_of else '—' }}</b><div class="bento-meta">{{ 'Stale' if (macro_snapshot.stale or macro_snapshot.stale_now) else 'Fresh' }}</div></div>
+              <div class="bento-tile"><span>Real yield 10Y</span><b>{{ "%.2f%%"|format(macro_snapshot.real_yield_10y) if macro_snapshot.real_yield_10y is not none else '—' }}</b></div>
+              <div class="bento-tile"><span>Breakeven 10Y</span><b>{{ "%.2f%%"|format(macro_snapshot.breakeven_10y) if macro_snapshot.breakeven_10y is not none else '—' }}</b></div>
+              <div class="bento-tile"><span>CPI YoY</span><b>{{ "%.1f%%"|format(macro_snapshot.cpi_yoy) if macro_snapshot.cpi_yoy is not none else '—' }}</b></div>
+              <div class="bento-tile"><span>Fed funds</span><b>{{ "%.2f%%"|format(macro_snapshot.fed_funds) if macro_snapshot.fed_funds is not none else '—' }}</b></div>
+              <div class="bento-tile"><span>Next FOMC</span><b>{{ macro_snapshot.fomc_next_date[:10] if macro_snapshot.fomc_next_date else '—' }}</b></div>
+            </div>
+            <p class="bento-meta">Macro bias is a filter input, not a profit claim. {{ 'Macro feed is off; the manual bias is used as the signal input.' if not macro_bias_enabled else 'Macro feed is on; signals use this score when it is fresh.' }}</p>
+          </div>
+          {% else %}
+          <p class="bento-meta">No macro snapshot yet. Run <code>python tools/refresh_macro.py</code> to fetch the free Treasury and FRED data.</p>
+          {% endif %}
+        </div>
 
-      <div id="mi-panel-timeframes" data-tab-group="mi-info" hidden>
-        <header class="panel-header"><div><h3 class="panel-title">Timeframes</h3></div></header>
-        <div class="timeframe-grid">{% for item in timeframe_hierarchy %}<article class="timeframe-card"><h4>{{ item.timeframe }}</h4><div class="timeframe-role">{{ item.role }}</div><div class="timeframe-layer">{{ item.layer }}</div></article>{% endfor %}</div>
-      </div>
+        <div id="mi-panel-timeframes" data-tab-group="mi-info" hidden>
+          <div class="bento-section-head">
+            <h3 class="bento-title">Timeframes</h3>
+          </div>
+          <div class="bento-metric-grid">
+            {% for item in timeframe_hierarchy %}
+            <div class="bento-tile"><span>{{ item.timeframe }}</span><b>{{ item.role }}</b><div class="bento-meta">{{ item.layer }}</div></div>
+            {% endfor %}
+          </div>
+        </div>
 
-      <div id="mi-panel-instruments" data-tab-group="mi-info" hidden>
-        <header class="panel-header"><div><h3 class="panel-title">Instruments</h3></div><span class="badge-row">{{ freshness_chip(system_health) }}</span><input class="input" data-table-filter="#market-table" aria-label="Filter instruments" placeholder="Filter instruments"></header><div class="table-shell"><table class="data-table" id="market-table" data-watchlist-swipe><thead><tr><th>Instrument</th><th>Action</th><th>Regime</th><th>Confidence</th><th>Price</th><th>Stop</th><th>Target</th><th>Session</th></tr></thead><tbody>{% for item in symbol_indications %}<tr><td class="sticky-cell"><strong>{{ item.symbol }}</strong></td><td>{{ direction_badge(item.suggested_action) }}</td><td>{{ item.regime or 'Unavailable' }}</td><td class="number">{% if item.confidence is defined %}{{ "%.1f"|format(item.confidence * 100) }}%{% else %}—{% endif %}</td><td class="number">{{ item.latest_price if item.latest_price is defined else '—' }}</td><td class="number">{{ item.stop_loss if item.stop_loss is defined and item.stop_loss is not none else '—' }}</td><td class="number">{{ item.take_profit if item.take_profit is defined and item.take_profit is not none else '—' }}</td><td>{{ item.pro_analysis_session_name if item.pro_analysis_session_name is defined and item.pro_analysis_session_name else '—' }}</td></tr>{% else %}{{ empty_state(8, 'No market data yet.', 'New data appears here when it arrives.', 'error' if snapshot_error else 'default') }}{% endfor %}</tbody></table></div>
+        <div id="mi-panel-instruments" data-tab-group="mi-info" hidden>
+          <div class="bento-section-head">
+            <div class="button-row" style="justify-content: space-between;">
+              <h3 class="bento-title">Instruments</h3>
+              <div class="button-row">{{ freshness_chip(system_health) }}<input class="input" data-table-filter="#market-table" aria-label="Filter instruments" placeholder="Filter instruments"></div>
+            </div>
+          </div>
+          <div class="table-shell"><table class="data-table" id="market-table" data-watchlist-swipe><thead><tr><th>Instrument</th><th>Action</th><th>Regime</th><th>Confidence</th><th>Price</th><th>Stop</th><th>Target</th><th>Session</th></tr></thead><tbody>{% for item in symbol_indications %}<tr><td class="sticky-cell"><strong>{{ item.symbol }}</strong></td><td>{{ direction_badge(item.suggested_action) }}</td><td>{{ item.regime or 'Unavailable' }}</td><td class="number">{% if item.confidence is defined %}{{ "%.1f"|format(item.confidence * 100) }}%{% else %}—{% endif %}</td><td class="number">{{ item.latest_price if item.latest_price is defined else '—' }}</td><td class="number">{{ item.stop_loss if item.stop_loss is defined and item.stop_loss is not none else '—' }}</td><td class="number">{{ item.take_profit if item.take_profit is defined and item.take_profit is not none else '—' }}</td><td>{{ item.pro_analysis_session_name if item.pro_analysis_session_name is defined and item.pro_analysis_session_name else '—' }}</td></tr>{% else %}{{ empty_state(8, 'No market data yet.', 'New data appears here when it arrives.', 'error' if snapshot_error else 'default') }}{% endfor %}</tbody></table></div>
+        </div>
       </div>
-    </div>
+    </article>
   </section>
 
 </div>

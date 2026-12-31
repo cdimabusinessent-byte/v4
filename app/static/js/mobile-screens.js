@@ -83,7 +83,7 @@
     group.button = button;
   });
 
-  const heading = page.querySelector(":scope > .page-heading");
+  const heading = root.querySelector(":scope > .page-heading") || page.querySelector(":scope > .page-heading");
   if (heading) heading.insertAdjacentElement("afterend", nav);
   else page.prepend(nav);
 

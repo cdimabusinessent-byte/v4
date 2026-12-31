@@ -12,156 +12,289 @@
   <a class="btn btn--sm btn--ghost" href="/ui/strategies">Paper strategy configs</a>
 </header>
 
-<section class="panel" data-mobile-title="Accounts">
-  <header class="panel-header"><div><h2 class="panel-title">Paper accounts</h2><div class="panel-subtitle">Each account runs one user paper strategy config. No broker order is ever sent.</div></div></header>
-  <div class="panel-body stack">
-    <div class="grid grid--3" id="paper-accounts" data-paper-accounts>
-      {% for item in paper_accounts %}
-      <article class="metric-card" data-paper-account-card data-account-id="{{ item.id }}" data-label="{{ item.label }}" data-currency="{{ item.currency }}" data-balance="{{ item.balance }}" data-equity="{{ item.equity }}" data-initial-balance="{{ item.initial_balance }}">
-        <div class="eyebrow">Paper account</div>
-        <h3>{{ item.label }}</h3>
-        <div class="metric-value">{{ '%.2f'|format(item.balance) }} {{ item.currency }}</div>
-        <div class="muted">Equity {{ '%.2f'|format(item.equity) }} · P&amp;L {{ '%+.2f'|format(item.balance - item.initial_balance) }}</div>
-        <div class="badge-row"><span class="badge badge--info">Simulated</span><span class="badge">{{ item.status }}</span></div>
-        <div class="button-row">
-          <button class="btn btn--sm btn--ghost" type="button" data-paper-pick="{{ item.id }}">Select account</button>
-        </div>
-      </article>
-      {% else %}
-      <div class="empty-state">
-        <span class="empty-state__message">No paper accounts yet.</span>
-        <span class="empty-state__step">Create a user paper strategy config, then open a paper account below.</span>
+{% set pns = namespace(balance=0, equity=0, initial=0, up=0) %}
+{% for item in paper_accounts %}
+{% set pns.balance = pns.balance + item.balance %}
+{% set pns.equity = pns.equity + item.equity %}
+{% set pns.initial = pns.initial + item.initial_balance %}
+{% if item.balance >= item.initial_balance %}{% set pns.up = pns.up + 1 %}{% endif %}
+{% endfor %}
+{% set acc_count = paper_accounts|length %}
+{% set pnl_total = pns.balance - pns.initial %}
+{% set up_pct = ((pns.up / acc_count * 100)|round(0, 'floor')|int) if acc_count else 0 %}
+<section class="bento-grid bento-grid--overview" data-mobile-title="Journal pulse" aria-label="Paper journal overview">
+  <article class="bento-card bento-card--4" data-bento-card="accounts-summary">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Journal pulse</span><h2 class="bento-title">Paper accounts</h2></div>
+      <span class="badge badge--{{ 'healthy' if pnl_total >= 0 and acc_count else 'warning' if acc_count else 'info' }}">{{ acc_count }} account{{ '' if acc_count == 1 else 's' }}</span>
+    </header>
+    <div class="bento-card__body bento-equity">
+      <div class="bento-metric bento-metric--hero">
+        <span class="bento-metric__label">Simulated P&amp;L</span>
+        <b class="bento-metric__value">{{ '%+.2f'|format(pnl_total) }}</b>
+        <span class="bento-meta">Balance {{ '%.2f'|format(pns.balance) }} · Equity {{ '%.2f'|format(pns.equity) }}</span>
       </div>
-      {% endfor %}
+      <div class="bento-radial{{ ' bento-radial--compact' if not acc_count else '' }}" style="--bento-value: {{ up_pct }}" role="img" aria-label="{{ pns.up }} of {{ acc_count }} accounts at or above their starting balance">
+        <span class="bento-radial__inner"><b>{{ up_pct }}%</b><small>at start</small></span>
+      </div>
     </div>
-    <p class="muted">Simulated results. Not real trading results.</p>
+    <footer class="bento-card__foot">
+      <span class="bento-meta">Simulated results only</span>
+      <a class="btn btn--sm btn--ghost" href="#paper-accounts-section">Open accounts</a>
+    </footer>
+  </article>
+
+  <article class="bento-card bento-card--4" data-bento-card="journal-tools">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Inside the journal</span><h2 class="bento-title">Journal tools</h2></div>
+    </header>
+    <div class="bento-card__body">
+      <ol class="bento-timeline">
+        <li class="bento-timeline__item" data-severity="INFO"><span class="bento-timeline__dot" aria-hidden="true"></span><span class="bento-timeline__text">Equity curve from stored ledger entries.</span><span class="bento-timeline__sev">Curve</span></li>
+        <li class="bento-timeline__item" data-severity="INFO"><span class="bento-timeline__dot" aria-hidden="true"></span><span class="bento-timeline__text">Weekly review of closed paper trades and tags.</span><span class="bento-timeline__sev">Week</span></li>
+        <li class="bento-timeline__item" data-severity="INFO"><span class="bento-timeline__dot" aria-hidden="true"></span><span class="bento-timeline__text">P&amp;L calendar for the selected month.</span><span class="bento-timeline__sev">Month</span></li>
+        <li class="bento-timeline__item" data-severity="INFO"><span class="bento-timeline__dot" aria-hidden="true"></span><span class="bento-timeline__text">Trade notes and tags on ledger rows.</span><span class="bento-timeline__sev">Note</span></li>
+      </ol>
+    </div>
+    <footer class="bento-card__foot">
+      <span class="bento-meta">Values come from stored ledger entries</span>
+      <a class="btn btn--sm btn--ghost" href="#paper-journal-section">Open journal</a>
+    </footer>
+  </article>
+
+  <article class="bento-card bento-card--4" data-bento-card="paper-rules">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Guardrails</span><h2 class="bento-title">Paper rules</h2></div>
+      <span class="badge badge--info">Simulated</span>
+    </header>
+    <div class="bento-card__body stack">
+      <div class="bento-metric-grid">
+        <div class="bento-tile"><span>Accounts</span><b>{{ acc_count }}</b></div>
+        <div class="bento-tile"><span>Configs</span><b>{{ paper_configs|length }}</b></div>
+        <div class="bento-tile"><span>Broker orders</span><b>0</b></div>
+      </div>
+      <p class="bento-meta">Each account runs one user paper strategy config. No broker order is ever sent.</p>
+    </div>
+    <footer class="bento-card__foot">
+      <span class="bento-meta">Simulated results. Not real trading results.</span>
+    </footer>
+  </article>
+</section>
+
+<section id="paper-accounts-section" data-mobile-title="Accounts" aria-label="Paper accounts">
+  <header class="row-between bento-section-head">
+    <div><h2 class="panel-title">Paper accounts</h2><div class="panel-subtitle">Each account runs one user paper strategy config. No broker order is ever sent.</div></div>
+  </header>
+  <div class="bento-grid" id="paper-accounts" data-paper-accounts>
+    {% for item in paper_accounts %}
+    {% set pnl = item.balance - item.initial_balance %}
+    {% set span = 'bento-card--12' if paper_accounts|length == 1 else 'bento-card--6' if paper_accounts|length == 2 else 'bento-card--4' %}
+    <article class="bento-card {{ span }}" data-paper-account-card data-account-id="{{ item.id }}" data-label="{{ item.label }}" data-currency="{{ item.currency }}" data-balance="{{ item.balance }}" data-equity="{{ item.equity }}" data-initial-balance="{{ item.initial_balance }}">
+      <header class="bento-card__head">
+        <div><span class="bento-eyebrow">Paper account</span><h3 class="bento-title">{{ item.label }}</h3></div>
+        <span class="badge badge--{{ 'healthy' if pnl >= 0 else 'warning' }}">{{ '%+.2f'|format(pnl) }}</span>
+      </header>
+      <div class="bento-card__body stack">
+        <div class="bento-metric bento-metric--hero">
+          <span class="bento-metric__label">Balance</span>
+          <b class="bento-metric__value">{{ '%.2f'|format(item.balance) }} {{ item.currency }}</b>
+          <span class="bento-meta">Equity {{ '%.2f'|format(item.equity) }} · Start {{ '%.2f'|format(item.initial_balance) }}</span>
+        </div>
+        <div class="bento-metric-grid">
+          <div class="bento-tile"><span>Equity</span><b>{{ '%.2f'|format(item.equity) }}</b></div>
+          <div class="bento-tile"><span>Start</span><b>{{ '%.2f'|format(item.initial_balance) }}</b></div>
+          <div class="bento-tile"><span>P&amp;L</span><b>{{ '%+.2f'|format(pnl) }}</b></div>
+        </div>
+      </div>
+      <footer class="bento-card__foot">
+        <div class="badge-row"><span class="badge badge--info">Simulated</span><span class="badge">{{ item.status }}</span></div>
+        <button class="btn btn--sm btn--ghost" type="button" data-paper-pick="{{ item.id }}">Select account</button>
+      </footer>
+    </article>
+    {% else %}
+    <div class="empty-state bento-empty">
+      <span class="empty-state__message">No paper accounts yet.</span>
+      <span class="empty-state__step">Create a user paper strategy config, then open a paper account below.</span>
+    </div>
+    {% endfor %}
   </div>
 </section>
 
 {% if paper_accounts %}
-<section class="panel" data-mobile-title="Manage account">
-  <header class="panel-header"><div><h2 class="panel-title">Manage account</h2><div class="panel-subtitle">Pick an account, then post a cash entry, close a paper position, reset, or load its history.</div></div></header>
-  <div class="panel-body stack">
-    <label class="field">
-      <span>Account</span>
-      <select class="select" id="paper-account-select">
-        {% for item in paper_accounts %}
-        <option value="{{ item.id }}">{{ item.label }} · {{ '%.2f'|format(item.balance) }} {{ item.currency }}</option>
-        {% endfor %}
-      </select>
-    </label>
-
-    <div class="grid grid--2">
-      <div class="stack">
-        <h3 class="panel-title">Post cash entry</h3>
-        <label class="field"><span>Kind</span>
-          <select class="select" id="paper-entry-kind">
-            <option value="DEPOSIT">Deposit</option>
-            <option value="WITHDRAWAL">Withdrawal</option>
-            <option value="ADJUSTMENT">Adjustment</option>
-          </select>
-        </label>
-        <label class="field"><span>Amount</span><input class="input" id="paper-entry-amount" type="number" step="0.01" value="100"></label>
-        <label class="field"><span>Note (optional)</span><input class="input" id="paper-entry-note" type="text" maxlength="255"></label>
-        <label class="field"><span>Tags (optional, comma-separated)</span><input class="input" id="paper-entry-tags" type="text" maxlength="200" placeholder="breakout, news"></label>
-        <div class="button-row"><button class="btn btn--primary" type="button" id="paper-post-entry">Post entry</button></div>
-        <p class="result-panel" id="paper-entry-result" role="status" aria-live="polite"></p>
-      </div>
-
-      <div class="stack">
-        <h3 class="panel-title">Close paper position</h3>
-        <label class="field"><span>Symbol</span><input class="input" id="paper-close-symbol" type="text" value="EURUSDz"></label>
-        <div class="button-row"><button class="btn" type="button" id="paper-close-position">Close position</button></div>
-        <p class="result-panel" id="paper-close-result" role="status" aria-live="polite"></p>
-
-        <h3 class="panel-title">Reset account</h3>
-        <label class="field"><span>New starting balance (optional)</span><input class="input" id="paper-reset-balance" type="number" step="0.01" placeholder="Use current opening balance"></label>
-        <div class="button-row"><button class="btn" type="button" id="paper-reset-account">Reset</button></div>
-        <p class="result-panel" id="paper-reset-result" role="status" aria-live="polite"></p>
-      </div>
+<section class="bento-grid" data-mobile-title="Manage account" aria-label="Manage account">
+  <article class="bento-card bento-card--12" data-bento-card="account-picker">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Selected account</span><h2 class="bento-title">Manage account</h2><div class="panel-subtitle">Pick an account, then post a cash entry, close a paper position, reset, or load its history.</div></div>
+      <span class="badge badge--info">Simulated only</span>
+    </header>
+    <div class="bento-card__body">
+      <label class="field">
+        <span>Account</span>
+        <select class="select" id="paper-account-select">
+          {% for item in paper_accounts %}
+          <option value="{{ item.id }}">{{ item.label }} · {{ '%.2f'|format(item.balance) }} {{ item.currency }}</option>
+          {% endfor %}
+        </select>
+      </label>
     </div>
-  </div>
+  </article>
+
+  <article class="bento-card bento-card--4" data-bento-card="post-entry">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Cash</span><h2 class="bento-title">Post cash entry</h2></div>
+    </header>
+    <div class="bento-card__body stack">
+      <label class="field"><span>Kind</span>
+        <select class="select" id="paper-entry-kind">
+          <option value="DEPOSIT">Deposit</option>
+          <option value="WITHDRAWAL">Withdrawal</option>
+          <option value="ADJUSTMENT">Adjustment</option>
+        </select>
+      </label>
+      <label class="field"><span>Amount</span><input class="input" id="paper-entry-amount" type="number" step="0.01" value="100"></label>
+      <label class="field"><span>Note (optional)</span><input class="input" id="paper-entry-note" type="text" maxlength="255"></label>
+      <label class="field"><span>Tags (optional, comma-separated)</span><input class="input" id="paper-entry-tags" type="text" maxlength="200" placeholder="breakout, news"></label>
+      <div class="button-row"><button class="btn btn--primary" type="button" id="paper-post-entry">Post entry</button></div>
+      <p class="result-panel" id="paper-entry-result" role="status" aria-live="polite"></p>
+    </div>
+  </article>
+
+  <article class="bento-card bento-card--4" data-bento-card="close-position">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Position</span><h2 class="bento-title">Close paper position</h2></div>
+    </header>
+    <div class="bento-card__body stack">
+      <label class="field"><span>Symbol</span><input class="input" id="paper-close-symbol" type="text" value="EURUSDz"></label>
+      <div class="button-row"><button class="btn" type="button" id="paper-close-position">Close position</button></div>
+      <p class="result-panel" id="paper-close-result" role="status" aria-live="polite"></p>
+    </div>
+  </article>
+
+  <article class="bento-card bento-card--4" data-bento-card="reset-account">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Start over</span><h2 class="bento-title">Reset account</h2></div>
+    </header>
+    <div class="bento-card__body stack">
+      <label class="field"><span>New starting balance (optional)</span><input class="input" id="paper-reset-balance" type="number" step="0.01" placeholder="Use current opening balance"></label>
+      <div class="button-row"><button class="btn" type="button" id="paper-reset-account">Reset</button></div>
+      <p class="result-panel" id="paper-reset-result" role="status" aria-live="polite"></p>
+    </div>
+  </article>
 </section>
 
-<section class="panel" data-mobile-title="Journal" data-paper-journal>
-  <header class="panel-header"><div><h2 class="panel-title">Paper journal</h2><div class="panel-subtitle">Equity curve, weekly review and P&amp;L calendar for the selected account. Values come from stored ledger entries.</div></div></header>
-  <div class="panel-body stack">
-    <div class="grid grid--2">
-      <div class="stack">
-        <h3 class="panel-title">Equity curve</h3>
-        <div id="paper-equity-chart" class="price-chart" data-paper-equity-chart style="height: 240px"></div>
-        <p class="muted" id="paper-equity-status" role="status">Loading ledger entries…</p>
-      </div>
-      <div class="stack">
-        <h3 class="panel-title">Weekly review</h3>
-        <div id="paper-weekly-review" class="grid grid--2" data-paper-weekly></div>
-        <p class="muted" id="paper-weekly-focus" data-paper-weekly-focus></p>
-        <p class="muted">Simulated results. Not real trading results.</p>
-      </div>
+<section class="bento-grid" id="paper-journal-section" data-mobile-title="Journal" data-paper-journal aria-label="Paper journal">
+  <article class="bento-card bento-card--8" data-bento-card="equity-curve">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Equity</span><h2 class="bento-title">Equity curve</h2><div class="panel-subtitle">Simulated results from stored ledger entries.</div></div>
+      <span class="badge badge--info">Ledger backed</span>
+    </header>
+    <div class="bento-card__body stack">
+      <div id="paper-equity-chart" class="price-chart" data-paper-equity-chart style="height: 240px"></div>
+      <p class="muted" id="paper-equity-status" role="status">Loading ledger entries…</p>
     </div>
-    <div class="stack">
-      <h3 class="panel-title">P&amp;L calendar</h3>
+  </article>
+
+  <article class="bento-card bento-card--4" data-bento-card="weekly-review">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Last 7 days</span><h2 class="bento-title">Weekly review</h2></div>
+    </header>
+    <div class="bento-card__body stack">
+      <div id="paper-weekly-review" class="grid grid--2" data-paper-weekly></div>
+      <p class="muted" id="paper-weekly-focus" data-paper-weekly-focus></p>
+    </div>
+    <footer class="bento-card__foot">
+      <span class="bento-meta">Simulated results. Not real trading results.</span>
+    </footer>
+  </article>
+
+  <article class="bento-card bento-card--8" data-bento-card="pnl-calendar">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Month</span><h2 class="bento-title">P&amp;L calendar</h2></div>
+    </header>
+    <div class="bento-card__body stack">
       <p class="muted" data-paper-calendar-label></p>
-      <div class="table-shell" id="paper-pnl-calendar" data-paper-calendar role="status" aria-live="polite"></div>
+      <div class="table-shell bento-table--tall" id="paper-pnl-calendar" data-paper-calendar role="status" aria-live="polite"></div>
     </div>
-    <div class="stack">
-      <h3 class="panel-title">Trade note and tags</h3>
+  </article>
+
+  <article class="bento-card bento-card--4" data-bento-card="trade-note">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Notes</span><h2 class="bento-title">Trade note and tags</h2></div>
+    </header>
+    <div class="bento-card__body stack">
       <p class="muted">Load Ledger history, then choose Edit on a row, or type the entry ID. Tags are comma-separated, for example breakout, news, followed plan.</p>
-      <div class="grid grid--3">
-        <label class="field"><span>Entry ID</span><input class="input" id="paper-journal-entry-id" type="number" min="1"></label>
-        <label class="field"><span>Note</span><input class="input" id="paper-journal-note" type="text" maxlength="255"></label>
-        <label class="field"><span>Tags</span><input class="input" id="paper-journal-tags" type="text" maxlength="200" placeholder="breakout, news"></label>
-      </div>
+      <label class="field"><span>Entry ID</span><input class="input" id="paper-journal-entry-id" type="number" min="1"></label>
+      <label class="field"><span>Note</span><input class="input" id="paper-journal-note" type="text" maxlength="255"></label>
+      <label class="field"><span>Tags</span><input class="input" id="paper-journal-tags" type="text" maxlength="200" placeholder="breakout, news"></label>
       <div class="button-row"><button class="btn" type="button" id="paper-save-journal">Save note and tags</button></div>
       <p class="result-panel" id="paper-journal-result" role="status" aria-live="polite"></p>
     </div>
-  </div>
+  </article>
 </section>
 
-<section class="panel" data-mobile-title="History">
-  <header class="panel-header"><div><h2 class="panel-title">Ledger history</h2><div class="panel-subtitle">Cash movements for the selected account.</div></div></header>
-  <div class="panel-body stack">
-    <div class="button-row"><button class="btn" type="button" id="paper-load-history">Load history</button></div>
-    <div id="paper-history-list" class="table-shell" aria-live="polite"><p class="muted">No history loaded.</p></div>
-  </div>
+<section class="bento-grid" data-mobile-title="History" aria-label="Ledger history">
+  <article class="bento-card bento-card--12" data-bento-card="history">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Cash movements</span><h2 class="bento-title">Ledger history</h2><div class="panel-subtitle">Cash movements for the selected account.</div></div>
+    </header>
+    <div class="bento-card__body stack">
+      <div class="button-row"><button class="btn" type="button" id="paper-load-history">Load history</button></div>
+      <div id="paper-history-list" class="table-shell bento-table--tall" aria-live="polite"><p class="muted">No history loaded.</p></div>
+    </div>
+  </article>
 </section>
 {% endif %}
 
-<section class="panel" data-mobile-title="Create account">
-  <header class="panel-header"><div><h2 class="panel-title">Create paper account</h2><div class="panel-subtitle">Choose a user paper strategy config. One paper account per config.</div></div></header>
-  <div class="panel-body stack">
-    {% if paper_configs %}
-    <label class="field">
-      <span>Strategy config</span>
-      <select class="select" id="paper-create-config">
-        {% for cfg in paper_configs %}
-        <option value="{{ cfg.id }}" {% if cfg.has_account %}disabled{% endif %}>{{ cfg.name }}{% if cfg.has_account %} · account exists{% endif %}</option>
-        {% endfor %}
-      </select>
-    </label>
-    <label class="field"><span>Starting balance</span><input class="input" id="paper-create-balance" type="number" step="0.01" value="10000"></label>
-    <label class="field"><span>Account label (optional)</span><input class="input" id="paper-create-label" type="text" maxlength="120" placeholder="My paper account"></label>
-    <div class="button-row"><button class="btn btn--primary" type="button" id="paper-create-account">Create account</button></div>
-    {% else %}
-    <p class="empty-state">No user paper strategy config exists yet. <a href="/ui/strategies">Create one on the Strategies page</a>, then come back here.</p>
-    {% endif %}
-    <p class="result-panel" id="paper-create-result" role="status" aria-live="polite"></p>
-  </div>
+<section class="bento-grid" data-mobile-title="Create account" aria-label="Create paper account">
+  <article class="bento-card bento-card--12" data-bento-card="create-account">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">New</span><h2 class="bento-title">Create paper account</h2><div class="panel-subtitle">Choose a user paper strategy config. One paper account per config.</div></div>
+      <span class="badge badge--info">One per config</span>
+    </header>
+    <div class="bento-card__body stack">
+      {% if paper_configs %}
+      <div class="grid grid--3">
+        <label class="field">
+          <span>Strategy config</span>
+          <select class="select" id="paper-create-config">
+            {% for cfg in paper_configs %}
+            <option value="{{ cfg.id }}" {% if cfg.has_account %}disabled{% endif %}>{{ cfg.name }}{% if cfg.has_account %} · account exists{% endif %}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="field"><span>Starting balance</span><input class="input" id="paper-create-balance" type="number" step="0.01" value="10000"></label>
+        <label class="field"><span>Account label (optional)</span><input class="input" id="paper-create-label" type="text" maxlength="120" placeholder="My paper account"></label>
+      </div>
+      <div class="button-row"><button class="btn btn--primary" type="button" id="paper-create-account">Create account</button></div>
+      {% else %}
+      <p class="empty-state">No user paper strategy config exists yet. <a href="/ui/strategies">Create one on the Strategies page</a>, then come back here.</p>
+      {% endif %}
+      <p class="result-panel" id="paper-create-result" role="status" aria-live="polite"></p>
+    </div>
+  </article>
+</section>
+
+<section class="bento-grid" data-mobile-title="Track record" id="track-record-card" data-track-accounts="{{ paper_accounts|length }}" aria-label="Verified track record">
+  <article class="bento-card bento-card--12" data-bento-card="track-record">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Share</span><h2 class="bento-title">Verified track record</h2><div class="panel-subtitle">Simulated results. Not real trading results.</div></div>
+      <span class="badge badge--info">Simulated</span>
+    </header>
+    <div class="bento-card__body stack">
+      <div class="bento-metric-grid">
+        <div class="bento-tile"><span>Accounts</span><b>{{ paper_accounts|length }}</b></div>
+        <div class="bento-tile"><span>Total simulated P&amp;L</span><b>{{ '%.2f'|format(paper_accounts|sum(attribute='balance') - paper_accounts|sum(attribute='initial_balance')) }}</b></div>
+      </div>
+      <div class="row-between">
+        <label class="field"><span><input type="checkbox" id="share-toggle"> Make summary shareable</span></label>
+        <button class="btn btn--sm" type="button" id="copy-track-record">Copy summary</button>
+      </div>
+      <p class="muted" id="track-record-status" role="status" aria-live="polite"></p>
+    </div>
+  </article>
 </section>
 {% endblock %}
 {% block scripts %}
 <script src="{{ static_url('js/paper_ledger.js') }}" defer></script>
-
-<section class="panel" data-mobile-title="Track record" id="track-record-card" data-track-accounts="{{ paper_accounts|length }}">
-  <header class="panel-header"><div><h2 class="panel-title">Verified track record</h2><div class="panel-subtitle">Simulated results. Not real trading results.</div></div></header>
-  <div class="panel-body stack">
-    <p>Accounts: {{ paper_accounts|length }}</p>
-    <p>Total simulated P&L: {{ '%.2f'|format(paper_accounts|sum(attribute='balance') - paper_accounts|sum(attribute='initial_balance')) }}</p>
-    <label class="field"><span><input type="checkbox" id="share-toggle"> Make summary shareable</span></label>
-    <button class="btn btn--sm" type="button" id="copy-track-record">Copy summary</button>
-    <p class="muted" id="track-record-status" role="status" aria-live="polite"></p>
-  </div>
-</section>
 <script src="{{ static_url('js/track-record.js') }}" defer></script>
-
 {% endblock %}

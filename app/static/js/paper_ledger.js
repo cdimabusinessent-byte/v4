@@ -38,8 +38,11 @@
       accountsRoot.appendChild(empty);
       return;
     }
+    const spanClass =
+      accounts.length === 1 ? "bento-card--12" : accounts.length === 2 ? "bento-card--6" : "bento-card--4";
     accounts.forEach((item) => {
-      const card = make("article", "metric-card");
+      const pnl = Number(item.balance) - Number(item.initial_balance);
+      const card = make("article", "bento-card " + spanClass);
       card.dataset.paperAccountCard = "";
       card.dataset.accountId = String(item.id);
       card.dataset.label = item.label || "";
@@ -47,20 +50,41 @@
       card.dataset.balance = String(item.balance);
       card.dataset.equity = String(item.equity);
       card.dataset.initialBalance = String(item.initial_balance);
-      card.appendChild(make("div", "eyebrow", "Paper account"));
-      card.appendChild(make("h3", "", item.label || "Paper account"));
-      card.appendChild(make("div", "metric-value", fmt(item.balance) + " " + (item.currency || "")));
-      card.appendChild(
-        make(
-          "div",
-          "muted",
-          "Equity " + fmt(item.equity) + " · P&L " + (Number(item.balance) - Number(item.initial_balance)).toFixed(2)
-        )
-      );
+      const head = make("header", "bento-card__head");
+      const headText = make("div");
+      headText.appendChild(make("span", "bento-eyebrow", "Paper account"));
+      headText.appendChild(make("h3", "bento-title", item.label || "Paper account"));
+      head.appendChild(headText);
+      head.appendChild(make("span", "badge " + (pnl >= 0 ? "badge--healthy" : "badge--warning"), (pnl >= 0 ? "+" : "") + fmt(pnl)));
+      card.appendChild(head);
+      const body = make("div", "bento-card__body stack");
+      const hero = make("div", "bento-metric bento-metric--hero");
+      hero.appendChild(make("span", "bento-metric__label", "Balance"));
+      hero.appendChild(make("b", "bento-metric__value", fmt(item.balance) + " " + (item.currency || "")));
+      hero.appendChild(make("span", "bento-meta", "Equity " + fmt(item.equity) + " · Start " + fmt(item.initial_balance)));
+      body.appendChild(hero);
+      const tiles = make("div", "bento-metric-grid");
+      const tile = (label, value) => {
+        const node = make("div", "bento-tile");
+        node.appendChild(make("span", "", label));
+        node.appendChild(make("b", "", value));
+        return node;
+      };
+      tiles.appendChild(tile("Equity", fmt(item.equity)));
+      tiles.appendChild(tile("Start", fmt(item.initial_balance)));
+      tiles.appendChild(tile("P&L", (pnl >= 0 ? "+" : "") + fmt(pnl)));
+      body.appendChild(tiles);
+      card.appendChild(body);
+      const foot = make("footer", "bento-card__foot");
       const badges = make("div", "badge-row");
       badges.appendChild(make("span", "badge badge--info", "Simulated"));
       badges.appendChild(make("span", "badge", item.status || ""));
-      card.appendChild(badges);
+      foot.appendChild(badges);
+      const pick = make("button", "btn btn--sm btn--ghost", "Select account");
+      pick.type = "button";
+      pick.dataset.paperPick = String(item.id);
+      foot.appendChild(pick);
+      card.appendChild(foot);
       accountsRoot.appendChild(card);
     });
     if (accountSelect) {
@@ -114,9 +138,9 @@
     if (!root || !weekly) return;
     root.replaceChildren();
     const card = (label, value) => {
-      const item = make("article", "metric-card");
-      item.appendChild(make("div", "eyebrow", label));
-      item.appendChild(make("div", "metric-value", value));
+      const item = make("div", "bento-tile");
+      item.appendChild(make("span", "", label));
+      item.appendChild(make("b", "", value));
       return item;
     };
     const brief = (trade) => {
@@ -184,7 +208,11 @@
     if (!points.length) return;
     const lib = window.LightweightCharts;
     if (lib && typeof lib.createChart === "function") {
-      const chart = lib.createChart(chartRoot, { height: 240, layout: { background: { color: "transparent" }, textColor: "#9db0c8" } });
+      const chart = lib.createChart(chartRoot, {
+        width: chartRoot.clientWidth || 300,
+        height: 240,
+        layout: { background: { color: "transparent" }, textColor: "#9db0c8" },
+      });
       const series = chart.addLineSeries({ color: "#6cb2ff", lineWidth: 2 });
       series.setData(
         points
@@ -192,6 +220,13 @@
           .filter((point) => point.time && Number.isFinite(point.value))
       );
       chart.timeScale().fitContent();
+      if (typeof ResizeObserver === "function") {
+        const observer = new ResizeObserver(() => {
+          const width = chartRoot.clientWidth;
+          if (width > 0) chart.applyOptions({ width });
+        });
+        observer.observe(chartRoot);
+      }
       return;
     }
     const list = make("p", "muted", "Chart library unavailable. Latest balance: " + fmt(points[points.length - 1].value) + ".");

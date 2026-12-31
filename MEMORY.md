@@ -376,7 +376,7 @@ However, the 2026-12-08 audit does not support the original “complete and veri
 - The header’s emergency/reconciliation values are global, not tenant runtime state. **Emergency state is now tenant-scoped; reconciliation process state remains global (P3/P4 follow-up).**
 - **P0 re-audit (HEAD `6abdd8e`, superseded 2026-12-09): the P0 exit gate failed at that time.** Anonymous `POST /api/bot/pairs` and `/api/settings/pro-analysis-overlap` returned 200 with `LEGACY_CONTROL_API_ENABLED=false`; `GET /api/risk/emergency-stop` returned 500 from a shadowed duplicate; `PositionManagementService.close_symbol` closed both tenants; queued jobs used the global `local` owner; the legacy `scope="global"` halt was ignored. Each item now has a passing negative test.
 
-The UI shell is implemented; tenant-safe projections passed their P2 gate on 2026-12-11. The remaining breadth work (exhaustive two-tenant resource/export matrix) is tracked in `PRODUCTION_READINESS_PLAN.md` P2.5/P5.
+The UI shell is implemented; tenant-safe projections passed their P2 gate on 2026-12-11. The two-tenant API matrix is expanded but not exhaustive: `tests/test_two_tenant_matrix.py` now has 39 scenarios; remaining private resources are tracked in `PRODUCTION_READINESS_PLAN.md` P2.5/P5.
 
 ## Scale and growth (2026-12-13)
 

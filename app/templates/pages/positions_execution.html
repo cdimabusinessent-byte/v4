@@ -3,27 +3,211 @@
 {% block title %}Positions & Execution · {{ settings.app_name }}{% endblock %}
 {% block content %}
 {% from "macros.html" import freshness_chip, evidence_badge, direction_badge, empty_state %}
-<header class="page-heading"><div><h1>Positions and execution</h1></div><button class="btn btn--danger" data-action="manage-positions" data-tickets="{{ positions|map(attribute='broker_position_id')|join(',') }}" data-result="#management-result" {% if not positions %}disabled{% endif %}>Evaluate management actions</button></header>
+<header class="page-heading">
+  <div><h1>Positions and execution</h1></div>
+  <button class="btn btn--danger" data-action="manage-positions" data-tickets="{{ positions|map(attribute='broker_position_id')|join(',') }}" data-result="#management-result" {% if not positions %}disabled{% endif %}>Evaluate management actions</button>
+</header>
 <div class="result-panel" id="management-result" role="status"></div>
-<section class="grid grid--metrics" aria-label="Execution summary" data-mobile-title="Summary">
-  <article class="metric-card"><div class="metric-label">Open positions</div><div class="metric-value" data-recheck="open-positions">{{ positions|length }}</div></article>
-  <article class="metric-card"><div class="metric-label">Recent orders</div><div class="metric-value" data-recheck="journal-events">{{ executions|length }}</div></article>
-  <article class="metric-card metric-card--accent"><div class="metric-label">Execution mode</div><div class="metric-value metric-value--text" data-recheck="execution-mode">{{ system_health.execution_mode|replace('_', ' ') }}</div><div class="metric-meta">{{ system_health.execution_provider|upper }}</div></article>
-  <article class="metric-card metric-card--warn"><div class="metric-label">Reconciliation</div><div class="metric-value metric-value--text" data-recheck="reconciliation">{{ system_health.reconciliation_status }}</div></article>
+
+{% set open_positions = positions|rejectattr('stage', 'equalto', 'CLOSED')|list %}
+{% set closed_positions = positions|selectattr('stage', 'equalto', 'CLOSED')|list %}
+{% set pos_total = positions|length %}
+{% set open_pct = ((open_positions|length / pos_total * 100)|round(0, 'floor')|int) if pos_total else 0 %}
+{% set ex = namespace(filled=0, pending=0, other=0, paper=0, live=0) %}
+{% for item in executions %}
+  {% if item.status in ['FILLED', 'SIMULATED'] %}{% set ex.filled = ex.filled + 1 %}
+  {% elif item.status in ['QUEUED', 'CLAIMED'] %}{% set ex.pending = ex.pending + 1 %}
+  {% else %}{% set ex.other = ex.other + 1 %}{% endif %}
+  {% if item.is_dry_run %}{% set ex.paper = ex.paper + 1 %}{% else %}{% set ex.live = ex.live + 1 %}{% endif %}
+{% endfor %}
+{% set ex_total = executions|length %}
+{% set filled_pct = ((ex.filled / ex_total * 100)|round(0, 'floor')|int) if ex_total else 0 %}
+{% set pending_pct = ((ex.pending / ex_total * 100)|round(0, 'floor')|int) if ex_total else 0 %}
+{% set other_pct = (100 - filled_pct - pending_pct) if ex_total else 0 %}
+
+<section class="bento-grid bento-grid--overview" data-mobile-title="Summary" aria-label="Execution summary">
+  <article class="bento-card bento-card--4" data-bento-card="open-positions">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Blotter</span><h2 class="bento-title">Open positions</h2></div>
+      <span class="badge badge--{{ 'healthy' if open_positions else 'info' }}">{{ open_positions|length }} open</span>
+    </header>
+    <div class="bento-card__body stack">
+      <div class="bento-equity">
+        <div class="bento-metric bento-metric--hero">
+          <span class="bento-metric__label">Open positions</span>
+          <b class="bento-metric__value" data-recheck="open-positions">{{ open_positions|length }}</b>
+          <span class="bento-meta">{{ positions|length }} tracked in total on this account</span>
+        </div>
+        <div class="bento-radial{{ ' bento-radial--compact' if not pos_total else '' }}" style="--bento-value: {{ open_pct }}" role="img" aria-label="{{ open_positions|length }} of {{ pos_total }} positions are open">
+          <span class="bento-radial__inner"><b>{{ open_pct }}%</b><small>open</small></span>
+        </div>
+      </div>
+      <div class="bento-metric-grid">
+        <div class="bento-tile"><span>Open</span><b>{{ open_positions|length }}</b></div>
+        <div class="bento-tile"><span>Closed</span><b>{{ closed_positions|length }}</b></div>
+        <div class="bento-tile"><span>Signal pairs</span><b>{{ signal_engine_states|length }}</b></div>
+      </div>
+    </div>
+    <footer class="bento-card__foot">
+      <span class="bento-meta">Use Evaluate management actions to review open tickets</span>
+      <a class="btn btn--sm btn--ghost" href="#blotter-section">Open blotter</a>
+    </footer>
+  </article>
+
+  <article class="bento-card bento-card--4" data-bento-card="orders-fills">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Execution flow</span><h2 class="bento-title">Orders and fills</h2></div>
+      <span class="badge badge--{{ 'healthy' if ex.filled and not ex.pending else 'warning' if ex.pending else 'info' }}">{{ ex_total }} recent</span>
+    </header>
+    <div class="bento-card__body stack">
+      <div class="bento-metric bento-metric--hero">
+        <span class="bento-metric__label">Recent orders</span>
+        <b class="bento-metric__value" data-recheck="journal-events">{{ executions|length }}</b>
+        <span class="bento-meta">An order counts as filled only when your broker reports it.</span>
+      </div>
+      <div class="bento-stack" role="img" aria-label="{{ ex.filled }} filled, {{ ex.pending }} pending, {{ ex.other }} other orders">
+        <span class="bento-stack__seg" style="--share: {{ filled_pct }}; --swatch: var(--green)"></span>
+        <span class="bento-stack__seg" style="--share: {{ pending_pct }}; --swatch: var(--amber)"></span>
+        <span class="bento-stack__seg" style="--share: {{ other_pct }}; --swatch: var(--red)"></span>
+      </div>
+      <div class="bento-metric-grid bento-metric-grid--4">
+        <div class="bento-tile"><span>Filled</span><b>{{ ex.filled }}</b></div>
+        <div class="bento-tile"><span>Pending</span><b>{{ ex.pending }}</b></div>
+        <div class="bento-tile"><span>Paper</span><b>{{ ex.paper }}</b></div>
+        <div class="bento-tile"><span>Live</span><b>{{ ex.live }}</b></div>
+      </div>
+    </div>
+    <footer class="bento-card__foot">
+      <span class="bento-meta">Fills appear only after broker confirmation</span>
+      <a class="btn btn--sm btn--ghost" href="#blotter-section">Open orders</a>
+    </footer>
+  </article>
+
+  <article class="bento-card bento-card--4" data-bento-card="execution-safety">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Safety</span><h2 class="bento-title">Execution mode</h2></div>
+      <span class="badge badge--{{ 'healthy' if system_health.reconciliation_status in ['MATCHED', 'OK', 'CLEAN'] else 'warning' if system_health.reconciliation_status else 'info' }}">{{ system_health.reconciliation_status }}</span>
+    </header>
+    <div class="bento-card__body stack">
+      <div class="bento-metric bento-metric--hero">
+        <span class="bento-metric__label">Execution mode</span>
+        <b class="bento-metric__value" data-recheck="execution-mode">{{ system_health.execution_mode|replace('_', ' ') }}</b>
+        <span class="bento-meta">Provider {{ system_health.execution_provider|upper }}</span>
+      </div>
+      <div class="bento-metric-grid">
+        <div class="bento-tile"><span>Provider</span><b>{{ system_health.execution_provider|upper }}</b></div>
+        <div class="bento-tile"><span>Reconciliation</span><b data-recheck="reconciliation">{{ system_health.reconciliation_status }}</b></div>
+        <div class="bento-tile"><span>Check</span><b>{{ system_health.status }}</b></div>
+      </div>
+    </div>
+    <footer class="bento-card__foot">
+      <span class="bento-meta">Server-side checks still gate every order</span>
+      <a class="btn btn--sm btn--ghost" href="#signal-engine-section">Open signals</a>
+    </footer>
+  </article>
 </section>
+
 {% if 'data.export' not in plan.features %}
 {{ locked_panel("Journal export", "Download positions and executions as CSV. The tables above stay readable on your plan.", ['TRADER','DESK','ENTERPRISE'], plan_names) }}
 {% endif %}
-<div class="button-row button-row--tabs" role="tablist" aria-label="Blotter tabs">
-  <button class="btn btn--sm is-active" type="button" data-blotter-tab="positions" role="tab" aria-selected="true">Positions <span class="badge badge--info">{{ positions|length }}</span></button>
-  <button class="btn btn--sm" type="button" data-blotter-tab="orders" role="tab" aria-selected="false">Orders and fills <span class="badge badge--info">{{ executions|length }}</span></button>
-  <button class="btn btn--sm" type="button" data-blotter-tab="closed" role="tab" aria-selected="false">Closed <span class="badge badge--info">{{ positions|selectattr('stage','equalto','CLOSED')|list|length }}</span></button>
-</div>
-<section class="panel" data-tab-panel="positions"><header class="panel-header"><div><h2 class="panel-title">Open positions</h2></div><input class="input" data-table-filter="#position-table" aria-label="Filter positions" placeholder="Filter positions"></header><div class="table-shell"><table class="data-table" id="position-table"><thead><tr><th>State</th><th>Position ID</th><th>Symbol</th><th>Stage</th><th>Entry</th><th>Current stop</th><th>Target</th><th>Remaining</th><th>Risk / unit</th><th>Check</th></tr></thead><tbody>{% for item in positions %}<tr><td class="number">#{{ item.state_id }}</td><td class="mono">{{ item.broker_position_id }}</td><td class="sticky-cell"><strong>{{ item.execution_symbol }}</strong></td><td><span class="badge badge--{{ 'healthy' if item.stage in ['OPEN','BREAK_EVEN'] else 'warning' if item.stage != 'CLOSED' else 'info' }}">{{ item.stage }}</span></td><td class="number">{{ item.entry_price }}</td><td class="number">{{ item.current_stop }}</td><td class="number">{{ item.take_profit if item.take_profit is not none else '—' }}</td><td class="number">{{ item.remaining_quantity }}</td><td class="number">{{ item.risk_per_unit }}</td><td class="number">{{ item.version }}</td></tr>{% else %}<tr><td colspan="10" class="empty-state">No open positions.</td></tr>{% endfor %}</tbody></table></div></section>
-<section class="panel" data-journal-table data-tab-panel="orders" hidden><header class="panel-header"><div><h2 class="panel-title">Orders and fills</h2><div class="panel-subtitle">An order counts as filled only when your broker reports it.</div></div><div class="button-row">{% if 'data.export' in plan.features %}<a class="btn" href="/api/ui/export/executions.csv">Export CSV</a>{% endif %}<input class="input" data-journal-filter aria-label="Search executions" placeholder="Search executions"></div></header><div class="table-shell"><table class="data-table" id="execution-table" data-journal="executions"><thead><tr><th>Time</th><th>Ticket / position</th><th>Symbol</th><th>Side</th><th>Order state</th><th>Quantity</th><th>Intended</th><th>Fill</th><th>Slippage</th><th>Fees</th><th>Reconciliation</th><th>Mode</th></tr></thead><tbody>{% for item in executions %}<tr><td><time datetime="{{ item.created_at }}">{{ item.created_at[:19]|replace('T',' ') }}</time></td><td class="mono">{{ item.broker_position_id or 'Waiting for ID' }}</td><td class="sticky-cell"><strong>{{ item.symbol }}</strong></td><td>{{ item.side }}</td><td><span class="badge badge--{{ 'confirmed' if item.status in ['FILLED','SIMULATED'] else 'pending' if item.status in ['QUEUED','CLAIMED'] else 'failed' }}">{{ item.status }}</span></td><td class="number">{{ item.quantity }}</td><td class="number">{{ item.intended_price if item.intended_price is not none else '—' }}</td><td class="number">{{ item.fill_price if item.fill_price is not none else '—' }}</td><td class="number">{% if item.slippage_pct is not none %}{{ "%.4f"|format(item.slippage_pct) }}%{% else %}—{% endif %}</td><td class="number">{{ item.fee_amount if item.fee_amount is not none else '—' }}</td><td>{{ item.reconciliation_status or 'Not checked yet' }}</td><td>{{ 'Paper' if item.is_dry_run else 'Live broker' }}</td></tr>{% else %}{{ empty_state(12, 'No orders yet.', '', 'default') }}{% endfor %}</tbody></table></div><div class="journal-pager"><button class="btn" type="button" data-journal-prev>Previous</button><span class="muted" data-journal-page role="status"></span><button class="btn" type="button" data-journal-next>Next</button><span class="muted" data-journal-status aria-live="polite"></span></div></section>
-<section class="panel" data-tab-panel="closed" hidden><header class="panel-header"><div><h2 class="panel-title">Closed positions</h2><div class="panel-subtitle">Positions that reached a closed stage.</div></div></header><div class="table-shell"><table class="data-table" id="closed-position-table"><thead><tr><th>Symbol</th><th>Stage</th><th>Entry</th><th>Remaining</th><th>Updated</th></tr></thead><tbody>{% set closed_positions = positions|selectattr('stage','equalto','CLOSED')|list %}{% for item in closed_positions %}<tr><td class="sticky-cell"><strong>{{ item.execution_symbol }}</strong></td><td><span class="badge badge--info">{{ item.stage }}</span></td><td class="number">{{ item.entry_price }}</td><td class="number">{{ item.remaining_quantity }}</td><td><time datetime="{{ item.updated_at }}">{{ item.updated_at[:19]|replace('T',' ') if item.updated_at else '—' }}</time></td></tr>{% else %}<tr><td colspan="5" class="empty-state">No closed positions.</td></tr>{% endfor %}</tbody></table></div></section>
-<section class="panel"><header class="panel-header"><div><h2 class="panel-title">Signal engine</h2><div class="panel-subtitle">Current direction and confidence per execution pair.</div></div></header><div class="panel-body"><div class="table-shell"><table class="data-table"><thead><tr><th>Symbol</th><th>Direction</th><th>Confidence</th></tr></thead><tbody>{% for s in signal_engine_states %}<tr><td>{{ s.symbol }}</td><td>{{ s.direction }}</td><td>{{ "%.2f"|format(s.confidence) }}</td></tr>{% else %}<tr><td colspan="3" class="empty-state">No signal data yet.</td></tr>{% endfor %}</tbody></table></div></div></section>
-{% if current_principal.role == 'PLATFORM_ADMIN' and settings.saas_platform_admin_enabled %}<section class="panel"><header class="panel-header"><div><h2 class="panel-title">Per-pair auto trading</h2><div class="panel-subtitle">Turn auto trading off for a pair and manage that open trade yourself. The choice is saved.</div></div></header><div class="panel-body"><div id="auto-trade-toggles" class="stack"><p class="muted">Loading pairs…</p></div><p class="result-panel" id="auto-trade-status" role="status" aria-live="polite"></p></div></section>{% endif %}
+
+<section class="bento-grid" id="blotter-section" data-mobile-title="Blotter" aria-label="Positions and orders">
+  <article class="bento-card bento-card--12" data-bento-card="blotter">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Blotter</span><h2 class="bento-title">Positions, orders and closed</h2></div>
+    </header>
+    <div class="bento-card__body stack">
+      <div class="button-row button-row--tabs" role="tablist" aria-label="Blotter tabs">
+        <button class="btn btn--sm is-active" type="button" data-blotter-tab="positions" role="tab" aria-selected="true">Positions <span class="badge badge--info">{{ positions|length }}</span></button>
+        <button class="btn btn--sm" type="button" data-blotter-tab="orders" role="tab" aria-selected="false">Orders and fills <span class="badge badge--info">{{ executions|length }}</span></button>
+        <button class="btn btn--sm" type="button" data-blotter-tab="closed" role="tab" aria-selected="false">Closed <span class="badge badge--info">{{ closed_positions|length }}</span></button>
+      </div>
+
+      <div data-tab-panel="positions">
+        <div class="bento-toolbar">
+          <div><h3 class="bento-title">Open positions</h3><div class="panel-subtitle">Each row is one managed position.</div></div>
+          <input class="input" data-table-filter="#position-table" aria-label="Filter positions" placeholder="Filter positions">
+        </div>
+        <div class="table-shell">
+          <table class="data-table" id="position-table">
+            <thead><tr><th>State</th><th>Position ID</th><th>Symbol</th><th>Stage</th><th>Entry</th><th>Current stop</th><th>Target</th><th>Remaining</th><th>Risk / unit</th><th>Check</th></tr></thead>
+            <tbody>{% for item in positions %}<tr><td class="number">#{{ item.state_id }}</td><td class="mono">{{ item.broker_position_id }}</td><td class="sticky-cell"><strong>{{ item.execution_symbol }}</strong></td><td><span class="badge badge--{{ 'healthy' if item.stage in ['OPEN','BREAK_EVEN'] else 'warning' if item.stage != 'CLOSED' else 'info' }}">{{ item.stage }}</span></td><td class="number">{{ item.entry_price }}</td><td class="number">{{ item.current_stop }}</td><td class="number">{{ item.take_profit if item.take_profit is not none else '—' }}</td><td class="number">{{ item.remaining_quantity }}</td><td class="number">{{ item.risk_per_unit }}</td><td class="number">{{ item.version }}</td></tr>{% else %}<tr><td colspan="10" class="empty-state">No open positions.</td></tr>{% endfor %}</tbody>
+          </table>
+        </div>
+      </div>
+
+      <div data-journal-table data-tab-panel="orders" hidden>
+        <div class="bento-toolbar">
+          <div><h3 class="bento-title">Orders and fills</h3><div class="panel-subtitle">An order counts as filled only when your broker reports it.</div></div>
+          <div class="button-row">
+            {% if 'data.export' in plan.features %}<a class="btn" href="/api/ui/export/executions.csv">Export CSV</a>{% endif %}
+            <input class="input" data-journal-filter aria-label="Search executions" placeholder="Search executions">
+          </div>
+        </div>
+        <div class="table-shell">
+          <table class="data-table" id="execution-table" data-journal="executions">
+            <thead><tr><th>Time</th><th>Ticket / position</th><th>Symbol</th><th>Side</th><th>Order state</th><th>Quantity</th><th>Intended</th><th>Fill</th><th>Slippage</th><th>Fees</th><th>Reconciliation</th><th>Mode</th></tr></thead>
+            <tbody>{% for item in executions %}<tr><td><time datetime="{{ item.created_at }}">{{ item.created_at[:19]|replace('T',' ') }}</time></td><td class="mono">{{ item.broker_position_id or 'Waiting for ID' }}</td><td class="sticky-cell"><strong>{{ item.symbol }}</strong></td><td>{{ item.side }}</td><td><span class="badge badge--{{ 'confirmed' if item.status in ['FILLED','SIMULATED'] else 'pending' if item.status in ['QUEUED','CLAIMED'] else 'failed' }}">{{ item.status }}</span></td><td class="number">{{ item.quantity }}</td><td class="number">{{ item.intended_price if item.intended_price is not none else '—' }}</td><td class="number">{{ item.fill_price if item.fill_price is not none else '—' }}</td><td class="number">{% if item.slippage_pct is not none %}{{ "%.4f"|format(item.slippage_pct) }}%{% else %}—{% endif %}</td><td class="number">{{ item.fee_amount if item.fee_amount is not none else '—' }}</td><td>{{ item.reconciliation_status or 'Not checked yet' }}</td><td>{{ 'Paper' if item.is_dry_run else 'Live broker' }}</td></tr>{% else %}{{ empty_state(12, 'No orders yet.', '', 'default') }}{% endfor %}</tbody>
+          </table>
+        </div>
+        <div class="journal-pager"><button class="btn" type="button" data-journal-prev>Previous</button><span class="muted" data-journal-page role="status"></span><button class="btn" type="button" data-journal-next>Next</button><span class="muted" data-journal-status aria-live="polite"></span></div>
+      </div>
+
+      <div data-tab-panel="closed" hidden>
+        <div class="bento-toolbar">
+          <div><h3 class="bento-title">Closed positions</h3><div class="panel-subtitle">Positions that reached a closed stage.</div></div>
+        </div>
+        <div class="table-shell">
+          <table class="data-table" id="closed-position-table">
+            <thead><tr><th>Symbol</th><th>Stage</th><th>Entry</th><th>Remaining</th><th>Updated</th></tr></thead>
+            <tbody>{% for item in closed_positions %}<tr><td class="sticky-cell"><strong>{{ item.execution_symbol }}</strong></td><td><span class="badge badge--info">{{ item.stage }}</span></td><td class="number">{{ item.entry_price }}</td><td class="number">{{ item.remaining_quantity }}</td><td><time datetime="{{ item.updated_at }}">{{ item.updated_at[:19]|replace('T',' ') if item.updated_at else '—' }}</time></td></tr>{% else %}<tr><td colspan="5" class="empty-state">No closed positions.</td></tr>{% endfor %}</tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <footer class="bento-card__foot">
+      <span class="bento-meta">Orders come from the broker and execution journal</span>
+    </footer>
+  </article>
+</section>
+
+<section class="bento-grid" id="signal-engine-section" data-mobile-title="Signal engine" aria-label="Signal engine">
+  <article class="bento-card bento-card--12" data-bento-card="signal-engine">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Signals</span><h2 class="bento-title">Signal engine</h2><div class="panel-subtitle">Current direction and confidence per execution pair.</div></div>
+      <span class="badge badge--info">{{ signal_engine_states|length }} pair{{ '' if signal_engine_states|length == 1 else 's' }}</span>
+    </header>
+    <div class="bento-card__body">
+      <div class="table-shell">
+        <table class="data-table">
+          <thead><tr><th>Symbol</th><th>Direction</th><th>Confidence</th></tr></thead>
+          <tbody>{% for s in signal_engine_states %}<tr><td class="sticky-cell"><strong>{{ s.symbol }}</strong></td><td>{{ direction_badge(s.direction) }}</td><td class="number">{{ "%.2f"|format(s.confidence) }}</td></tr>{% else %}<tr><td colspan="3" class="empty-state">No signal data yet.</td></tr>{% endfor %}</tbody>
+        </table>
+      </div>
+    </div>
+    <footer class="bento-card__foot">
+      <span class="bento-meta">Direction and confidence come from the signal engine</span>
+    </footer>
+  </article>
+</section>
+
+{% if current_principal.role == 'PLATFORM_ADMIN' and settings.saas_platform_admin_enabled %}
+<section class="bento-grid" data-mobile-title="Auto trading" id="auto-trading-section" aria-label="Per-pair auto trading">
+  <article class="bento-card bento-card--12" data-bento-card="auto-trading">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Admin</span><h2 class="bento-title">Per-pair auto trading</h2><div class="panel-subtitle">Turn auto trading off for a pair and manage that open trade yourself. The choice is saved.</div></div>
+      <span class="badge badge--warning">Admin only</span>
+    </header>
+    <div class="bento-card__body stack">
+      <div id="auto-trade-toggles" class="stack"><p class="muted">Loading pairs…</p></div>
+      <p class="result-panel" id="auto-trade-status" role="status" aria-live="polite"></p>
+    </div>
+    <footer class="bento-card__foot">
+      <span class="bento-meta">Manual pairs stay open until you close them</span>
+    </footer>
+  </article>
+</section>
+{% endif %}
 {% endblock %}
 {% block scripts %}
 <script src="{{ static_url('js/positions-execution.js') }}" defer></script>

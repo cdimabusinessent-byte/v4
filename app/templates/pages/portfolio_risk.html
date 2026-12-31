@@ -28,41 +28,129 @@
     </dl>
   </aside>
 </section>
-<section class="gauge-grid" aria-label="Risk gauges" data-mobile-title="Risk gauges">
-  <article class="gauge{% if largest_share is none %} gauge--empty{% endif %}">
-    <div class="gauge__ring" aria-hidden="true"{% if largest_share is not none %} style="--gauge: {{ largest_share|round(1) }}"{% endif %}><b>{% if largest_share is not none %}{{ "%.0f"|format(largest_share) }}%{% else %}—{% endif %}</b></div>
-    <div>
-      <span class="gauge__label">Largest position share</span>
-      <span class="gauge__value">{{ portfolio_risk.largest_exposure_symbol or 'None open' }}</span>
-      <span class="gauge__meta">{% if largest_share is not none %}{{ "%.2f"|format(portfolio_risk.largest_exposure_notional) }} of {{ "%.2f"|format(total_exposure) }} gross{% else %}No open exposure measured yet.{% endif %}</span>
+{% set daily_radial_class = ' bento-radial--danger' if daily_usage is not none and daily_usage >= 100 else ' bento-radial--warn' if daily_usage is not none and daily_usage >= 70 else '' %}
+{% set drawdown_radial_class = ' bento-radial--danger' if drawdown_usage is not none and drawdown_usage >= 100 else ' bento-radial--warn' if drawdown_usage is not none and drawdown_usage >= 70 else '' %}
+{% set largest_radial_class = ' bento-radial--danger' if largest_share is not none and largest_share >= 70 else ' bento-radial--warn' if largest_share is not none and largest_share >= 40 else '' %}
+{% set rejection_radial_class = ' bento-radial--danger' if rejection_share is not none and rejection_share >= 50 else ' bento-radial--warn' if rejection_share is not none and rejection_share >= 25 else '' %}
+<section class="bento-grid bento-grid--overview" aria-label="Risk overview" data-mobile-title="Risk pulse">
+  <article class="bento-card bento-card--3" data-risk-usage="daily">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Risk budget</span><h2 class="bento-title">Daily loss usage</h2></div>
+      <span class="badge badge--{{ 'critical' if daily_usage is not none and daily_usage >= 100 else 'warning' if daily_usage is not none and daily_usage >= 70 else 'info' }}">Limit {{ portfolio_risk.daily_loss_limit_pct }}%</span>
+    </header>
+    <div class="bento-card__body bento-equity">
+      <div class="bento-metric bento-metric--hero">
+        <span class="bento-metric__label">Used</span>
+        <b class="bento-metric__value">{% if daily_usage is not none %}{{ '%.0f'|format(daily_usage) }}%{% else %}—{% endif %}</b>
+        <span class="bento-meta">{% if daily_usage is not none %}Measured from the risk ledger{% else %}No risk ledger row yet{% endif %}</span>
+      </div>
+      <div class="bento-radial{{ daily_radial_class }}" style="--bento-value: {{ ([100, daily_usage]|min|round(1)) if daily_usage is not none else 0 }}" role="img" aria-label="Daily loss usage {% if daily_usage is not none %}{{ '%.0f'|format(daily_usage) }} percent{% else %}not measured{% endif %}">
+        <span class="bento-radial__inner"><b>{% if daily_usage is not none %}{{ '%.0f'|format(daily_usage) }}%{% else %}—{% endif %}</b><small>of limit</small></span>
+      </div>
     </div>
   </article>
-  <article class="gauge{% if rejection_share is none %} gauge--empty{% endif %}">
-    <div class="gauge__ring" aria-hidden="true"{% if rejection_share is not none %} style="--gauge: {{ rejection_share|round(1) }}"{% endif %}><b>{% if rejection_share is not none %}{{ "%.0f"|format(rejection_share) }}%{% else %}—{% endif %}</b></div>
-    <div>
-      <span class="gauge__label">Rejected risk decisions</span>
-      <span class="gauge__value">{{ portfolio_risk.recent_rejections }} of {{ decision_total }}</span>
-      <span class="gauge__meta">{% if decision_total %}Recent pre-trade decisions that failed a rule.{% else %}No risk decisions recorded yet.{% endif %}</span>
+
+  <article class="bento-card bento-card--3" data-risk-usage="drawdown">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Risk budget</span><h2 class="bento-title">Drawdown usage</h2></div>
+      <span class="badge badge--{{ 'critical' if drawdown_usage is not none and drawdown_usage >= 100 else 'warning' if drawdown_usage is not none and drawdown_usage >= 70 else 'info' }}">Limit {{ portfolio_risk.drawdown_limit_pct }}%</span>
+    </header>
+    <div class="bento-card__body bento-equity">
+      <div class="bento-metric bento-metric--hero">
+        <span class="bento-metric__label">Used</span>
+        <b class="bento-metric__value">{% if drawdown_usage is not none %}{{ '%.0f'|format(drawdown_usage) }}%{% else %}—{% endif %}</b>
+        <span class="bento-meta">{% if drawdown_usage is not none %}Measured from the risk ledger{% else %}No risk ledger row yet{% endif %}</span>
+      </div>
+      <div class="bento-radial{{ drawdown_radial_class }}" style="--bento-value: {{ ([100, drawdown_usage]|min|round(1)) if drawdown_usage is not none else 0 }}" role="img" aria-label="Drawdown usage {% if drawdown_usage is not none %}{{ '%.0f'|format(drawdown_usage) }} percent{% else %}not measured{% endif %}">
+        <span class="bento-radial__inner"><b>{% if drawdown_usage is not none %}{{ '%.0f'|format(drawdown_usage) }}%{% else %}—{% endif %}</b><small>of limit</small></span>
+      </div>
     </div>
   </article>
-  <article class="gauge{% if daily_usage is none %} gauge--empty{% endif %}" data-risk-usage="daily">
-    <div class="gauge__ring" aria-hidden="true"{% if daily_usage is not none %} style="--gauge: {{ [100, daily_usage]|min|round(1) }}"{% endif %}><b>{% if daily_usage is not none %}{{ "%.0f"|format(daily_usage) }}%{% else %}—{% endif %}</b></div>
-    <div>
-      <span class="gauge__label">Daily loss usage</span>
-      <span class="gauge__value">Limit {{ portfolio_risk.daily_loss_limit_pct }}%</span>
-      <span class="gauge__meta">{% if daily_usage is not none %}Measured from the account risk ledger.{% else %}No risk ledger row yet, so current loss is not measured.{% endif %}</span>
+
+  <article class="bento-card bento-card--3" data-bento-card="largest-position">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Concentration</span><h2 class="bento-title">Largest position</h2></div>
+      <span class="badge badge--info">{{ portfolio_risk.largest_exposure_symbol or 'None open' }}</span>
+    </header>
+    <div class="bento-card__body bento-equity">
+      <div class="bento-metric bento-metric--hero">
+        <span class="bento-metric__label">Share of gross</span>
+        <b class="bento-metric__value">{% if largest_share is not none %}{{ '%.0f'|format(largest_share) }}%{% else %}—{% endif %}</b>
+        <span class="bento-meta">{% if largest_share is not none %}{{ '%.2f'|format(portfolio_risk.largest_exposure_notional) }} of {{ '%.2f'|format(total_exposure) }}{% else %}No open exposure measured yet{% endif %}</span>
+      </div>
+      <div class="bento-radial{{ largest_radial_class }}" style="--bento-value: {{ ([100, largest_share]|min|round(1)) if largest_share is not none else 0 }}" role="img" aria-label="Largest position share {% if largest_share is not none %}{{ '%.0f'|format(largest_share) }} percent{% else %}not measured{% endif %}">
+        <span class="bento-radial__inner"><b>{% if largest_share is not none %}{{ '%.0f'|format(largest_share) }}%{% else %}—{% endif %}</b><small>share</small></span>
+      </div>
     </div>
   </article>
-  <article class="gauge{% if drawdown_usage is none %} gauge--empty{% endif %}" data-risk-usage="drawdown">
-    <div class="gauge__ring" aria-hidden="true"{% if drawdown_usage is not none %} style="--gauge: {{ [100, drawdown_usage]|min|round(1) }}"{% endif %}><b>{% if drawdown_usage is not none %}{{ "%.0f"|format(drawdown_usage) }}%{% else %}—{% endif %}</b></div>
-    <div>
-      <span class="gauge__label">Drawdown usage</span>
-      <span class="gauge__value">Limit {{ portfolio_risk.drawdown_limit_pct }}%</span>
-      <span class="gauge__meta">{% if drawdown_usage is not none %}Measured from the account risk ledger.{% else %}No risk ledger row yet, so current drawdown is not measured.{% endif %}</span>
+
+  <article class="bento-card bento-card--3" data-bento-card="rejections">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Pre-trade checks</span><h2 class="bento-title">Rejected decisions</h2></div>
+      <span class="badge badge--{{ 'warning' if portfolio_risk.recent_rejections else 'info' }}">{{ portfolio_risk.recent_rejections }} of {{ decision_total }}</span>
+    </header>
+    <div class="bento-card__body bento-equity">
+      <div class="bento-metric bento-metric--hero">
+        <span class="bento-metric__label">Rejected share</span>
+        <b class="bento-metric__value">{% if rejection_share is not none %}{{ '%.0f'|format(rejection_share) }}%{% else %}—{% endif %}</b>
+        <span class="bento-meta">{% if decision_total %}{{ portfolio_risk.recent_rejections }} of {{ decision_total }} recent decisions{% else %}No risk decisions recorded yet{% endif %}</span>
+      </div>
+      <div class="bento-radial{{ rejection_radial_class }}" style="--bento-value: {{ ([100, rejection_share]|min|round(1)) if rejection_share is not none else 0 }}" role="img" aria-label="Rejected risk decisions {% if rejection_share is not none %}{{ '%.0f'|format(rejection_share) }} percent{% else %}not measured{% endif %}">
+        <span class="bento-radial__inner"><b>{% if rejection_share is not none %}{{ '%.0f'|format(rejection_share) }}%{% else %}—{% endif %}</b><small>rejected</small></span>
+      </div>
     </div>
+  </article>
+
+  <article class="bento-card bento-card--6" data-bento-card="exposure-mix">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Portfolio mix</span><h2 class="bento-title">Exposure mix</h2></div>
+      <span class="badge badge--info">{{ portfolio_risk.open_managed_positions }} open</span>
+    </header>
+    <div class="bento-card__body">
+      {% if portfolio_exposures %}
+      <div class="bento-exposure">
+        <div class="bento-donut" data-bento-donut="{% for item in portfolio_exposures[:6] %}{{ item.symbol }}:{{ '%.2f'|format(item.gross_notional) }}{% if not loop.last %},{% endif %}{% endfor %}" role="img" aria-label="Gross exposure by symbol"></div>
+        <ul class="bento-legend">
+          {% for item in portfolio_exposures[:4] %}
+          <li><span class="bento-legend__dot" style="--swatch: {{ loop.cycle('var(--blue)', 'var(--green)', 'var(--amber)', 'var(--red)') }}"></span><span>{{ item.symbol }}</span><b>{{ '%.2f'|format(item.gross_notional) }}</b></li>
+          {% endfor %}
+        </ul>
+      </div>
+      <div class="bento-heat" aria-hidden="true">
+        {% for item in portfolio_exposures[:10] %}
+        <span class="bento-heat__cell" style="--heat: {{ ((item.gross_notional / max_exposure) if max_exposure else 0)|round(2) }}"></span>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="bento-empty">No open managed exposure yet.</div>
+      {% endif %}
+    </div>
+    <footer class="bento-card__foot">
+      <span class="bento-meta">Gross {{ '%.2f'|format(total_exposure) }}</span>
+      {{ freshness_chip(portfolio_risk) }}
+    </footer>
+  </article>
+
+  <article class="bento-card bento-card--6" data-bento-card="risk-limits">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Configured limits</span><h2 class="bento-title">Risk limits</h2></div>
+      <span class="badge badge--{{ 'critical' if portfolio_risk.status == 'CRITICAL' else 'warning' if portfolio_risk.status == 'DEGRADED' else 'healthy' }}">{{ portfolio_risk.status }}</span>
+    </header>
+    <div class="bento-card__body bento-metric-grid">
+      <div class="bento-tile"><span>Correlation cap</span><b>{{ portfolio_risk.correlation_cap }}</b></div>
+      <div class="bento-tile"><span>VaR limit</span><b>{{ portfolio_risk.var_limit_pct }}%</b></div>
+      <div class="bento-tile"><span>Worst-case loss</span><b>{{ portfolio_risk.es_limit_pct }}%</b></div>
+      <div class="bento-tile"><span>Added risk</span><b>{{ portfolio_risk.marginal_var_limit_pct }}%</b></div>
+      <div class="bento-tile"><span>Daily loss</span><b>{{ portfolio_risk.daily_loss_limit_pct }}%</b></div>
+      <div class="bento-tile"><span>Weekly loss</span><b>{{ portfolio_risk.weekly_loss_limit_pct }}%</b></div>
+      <div class="bento-tile"><span>Total drawdown</span><b>{{ portfolio_risk.drawdown_limit_pct }}%</b></div>
+      <div class="bento-tile"><span>Losses in a row</span><b>{{ portfolio_risk.consecutive_loss_limit }}</b></div>
+    </div>
+    <footer class="bento-card__foot">
+      <span class="badge-row">Correlation {{ evidence_badge(portfolio_risk.correlation_evidence) }} VaR {{ evidence_badge(portfolio_risk.var_evidence) }}</span>
+    </footer>
   </article>
 </section>
-<section class="risk-limit-grid" aria-label="Configured portfolio risk limits" data-mobile-title="Risk limits"><article class="risk-limit"><span class="muted">Correlation cap</span><strong>{{ portfolio_risk.correlation_cap }}</strong></article><article class="risk-limit"><span class="muted">Value at risk limit</span><strong>{{ portfolio_risk.var_limit_pct }}%</strong></article><article class="risk-limit"><span class="muted">Worst-case loss estimate</span><strong>{{ portfolio_risk.es_limit_pct }}%</strong></article><article class="risk-limit"><span class="muted">Added risk limit</span><strong>{{ portfolio_risk.marginal_var_limit_pct }}%</strong></article><article class="risk-limit"><span class="muted">Daily loss</span><strong>{{ portfolio_risk.daily_loss_limit_pct }}%</strong></article><article class="risk-limit"><span class="muted">Weekly loss</span><strong>{{ portfolio_risk.weekly_loss_limit_pct }}%</strong></article><article class="risk-limit"><span class="muted">Total drawdown</span><strong>{{ portfolio_risk.drawdown_limit_pct }}%</strong></article><article class="risk-limit"><span class="muted">Losses in a row</span><strong>{{ portfolio_risk.consecutive_loss_limit }}</strong></article></section>
 <section class="grid grid--2" data-mobile-title="Exposure and model checks"><article class="panel"><header class="panel-header"><div><h2 class="panel-title">Current exposure</h2></div>{{ freshness_chip(portfolio_risk) }}</header><div class="table-shell"><table class="data-table"><thead><tr><th>Instrument</th><th>Total value</th><th>Evidence</th></tr></thead><tbody>{% for item in portfolio_exposures %}<tr><td><strong>{{ item.symbol }}</strong></td><td class="number">{{ "%.2f"|format(item.gross_notional) }}{% if max_exposure and max_exposure > 0 %}{% set width = (item.gross_notional / max_exposure * 100)|round(1) %}<span class="exposure-bar" aria-hidden="true"><span style="width: {{ width }}%"></span></span>{% endif %}</td><td>{{ evidence_badge(item.status) }}</td></tr>{% else %}{{ empty_state(3, 'No open managed exposure.', '', 'insufficient') }}{% endfor %}</tbody></table></div></article><article class="panel"><header class="panel-header"><div><h2 class="panel-title">Model checks</h2></div></header><div class="panel-body stack"><div><strong>Largest position</strong><p>{{ portfolio_risk.largest_exposure_symbol or 'Unavailable' }}{% if portfolio_risk.largest_exposure_notional is not none %} · {{ "%.2f"|format(portfolio_risk.largest_exposure_notional) }}{% endif %}</p></div><div><strong>Correlation matrix</strong><p>{{ evidence_badge(portfolio_risk.correlation_evidence) }}</p></div><div><strong>Current VaR / expected shortfall</strong><p>{{ evidence_badge(portfolio_risk.var_evidence) }}</p></div></div></article></section>
 <section class="grid grid--2" data-mobile-title="Correlation and VaR evidence">
   <article class="panel">
@@ -70,7 +158,7 @@
     <div class="panel-body stack">
       {% set corr = correlation if correlation is defined else none %}
       {% if portfolio_exposures %}
-      <div class="table-shell"><table class="data-table correlation-matrix" data-correlation><thead><tr><th scope="col">Symbol</th>{% for item in portfolio_exposures %}<th scope="col">{{ item.symbol }}</th>{% endfor %}</tr></thead><tbody>{% for row in portfolio_exposures %}<tr><th scope="row">{{ row.symbol }}</th>{% for column in portfolio_exposures %}{% set value = corr.values.get(row.symbol, {}).get(column.symbol) if corr and corr.values else none %}{% if value is none %}<td data-correlation-cell="{{ row.symbol }}/{{ column.symbol }}">—</td>{% else %}<td data-correlation-cell="{{ row.symbol }}/{{ column.symbol }}" data-value="{{ '%.2f'|format(value) }}" class="corr-cell {{ 'corr-cell--pos-strong' if value >= 0.7 else 'corr-cell--pos' if value >= 0.3 else 'corr-cell--neg-strong' if value <= -0.7 else 'corr-cell--neg' if value <= -0.3 else 'corr-cell--neutral' }}">{{ '%.2f'|format(value) }}</td>{% endif %}{% endfor %}</tr>{% endfor %}</tbody></table></div>
+      <div class="table-shell"><table class="data-table correlation-matrix" data-correlation><thead><tr><th scope="col">Symbol</th>{% for item in portfolio_exposures %}<th scope="col">{{ item.symbol }}</th>{% endfor %}</tr></thead><tbody>{% for row in portfolio_exposures %}<tr><th scope="row">{{ row.symbol }}</th>{% for column in portfolio_exposures %}{% set value = corr['values'].get(row.symbol, {}).get(column.symbol) if corr and corr['values'] else none %}{% if value is none %}<td data-correlation-cell="{{ row.symbol }}/{{ column.symbol }}">—</td>{% else %}<td data-correlation-cell="{{ row.symbol }}/{{ column.symbol }}" data-value="{{ '%.2f'|format(value) }}" class="corr-cell {{ 'corr-cell--pos-strong' if value >= 0.7 else 'corr-cell--pos' if value >= 0.3 else 'corr-cell--neg-strong' if value <= -0.7 else 'corr-cell--neg' if value <= -0.3 else 'corr-cell--neutral' }}">{{ '%.2f'|format(value) }}</td>{% endif %}{% endfor %}</tr>{% endfor %}</tbody></table></div>
       {% if corr and corr.reason %}
       <p class="muted" data-correlation-reason>{{ corr.reason }}</p>
       {% elif corr %}

@@ -15,49 +15,91 @@
 </section>
 {% endif %}
 
-<section class="grid grid--3" data-mobile-title="Summary">
-  <article class="panel">
-    <header class="panel-header"><div><h2 class="panel-title">Current plan</h2></div></header>
-    <div class="panel-body stack">
-      <div><span class="muted">Plan</span><div class="metric-value">{{ plan.plan.name }}</div></div>
-      <div><span class="muted">Price</span><div>{{ ('$%.2f'|format(plan.plan.price_cents / 100)) if plan.plan.price_cents else 'Free' }} per {{ plan.plan.interval|lower }}</div></div>
-      <div><span class="muted">Seats</span><div>{{ plan.subscription.seats if plan.subscription else 1 }}</div></div>
+{% set usage_pct = ([100, (usage.used / usage.limit * 100)|round(0, 'floor')|int]|min) if usage.limit else 0 %}
+{% set trial_pct = ([100, (plan_trial.days_left / plan_trial.trial_days * 100)|round(0, 'floor')|int]|min) if plan_trial and plan_trial.trial_days else 0 %}
+{% set credit_ns = namespace(total=0, used=0) %}
+{% for bucket in credit_buckets %}{% set credit_ns.total = credit_ns.total + (credit_balances.get(bucket, 0) or 0) %}{% set credit_ns.used = credit_ns.used + (credit_used.get(bucket, 0) or 0) %}{% endfor %}
+<section class="bento-grid bento-grid--overview" data-mobile-title="Plan pulse" aria-label="Plan and usage overview">
+  <article class="bento-card bento-card--4" data-bento-card="current-plan">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Current plan</span><h2 class="bento-title">{{ plan.plan.name }}</h2></div>
+      <span class="badge badge--{{ 'healthy' if plan.status == 'ACTIVE' else 'warning' }}">{{ plan.status|replace('_', ' ') }}</span>
+    </header>
+    <div class="bento-card__body bento-equity">
+      <div class="bento-metric bento-metric--hero">
+        <span class="bento-metric__label">Price</span>
+        <b class="bento-metric__value">{{ ('$%.2f'|format(plan.plan.price_cents / 100)) if plan.plan.price_cents else 'Free' }}</b>
+        <span class="bento-meta">per {{ plan.plan.interval|lower }} · {{ plan.subscription.seats if plan.subscription else 1 }} seat{{ '' if (plan.subscription.seats if plan.subscription else 1) == 1 else 's' }}</span>
+      </div>
+      <div class="bento-radial{{ ' bento-radial--danger' if usage.limit and usage_pct >= 100 else ' bento-radial--warn' if usage.limit and usage_pct >= 70 else '' }}" style="--bento-value: {{ usage_pct }}" role="img" aria-label="{{ usage.used }} of {{ usage.limit if usage.limit else 'no limit' }} research runs used">
+        <span class="bento-radial__inner"><b>{% if usage.limit %}{{ usage_pct }}%{% else %}∞{% endif %}</b><small>runs used</small></span>
+      </div>
     </div>
+    <footer class="bento-card__foot">
+      <span class="bento-meta">Research runs this month: {{ usage.used }} of {{ usage.limit if usage.limit else 'no limit' }}</span>
+      {% if usage.limit %}<span class="bento-meta">Resets {{ usage.resets_at[:10] }}</span>{% endif %}
+    </footer>
   </article>
 
-  <article class="panel">
-    <header class="panel-header"><div><h2 class="panel-title">Renewal</h2></div></header>
-    <div class="panel-body stack">
-      {% if plan.subscription and plan.subscription.trial_ends_at %}
-      <div><span class="muted">Trial ends</span><div>{{ plan.subscription.trial_ends_at[:10] }}</div></div>
-      {% elif plan.subscription and plan.subscription.current_period_end %}
-      <div><span class="muted">Current period ends</span><div>{{ plan.subscription.current_period_end[:10] }}</div></div>
-      {% if plan.subscription.cancel_at_period_end %}<div class="warning-text">Cancels at the end of this period.</div>{% endif %}
-      {% else %}
-      <div><span class="muted">Renewal</span><div>The free plan does not expire.</div></div>
-      {% endif %}
+  <article class="bento-card bento-card--4" data-bento-card="trial">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">{{ 'Trial countdown' if plan_trial else 'Renewal' }}</span><h2 class="bento-title">{{ 'Trader trial' if plan_trial else 'Subscription' }}</h2></div>
+      {% if plan_trial %}<span class="badge badge--warning">{{ plan_trial.days_left }} day{{ '' if plan_trial.days_left == 1 else 's' }} left</span>
+      {% elif plan.subscription and plan.subscription.current_period_end and plan.subscription.cancel_at_period_end %}<span class="badge badge--warning">Cancels at period end</span>
+      {% else %}<span class="badge badge--{{ 'healthy' if plan.status == 'ACTIVE' else 'info' }}">{{ plan.status|replace('_', ' ') }}</span>{% endif %}
+    </header>
+    <div class="bento-card__body bento-equity">
+      <div class="bento-metric bento-metric--hero">
+        {% if plan_trial %}
+        <span class="bento-metric__label">Days left</span>
+        <b class="bento-metric__value">{{ plan_trial.days_left }} day{{ '' if plan_trial.days_left == 1 else 's' }}</b>
+        <span class="bento-meta">Ends {{ plan_trial.ends_at[:10] }} · Pick Trader below to keep every feature.</span>
+        {% elif plan.subscription and plan.subscription.current_period_end %}
+        <span class="bento-metric__label">Current period ends</span>
+        <b class="bento-metric__value">{{ plan.subscription.current_period_end[:10] }}</b>
+        <span class="bento-meta">{{ 'Cancels at the end of this period.' if plan.subscription.cancel_at_period_end else 'Your plan renews on this date.' }}</span>
+        {% else %}
+        <span class="bento-metric__label">Renewal</span>
+        <b class="bento-metric__value">{{ plan.plan.name }}</b>
+        <span class="bento-meta">{{ 'The free plan does not expire.' if not plan.plan.price_cents else 'No renewal date is set. Your plan stays active until you change it.' }}</span>
+        {% endif %}
+      </div>
+      <div class="bento-radial bento-radial--compact{{ ' bento-radial--danger' if plan_trial and plan_trial.days_left <= 3 else ' bento-radial--warn' if plan_trial and trial_pct <= 35 else '' }}" style="--bento-value: {{ trial_pct if plan_trial else 0 }}" role="img" aria-label="{% if plan_trial %}Trial progress: {{ plan_trial.days_left }} of {{ plan_trial.trial_days }} days left{% else %}No active trial{% endif %}">
+        <span class="bento-radial__inner">{% if plan_trial %}<b>{{ trial_pct }}%</b><small>left</small>{% else %}<b>—</b><small>trial</small>{% endif %}</span>
+      </div>
+    </div>
+    <footer class="bento-card__foot">
       {% if providers.enabled %}
-      <div class="button-row">
-        <button class="btn" type="button" id="billing-portal">Manage payment and invoices</button>
-      </div>
+      <button class="btn btn--sm bento-cta" type="button" id="billing-portal">Manage payment and invoices</button>
       {% else %}
-      <p class="muted">Ask support and an operator can grant a plan.</p>
+      <span class="bento-meta">Ask support and an operator can grant a plan.</span>
       {% endif %}
-    </div>
+    </footer>
   </article>
 
-  <article class="panel">
-    <header class="panel-header"><div><h2 class="panel-title">Research runs this month</h2></div></header>
-    <div class="panel-body stack">
-      <div class="metric-value">{{ usage.used }} <span class="muted">of</span> {{ usage.limit if usage.limit else 'no limit' }}</div>
-      {% if usage.limit %}
-      <div class="meter" role="img" aria-label="{{ usage.used }} of {{ usage.limit }} research runs used">
-        <span style="--meter-value: {{ [100, (usage.used / usage.limit * 100)|round(0, 'floor')|int]|min }}%"></span>
+  <article class="bento-card bento-card--4" data-bento-card="credits">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Credits</span><h2 class="bento-title">Credit buckets</h2></div>
+      <span class="badge badge--{{ 'healthy' if credit_ns.total > 0 else 'warning' }}">{{ credit_ns.total }} left</span>
+    </header>
+    <div class="bento-card__body">
+      {% if credit_ns.total > 0 %}
+      <div class="bento-exposure">
+        <div class="bento-donut" data-bento-donut="{% for bucket in credit_buckets %}{{ bucket|title }}:{{ credit_balances.get(bucket, 0) or 0 }}{% if not loop.last %},{% endif %}{% endfor %}" role="img" aria-label="Credit balance by bucket"></div>
+        <ul class="bento-legend">
+          {% for bucket in credit_buckets %}
+          <li><span class="bento-legend__dot" style="--swatch: {{ loop.cycle('var(--blue)', 'var(--green)', 'var(--amber)', 'var(--red)') }}"></span><span>{{ bucket|title }}</span><b>{{ credit_balances.get(bucket, 0) or 0 }}</b></li>
+          {% endfor %}
+        </ul>
       </div>
-      <div class="muted">Resets {{ usage.resets_at[:10] }}</div>
+      {% else %}
+      <div class="bento-empty">No credits left in any bucket. Top up below to keep actions open.</div>
       {% endif %}
-      {% if plan.limits.max_profiles %}<div class="muted">Profiles: {{ plan.limits.max_profiles }} · Active workers: {{ plan.limits.max_active_workers }}</div>{% endif %}
     </div>
+    <footer class="bento-card__foot">
+      <span class="bento-meta">{{ credit_ns.used }} used this month across buckets</span>
+      <a class="btn btn--sm btn--ghost" href="#credit-topup">Top up</a>
+    </footer>
   </article>
 </section>
 
@@ -86,113 +128,171 @@
   </div>
 </section>
 
-<section class="panel">
-  <header class="panel-header"><div><h2 class="panel-title">Credits this month</h2><div class="panel-subtitle">Each action spends credits from its bucket. An empty bucket blocks only that section.</div></div></header>
-  <div class="panel-body stack">
-    <div class="credit-bucket-grid">
-      {% for bucket in credit_buckets %}
-      {% set used = credit_used.get(bucket, 0) %}
-      {% set balance = credit_balances.get(bucket, 0) %}
-      {% set allowance = (billing.credit_allowances or {}).get(bucket, 0) %}
-      {% set total = balance + used %}
-      {% set meter = 0 if total <= 0 else [100, (used / total * 100)|round(0, 'floor')|int]|min %}
-      <article class="credit-bucket-card">
-        <div class="credit-bucket-card__head">
-          <span class="muted">{{ bucket|title }} credits</span>
-          <span class="metric-value">{{ balance }}</span>
+<section data-mobile-title="Credit buckets" aria-label="Credits this month">
+  <header class="row-between bento-section-head">
+    <div><h2 class="panel-title">Credits this month</h2><div class="panel-subtitle">Each action spends credits from its bucket. An empty bucket blocks only that section.</div></div>
+  </header>
+  <div class="bento-grid">
+    {% for bucket in credit_buckets %}
+    {% set used = credit_used.get(bucket, 0) %}
+    {% set balance = credit_balances.get(bucket, 0) %}
+    {% set allowance = (billing.credit_allowances or {}).get(bucket, 0) %}
+    {% set total = balance + used %}
+    {% set meter = 0 if total <= 0 else [100, (used / total * 100)|round(0, 'floor')|int]|min %}
+    {% set swatch = loop.cycle('var(--blue)', 'var(--green)', 'var(--amber)', 'var(--red)') %}
+    <article class="bento-card bento-card--3" data-bento-card="credit-{{ bucket }}">
+      <header class="bento-card__head">
+        <div><span class="bento-eyebrow">Credit bucket</span><h2 class="bento-title">{{ bucket|title }}</h2></div>
+        <span class="badge badge--{{ 'healthy' if balance > 0 else 'warning' }}">{{ balance }} left</span>
+      </header>
+      <div class="bento-card__body stack">
+        <div class="bento-equity">
+          <div class="bento-metric bento-metric--hero">
+            <span class="bento-metric__label">Used this month</span>
+            <b class="bento-metric__value">{{ used }}</b>
+            <span class="bento-meta">{% if allowance %}of {{ allowance }} monthly{% else %}no monthly cap{% endif %}</span>
+          </div>
+          <div class="bento-radial bento-radial--compact{{ ' bento-radial--danger' if meter >= 100 else ' bento-radial--warn' if meter >= 70 else '' }}" style="--bento-value: {{ meter }}" role="img" aria-label="{{ used }} of {{ allowance if allowance else total }} credits used this month">
+            <span class="bento-radial__inner"><b>{{ meter }}%</b><small>used</small></span>
+          </div>
         </div>
-        <div class="meter" role="img" aria-label="{{ used }} of {{ allowance if allowance else total }} credits used this month">
-          <span style="--meter-value: {{ meter }}%"></span>
+        <div class="bento-stack" aria-hidden="true">
+          {% if meter > 0 %}<span class="bento-stack__seg" style="--share: {{ meter }}; --swatch: {{ swatch }}"></span>{% endif %}
+          {% if meter < 100 %}<span class="bento-stack__seg" style="--share: {{ 100 - meter }}; --swatch: var(--surface-2)"></span>{% endif %}
         </div>
-        <div class="muted">Used this month: {{ used }}{% if allowance %} of {{ allowance }} monthly{% endif %}</div>
-      </article>
-      {% endfor %}
-    </div>
+      </div>
+      <footer class="bento-card__foot">
+        <span class="bento-meta">Balance {{ balance }} · Used {{ used }}</span>
+        <span class="bento-meta">{{ 'Empty' if balance <= 0 else 'Ready' }}</span>
+      </footer>
+    </article>
+    {% endfor %}
   </div>
 </section>
 
-<section class="panel" id="credit-topup">
-  <header class="panel-header"><div><h2 class="panel-title">Top up credits</h2><div class="panel-subtitle">Buy more credits for one bucket. Credits never expire.</div></div></header>
-  <div class="panel-body stack">
-    <label class="field">
-      <span>Bucket</span>
-      <select id="topup-bucket">
-        {% for bucket in credit_buckets %}
-        <option value="{{ bucket }}">{{ bucket|title }}</option>
-        {% endfor %}
-      </select>
-    </label>
-    <div class="price-grid">
-      {% for pack in topup_packs %}
-      <article class="price-card">
-        <h3 class="price-card__name">{{ pack.code|title }}</h3>
-        <p class="price-card__amount">${{ '%.2f'|format(pack.price_cents / 100) }}</p>
-        <p class="muted">{{ pack.credits }} credits</p>
-        {% if providers.enabled and billing.topup_allowed %}
-        <button class="btn btn--primary price-card__cta" type="button" data-topup-checkout="{{ pack.code }}">Buy {{ pack.code|title }}</button>
-        {% else %}
-        <button class="btn price-card__cta" type="button" disabled>Buy {{ pack.code|title }}</button>
+<section id="credit-topup" data-mobile-title="Top up" aria-label="Top up credits">
+  <header class="row-between bento-section-head">
+    <div><h2 class="panel-title">Top up credits</h2><div class="panel-subtitle">Buy more credits for one bucket. Credits never expire.</div></div>
+  </header>
+  <div class="bento-grid">
+    <article class="bento-card bento-card--3" data-bento-card="topup-picker">
+      <header class="bento-card__head">
+        <div><span class="bento-eyebrow">Top-up</span><h2 class="bento-title">Pick a bucket</h2></div>
+        <span class="badge badge--info">One pack, one bucket</span>
+      </header>
+      <div class="bento-card__body stack">
+        <label class="field">
+          <span>Bucket</span>
+          <select id="topup-bucket">
+            {% for bucket in credit_buckets %}
+            <option value="{{ bucket }}">{{ bucket|title }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <p class="bento-meta">Pick the bucket first. Then choose a pack. Credits go to that bucket only.</p>
         {% if not billing.topup_allowed and billing.topup_cap_reason %}
         <p class="muted topup-cap-reason">{{ billing.topup_cap_reason }}</p>
         {% endif %}
+      </div>
+      <footer class="bento-card__foot">
+        <span class="bento-meta">{% if billing.topup_allowed %}Top-ups are open.{% else %}Top-ups are limited on this plan.{% endif %}</span>
+      </footer>
+    </article>
+    {% for pack in topup_packs %}
+    <article class="bento-card bento-card--3" data-bento-card="topup-{{ pack.code }}">
+      <header class="bento-card__head">
+        <div><span class="bento-eyebrow">Top-up pack</span><h2 class="bento-title">{{ pack.code|title }}</h2></div>
+        <span class="badge badge--info">${{ '%.2f'|format(pack.price_cents / 100) }}</span>
+      </header>
+      <div class="bento-card__body bento-equity">
+        <div class="bento-metric bento-metric--hero">
+          <span class="bento-metric__label">Credits</span>
+          <b class="bento-metric__value">{{ pack.credits }}</b>
+          <span class="bento-meta">${{ '%.2f'|format(pack.price_cents / 100) }} one time · no expiry</span>
+        </div>
+        <div class="bento-radial bento-radial--compact" style="--bento-value: 100" role="img" aria-label="{{ pack.credits }} credits for ${{ '%.2f'|format(pack.price_cents / 100) }}">
+          <span class="bento-radial__inner"><b>{{ (pack.credits / (pack.price_cents / 100))|round(0, 'floor')|int }}</b><small>per $</small></span>
+        </div>
+      </div>
+      <footer class="bento-card__foot">
+        {% if providers.enabled and billing.topup_allowed %}
+        <button class="btn btn--primary btn--sm bento-cta" type="button" data-topup-checkout="{{ pack.code }}">Buy {{ pack.code|title }}</button>
+        {% else %}
+        <button class="btn btn--sm bento-cta" type="button" disabled>Buy {{ pack.code|title }}</button>
         {% endif %}
-      </article>
-      {% endfor %}
-    </div>
+      </footer>
+    </article>
+    {% endfor %}
   </div>
 </section>
 
-<section class="panel">
-  <header class="panel-header"><div><h2 class="panel-title">Change plan</h2><div class="panel-subtitle">{% if providers.enabled %}You pay on the provider's own page. Beacon changes your plan only when the provider confirms the payment.{% else %}Choose the plan that fits. You can stay on the free Paper plan.{% endif %}</div></div></header>
-  <div class="panel-body stack">
-    {% if not providers.enabled %}<p class="muted">Billing is not open yet. Ask support and an operator can grant a plan.</p>{% endif %}
-    <p class="muted">Paid plans charge your card today. You get a 30-day money-back guarantee if you ask for a refund within 30 days. No card is needed for Paper.</p>
-    {% if providers.trial_days and plan.plan.code == 'PAPER' and billing.trial_available %}
-    <div class="row-between">
-      <div><strong>Try Trader free</strong><div class="muted">{{ providers.trial_days }} days, no card. One trial per account.</div></div>
-      <button class="btn btn--primary" type="button" data-billing-trial="TRADER">Start trial</button>
-    </div>
-    {% endif %}
-    {% if providers.enabled %}
-    <label class="field">
-      <span>Payment provider</span>
-      <select id="billing-provider">
-        {% for item in providers.providers %}
-        <option value="{{ item.code }}" {% if item.code == providers.default %}selected{% endif %}>{{ item.label }}</option>
-        {% endfor %}
-      </select>
-    </label>
-    {% endif %}
-    <div class="billing-plans">
-      <div class="price-grid">
-        {% for item in plans %}
-        <article class="price-card{% if item.code == 'TRADER' or item.code == 'DESK' %} price-card--featured{% endif %}">
-          {% if item.code == plan.plan.code %}<span class="price-card__badge">Current plan</span>{% elif item.code == 'TRADER' %}<span class="price-card__badge">Recommended</span>{% elif item.code == 'DESK' %}<span class="price-card__badge price-card__badge--alt">For teams</span>{% endif %}
-          <h3 class="price-card__name">{{ item.name }}</h3>
-          <p class="price-card__desc">{% if item.code == 'PAPER' %}For exploring Beacon and developing strategies.{% elif item.code == 'TRADER' %}For individual traders looking for advanced trading tools.{% elif item.code == 'DESK' %}For traders and teams managing more advanced operations.{% else %}For organizations requiring customized access and commercial arrangements.{% endif %}</p>
-          <p class="price-card__amount">{% if item.code == 'ENTERPRISE' %}Custom{% elif item.price_cents %}${{ '%.0f'|format(item.price_cents / 100) }}<span class="price-card__per"> /{{ 'year' if item.interval == 'YEAR' else 'month' }}</span>{% else %}Free{% endif %}</p>
-          <ul class="price-card__list">
-            <li><strong>{{ item.limits.get('max_members', '—') }}</strong> member{{ '' if item.limits.get('max_members') == 1 else 's' }}</li>
-            <li><strong>{{ item.limits.get('max_profiles', '—') }}</strong> MT5 profiles</li>
-            <li><strong>{{ item.limits.get('max_active_workers', '—') }}</strong> active worker{{ '' if item.limits.get('max_active_workers') == 1 else 's' }}</li>
-            <li><strong>{{ item.limits.get('research_runs_per_month', '—') }}</strong> research runs / month</li>
-            <li>{{ 'Live broker execution' if 'exec.live' in item.features else 'Paper execution' }}</li>
-          </ul>
-          {% if item.code == plan.plan.code %}
-          {% elif item.code == 'ENTERPRISE' %}
-          <a class="btn price-card__cta" href="/pricing">Contact support</a>
-          {% elif not item.price_cents %}
-          <span class="price-card__cta price-card__state">No card needed</span>
-          {% elif providers.enabled %}
-          <button class="btn btn--primary price-card__cta" type="button" data-billing-checkout="{{ item.code }}" data-plan-choice="{{ item.code }}">Choose {{ item.name }}</button>
+<section id="change-plan" data-mobile-title="Plans" aria-label="Change plan">
+  <header class="row-between bento-section-head">
+    <div><h2 class="panel-title">Change plan</h2><div class="panel-subtitle">{% if providers.enabled %}You pay on the provider's own page. Beacon changes your plan only when the provider confirms the payment.{% else %}Choose the plan that fits. You can stay on the free Paper plan.{% endif %}</div></div>
+  </header>
+  <div class="bento-grid">
+    <article class="bento-card bento-card--12" data-bento-card="plan-controls">
+      <div class="bento-card__body stack">
+        {% if not providers.enabled %}<p class="muted">Billing is not open yet. Ask support and an operator can grant a plan.</p>{% endif %}
+        <p class="muted">Paid plans charge your card today. You get a 30-day money-back guarantee if you ask for a refund within 30 days. No card is needed for Paper.</p>
+        <div class="row-between">
+          {% if providers.trial_days and plan.plan.code == 'PAPER' and billing.trial_available %}
+          <div><strong>Try Trader free</strong><div class="muted">{{ providers.trial_days }} days, no card. One trial per account.</div></div>
+          <button class="btn btn--primary" type="button" data-billing-trial="TRADER">Start trial</button>
           {% else %}
-          <button class="btn price-card__cta" type="button" disabled>Choose {{ item.name }}</button>
+          <span class="bento-meta">{% if plan_trial %}You are in your Trader trial. Pick a plan below to keep it.{% else %}Compare the plans below and pick one that fits.{% endif %}</span>
           {% endif %}
-        </article>
-        {% endfor %}
+          {% if providers.enabled %}
+          <label class="field">
+            <span>Payment provider</span>
+            <select id="billing-provider">
+              {% for item in providers.providers %}
+              <option value="{{ item.code }}" {% if item.code == providers.default %}selected{% endif %}>{{ item.label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          {% endif %}
+        </div>
+        <div class="result-panel" id="billing-result" role="status" aria-live="polite"></div>
       </div>
-    </div>
-    <div class="result-panel" id="billing-result" role="status" aria-live="polite"></div>
+    </article>
+    {% for item in plans %}
+    <article class="bento-card bento-card--4" data-bento-card="plan-{{ item.code|lower }}">
+      <header class="bento-card__head">
+        <div><span class="bento-eyebrow">{% if item.code == 'ENTERPRISE' %}Custom plan{% elif item.price_cents %}{{ item.interval|title }} plan{% else %}Free plan{% endif %}</span><h3 class="bento-title">{{ item.name }}</h3></div>
+        {% if item.code == plan.plan.code %}<span class="badge badge--healthy">Current plan</span>
+        {% elif item.code == 'TRADER' %}<span class="badge badge--info">Recommended</span>
+        {% elif item.code == 'DESK' %}<span class="badge badge--info">For teams</span>{% endif %}
+      </header>
+      <div class="bento-card__body stack">
+        <p class="bento-meta">{% if item.code == 'PAPER' %}For exploring Beacon and developing strategies.{% elif item.code.startswith('TRADER') %}For individual traders looking for advanced trading tools.{% if item.interval == 'YEAR' %} Billed once a year.{% endif %}{% elif item.code.startswith('DESK') %}For traders and teams managing more advanced operations.{% if item.interval == 'YEAR' %} Billed once a year.{% endif %}{% else %}For organizations requiring customized access and commercial arrangements.{% endif %}</p>
+        <div class="bento-metric bento-metric--hero">
+          <span class="bento-metric__label">Price</span>
+          <b class="bento-metric__value">{% if item.code == 'ENTERPRISE' %}Custom{% elif item.price_cents %}${{ '%.0f'|format(item.price_cents / 100) }}<span class="bento-plan__per"> /{{ 'year' if item.interval == 'YEAR' else 'month' }}</span>{% else %}Free{% endif %}</b>
+        </div>
+        <ul class="bento-plan__list">
+          <li><strong>{{ item.limits.get('max_members', '—') }}</strong> member{{ '' if item.limits.get('max_members') == 1 else 's' }}</li>
+          <li><strong>{{ item.limits.get('max_profiles', '—') }}</strong> MT5 profiles</li>
+          <li><strong>{{ item.limits.get('max_active_workers', '—') }}</strong> active worker{{ '' if item.limits.get('max_active_workers') == 1 else 's' }}</li>
+          <li><strong>{{ item.limits.get('research_runs_per_month', '—') }}</strong> research runs / month</li>
+          <li>{{ 'Live broker execution' if 'exec.live' in item.features else 'Paper execution' }}</li>
+        </ul>
+      </div>
+      <footer class="bento-card__foot">
+        {% if item.code == plan.plan.code %}
+        <span class="bento-plan__state">Current plan</span>
+        {% elif item.code == 'ENTERPRISE' %}
+        <a class="btn btn--sm bento-cta" href="/pricing">Contact support</a>
+        {% elif not item.price_cents %}
+        <span class="bento-plan__state">No card needed</span>
+        {% elif providers.enabled %}
+        <button class="btn btn--primary btn--sm bento-cta" type="button" data-billing-checkout="{{ item.code }}" data-plan-choice="{{ item.code }}">Choose {{ item.name }}</button>
+        {% else %}
+        <button class="btn btn--sm bento-cta" type="button" disabled>Choose {{ item.name }}</button>
+        {% endif %}
+      </footer>
+    </article>
+    {% endfor %}
   </div>
 </section>
 

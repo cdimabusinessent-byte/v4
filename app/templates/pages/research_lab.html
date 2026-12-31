@@ -5,34 +5,145 @@
 {% block content %}
 {% from "macros.html" import freshness_chip, evidence_badge, direction_badge, empty_state %}
 <header class="page-heading"><div><h1>Research Lab</h1></div><div class="button-row">{% if 'data.export' in plan.features %}<a class="btn" href="/api/ui/export/experiments.csv">Download experiments CSV</a>{% endif %}<span class="badge badge--info">{{ experiments|length }} experiments</span></div></header>
-<section class="workspace-grid" data-mobile-title="Backtest">
-  <article class="panel"><header class="panel-header"><div><h2 class="panel-title">Run a backtest</h2><div class="panel-subtitle">A backtest cannot place a live order.</div></div></header><div class="panel-body"><form class="form-grid" id="backtest-form"><div class="field"><label for="backtest-symbol">Market symbol</label><input class="input" id="backtest-symbol" name="symbol" value="{{ dashboard_mt5_primary_symbol }}"></div><div class="field"><label for="backtest-candles">History candles</label><input class="input" id="backtest-candles" name="history_limit" type="number" min="61" max="10000" value="1000"></div><div class="field"><label for="backtest-balance">Initial balance</label><input class="input" id="backtest-balance" name="initial_balance" type="number" min="1" value="1000"></div><div class="field"><label for="backtest-amount">Trade amount</label><input class="input" id="backtest-amount" name="trade_amount" type="number" min="1" value="50"></div><div class="field"><label for="backtest-fee">Fee override (optional)</label><input class="input" id="backtest-fee" name="fee_rate" type="number" min="0" step="0.0001" placeholder="Leave blank to use measured costs"></div></form><div class="button-row" data-sticky-actions><button class="btn btn--primary" type="submit" form="backtest-form">Run backtest</button></div><div class="result-panel" id="backtest-preview" role="status" aria-live="polite"></div><div class="result-panel" id="backtest-result" role="status"></div></div></article>
-  <aside class="panel"><header class="panel-header"><div><h2 class="panel-title">How results are checked</h2></div></header><div class="panel-body"><ul class="attention-list"><li class="attention-item" data-severity="INFO"><span class="badge badge--info">Split</span><span>Practice data, check data, and final test data stay separate.</span></li><li class="attention-item" data-severity="INFO"><span class="badge badge--info">Costs</span><span>Measured costs need enough samples. Otherwise Beacon labels the estimate.</span></li><li class="attention-item" data-severity="INFO"><span class="badge badge--info">Stops</span><span>If stop and target hit together, Beacon counts the stop first.</span></li></ul></div></aside>
-</section>
-<section class="panel" data-mobile-title="Presets">
-  <header class="panel-header"><div><h2 class="panel-title">Saved presets</h2><div class="panel-subtitle">Store the current form values in this browser for quick reruns.</div></div></header>
-  <div class="panel-body stack">
-    <div class="grid grid--3">
-      <label class="field"><span>Preset name</span><input class="input" id="preset-name" type="text" maxlength="80" placeholder="EURUSD baseline"></label>
-      <div class="button-row"><button class="btn" type="button" id="preset-save">Save preset</button></div>
-      <div class="button-row"><button class="btn btn--ghost" type="button" id="preset-delete">Delete selected</button></div>
+
+{% set rns = namespace(scored=0, backtesting=0, validation=0, paper=0, other=0, samples=0) %}
+{% for item in experiments %}
+{% if item.scorecard_id %}{% set rns.scored = rns.scored + 1 %}{% endif %}
+{% if item.evaluation_stage == 'BACKTESTING' %}{% set rns.backtesting = rns.backtesting + 1 %}
+{% elif item.evaluation_stage == 'VALIDATION' %}{% set rns.validation = rns.validation + 1 %}
+{% elif item.evaluation_stage == 'PAPER_TRADING' %}{% set rns.paper = rns.paper + 1 %}
+{% else %}{% set rns.other = rns.other + 1 %}{% endif %}
+{% endfor %}
+{% for item in execution_cost_profiles %}{% set rns.samples = rns.samples + (item.sample_size or 0) %}{% endfor %}
+{% set exp_count = experiments|length %}
+{% set scored_pct = ((rns.scored / exp_count * 100)|round(0, 'floor')|int) if exp_count else 0 %}
+<section class="bento-grid bento-grid--overview" data-mobile-title="Research pulse" aria-label="Research overview">
+  <article class="bento-card bento-card--4" data-bento-card="experiments">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Research pulse</span><h2 class="bento-title">Experiments</h2></div>
+      <span class="badge badge--{{ 'info' if exp_count else 'warning' }}">{{ exp_count }} stored</span>
+    </header>
+    <div class="bento-card__body bento-equity">
+      <div class="bento-metric bento-metric--hero">
+        <span class="bento-metric__label">Scored</span>
+        <b class="bento-metric__value">{{ rns.scored }} / {{ exp_count }}</b>
+        <span class="bento-meta">Backtests with a scorecard</span>
+      </div>
+      <div class="bento-radial{{ ' bento-radial--compact' if not exp_count else '' }}" style="--bento-value: {{ scored_pct }}" role="img" aria-label="{{ rns.scored }} of {{ exp_count }} experiments have a scorecard">
+        <span class="bento-radial__inner"><b>{{ scored_pct }}%</b><small>scored</small></span>
+      </div>
     </div>
-    <label class="field"><span>Saved presets</span><select class="select" id="preset-list"><option value="">No presets saved</option></select></label>
-    <div class="button-row"><button class="btn" type="button" id="preset-load">Load preset</button></div>
-    <p class="result-panel" id="preset-result" role="status" aria-live="polite"></p>
-  </div>
+    <footer class="bento-card__foot">
+      {% if experiments %}
+      <span class="bento-meta">Latest #{{ experiments[0].experiment_id }} · {{ experiments[0].created_at[:10] }}</span>
+      {% else %}
+      <span class="bento-meta">No backtests yet. Run one below.</span>
+      {% endif %}
+      <a class="btn btn--sm btn--ghost" href="#research-experiments">Open list</a>
+    </footer>
+  </article>
+
+  <article class="bento-card bento-card--4" data-bento-card="costs">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Cost model</span><h2 class="bento-title">Measured costs</h2></div>
+      <span class="badge badge--{{ 'healthy' if execution_cost_profiles else 'warning' }}">{{ execution_cost_profiles|length }} profile{{ '' if execution_cost_profiles|length == 1 else 's' }}</span>
+    </header>
+    <div class="bento-card__body">
+      {% if execution_cost_profiles %}
+      <div class="bento-exposure">
+        <div class="bento-donut" data-bento-donut="{% for item in execution_cost_profiles[:6] %}{{ item.execution_symbol }}:{{ item.sample_size }}{% if not loop.last %},{% endif %}{% endfor %}" role="img" aria-label="Measured cost samples by symbol"></div>
+        <ul class="bento-legend">
+          {% for item in execution_cost_profiles[:4] %}
+          <li><span class="bento-legend__dot" style="--swatch: {{ loop.cycle('var(--blue)', 'var(--green)', 'var(--amber)', 'var(--red)') }}"></span><span>{{ item.execution_symbol }}</span><b>{{ item.sample_size }}</b></li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% else %}
+      <div class="bento-empty">No measured costs yet. Backtests use estimated costs.</div>
+      {% endif %}
+    </div>
+    <footer class="bento-card__foot">
+      <span class="bento-meta">{{ rns.samples }} sample{{ '' if rns.samples == 1 else 's' }} in stored profiles</span>
+      <a class="btn btn--sm btn--ghost" href="#research-costs">Open costs</a>
+    </footer>
+  </article>
+
+  <article class="bento-card bento-card--4" data-bento-card="checks">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Method</span><h2 class="bento-title">How results are checked</h2></div>
+    </header>
+    <div class="bento-card__body">
+      <ol class="bento-timeline">
+        <li class="bento-timeline__item" data-severity="INFO"><span class="bento-timeline__dot" aria-hidden="true"></span><span class="bento-timeline__text">Practice data, check data, and final test data stay separate.</span><span class="bento-timeline__sev">Split</span></li>
+        <li class="bento-timeline__item" data-severity="INFO"><span class="bento-timeline__dot" aria-hidden="true"></span><span class="bento-timeline__text">Measured costs need enough samples. Otherwise Beacon labels the estimate.</span><span class="bento-timeline__sev">Costs</span></li>
+        <li class="bento-timeline__item" data-severity="INFO"><span class="bento-timeline__dot" aria-hidden="true"></span><span class="bento-timeline__text">If stop and target hit together, Beacon counts the stop first.</span><span class="bento-timeline__sev">Stops</span></li>
+      </ol>
+    </div>
+    <footer class="bento-card__foot">
+      <span class="bento-meta">Guardrails on every backtest</span>
+      <a class="btn btn--sm btn--ghost" href="#backtest-form">Run one</a>
+    </footer>
+  </article>
 </section>
 
-<section class="panel" data-mobile-title="Compare">
-  <header class="panel-header"><div><h2 class="panel-title">Compare experiments</h2><div class="panel-subtitle">Select two stored experiments to compare summary metrics.</div></div></header>
-  <div class="panel-body stack">
-    <div class="grid grid--2">
-      <label class="field"><span>Left experiment</span><select class="select" id="compare-left">{% for item in experiments %}<option value="{{ item.experiment_id }}">#{{ item.experiment_id }} · {{ item.strategy_id }} · {{ item.evaluation_stage }}</option>{% endfor %}</select></label>
-      <label class="field"><span>Right experiment</span><select class="select" id="compare-right">{% for item in experiments %}<option value="{{ item.experiment_id }}">#{{ item.experiment_id }} · {{ item.strategy_id }} · {{ item.evaluation_stage }}</option>{% endfor %}</select></label>
+<section class="bento-grid" data-mobile-title="Backtest" aria-label="Backtest workspace">
+  <article class="bento-card bento-card--12" data-bento-card="backtest">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">New run</span><h2 class="bento-title">Run a backtest</h2></div>
+      <span class="badge badge--info">No live orders</span>
+    </header>
+    <div class="bento-card__body stack">
+      <p class="bento-meta">A backtest cannot place a live order. Pick a market symbol, history depth and balance, then run it.</p>
+      <form class="form-grid" id="backtest-form">
+        <div class="field"><label for="backtest-symbol">Market symbol</label><input class="input" id="backtest-symbol" name="symbol" value="{{ dashboard_mt5_primary_symbol }}"></div>
+        <div class="field"><label for="backtest-candles">History candles</label><input class="input" id="backtest-candles" name="history_limit" type="number" min="61" max="10000" value="1000"></div>
+        <div class="field"><label for="backtest-balance">Initial balance</label><input class="input" id="backtest-balance" name="initial_balance" type="number" min="1" value="1000"></div>
+        <div class="field"><label for="backtest-amount">Trade amount</label><input class="input" id="backtest-amount" name="trade_amount" type="number" min="1" value="50"></div>
+        <div class="field"><label for="backtest-fee">Fee override (optional)</label><input class="input" id="backtest-fee" name="fee_rate" type="number" min="0" step="0.0001" placeholder="Leave blank to use measured costs"></div>
+      </form>
+      <div class="button-row" data-sticky-actions><button class="btn btn--primary" type="submit" form="backtest-form">Run backtest</button></div>
+      <div class="result-panel" id="backtest-preview" role="status" aria-live="polite"></div>
+      <div class="result-panel" id="backtest-result" role="status"></div>
     </div>
-    <div class="button-row"><button class="btn btn--primary" type="button" id="compare-run">Compare</button></div>
-    <div id="compare-result" class="table-shell" aria-live="polite"></div>
-  </div>
+  </article>
+</section>
+
+<section class="bento-grid" data-mobile-title="Presets" aria-label="Saved presets">
+  <article class="bento-card bento-card--12" data-bento-card="presets">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Local tools</span><h2 class="bento-title">Saved presets</h2></div>
+      <span class="badge badge--info">This browser</span>
+    </header>
+    <div class="bento-card__body stack">
+      <p class="bento-meta">Store the current form values in this browser for quick reruns.</p>
+      <div class="grid grid--3">
+        <label class="field"><span>Preset name</span><input class="input" id="preset-name" type="text" maxlength="80" placeholder="EURUSD baseline"></label>
+        <div class="button-row"><button class="btn" type="button" id="preset-save">Save preset</button></div>
+        <div class="button-row"><button class="btn btn--ghost" type="button" id="preset-delete">Delete selected</button></div>
+      </div>
+      <label class="field"><span>Saved presets</span><select class="select" id="preset-list"><option value="">No presets saved</option></select></label>
+      <div class="button-row"><button class="btn" type="button" id="preset-load">Load preset</button></div>
+      <p class="result-panel" id="preset-result" role="status" aria-live="polite"></p>
+    </div>
+  </article>
+</section>
+
+<section class="bento-grid" data-mobile-title="Compare" aria-label="Compare experiments">
+  <article class="bento-card bento-card--12" data-bento-card="compare">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Side by side</span><h2 class="bento-title">Compare experiments</h2></div>
+      <span class="badge badge--info">{{ exp_count }} to pick</span>
+    </header>
+    <div class="bento-card__body stack">
+      <p class="bento-meta">Select two stored experiments to compare summary metrics.</p>
+      <div class="grid grid--2">
+        <label class="field"><span>Left experiment</span><select class="select" id="compare-left">{% for item in experiments %}<option value="{{ item.experiment_id }}">#{{ item.experiment_id }} · {{ item.strategy_id }} · {{ item.evaluation_stage }}</option>{% endfor %}</select></label>
+        <label class="field"><span>Right experiment</span><select class="select" id="compare-right">{% for item in experiments %}<option value="{{ item.experiment_id }}">#{{ item.experiment_id }} · {{ item.strategy_id }} · {{ item.evaluation_stage }}</option>{% endfor %}</select></label>
+      </div>
+      <div class="button-row"><button class="btn btn--primary" type="button" id="compare-run">Compare</button></div>
+      <div id="compare-result" class="table-shell" aria-live="polite"></div>
+    </div>
+  </article>
 </section>
 
 {% if 'research.portfolio' not in plan.features %}
@@ -41,6 +152,25 @@
 {% if 'data.export' not in plan.features %}
 {{ locked_panel("Research export", "Download the experiment catalog and cost profiles as CSV.", ['TRADER','DESK','ENTERPRISE'], plan_names) }}
 {% endif %}
-<section class="panel" data-journal-table><header class="panel-header"><div><h2 class="panel-title">Experiments</h2></div><input class="input" data-journal-filter aria-label="Search experiments" placeholder="Search experiments"></header><div class="table-shell"><table class="data-table" id="experiment-table" data-journal="experiments"><thead><tr><th>Created</th><th>Strategy</th><th>Stage</th><th>Data used</th><th>Result code</th><th>Scorecard</th></tr></thead><tbody>{% for item in experiments %}<tr><td><time datetime="{{ item.created_at }}">{{ item.created_at[:19]|replace('T',' ') }}</time></td><td><strong>{{ item.strategy_id }}</strong></td><td>{{ item.evaluation_stage }}</td><td class="mono"><span class="hash" title="{{ item.dataset_fingerprint }}">{{ item.dataset_fingerprint }}</span></td><td class="mono"><span class="hash" title="{{ item.artifact_hash }}">{{ item.artifact_hash }}</span></td><td>{{ item.scorecard_id or 'No result yet' }}</td></tr>{% else %}{{ empty_state(6, 'No backtests yet.', '', 'insufficient') }}{% endfor %}</tbody></table></div><div class="journal-pager"><button class="btn" type="button" data-journal-prev>Previous</button><span class="muted" data-journal-page role="status"></span><button class="btn" type="button" data-journal-next>Next</button><span class="muted" data-journal-status aria-live="polite"></span></div></section>
-<section class="panel"><header class="panel-header"><div><h2 class="panel-title">Measured costs</h2></div></header><div class="table-shell"><table class="data-table"><thead><tr><th>Provider</th><th>Symbol</th><th>Session</th><th>Samples</th><th>Spread</th><th>Slippage</th><th>Fee</th><th>Window</th></tr></thead><tbody>{% for item in execution_cost_profiles %}<tr><td>{{ item.provider|upper }}</td><td><strong>{{ item.execution_symbol }}</strong></td><td>{{ item.session_label }}</td><td class="number">{{ item.sample_size }}</td><td class="number">{{ item.median_spread_bps }}</td><td class="number">{{ item.median_slippage_bps }}</td><td class="number">{{ item.median_fee_bps }}</td><td><time datetime="{{ item.observed_from }}">{{ item.observed_from[:10] }}</time> → <time datetime="{{ item.observed_to }}">{{ item.observed_to[:10] }}</time></td></tr>{% else %}<tr><td colspan="8" class="empty-state">No measured costs yet. Backtests use estimated costs.</td></tr>{% endfor %}</tbody></table></div></section>
+
+<section class="bento-grid" id="research-experiments" data-mobile-title="Experiments" aria-label="Experiments" data-journal-table>
+  <article class="bento-card bento-card--12" data-bento-card="experiments-table">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">History</span><h2 class="bento-title">Experiments</h2></div>
+      <input class="input" data-journal-filter aria-label="Search experiments" placeholder="Search experiments">
+    </header>
+    <div class="table-shell"><table class="data-table" id="experiment-table" data-journal="experiments"><thead><tr><th>Created</th><th>Strategy</th><th>Stage</th><th>Data used</th><th>Result code</th><th>Scorecard</th></tr></thead><tbody>{% for item in experiments %}<tr><td><time datetime="{{ item.created_at }}">{{ item.created_at[:19]|replace('T',' ') }}</time></td><td><strong>{{ item.strategy_id }}</strong></td><td>{{ item.evaluation_stage }}</td><td class="mono"><span class="hash" title="{{ item.dataset_fingerprint }}">{{ item.dataset_fingerprint }}</span></td><td class="mono"><span class="hash" title="{{ item.artifact_hash }}">{{ item.artifact_hash }}</span></td><td>{{ item.scorecard_id or 'No result yet' }}</td></tr>{% else %}{{ empty_state(6, 'No backtests yet.', '', 'insufficient') }}{% endfor %}</tbody></table></div>
+    <div class="journal-pager"><button class="btn" type="button" data-journal-prev>Previous</button><span class="muted" data-journal-page role="status"></span><button class="btn" type="button" data-journal-next>Next</button><span class="muted" data-journal-status aria-live="polite"></span></div>
+  </article>
+</section>
+
+<section class="bento-grid" id="research-costs" data-mobile-title="Measured costs" aria-label="Measured costs">
+  <article class="bento-card bento-card--12" data-bento-card="costs-table">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Cost evidence</span><h2 class="bento-title">Measured costs</h2></div>
+      <span class="badge badge--{{ 'info' if execution_cost_profiles else 'warning' }}">{{ execution_cost_profiles|length }} profile{{ '' if execution_cost_profiles|length == 1 else 's' }}</span>
+    </header>
+    <div class="table-shell"><table class="data-table"><thead><tr><th>Provider</th><th>Symbol</th><th>Session</th><th>Samples</th><th>Spread</th><th>Slippage</th><th>Fee</th><th>Window</th></tr></thead><tbody>{% for item in execution_cost_profiles %}<tr><td>{{ item.provider|upper }}</td><td><strong>{{ item.execution_symbol }}</strong></td><td>{{ item.session_label }}</td><td class="number">{{ item.sample_size }}</td><td class="number">{{ item.median_spread_bps }}</td><td class="number">{{ item.median_slippage_bps }}</td><td class="number">{{ item.median_fee_bps }}</td><td><time datetime="{{ item.observed_from }}">{{ item.observed_from[:10] }}</time> → <time datetime="{{ item.observed_to }}">{{ item.observed_to[:10] }}</time></td></tr>{% else %}<tr><td colspan="8" class="empty-state">No measured costs yet. Backtests use estimated costs.</td></tr>{% endfor %}</tbody></table></div>
+  </article>
+</section>
 {% endblock %}

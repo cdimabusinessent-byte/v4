@@ -116,13 +116,30 @@
       return null;
     }
     container.innerHTML = "";
+    if (container._chartSizeObs) { try { container._chartSizeObs.disconnect(); } catch (e) {} container._chartSizeObs = null; }
     const chart = window.LightweightCharts.createChart(container, {
+      width: Math.max(1, container.clientWidth),
+      height: Math.max(1, container.clientHeight),
       layout: { background: { color: "transparent" }, textColor: css("--chart-text") || "#9db0c8" },
       grid: { vertLines: { color: css("--chart-grid") }, horzLines: { color: css("--chart-grid") } },
       rightPriceScale: { borderColor: css("--chart-border") },
       timeScale: { borderColor: css("--chart-border") },
       watermark: { visible: false },
     });
+    const syncChartSize = () => {
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+      if (width > 0 && height > 0) {
+        chart.applyOptions({ width, height });
+        try { chart.timeScale().fitContent(); } catch (e) {}
+      }
+    };
+    syncChartSize();
+    if (typeof ResizeObserver === "function") {
+      const sizeObserver = new ResizeObserver(syncChartSize);
+      sizeObserver.observe(container);
+      container._chartSizeObs = sizeObserver;
+    }
     // Hide the TradingView attribution logo injected by the free chart build.
     const hideBranding = () => {
       container.querySelectorAll("a, span, div").forEach((el) => {

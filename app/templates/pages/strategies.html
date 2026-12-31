@@ -1,98 +1,266 @@
 {% extends "base.html" %}
 {% block title %}Strategies · {{ settings.app_name }}{% endblock %}
 {% block content %}
-<section class="hero">
-  <div class="hero-copy">
-    <h1>Strategies</h1>
+<header class="page-heading">
+  <div><h1>Strategies</h1></div>
+  <div class="button-row">
+    <span class="badge badge--info">{{ strategies|length }} strategies</span>
+    <a class="btn btn--sm btn--ghost" href="#paper-track">Paper strategies</a>
   </div>
-  <aside class="hero-status" aria-label="Strategies status">
-    <div class="hero-status-head">
-      <span class="status-orb" aria-hidden="true"></span>
-      <div>
-        <div class="hero-status-label">Strategies</div>
-        <div class="hero-status-value">{{ strategies|length }} strategies</div>
+</header>
+
+{% set sns = namespace(enabled=0, research=0, backtesting=0, validation=0, paper=0, active=0) %}
+{% for item in strategies %}
+{% if item.enabled_for_signals %}{% set sns.enabled = sns.enabled + 1 %}{% endif %}
+{% if item.lifecycle_stage == 'RESEARCH' %}{% set sns.research = sns.research + 1 %}
+{% elif item.lifecycle_stage == 'BACKTESTING' %}{% set sns.backtesting = sns.backtesting + 1 %}
+{% elif item.lifecycle_stage == 'VALIDATION' %}{% set sns.validation = sns.validation + 1 %}
+{% elif item.lifecycle_stage == 'PAPER_TRADING' %}{% set sns.paper = sns.paper + 1 %}
+{% elif item.lifecycle_stage == 'ACTIVE' %}{% set sns.active = sns.active + 1 %}
+{% endif %}
+{% endfor %}
+{% set st_count = strategies|length %}
+{% set enabled_pct = ((sns.enabled / st_count * 100)|round(0, 'floor')|int) if st_count else 0 %}
+{% set pcount = paper_configs|length %}
+{% set pspan = 12 if pcount == 1 else (6 if pcount == 2 else 4) %}
+
+<section class="bento-grid bento-grid--overview" data-mobile-title="Strategy pulse" aria-label="Strategies overview">
+  <article class="bento-card bento-card--4" data-bento-card="catalog">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Strategy catalog</span><h2 class="bento-title">Catalog</h2></div>
+      <span class="badge badge--info">{{ st_count }} strategies</span>
+    </header>
+    <div class="bento-card__body bento-equity">
+      <div class="bento-metric bento-metric--hero">
+        <span class="bento-metric__label">Enabled for signals</span>
+        <b class="bento-metric__value">{{ sns.enabled }} / {{ st_count }}</b>
+        <span class="bento-meta">Strategies allowed to send signals</span>
+      </div>
+      <div class="bento-radial{{ ' bento-radial--compact' if not st_count else '' }}" style="--bento-value: {{ enabled_pct }}" role="img" aria-label="{{ sns.enabled }} of {{ st_count }} strategies are enabled for signals">
+        <span class="bento-radial__inner"><b>{{ enabled_pct }}%</b><small>enabled</small></span>
       </div>
     </div>
-    <dl class="hero-facts">
-      <div><dt>Go-live check</dt><dd>Results</dd></div>
-      <div><dt>Minimum tests</dt><dd>30</dd></div>
-      <div><dt>Portfolio test</dt><dd>Must help</dd></div>
-    </dl>
-  </aside>
+    <footer class="bento-card__foot">
+      <span class="bento-meta">Go-live check: Results · Minimum 30 tests · Portfolio test must help</span>
+      <a class="btn btn--sm btn--ghost" href="#strategy-results">Open results</a>
+    </footer>
+  </article>
+
+  <article class="bento-card bento-card--4" data-bento-card="lifecycle">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Go-live path</span><h2 class="bento-title">How a strategy goes live</h2></div>
+    </header>
+    <div class="bento-card__body">
+      <ol class="bento-timeline" aria-label="Strategy lifecycle">
+        <li class="bento-timeline__item" data-severity="INFO"><span class="bento-timeline__dot" aria-hidden="true"></span><span class="bento-timeline__text">Research</span><span class="bento-timeline__sev">{{ sns.research }}</span></li>
+        <li class="bento-timeline__item" data-severity="INFO"><span class="bento-timeline__dot" aria-hidden="true"></span><span class="bento-timeline__text">Backtesting</span><span class="bento-timeline__sev">{{ sns.backtesting }}</span></li>
+        <li class="bento-timeline__item" data-severity="INFO"><span class="bento-timeline__dot" aria-hidden="true"></span><span class="bento-timeline__text">Validation</span><span class="bento-timeline__sev">{{ sns.validation }}</span></li>
+        <li class="bento-timeline__item" data-severity="INFO"><span class="bento-timeline__dot" aria-hidden="true"></span><span class="bento-timeline__text">Paper Trading</span><span class="bento-timeline__sev">{{ sns.paper }}</span></li>
+        <li class="bento-timeline__item" data-severity="INFO"><span class="bento-timeline__dot" aria-hidden="true"></span><span class="bento-timeline__text">Active</span><span class="bento-timeline__sev">{{ sns.active }}</span></li>
+      </ol>
+    </div>
+    <footer class="bento-card__foot">
+      <span class="bento-meta">A strategy must pass validation and paper trading before it goes live.</span>
+    </footer>
+  </article>
+
+  <article class="bento-card bento-card--4" data-bento-card="paper">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Paper track</span><h2 class="bento-title">Paper strategies</h2></div>
+      <span class="badge badge--{{ 'healthy' if active_paper_config else 'warning' }}">{{ 'Active' if active_paper_config else 'None active' }}</span>
+    </header>
+    <div class="bento-card__body stack">
+      <div class="bento-metric bento-metric--hero">
+        <span class="bento-metric__label">Active paper strategy</span>
+        <b class="bento-metric__value">{{ active_paper_config.name if active_paper_config else 'None' }}</b>
+        <span class="bento-meta">Paper only. Simulated results. Not real trading results.</span>
+      </div>
+      <div class="bento-metric-grid">
+        <div class="bento-tile"><span>Paper configs</span><b>{{ pcount }}</b></div>
+        <div class="bento-tile"><span>Live default</span><b>{{ 'Locked' if live_config else 'Not set' }}</b></div>
+        <div class="bento-tile"><span>Min tests</span><b>30</b></div>
+      </div>
+    </div>
+    <footer class="bento-card__foot">
+      <span class="bento-meta">Only one paper config is active at a time.</span>
+      <a class="btn btn--sm btn--ghost" href="#paper-track">Open paper track</a>
+    </footer>
+  </article>
 </section>
-<section class="panel"><header class="panel-header"><div><h2 class="panel-title">How a strategy goes live</h2><div class="panel-subtitle">A strategy must pass validation and paper trading before it goes live.</div></div></header><div class="panel-body table-shell"><div class="lifecycle" aria-label="Strategy lifecycle"><span class="lifecycle-step">Research</span><span aria-hidden="true" class="dim">→</span><span class="lifecycle-step">Backtesting</span><span aria-hidden="true" class="dim">→</span><span class="lifecycle-step">Validation</span><span aria-hidden="true" class="dim">→</span><span class="lifecycle-step">Paper Trading</span><span aria-hidden="true" class="dim">→</span><span class="lifecycle-step">Active</span></div></div></section>
-<section class="panel"><header class="panel-header"><div><h2 class="panel-title">Results</h2></div><input class="input" data-table-filter="#strategy-table" aria-label="Filter strategies" placeholder="Filter strategies"></header><div class="table-shell"><table class="data-table" id="strategy-table"><thead><tr><th><button class="sort-button" type="button" data-sort-column="0" data-sort-type="text">Strategy</button></th><th><button class="sort-button" type="button" data-sort-column="1" data-sort-type="text">Lifecycle</button></th><th><button class="sort-button" type="button" data-sort-column="2" data-sort-type="text">Signal status</button></th><th><button class="sort-button" type="button" data-sort-column="3" data-sort-type="text">Evidence</button></th><th><button class="sort-button" type="button" data-sort-column="4" data-sort-type="number">Sample</button></th><th><button class="sort-button" type="button" data-sort-column="5" data-sort-type="number">Expectancy</button></th><th><button class="sort-button" type="button" data-sort-column="6" data-sort-type="number">Drawdown</button></th><th><button class="sort-button" type="button" data-sort-column="7" data-sort-type="text">Portfolio impact</button></th></tr></thead><tbody>{% for item in strategies %}{% set score = item.latest_scorecard %}<tr><td class="sticky-cell"><a href="/ui/strategies/{{ item.strategy_id }}"><strong>{{ item.display_name }}</strong></a><div class="dim mono">{{ item.strategy_id }}</div><button class="btn btn--sm" type="button" data-strategy-open="{{ item.strategy_id }}" aria-label="Show details for {{ item.display_name }}">Details</button></td><td><span class="badge badge--{{ item.lifecycle_stage|lower|replace('_','-') }}">{{ item.lifecycle_stage|replace('_',' ') }}</span></td><td>{{ 'Enabled' if item.enabled_for_signals else 'Disabled' }}</td><td>{{ score.evaluation_stage if score.evaluation_stage is defined else score.status|replace('_',' ') }}</td><td class="number">{{ score.sample_size }}</td><td class="number">{{ score.expectancy if score.expectancy is defined else 'Not enough tests yet' }}</td><td class="number">{% if score.max_drawdown_pct is defined %}{{ score.max_drawdown_pct }}%{% else %}—{% endif %}</td><td>{% if score.improves_portfolio is defined and score.improves_portfolio is not none %}{{ 'Improves' if score.improves_portfolio else 'Harms' }}{% else %}Not evaluated{% endif %}</td></tr>{% else %}<tr><td colspan="8" class="empty-state">No strategies yet.</td></tr>{% endfor %}</tbody></table></div></section>
+
+<section class="bento-grid" id="strategy-results" data-mobile-title="Results" aria-label="Strategy results">
+  <article class="bento-card bento-card--12" data-bento-card="results-table">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Results</span><h2 class="bento-title">Strategy results</h2></div>
+      <input class="input" data-table-filter="#strategy-table" aria-label="Filter strategies" placeholder="Filter strategies">
+    </header>
+    <div class="table-shell">
+      <table class="data-table" id="strategy-table">
+        <thead>
+          <tr>
+            <th><button class="sort-button" type="button" data-sort-column="0" data-sort-type="text">Strategy</button></th>
+            <th><button class="sort-button" type="button" data-sort-column="1" data-sort-type="text">Lifecycle</button></th>
+            <th><button class="sort-button" type="button" data-sort-column="2" data-sort-type="text">Signal status</button></th>
+            <th><button class="sort-button" type="button" data-sort-column="3" data-sort-type="text">Evidence</button></th>
+            <th><button class="sort-button" type="button" data-sort-column="4" data-sort-type="number">Sample</button></th>
+            <th><button class="sort-button" type="button" data-sort-column="5" data-sort-type="number">Expectancy</button></th>
+            <th><button class="sort-button" type="button" data-sort-column="6" data-sort-type="number">Drawdown</button></th>
+            <th><button class="sort-button" type="button" data-sort-column="7" data-sort-type="text">Portfolio impact</button></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in strategies %}
+          {% set score = item.latest_scorecard %}
+          <tr>
+            <td class="sticky-cell">
+              <a href="/ui/strategies/{{ item.strategy_id }}"><strong>{{ item.display_name }}</strong></a>
+              <div class="dim mono">{{ item.strategy_id }}</div>
+              <button class="btn btn--sm" type="button" data-strategy-open="{{ item.strategy_id }}" aria-label="Show details for {{ item.display_name }}">Details</button>
+            </td>
+            <td><span class="badge badge--{{ item.lifecycle_stage|lower|replace('_','-') }}">{{ item.lifecycle_stage|replace('_',' ') }}</span></td>
+            <td>{{ 'Enabled' if item.enabled_for_signals else 'Disabled' }}</td>
+            <td>{{ score.evaluation_stage if score.evaluation_stage is defined else score.status|replace('_',' ') }}</td>
+            <td class="number">{{ score.sample_size }}</td>
+            <td class="number">{{ score.expectancy if score.expectancy is defined else 'Not enough tests yet' }}</td>
+            <td class="number">{% if score.max_drawdown_pct is defined %}{{ score.max_drawdown_pct }}%{% else %}—{% endif %}</td>
+            <td>{% if score.improves_portfolio is defined and score.improves_portfolio is not none %}{{ 'Improves' if score.improves_portfolio else 'Harms' }}{% else %}Not evaluated{% endif %}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="8" class="empty-state">No strategies yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </article>
+</section>
+
 {% if live_config %}
-<section class="panel" aria-labelledby="live-track-title">
-  <header class="panel-header"><div>
-    <h2 class="panel-title" id="live-track-title">Live — Beacon default</h2>
-    <div class="panel-subtitle">Beacon's own strategy set. It trades on your MT5 account (demo or real). You cannot change it here.</div>
-  </div></header>
-  <div class="panel-body">
-    <p><strong>{{ live_config.name }}</strong> <span class="badge">Locked</span> <span class="badge">{{ live_config.status }}</span></p>
-    <p class="dim">{{ live_config.strategy_names|map('strategy_display_name')|join(", ") }}</p>
-    {% if live_config.scorecard %}
-    <p class="dim">Closed trades: {{ live_config.scorecard.sample_size }} · Win rate {{ live_config.scorecard.win_rate_pct }}% · Profit factor {{ live_config.scorecard.profit_factor }} · Net {{ live_config.scorecard.total_return_pct }}%</p>
-    <p class="dim">{% if live_config.scorecard.has_enough_evidence %}Enough tests to judge (30 or more).{% else %}Not enough tests yet. Needs {{ live_config.scorecard.minimum_closed_trades }} closed trades.{% endif %}</p>
-    {% endif %}
-  </div>
+<section class="bento-grid" id="live-track" data-mobile-title="Live track" aria-label="Live track">
+  <article class="bento-card bento-card--12" data-bento-card="live">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Beacon default</span><h2 class="bento-title" id="live-track-title">Live — Beacon default</h2></div>
+      <div class="button-row"><span class="badge">Locked</span><span class="badge">{{ live_config.status }}</span></div>
+    </header>
+    <div class="bento-card__body stack">
+      <div>
+        <strong>{{ live_config.name }}</strong>
+        <div class="bento-meta">{{ live_config.strategy_names|map('strategy_display_name')|join(", ") }}</div>
+      </div>
+      <p class="bento-meta">Beacon's own strategy set. It trades on your MT5 account (demo or real). You cannot change it here.</p>
+      {% if live_config.scorecard %}
+      <div class="bento-metric-grid bento-metric-grid--4">
+        <div class="bento-tile"><span>Closed trades</span><b>{{ live_config.scorecard.sample_size }}</b></div>
+        <div class="bento-tile"><span>Win rate</span><b>{{ live_config.scorecard.win_rate_pct }}%</b></div>
+        <div class="bento-tile"><span>Profit factor</span><b>{{ live_config.scorecard.profit_factor }}</b></div>
+        <div class="bento-tile"><span>Net</span><b>{{ live_config.scorecard.total_return_pct }}%</b></div>
+      </div>
+      <p class="bento-meta">{% if live_config.scorecard.has_enough_evidence %}Enough tests to judge (30 or more).{% else %}Not enough tests yet. Needs {{ live_config.scorecard.minimum_closed_trades }} closed trades.{% endif %}</p>
+      {% endif %}
+    </div>
+  </article>
 </section>
 {% endif %}
-<section class="panel" id="paper-track" aria-labelledby="paper-track-title">
-  <header class="panel-header"><div>
-    <h2 class="panel-title" id="paper-track-title">Paper — your strategies</h2>
-    <div class="panel-subtitle">Paper only. Simulated results. Not real trading results. Each paper config holds exactly one strategy. Only one paper config is active at a time.</div>
-  </div></header>
-  <div class="panel-body">
-    <p id="strategy-configs-result" role="status" aria-live="polite"></p>
-    {% if active_paper_config %}
-    <p><strong>{{ active_paper_config.name }}</strong> is now active.</p>
-    {% else %}
-    <p class="dim">No paper strategy is active. Saved paper strategies make no new paper trades until you activate one.</p>
-    {% endif %}
-    <div id="paper-config-list">
-      {% for config in paper_configs %}
-      <article class="screen-row" data-paper-card data-paper-active="{{ 'true' if config.status == 'active' else 'false' }}" data-paper-strategy="{{ config.strategy_names[0] if config.strategy_names else '' }}">
-        <div>
-          <strong data-paper-name>{{ config.name }}</strong>
-          <span class="badge">{{ 'Active' if config.status == 'active' else 'Saved, not active' }}</span>
-          <div class="dim">{{ config.strategy_names|map('strategy_display_name')|join(", ") }} · Paper — Simulated results. Not real trading results.</div>
-          {% if config.scorecard %}
-          <div class="dim">Closed trades: {{ config.scorecard.sample_size }} · Win rate {{ config.scorecard.win_rate_pct }}% · Profit factor {{ config.scorecard.profit_factor }} · Net {{ config.scorecard.total_return_pct }}% · Simulated results. Not real trading results.</div>
-          <div class="dim">{% if config.scorecard.has_enough_evidence %}Enough tests to judge (30 or more).{% else %}Not enough tests yet. Needs {{ config.scorecard.minimum_closed_trades }} closed trades.{% endif %}</div>
-          {% endif %}
-        </div>
-        <div class="row-actions">
-          {% if config.status != 'active' %}
-          <button type="button" class="button button--primary" data-paper-activate="{{ config.id }}">Activate</button>
-          {% else %}
-          <button type="button" class="button" data-paper-deactivate="{{ config.id }}">Deactivate</button>
-          {% endif %}
-          <button type="button" class="button" data-paper-edit="{{ config.id }}">Edit</button>
-          <button type="button" class="button button--danger" data-paper-delete="{{ config.id }}">Delete</button>
-        </div>
-      </article>
+
+<section class="bento-grid" id="paper-track" data-mobile-title="Paper track" aria-label="Paper — your strategies">
+  <article class="bento-card bento-card--12" data-bento-card="paper-summary">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Paper track</span><h2 class="bento-title" id="paper-track-title">Paper — your strategies</h2></div>
+      <span class="badge badge--info">{{ pcount }} paper config{{ '' if pcount == 1 else 's' }}</span>
+    </header>
+    <div class="bento-card__body stack">
+      <p class="bento-meta">Paper only. Simulated results. Not real trading results. Each paper config holds exactly one strategy. Only one paper config is active at a time.</p>
+      {% if active_paper_config %}
+      <p><strong>{{ active_paper_config.name }}</strong> is now active.</p>
       {% else %}
-      <p class="empty-state">No paper strategies yet. Add one below.</p>
-      {% endfor %}
+      <p class="bento-meta">No paper strategy is active. Saved paper strategies make no new paper trades until you activate one.</p>
+      {% endif %}
+      <p id="strategy-configs-result" role="status" aria-live="polite"></p>
     </div>
-    <form id="paper-config-form" novalidate>
-      <h3 data-form-heading>Add a paper strategy</h3>
-      <label for="paper-config-name">Name</label>
-      <input class="input" id="paper-config-name" name="paper-config-name" type="text" maxlength="120" required>
-      <fieldset>
-        <legend>Pick one strategy</legend>
-        {% for name in strategy_catalog_names %}
-        <label class="screen-row"><input type="radio" name="paper-strategy" value="{{ name }}"> {{ name|strategy_display_name }}</label>
-        {% endfor %}
-      </fieldset>
-      <div class="row-actions" data-sticky-actions>
-        <button type="submit" class="button button--primary">Save paper strategy</button>
-        <button type="button" class="button" data-paper-cancel>Cancel edit</button>
+  </article>
+
+  {% for config in paper_configs %}
+  <article class="bento-card bento-card--{{ pspan }}" data-bento-card="paper-config" data-paper-card data-paper-active="{{ 'true' if config.status == 'active' else 'false' }}" data-paper-strategy="{{ config.strategy_names[0] if config.strategy_names else '' }}">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Paper strategy</span><h3 class="bento-title"><strong data-paper-name>{{ config.name }}</strong></h3></div>
+      <span class="badge badge--{{ 'healthy' if config.status == 'active' else 'info' }}">{{ 'Active' if config.status == 'active' else 'Saved, not active' }}</span>
+    </header>
+    <div class="bento-card__body stack">
+      <div class="bento-meta">{{ config.strategy_names|map('strategy_display_name')|join(", ") }} · Paper — Simulated results. Not real trading results.</div>
+      {% if config.scorecard %}
+      <div class="bento-metric-grid bento-metric-grid--4">
+        <div class="bento-tile"><span>Closed trades</span><b>{{ config.scorecard.sample_size }}</b></div>
+        <div class="bento-tile"><span>Win rate</span><b>{{ config.scorecard.win_rate_pct }}%</b></div>
+        <div class="bento-tile"><span>Profit factor</span><b>{{ config.scorecard.profit_factor }}</b></div>
+        <div class="bento-tile"><span>Net</span><b>{{ config.scorecard.total_return_pct }}%</b></div>
       </div>
-    </form>
-  </div>
+      <div class="bento-meta">{% if config.scorecard.has_enough_evidence %}Enough tests to judge (30 or more).{% else %}Not enough tests yet. Needs {{ config.scorecard.minimum_closed_trades }} closed trades.{% endif %}</div>
+      {% endif %}
+    </div>
+    <footer class="bento-card__foot">
+      <div class="button-row">
+        {% if config.status != 'active' %}
+        <button type="button" class="btn btn--sm btn--primary" data-paper-activate="{{ config.id }}">Activate</button>
+        {% else %}
+        <button type="button" class="btn btn--sm" data-paper-deactivate="{{ config.id }}">Deactivate</button>
+        {% endif %}
+        <button type="button" class="btn btn--sm" data-paper-edit="{{ config.id }}">Edit</button>
+        <button type="button" class="btn btn--sm btn--danger" data-paper-delete="{{ config.id }}">Delete</button>
+      </div>
+    </footer>
+  </article>
+  {% else %}
+  <p class="empty-state bento-card--12">No paper strategies yet. Add one below.</p>
+  {% endfor %}
+
+  <form class="bento-card bento-card--12" id="paper-config-form" novalidate>
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Paper setup</span><h2 class="bento-title" data-form-heading>Add a paper strategy</h2></div>
+    </header>
+    <div class="bento-card__body stack">
+      <label class="field" for="paper-config-name">
+        <span>Name</span>
+        <input class="input" id="paper-config-name" name="paper-config-name" type="text" maxlength="120" required>
+      </label>
+      <fieldset class="bento-fieldset">
+        <legend>Pick one strategy</legend>
+        <div class="bento-choice-grid">
+          {% for name in strategy_catalog_names %}
+          <label class="bento-choice"><input type="radio" name="paper-strategy" value="{{ name }}"> <span>{{ name|strategy_display_name }}</span></label>
+          {% endfor %}
+        </div>
+      </fieldset>
+      <div class="button-row" data-sticky-actions>
+        <button type="submit" class="btn btn--primary">Save paper strategy</button>
+        <button type="button" class="btn" data-paper-cancel>Cancel edit</button>
+      </div>
+    </div>
+  </form>
 </section>
+
+<section class="bento-grid" data-mobile-title="Fact sheet" aria-label="Strategy fact sheet">
+  <article class="bento-card bento-card--12" data-bento-card="fact-sheet">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Fact sheet</span><h2 class="bento-title">Strategy fact sheet</h2></div>
+      <span class="badge badge--info">{{ st_count }} strategies</span>
+    </header>
+    <div class="bento-card__body stack">
+      <p class="bento-meta">Key metrics for each strategy. Simulated results.</p>
+      <div class="bento-metric-grid">
+        {% for item in strategies %}
+        {% set score = item.latest_scorecard %}
+        <div class="bento-tile">
+          <span>{{ item.display_name }}</span>
+          <b>{{ score.sample_size if score.sample_size is defined else 0 }} tests</b>
+          <div class="bento-meta">{{ score.expectancy if score.expectancy is defined else 'n/a' }} expectancy · {{ score.max_drawdown_pct if score.max_drawdown_pct is defined else 'n/a' }}% drawdown</div>
+        </div>
+        {% else %}
+        <p class="muted">No strategies yet.</p>
+        {% endfor %}
+      </div>
+    </div>
+  </article>
+</section>
+
 <script type="application/json" id="beacon-strategy-data">{{ strategies|tojson }}</script>
 <div class="side-drawer" id="strategy-drawer" role="dialog" aria-modal="true" aria-labelledby="strategy-drawer-title" hidden>
   <div class="side-drawer__backdrop" data-drawer-close></div>
@@ -105,19 +273,4 @@
   </aside>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ static_url('js/strategies.js') }}" defer></script>
-<section class="panel" data-mobile-title="Fact sheet">
-  <header class="panel-header"><div><h2 class="panel-title">Strategy fact sheet</h2><div class="panel-subtitle">Key metrics for each strategy. Simulated results.</div></div></header>
-  <div class="panel-body">
-    {% for item in strategies %}
-    {% set score = item.latest_scorecard %}
-    <article class="risk-limit">
-      <span class="muted">{{ item.display_name }}</span>
-      <strong>{{ score.sample_size if score.sample_size is defined else 0 }} tests, {{ score.expectancy if score.expectancy is defined else 'n/a' }} expectancy, {{ score.max_drawdown_pct if score.max_drawdown_pct is defined else 'n/a' }}% drawdown</strong>
-    </article>
-    {% else %}
-    <p class="muted">No strategies yet.</p>
-    {% endfor %}
-  </div>
-</section>
-{% endblock %}
+{% block scripts %}<script src="{{ static_url('js/strategies.js') }}" defer></script>{% endblock %}

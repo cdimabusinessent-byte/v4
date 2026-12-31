@@ -1,85 +1,229 @@
 {% extends "base.html" %}
 {% block title %}Trade management · {{ settings.app_name }}{% endblock %}
 {% block content %}
-<section class="hero">
-  <div class="hero-copy">
+<div data-mobile-screens-root>
+<header class="page-heading">
+  <div>
     <h1>Trade management</h1>
-    <p class="hero-subtitle">Set how an open position protects profit and when it exits.</p>
+    <p class="muted">Set how an open position protects profit and when it exits.</p>
   </div>
-  <aside class="hero-status" aria-label="Trade management status">
-    <div class="hero-status-head">
-      <span class="status-orb" aria-hidden="true"></span>
-      <div>
-        <div class="hero-status-label">Current plan</div>
-        <div class="hero-status-value">{{ "%.2f"|format(exit_settings.break_even_r) }}R break-even · {{ "%.2f"|format(exit_settings.partial_target_r) }}R partial</div>
+  <span class="badge badge--{{ 'healthy' if exit_settings.use_auto_exit_plan else 'info' }}">{{ 'Auto exit plan on' if exit_settings.use_auto_exit_plan else 'Auto exit plan off' }}</span>
+</header>
+
+{% set max_r = [exit_settings.break_even_r, exit_settings.partial_target_r, exit_settings.trailing_distance_r]|max %}
+{% set be_pct = ((exit_settings.break_even_r / max_r * 100)|round(0)|int) if max_r else 0 %}
+{% set partial_r_pct = ((exit_settings.partial_target_r / max_r * 100)|round(0)|int) if max_r else 0 %}
+{% set trail_pct = ((exit_settings.trailing_distance_r / max_r * 100)|round(0)|int) if max_r else 0 %}
+{% set partial_size = "%.0f"|format(exit_settings.partial_fraction * 100) %}
+{% set trail_mode = 'ATR volatility' if exit_settings.trailing_mode == 'atr' else 'Fixed R distance' %}
+
+<section class="bento-grid bento-grid--overview" data-mobile-title="Summary" aria-label="Trade management summary">
+  <article class="bento-card bento-card--4" data-bento-card="profit-ladder">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">R multiples</span><h2 class="bento-title">Profit ladder</h2></div>
+      <span class="badge badge--info">One R scale</span>
+    </header>
+    <div class="bento-card__body stack">
+      <div class="bento-metric bento-metric--hero">
+        <span class="bento-metric__label">Break-even at</span>
+        <b class="bento-metric__value">{{ "%.2f"|format(exit_settings.break_even_r) }}R</b>
+        <span class="bento-meta">Partial profit at {{ "%.2f"|format(exit_settings.partial_target_r) }}R closes {{ partial_size }}%</span>
+      </div>
+      <div class="bento-compare" role="img" aria-label="Break-even at {{ '%.2f'|format(exit_settings.break_even_r) }}R, partial profit at {{ '%.2f'|format(exit_settings.partial_target_r) }}R, trail distance {{ '%.2f'|format(exit_settings.trailing_distance_r) }}R">
+        <div class="bento-compare__row">
+          <span>Break-even</span>
+          <span class="bento-compare__track"><span class="bento-compare__fill" style="--share: {{ be_pct }}"></span></span>
+          <b>{{ "%.2f"|format(exit_settings.break_even_r) }}R</b>
+        </div>
+        <div class="bento-compare__row">
+          <span>Partial</span>
+          <span class="bento-compare__track"><span class="bento-compare__fill" style="--share: {{ partial_r_pct }}"></span></span>
+          <b>{{ "%.2f"|format(exit_settings.partial_target_r) }}R</b>
+        </div>
+        <div class="bento-compare__row">
+          <span>Trail</span>
+          <span class="bento-compare__track"><span class="bento-compare__fill" style="--share: {{ trail_pct }}"></span></span>
+          <b>{{ "%.2f"|format(exit_settings.trailing_distance_r) }}R</b>
+        </div>
       </div>
     </div>
-    <dl class="hero-facts">
-      <div><dt>Partial size</dt><dd>{{ "%.0f"|format(exit_settings.partial_fraction * 100) }}%</dd></div>
-      <div><dt>Max hold</dt><dd>{{ exit_settings.maximum_holding_minutes }} min</dd></div>
-    </dl>
-  </aside>
-</section>
-<section class="panel">
-  <header class="panel-header"><div><h2 class="panel-title">Exit plan</h2><div class="panel-subtitle">These values apply when a new position opens. An open position keeps the values it started with.</div></div></header>
-  <div class="panel-body">
-    <form id="trading-settings-form" class="stack" novalidate>
-      <label class="screen-row"><input type="checkbox" id="use-auto-exit-plan" name="use_auto_exit_plan" {% if exit_settings.use_auto_exit_plan %}checked{% endif %}> <span>Use the automatic exit plan: break-even, partial profit, trailing stop, maximum hold, trend break and signal flip exits. When off, only the initial stop loss and take profit protect the position.</span></label>
-      <div class="form-grid">
-        <div>
-          <label for="break-even-r">Break-even at (R)</label>
-          <input class="input" id="break-even-r" name="break_even_r" type="number" step="0.1" min="0.1" required value="{{ exit_settings.break_even_r }}">
-          <div class="dim">Move the stop to entry after this profit, in units of initial risk.</div>
-        </div>
-        <div>
-          <label for="partial-target-r">Partial profit at (R)</label>
-          <input class="input" id="partial-target-r" name="partial_target_r" type="number" step="0.1" min="0.1" required value="{{ exit_settings.partial_target_r }}">
-          <div class="dim">Take part of the position off at this profit, in units of initial risk.</div>
-        </div>
-        <div>
-          <label for="partial-fraction">Partial size (0 to 1)</label>
-          <input class="input" id="partial-fraction" name="partial_fraction" type="number" step="0.05" min="0.05" max="0.95" required value="{{ exit_settings.partial_fraction }}">
-          <div class="dim">Fraction of the position to close at the partial target. For example 0.5 is one half.</div>
-        </div>
-        <div>
-          <label for="trailing-distance-r">Trail distance (R)</label>
-          <input class="input" id="trailing-distance-r" name="trailing_distance_r" type="number" step="0.1" min="0.1" required value="{{ exit_settings.trailing_distance_r }}">
-          <div class="dim">Distance the stop follows behind price after the partial.</div>
-        </div>
-        <div>
-          <label for="maximum-holding-minutes">Maximum hold (minutes)</label>
-          <input class="input" id="maximum-holding-minutes" name="maximum_holding_minutes" type="number" step="1" min="1" required value="{{ exit_settings.maximum_holding_minutes }}">
-          <div class="dim">Close the position when it reaches this age.</div>
-        </div>
-        <div>
-          <label for="trailing-mode">Trail mode</label>
-          <select class="select" id="trailing-mode" name="trailing_mode">
-            <option value="r" {% if exit_settings.trailing_mode == 'r' %}selected{% endif %}>Fixed R distance</option>
-            <option value="atr" {% if exit_settings.trailing_mode == 'atr' %}selected{% endif %}>ATR volatility</option>
-          </select>
-          <div class="dim">Fixed R uses the trade risk. ATR uses the market range at the current bar.</div>
-        </div>
+    <footer class="bento-card__foot">
+      <span class="bento-meta">Values apply when a new position opens</span>
+      <a class="btn btn--sm btn--ghost" href="#exit-plan-section">Edit plan</a>
+    </footer>
+  </article>
+
+  <article class="bento-card bento-card--4" data-bento-card="protection">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Protection</span><h2 class="bento-title">Exit plan now</h2></div>
+      <span class="badge badge--{{ 'healthy' if exit_settings.use_auto_exit_plan else 'info' }}">{{ 'Auto' if exit_settings.use_auto_exit_plan else 'Manual' }}</span>
+    </header>
+    <div class="bento-card__body stack">
+      <div class="bento-metric bento-metric--hero">
+        <span class="bento-metric__label">Automatic exit plan</span>
+        <b class="bento-metric__value">{{ 'On' if exit_settings.use_auto_exit_plan else 'Off' }}</b>
+        <span class="bento-meta">{{ 'The engine runs every rule below on each cycle' if exit_settings.use_auto_exit_plan else 'Only the initial stop loss and take profit protect the position' }}</span>
       </div>
-      <label class="screen-row"><input type="checkbox" id="trend-break-exit" name="trend_break_exit_enabled" {% if exit_settings.trend_break_exit_enabled %}checked{% endif %}> <span>Close the position when the signal trend breaks (for example a close below EMA20 for a BUY).</span></label>
-      <div class="button-row">
-        <button class="btn btn--primary" type="submit">Save settings</button>
+      <div class="bento-metric-grid bento-metric-grid--4">
+        <div class="bento-tile"><span>Partial size</span><b>{{ partial_size }}%</b></div>
+        <div class="bento-tile"><span>Max hold</span><b>{{ exit_settings.maximum_holding_minutes }} min</b></div>
+        <div class="bento-tile"><span>Trail mode</span><b>{{ 'ATR' if exit_settings.trailing_mode == 'atr' else 'Fixed R' }}</b></div>
+        <div class="bento-tile"><span>Trend break</span><b>{{ 'On' if exit_settings.trend_break_exit_enabled else 'Off' }}</b></div>
       </div>
-      <p class="result-panel" id="trading-settings-result" role="status" aria-live="polite"></p>
-    </form>
-  </div>
+    </div>
+    <footer class="bento-card__foot">
+      <span class="bento-meta">Open positions keep the values they started with</span>
+      <a class="btn btn--sm btn--ghost" href="#exit-plan-section">Open settings</a>
+    </footer>
+  </article>
+
+  <article class="bento-card bento-card--4" data-bento-card="exit-sequence">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Rules</span><h2 class="bento-title">Exit sequence</h2></div>
+      <span class="badge badge--{{ 'healthy' if exit_settings.use_auto_exit_plan else 'info' }}">{{ '6 rules' if exit_settings.use_auto_exit_plan else 'Paused' }}</span>
+    </header>
+    <div class="bento-card__body stack">
+      {% if exit_settings.use_auto_exit_plan %}
+      <ul class="bento-timeline" aria-label="Automatic exit rules">
+        <li class="bento-timeline__item" data-severity="INFO">
+          <span class="bento-timeline__dot" aria-hidden="true"></span>
+          <span class="bento-timeline__text">Partial profit closes {{ partial_size }}% at {{ "%.2f"|format(exit_settings.partial_target_r) }}R</span>
+          <span class="bento-timeline__sev">Profit</span>
+        </li>
+        <li class="bento-timeline__item" data-severity="INFO">
+          <span class="bento-timeline__dot" aria-hidden="true"></span>
+          <span class="bento-timeline__text">Stop moves to entry at {{ "%.2f"|format(exit_settings.break_even_r) }}R</span>
+          <span class="bento-timeline__sev">Break-even</span>
+        </li>
+        <li class="bento-timeline__item" data-severity="INFO">
+          <span class="bento-timeline__dot" aria-hidden="true"></span>
+          <span class="bento-timeline__text">Trailing stop follows {{ "%.2f"|format(exit_settings.trailing_distance_r) }}R behind price ({{ trail_mode }})</span>
+          <span class="bento-timeline__sev">Trail</span>
+        </li>
+        <li class="bento-timeline__item" data-severity="{{ 'INFO' if exit_settings.trend_break_exit_enabled else 'WARNING' }}">
+          <span class="bento-timeline__dot" aria-hidden="true"></span>
+          <span class="bento-timeline__text">Close when the signal trend breaks</span>
+          <span class="bento-timeline__sev">{{ 'On' if exit_settings.trend_break_exit_enabled else 'Off' }}</span>
+        </li>
+        <li class="bento-timeline__item" data-severity="INFO">
+          <span class="bento-timeline__dot" aria-hidden="true"></span>
+          <span class="bento-timeline__text">Close when the signal flips against the position</span>
+          <span class="bento-timeline__sev">Signal</span>
+        </li>
+        <li class="bento-timeline__item" data-severity="INFO">
+          <span class="bento-timeline__dot" aria-hidden="true"></span>
+          <span class="bento-timeline__text">Close at the maximum hold time</span>
+          <span class="bento-timeline__sev">{{ exit_settings.maximum_holding_minutes }} min</span>
+        </li>
+      </ul>
+      {% else %}
+      <p class="bento-empty">The automatic exit plan is off. Only the initial stop loss and take profit protect the position.</p>
+      {% endif %}
+    </div>
+    <footer class="bento-card__foot">
+      <span class="bento-meta">Rules run in the trade engine, not in the browser</span>
+    </footer>
+  </article>
 </section>
-<section class="panel">
-  <header class="panel-header"><div><h2 class="panel-title">How exits are checked</h2></div></header>
-  <div class="panel-body stack">
-    <p class="muted">Exits are checked once per cycle. A sharp price move inside one bar can be missed. The broker stop stays the first line of protection.</p>
-    <p class="muted">The result page does not promise profit. It shows the same rules the trade engine uses.</p>
-  </div>
+
+<section class="bento-grid" id="exit-plan-section" data-mobile-title="Exit plan" aria-label="Exit plan settings">
+  <article class="bento-card bento-card--12" data-bento-card="exit-plan">
+    <header class="bento-card__head">
+      <div>
+        <span class="bento-eyebrow">Settings</span>
+        <h2 class="bento-title">Exit plan</h2>
+        <div class="panel-subtitle">These values apply when a new position opens. An open position keeps the values it started with.</div>
+      </div>
+      <span class="badge badge--info">{{ 'Auto' if exit_settings.use_auto_exit_plan else 'Manual' }}</span>
+    </header>
+    <div class="bento-card__body">
+      <form id="trading-settings-form" class="stack" novalidate>
+        <label class="screen-row"><input type="checkbox" id="use-auto-exit-plan" name="use_auto_exit_plan" {% if exit_settings.use_auto_exit_plan %}checked{% endif %}> <span>Use the automatic exit plan: break-even, partial profit, trailing stop, maximum hold, trend break and signal flip exits. When off, only the initial stop loss and take profit protect the position.</span></label>
+        <fieldset class="bento-fieldset">
+          <legend>Levels and timing</legend>
+          <div class="form-grid">
+            <div class="field">
+              <label for="break-even-r">Break-even at (R)</label>
+              <input class="input" id="break-even-r" name="break_even_r" type="number" step="0.1" min="0.1" required value="{{ exit_settings.break_even_r }}">
+              <div class="dim">Move the stop to entry after this profit, in units of initial risk.</div>
+            </div>
+            <div class="field">
+              <label for="partial-target-r">Partial profit at (R)</label>
+              <input class="input" id="partial-target-r" name="partial_target_r" type="number" step="0.1" min="0.1" required value="{{ exit_settings.partial_target_r }}">
+              <div class="dim">Take part of the position off at this profit, in units of initial risk.</div>
+            </div>
+            <div class="field">
+              <label for="partial-fraction">Partial size (0 to 1)</label>
+              <input class="input" id="partial-fraction" name="partial_fraction" type="number" step="0.05" min="0.05" max="0.95" required value="{{ exit_settings.partial_fraction }}">
+              <div class="dim">Fraction of the position to close at the partial target. For example 0.5 is one half.</div>
+            </div>
+            <div class="field">
+              <label for="trailing-distance-r">Trail distance (R)</label>
+              <input class="input" id="trailing-distance-r" name="trailing_distance_r" type="number" step="0.1" min="0.1" required value="{{ exit_settings.trailing_distance_r }}">
+              <div class="dim">Distance the stop follows behind price after the partial.</div>
+            </div>
+            <div class="field">
+              <label for="maximum-holding-minutes">Maximum hold (minutes)</label>
+              <input class="input" id="maximum-holding-minutes" name="maximum_holding_minutes" type="number" step="1" min="1" required value="{{ exit_settings.maximum_holding_minutes }}">
+              <div class="dim">Close the position when it reaches this age.</div>
+            </div>
+            <div class="field">
+              <label for="trailing-mode">Trail mode</label>
+              <select class="select" id="trailing-mode" name="trailing_mode">
+                <option value="r" {% if exit_settings.trailing_mode == 'r' %}selected{% endif %}>Fixed R distance</option>
+                <option value="atr" {% if exit_settings.trailing_mode == 'atr' %}selected{% endif %}>ATR volatility</option>
+              </select>
+              <div class="dim">Fixed R uses the trade risk. ATR uses the market range at the current bar.</div>
+            </div>
+          </div>
+        </fieldset>
+        <label class="screen-row"><input type="checkbox" id="trend-break-exit" name="trend_break_exit_enabled" {% if exit_settings.trend_break_exit_enabled %}checked{% endif %}> <span>Close the position when the signal trend breaks (for example a close below EMA20 for a BUY).</span></label>
+        <div class="button-row">
+          <button class="btn btn--primary" type="submit">Save settings</button>
+        </div>
+        <p class="result-panel" id="trading-settings-result" role="status" aria-live="polite"></p>
+      </form>
+    </div>
+    <footer class="bento-card__foot">
+      <span class="bento-meta">A saved change updates the running settings at once</span>
+    </footer>
+  </article>
 </section>
-<section class="panel">
-  <header class="panel-header"><div><h2 class="panel-title">Device alerts</h2><div class="panel-subtitle">Turn on browser alerts for this device. Then "Remind me" on the Signal dashboard can wake this device.</div></div></header>
-  <div class="panel-body stack">
-    <div data-push-panel></div>
-  </div>
+
+<section class="bento-grid" data-mobile-title="Exit checks" aria-label="How exits are checked">
+  <article class="bento-card bento-card--12" data-bento-card="exit-checks">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Safety</span><h2 class="bento-title">How exits are checked</h2></div>
+      <span class="badge badge--info">Once per cycle</span>
+    </header>
+    <div class="bento-card__body stack">
+      <p class="muted">Exits are checked once per cycle. A sharp price move inside one bar can be missed. The broker stop stays the first line of protection.</p>
+      <p class="muted">The result page does not promise profit. It shows the same rules the trade engine uses.</p>
+    </div>
+    <footer class="bento-card__foot">
+      <span class="bento-meta">Server-side checks gate every exit</span>
+    </footer>
+  </article>
 </section>
+
+<section class="bento-grid" data-mobile-title="Device alerts" aria-label="Device alerts">
+  <article class="bento-card bento-card--12" data-bento-card="device-alerts">
+    <header class="bento-card__head">
+      <div>
+        <span class="bento-eyebrow">Notifications</span>
+        <h2 class="bento-title">Device alerts</h2>
+        <div class="panel-subtitle">Turn on browser alerts for this device. Then "Remind me" on the Signal dashboard can wake this device.</div>
+      </div>
+      <span class="badge badge--info">This device</span>
+    </header>
+    <div class="bento-card__body stack">
+      <div data-push-panel></div>
+    </div>
+    <footer class="bento-card__foot">
+      <span class="bento-meta">Alerts follow the browser permission for this device</span>
+    </footer>
+  </article>
+</section>
+</div>
 {% endblock %}
 {% block scripts %}<script src="{{ static_url('js/trading_settings.js') }}" defer></script>{% endblock %}

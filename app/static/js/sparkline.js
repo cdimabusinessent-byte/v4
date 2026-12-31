@@ -13,7 +13,14 @@
       var y = h - pad - ((v - min) / range) * (h - pad * 2);
       return x.toFixed(1) + "," + y.toFixed(1);
     }).join(" ");
+    var area = '';
+    if (el.classList && el.classList.contains('sparkline--area')) {
+      var first = values.length ? (pad + ',' + (h - pad)) : '';
+      var last = values.length ? (pad + (values.length - 1) * step).toFixed(1) + ',' + (h - pad) : '';
+      area = '<polygon points="' + first + ' ' + points + ' ' + last + '" fill="currentColor" fill-opacity="0.16" stroke="none"/>';
+    }
     var svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" aria-hidden="true">' +
+      area +
       '<polyline points="' + points + '" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>' +
       '</svg>';
     el.innerHTML = svg;
