@@ -112,6 +112,7 @@
           {% if mobile_alert_count %}<span class="mobile-status-button__badge">{{ mobile_alert_count }}</span>{% endif %}
         </button>
         <div class="topbar-status" data-recheck="status-badges">
+          <span class="badge badge--info" data-live-status>Connecting</span>
           <span class="badge badge--{{ 'critical' if system_health.live_armed else 'info' }}">{{ system_health.environment }}</span>
           <span class="badge badge--{{ 'critical' if system_health.execution_mode == 'LIVE_ARMED' else 'healthy' }}">{{ system_health.execution_mode|replace('_', ' ') }}</span>
           <span class="badge badge--{{ 'critical' if system_health.emergency_halt else 'healthy' }}">{{ 'Entry halted' if system_health.emergency_halt else 'Risk controls normal' }}</span>
@@ -131,14 +132,14 @@
           <div class="topbar-metric"><span>Day PnL</span><b>{% if account_metrics.day_pnl is none %}—{% else %}{{ '%+.2f'|format(account_metrics.day_pnl) }}{% endif %}</b></div>
           {% endif %}
           <div class="topbar-metric"><span>Exposure</span><b>{{ portfolio_risk.gross_open_notional|fmt_money }}</b></div>
-          <div class="topbar-metric"><span>Positions</span><b>{{ portfolio_risk.open_managed_positions }}</b></div>
-          <div class="topbar-metric"><span>Incidents</span><b>{{ operations_summary.open_incidents }}</b></div>
+          <div class="topbar-metric"><span>Positions</span><b data-live-positions>{{ portfolio_risk.open_managed_positions }}</b></div>
+          <div class="topbar-metric"><span>Incidents</span><b data-live-incidents>{{ operations_summary.open_incidents }}</b></div>
         </div>
         {% endif %}
         <div class="topbar-actions">
           {% if notifications_inbox is defined %}
           <details class="notice-inbox" data-notice-inbox>
-            <summary class="btn btn--ghost btn--sm" aria-label="Notifications">Alerts{% if notifications_inbox.unread_count %} <span class="badge badge--warning">{{ notifications_inbox.unread_count }}</span>{% endif %}</summary>
+            <summary class="btn btn--ghost btn--sm" aria-label="Notifications">Alerts<span class="badge badge--warning" data-live-unread {% if not notifications_inbox.unread_count %}hidden{% endif %}>{{ notifications_inbox.unread_count }}</span></summary>
             <div class="notice-inbox__panel" role="region" aria-label="Notifications">
               <div class="row-between"><strong>Notifications</strong><button class="btn btn--sm btn--ghost" type="button" data-notice-inbox-read-all>Mark all read</button></div>
               {% if notifications_inbox.notifications %}

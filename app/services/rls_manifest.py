@@ -24,6 +24,10 @@ Keep this manifest in sync with the migrations that enable row-level security:
 * ``20261230_000069_alerts_center`` - notification preferences
 * ``20261230_000072_alert_builder`` - alert rules
 * ``20261230_000070_referral_rewards`` - referral renewal rewards
+* ``20261230_000076_paper_share_links`` - revocable paper track-record links
+* ``20261230_000077_risk_history`` - daily risk history snapshots
+* ``20261230_000078_goal_tracker`` - informational tenant goals
+* ``20261230_000079_external_signal_tickets`` - external signal tickets
 
 ``macro_snapshots`` (migration ``20261217_000039_macro_snapshots``) is a global
 public-data table and is intentionally outside tenant RLS. The intelligence
@@ -74,8 +78,12 @@ RLS_TENANT_TABLES: tuple[str, ...] = (
     "operational_events",
     "paper_accounts",
     "paper_ledger_entries",
+    "paper_share_links",
     "personal_api_keys",
     "position_management_state",
+    "risk_history_snapshots",
+    "tenant_goals",
+    "external_signal_tickets",
     "push_notification_deliveries",
     "push_notifications",
     "push_subscriptions",

@@ -1,11 +1,12 @@
 # Execute a user-supplied trading signal — plan
 
-Status: **version 1 started (2026-12-30). Built: manual signal settings and
-deterministic parser/validation helpers with unit tests. Still not built: the
-`external_signal_tickets` model or migration, ticket routes, RLS, ticket state
-machine, lot/risk sizing, manual BUY gate, execution and UI.** Search of
-`app/` finds no `/api/signal-tickets` routes. Migration head is
-`20261230_000071_paper_journal`; the ticket table is still future work.
+Status: **version 1 built (2026-12-31). Built: manual signal settings,
+parser/validation helpers, lot and risk sizing preview, tenant opt-in, manual
+BUY gate, paper SIMULATED flow, guarded live MT5 path, `external_signal_tickets`
+storage with RLS, signal ticket UI at `/ui/signal-tickets`, and focused tests.
+Live execution stays off by default (`MANUAL_SIGNAL_EXECUTION_ENABLED=false`
+and tenant opt-in default false). The migration head is
+`20261230_000080_manual_signal_optin`.
 The plan was revised after fresh-eyes review (2026-12-29) and re-verified
 against the code on 2026-12-30 (`production-readiness` @ `a374e29`).
 This document answers the question "Can I tell Beacon to execute a trading

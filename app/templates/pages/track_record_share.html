@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Verified track record — {{ settings.app_name }}</title>
+  <link rel="stylesheet" href="{{ static_url('css/tokens.css') }}">
+  <link rel="stylesheet" href="{{ static_url('css/base.css') }}">
+  <link rel="stylesheet" href="{{ static_url('css/components.css') }}">
+  <link rel="stylesheet" href="{{ static_url('css/pages.css') }}">
+</head>
+<body class="public-page">
+  <main class="panel" style="max-width: 640px; margin: 2rem auto;">
+    <header class="panel-header"><div><h1 class="panel-title">Verified track record</h1><div class="panel-subtitle">Simulated results. Not real trading results.</div></div><span class="badge badge--info">Simulated</span></header>
+    <div class="panel-body stack">
+      <div class="bento-metric-grid">
+        <div class="bento-tile"><span>Accounts</span><b>{{ summary.accounts }}</b></div>
+        <div class="bento-tile"><span>Total simulated P&amp;L</span><b>{{ '%+.2f'|format(summary.total_simulated_pnl) }}</b></div>
+        <div class="bento-tile"><span>Total balance</span><b>{{ '%.2f'|format(summary.total_balance) }}</b></div>
+      </div>
+      <p class="muted">{{ summary.disclaimer }}</p>
+      <p class="muted">Generated {{ summary.generated_at }}. This link is revocable by the owner.</p>
+    </div>
+  </main>
+</body>
+</html>

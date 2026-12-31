@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.services.paper_ledger import PaperLedgerError, PaperLedgerService
+from app.services.paper_share import PaperShareService
 from app.services.tenancy import CurrentPrincipal
 
 
@@ -183,6 +184,27 @@ def build_paper_ledger_router(
         except PaperLedgerError as exc:
             raise _error(exc) from exc
         return {"account": account}
+
+    @router.get("/share-link")
+    async def get_share_link(
+        principal: CurrentPrincipal = Depends(operator_dependency),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        return {"share_link": PaperShareService().get_active(db, principal.scope)}
+
+    @router.post("/share-link")
+    async def create_share_link(
+        principal: CurrentPrincipal = Depends(write_dependency),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        return {"share_link": PaperShareService().create_or_rotate(db, principal.scope)}
+
+    @router.delete("/share-link")
+    async def revoke_share_link(
+        principal: CurrentPrincipal = Depends(write_dependency),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        return {"share_link": PaperShareService().revoke(db, principal.scope)}
 
     @router.post("/accounts/{account_id}/close")
     async def close_position(

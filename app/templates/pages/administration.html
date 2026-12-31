@@ -13,138 +13,286 @@
 {% if not mt5_profile_encryption_ready %}<div class="config-warning" role="alert">Configure profile encryption outside the browser before storing credentials.</div>{% endif %}
 <div data-mobile-screens-root>
   <div>
-  <div class="button-row button-row--tabs" role="tablist" aria-label="Administration tabs" aria-orientation="horizontal">
-    <button class="btn btn--sm is-active" type="button" id="admin-tab-pairs" data-admin-tab="pairs" role="tab" aria-selected="true" aria-controls="admin-panel-pairs">Pairs</button>
-    <button class="btn btn--sm" type="button" id="admin-tab-profiles" data-admin-tab="profiles" role="tab" aria-selected="false" aria-controls="admin-panel-profiles">Profiles</button>
-    <button class="btn btn--sm" type="button" id="admin-tab-risk" data-admin-tab="risk" role="tab" aria-selected="false" aria-controls="admin-panel-risk">Risk</button>
-    <button class="btn btn--sm" type="button" id="admin-tab-conditions" data-admin-tab="conditions" role="tab" aria-selected="false" aria-controls="admin-panel-conditions">Conditions</button>
-    <button class="btn btn--sm" type="button" id="admin-tab-integrations" data-admin-tab="integrations" role="tab" aria-selected="false" aria-controls="admin-panel-integrations">Integrations</button>
-    {% if intelligence_admin %}<button class="btn btn--sm" type="button" id="admin-tab-intelligence" data-admin-tab="intelligence" role="tab" aria-selected="false" aria-controls="admin-panel-intelligence">Intelligence sources</button>{% endif %}
-  </div>
-  <section class="bento-card bento-card--12" id="admin-panel-pairs" data-admin-panel="pairs" role="tabpanel" aria-labelledby="admin-tab-pairs">
-    <header class="bento-card__head"><div><h2 class="bento-title">Execution pair permissions</h2></div></header>
-    <div class="bento-card__body stack">
-      <div class="button-row">
-        <button class="btn btn--sm is-active" type="button" data-symbol-filter="all">All symbols</button>
-        <button class="btn btn--sm" type="button" data-symbol-filter="favorites">Favorites</button>
-      </div>
-      <div class="symbol-list" id="pair-symbol-list">
-        {% for symbol in dashboard_mt5_symbols %}
-        <div class="symbol-row" data-symbol-row="{{ symbol }}">
-          <label class="badge"><input type="checkbox" data-pair-checkbox value="{{ symbol }}" {% if symbol in selected_execution_symbols %}checked{% endif %}>{{ symbol }}</label>
-          <span class="sparkline" data-symbol="{{ symbol }}"></span>
-          <button class="btn btn--sm favorite-star" type="button" data-favorite-toggle="{{ symbol }}" aria-label="Toggle favorite for {{ symbol }}" aria-pressed="{{ 'true' if symbol in favorite_symbols else 'false' }}">{{ '★' if symbol in favorite_symbols else '☆' }}</button>
-          <button class="btn" type="button" data-volume-adjust="down" data-symbol="{{ symbol }}">−</button>
-          <span class="number" data-volume-value="{{ symbol }}">{{ "%.2f"|format(symbol_execution_volumes.get(symbol, settings.mt5_volume_lots)) }}</span>
-          <button class="btn" type="button" data-volume-adjust="up" data-symbol="{{ symbol }}">+</button>
+    <section class="bento-grid bento-grid--overview" data-mobile-title="Summary" aria-label="Administration summary">
+      <article class="bento-card bento-card--4" data-bento-card="admin-profiles">
+        <header class="bento-card__head">
+          <div><span class="bento-eyebrow">Broker profiles</span><h2 class="bento-title">Profiles</h2></div>
+          <span class="badge badge--info">{{ mt5_profiles|length }} saved</span>
+        </header>
+        <div class="bento-card__body stack">
+          <div class="bento-metric bento-metric--hero">
+            <span class="bento-metric__label">Saved MT5 profiles</span>
+            <b class="bento-metric__value">{{ mt5_profiles|length }}</b>
+            <span class="bento-meta">{{ mt5_profiles|selectattr('is_active')|list|length }} active on the {{ plan.plan.name }} plan</span>
+          </div>
+          <div class="bento-metric-grid">
+            <div class="bento-tile"><span>Execution pairs</span><b>{{ selected_execution_symbols|length }}</b></div>
+            <div class="bento-tile"><span>Primary symbol</span><b>{{ dashboard_mt5_primary_symbol }}</b></div>
+          </div>
         </div>
-        {% endfor %}
-      </div>
-      <div class="button-row"><button class="btn btn--primary" data-action="save-pairs" data-result="#pairs-result">Save pair selection</button></div>
-      <p class="muted" id="favorites-empty" hidden>No favorite symbols yet. Star a symbol to build your watchlist.</p>
-      <div class="result-panel" id="pairs-result" role="status"></div>
+        <footer class="bento-card__foot"><span class="bento-meta">Step 1 account · Step 2 connection · Step 3 symbols</span></footer>
+      </article>
+
+      <article class="bento-card bento-card--4" data-bento-card="admin-ai">
+        <header class="bento-card__head">
+          <div><span class="bento-eyebrow">Integrations</span><h2 class="bento-title">AI news bias</h2></div>
+          <span class="badge badge--{{ 'warning' if ai_locked else 'healthy' }}">{{ 'Locked by plan' if ai_locked else 'Available' }}</span>
+        </header>
+        <div class="bento-card__body stack">
+          <div class="bento-metric bento-metric--hero">
+            <span class="bento-metric__label">News bias access</span>
+            <b class="bento-metric__value">{{ 'Off' if ai_locked else 'On' }}</b>
+            <span class="bento-meta">Your own API key. Stored through the server only.</span>
+          </div>
+          <div class="bento-metric-grid">
+            <div class="bento-tile"><span>Risk regime</span><b>{{ portfolio_risk.status }}</b></div>
+            <div class="bento-tile"><span>Conditions</span><b>Tenant-scoped</b></div>
+          </div>
+        </div>
+        <footer class="bento-card__foot"><span class="bento-meta">Keys are write-only in the browser</span></footer>
+      </article>
+
+      <article class="bento-card bento-card--4" data-bento-card="setup-health">
+        <header class="bento-card__head">
+          <div><span class="bento-eyebrow">Setup</span><h2 class="bento-title">Setup health card</h2></div>
+          <span class="badge badge--{{ 'healthy' if mt5_profile_encryption_ready else 'critical' }}">{{ 'Encrypted' if mt5_profile_encryption_ready else 'Key missing' }}</span>
+        </header>
+        <div class="bento-card__body stack">
+          <div id="setup-health-card"><p class="muted">Loading…</p></div>
+        </div>
+        <footer class="bento-card__foot"><span class="bento-meta">Profile and encryption status at a glance</span></footer>
+      </article>
+    </section>
+
+    <div class="button-row button-row--tabs" role="tablist" aria-label="Administration tabs" aria-orientation="horizontal">
+      <button class="btn btn--sm is-active" type="button" id="admin-tab-pairs" data-admin-tab="pairs" role="tab" aria-selected="true" aria-controls="admin-panel-pairs">Pairs</button>
+      <button class="btn btn--sm" type="button" id="admin-tab-profiles" data-admin-tab="profiles" role="tab" aria-selected="false" aria-controls="admin-panel-profiles">Profiles</button>
+      <button class="btn btn--sm" type="button" id="admin-tab-risk" data-admin-tab="risk" role="tab" aria-selected="false" aria-controls="admin-panel-risk">Risk</button>
+      <button class="btn btn--sm" type="button" id="admin-tab-conditions" data-admin-tab="conditions" role="tab" aria-selected="false" aria-controls="admin-panel-conditions">Conditions</button>
+      <button class="btn btn--sm" type="button" id="admin-tab-integrations" data-admin-tab="integrations" role="tab" aria-selected="false" aria-controls="admin-panel-integrations">Integrations</button>
+      {% if intelligence_admin %}<button class="btn btn--sm" type="button" id="admin-tab-intelligence" data-admin-tab="intelligence" role="tab" aria-selected="false" aria-controls="admin-panel-intelligence">Intelligence sources</button>{% endif %}
     </div>
-  </section>
-  <div id="admin-panel-profiles" class="bento-card bento-card--12" data-admin-panel="profiles" role="tabpanel" aria-labelledby="admin-tab-profiles" hidden>
-  <p class="muted">An MT5 profile connects to your broker to read market data and run signal previews. It does not place trades unless your plan includes live broker execution.</p>
-  {% if profiles_locked %}{{ locked_panel("A second MT5 profile", "Connect one more broker account. Your current profile keeps working on this plan.", ['TRADER','DESK','ENTERPRISE'], plan_names) }}{% endif %}
-  <section class="workspace-grid">
-    <article class="bento-card bento-card--12"><header class="bento-card__head"><div><h2 class="bento-title">MT5 profile intake</h2><div class="bento-meta">Step 1: account. Step 2: connection. Step 3: symbols. Then test, then save.</div></div></header><div class="bento-card__body">{% if profiles_locked %}<p class="muted" id="profile-intake-locked">Intake is closed because this plan allows one profile. Existing profiles can still be edited, tested, activated or deleted below.</p>{% endif %}<div id="profile-form-wrap" data-profiles-locked="{{ 'true' if profiles_locked else 'false' }}" {% if profiles_locked %}hidden{% endif %}><form class="form-grid" id="profile-form">
-      <p class="stepper-label">Step 1 · Account</p><div class="field"><label for="profile-label">Profile label</label><input class="input" id="profile-label" required placeholder="Primary FX account"></div>
-      <div class="field"><label for="profile-login">MT5 login</label><input class="input" id="profile-login" type="number" min="1" required></div>
-      <div class="field"><label for="profile-password">Password (write-only)</label><input class="input" id="profile-password" type="password" autocomplete="new-password" required></div>
-      <p class="stepper-label">Step 2 · Connection</p><div class="field"><label for="profile-server">Broker server</label><input class="input" id="profile-server" required></div>
-      <div class="field"><label for="profile-terminal">Terminal path (this machine)</label><input class="input" id="profile-terminal" maxlength="255" placeholder="C:\\Program Files\\MetaTrader 5\\terminal64.exe"></div>
-      <p class="stepper-label">Step 3 · Symbols and volume</p><div class="field"><label for="profile-primary-symbol">Primary broker symbol</label><input class="input" id="profile-primary-symbol" value="{{ dashboard_mt5_primary_symbol }}"></div>
-      <div class="field"><label for="profile-symbols">Allowed symbols</label><input class="input" id="profile-symbols" value="{{ dashboard_mt5_symbols|join(',') }}"></div>
-      <div class="field"><label for="profile-volume">Maximum volume lots</label><input class="input" id="profile-volume" type="number" min="0.01" step="0.01" value="{{ settings.mt5_volume_lots }}"></div>
-    </form><div class="button-row"><button class="btn" id="profile-test" type="button">Test without saving</button><button class="btn btn--primary" id="profile-save" type="button">Save profile</button><button class="btn" id="profile-cancel-edit" type="button" hidden>Cancel edit</button></div></div><div class="result-panel" id="profile-result" role="status"></div></div></article>
-    <aside class="bento-card bento-card--12"><header class="bento-card__head"><h2 class="bento-title">Profile actions</h2></header><div class="bento-card__body"><ul class="attention-list"><li class="attention-item" data-severity="INFO"><span class="badge badge--info">Test</span><span>Checks the connection. Nothing is saved.</span></li><li class="attention-item" data-severity="WARNING"><span class="badge badge--warning">Activate</span><span>Uses this profile for trading.</span></li><li class="attention-item" data-severity="CRITICAL"><span class="badge badge--critical">Delete</span><span>Only inactive profiles can be deleted.</span></li></ul></div></aside>
-  </section>
-  <section class="bento-card bento-card--12"><header class="bento-card__head"><div><h2 class="bento-title">MT5 account status</h2><div class="bento-meta">Live balance, equity and connection state for the active profile. Refreshes on test.</div></div></header><div class="bento-card__body"><div class="result-panel is-visible" id="account-status-result" role="status">No active profile tested yet. Click Test on a saved profile to load account details.</div></div></section>
-  <section class="bento-card bento-card--12"><header class="bento-card__head"><div><h2 class="bento-title">Saved profiles</h2></div></header><div class="bento-card__body"><div class="table-shell admin-profiles-table-shell"><table class="data-table"><thead><tr><th>Label</th><th>Login</th><th>Server</th><th>Symbols</th><th>Status</th><th>Algo trading</th><th>Validation</th><th>Actions</th></tr></thead><tbody>{% for item in mt5_profiles %}<tr><td><strong>{{ item.label }}</strong></td><td class="mono">{{ item.login }}</td><td>{{ item.server }}</td><td>{{ item.symbols|join(', ') }}</td><td><span class="badge badge--{{ 'active' if item.is_active else 'info' }}">{{ 'Active' if item.is_active else 'Inactive' }}</span></td><td><div><span class="badge badge--{{ 'active' if item.algo_trading_enabled == true else 'critical' if item.algo_trading_enabled == false else 'info' }}">{{ 'On' if item.algo_trading_enabled == true else 'Off' if item.algo_trading_enabled == false else 'Unknown' }}</span>{% if item.algo_trading_enabled == false %}<div class="muted">Warning: AutoTrading is off in MT5.</div>{% endif %}</div></td><td>{{ 'Passed' if item.last_connection_ok else item.last_connection_error or 'Not tested' }}</td><td><div class="button-row"><button class="btn" type="button" data-profile-edit="{{ item.id }}">Edit</button><button class="btn" type="button" data-profile-test="{{ item.id }}" {% if item.is_active %}data-profile-active="true"{% endif %}>Test</button><button class="btn" type="button" data-profile-activate="{{ item.id }}" {% if item.is_active %}disabled{% endif %}>Activate</button><button class="btn btn--danger" type="button" data-profile-delete="{{ item.id }}" {% if item.is_active %}disabled{% endif %}>Delete</button></div><div class="button-row button-row--stacked"><select data-signal-engine="{{ item.id }}"><option value="v2" {% if item.signal_engine_key == 'v2' %}selected{% endif %}>v2</option><option value="rsi" {% if item.signal_engine_key == 'rsi' %}selected{% endif %}>RSI</option><option value="ema" {% if item.signal_engine_key == 'ema' %}selected{% endif %}>EMA</option><option value="beacon_v3" {% if item.signal_engine_key == 'beacon_v3' %}selected{% endif %}>Beacon v3</option></select><select data-strategy-mode="{{ item.id }}"><option value="all" {% if item.strategy_execution_mode == 'all' %}selected{% endif %}>All 11 strategies</option><option value="single" {% if item.strategy_execution_mode == 'single' %}selected{% endif %}>Single strategy (signal engine)</option></select><select data-single-strategy="{{ item.id }}"><option value="" {% if not item.single_strategy_name %}selected{% endif %}>First active</option>{% for name in strategy_catalog_names %}<option value="{{ name }}" {% if item.single_strategy_name == name %}selected{% endif %}>{{ name }}</option>{% endfor %}</select><button class="btn btn--sm" type="button" data-signal-save="{{ item.id }}">Save engine</button><button class="btn btn--sm" type="button" data-signal-rollback="{{ item.id }}" {% if not item.previous_signal_engine_key and not item.previous_strategy_execution_mode %}disabled{% endif %}>Rollback</button></div></td></tr>{% else %}{{ empty_state(8, 'No MT5 profiles yet.', 'Add a profile above to start.', 'default') }}{% endfor %}</tbody></table></div></div></section>
-  </div>
-  <section class="bento-card bento-card--12" aria-label="Setup health">
-    <header class="bento-card__head"><div><h2 class="bento-title">Setup health card</h2><div class="bento-meta">Profile and encryption status at a glance.</div></div></header>
-    <div class="bento-card__body" id="setup-health-card"><p class="muted">Loading…</p></div>
-  </section>
-  <section class="bento-card bento-card--12" id="admin-panel-risk" data-admin-panel="risk" role="tabpanel" aria-labelledby="admin-tab-risk" hidden>
-    <header class="bento-card__head"><div><h2 class="bento-title">Risk limits</h2><div class="bento-meta">Read-only limits from the server. Risk changes require confirmation on any device.</div></div></header>
-    <div class="bento-card__body stack">
-      <section class="risk-limit-grid" aria-label="Configured risk limits">
-        <article class="risk-limit"><span class="muted">Daily loss</span><strong>{{ portfolio_risk.daily_loss_limit_pct }}%</strong></article>
-        <article class="risk-limit"><span class="muted">Weekly loss</span><strong>{{ portfolio_risk.weekly_loss_limit_pct }}%</strong></article>
-        <article class="risk-limit"><span class="muted">Total drawdown</span><strong>{{ portfolio_risk.drawdown_limit_pct }}%</strong></article>
-        <article class="risk-limit"><span class="muted">Losses in a row</span><strong>{{ portfolio_risk.consecutive_loss_limit }}</strong></article>
-        <article class="risk-limit"><span class="muted">Correlation cap</span><strong>{{ portfolio_risk.correlation_cap }}</strong></article>
-        <article class="risk-limit"><span class="muted">Value at risk limit</span><strong>{{ portfolio_risk.var_limit_pct }}%</strong></article>
-        <article class="risk-limit"><span class="muted">Worst-case loss estimate</span><strong>{{ portfolio_risk.es_limit_pct }}%</strong></article>
-        <article class="risk-limit"><span class="muted">Added risk limit</span><strong>{{ portfolio_risk.marginal_var_limit_pct }}%</strong></article>
-      </section>
-      <div class="button-row">
-        <a class="btn btn--sm" href="/ui/portfolio-risk">Portfolio &amp; Risk</a>
-        <a class="btn btn--sm" href="/ui/trading-settings">Trade management</a>
-      </div>
-    </div>
-  </section>
-  <section class="bento-card bento-card--12" id="admin-panel-conditions" data-admin-panel="conditions" role="tabpanel" aria-labelledby="admin-tab-conditions" hidden>
-    <header class="bento-card__head"><div><h2 class="bento-title">FVG sell setup condition</h2><div class="bento-meta">4H sell fair value gap with a new 15m sell gap inside or near it. Off by default for each tenant.</div></div></header>
-    <div class="bento-card__body stack">
-      <label class="badge"><input type="checkbox" id="fvg-sell-setup-enabled"> Enable the FVG sell setup for this tenant</label>
-      <p class="muted">When this is on, the bot checks the execution pairs for the setup and sends an alert. A sell trade also needs auto-trading and the FVG execution toggle on the signal dashboard.</p>
-      <div class="button-row"><button class="btn btn--primary" id="fvg-sell-setup-save" type="button">Save condition</button></div>
-      <div class="result-panel" id="fvg-sell-setup-result" role="status" aria-live="polite"></div>
-    </div>
-  </section>
-  <section class="bento-card bento-card--12" id="admin-panel-integrations" data-admin-panel="integrations" role="tabpanel" aria-labelledby="admin-tab-integrations" hidden>
-    <header class="bento-card__head"><div><h2 class="bento-title">AI news bias (your own key)</h2><div class="bento-meta">Enter your AI API key, model, and URL. Test the connection, then save. Enable or disable news bias at any time.</div></div></header>
-    <div class="bento-card__body">
-      {% if ai_locked %}{{ locked_panel("AI news bias", "Use your own AI key for news bias.", ['PAPER','TRADER','DESK','ENTERPRISE'], plan_names) }}
-      {% else %}
-      <form class="form-grid" id="ai-credentials-form">
-        <div class="field"><label for="ai-api-key">API key (write-only)</label><input class="input" id="ai-api-key" type="password" autocomplete="new-password" placeholder="sk-..."></div>
-        <div class="field"><label for="ai-model-id">Model</label><input class="input" id="ai-model-id" placeholder="gpt-4o-mini"></div>
-        <div class="field"><label for="ai-api-url">API URL</label><input class="input" id="ai-api-url" placeholder="https://api.openai.com/v1/chat/completions"></div>
-        <div class="field"><label><input type="checkbox" id="ai-enabled" checked> Enable news bias</label></div>
-        <div class="field"><label for="ai-headlines">Headlines for news bias (optional)</label><input class="input" id="ai-headlines" placeholder="Comma-separated headlines"></div>
-      </form>
-      <div class="button-row"><button class="btn" id="ai-test" type="button">Test connection</button><button class="btn btn--primary" id="ai-save" type="button">Save</button><button class="btn" id="ai-refresh" type="button">Refresh news bias</button></div>
-      <div class="result-panel is-visible" id="ai-result" role="status">No AI credentials configured. Enter your API key, model, and URL above, then save.</div>
-      {% endif %}
-      <div class="button-row">
-        <a class="btn btn--sm" href="/ui/account">API keys &amp; notices</a>
-        <a class="btn btn--sm" href="/ui/billing">Plan &amp; usage</a>
-      </div>
-    </div>
-  </section>
-  {% if intelligence_admin %}
-  <section class="bento-card bento-card--12" id="admin-panel-intelligence" data-admin-panel="intelligence" role="tabpanel" aria-labelledby="admin-tab-intelligence" hidden>
-    <header class="bento-card__head"><div><h2 class="bento-title">Source health</h2><div class="bento-meta">Registered public sources and the newest poll result. Enabling a source records that you reviewed its terms and licence for metadata use.</div></div><span class="badge-row"><span class="badge badge--evidence">Verified fact</span>{% if intelligence_sources_as_of %}<span class="badge badge--info">As of {{ intelligence_sources_as_of[:19]|replace('T', ' ') }}</span>{% endif %}</span></header>
-    <div class="bento-card__body stack">
-      <div class="button-row"><button class="btn btn--sm" type="button" data-intelligence-refresh>Run refresh pass</button></div>
-      <div class="result-panel" id="intelligence-source-result" role="status"></div>
-      {% if not intelligence_sources %}
-      <p class="muted"><strong>Not available.</strong> No intelligence sources registered.</p>
-      {% else %}
-      <div class="table-shell"><table class="data-table" aria-label="Intelligence source health"><thead><tr><th>Code</th><th>Name</th><th>Kind</th><th>Enabled</th><th>Terms reviewed</th><th>Last check</th><th>Latest result</th><th>Error</th><th>Action</th></tr></thead><tbody>
-        {% for item in intelligence_sources %}
-        <tr>
-          <td><strong>{{ item.code }}</strong></td>
-          <td>{{ item.name }}</td>
-          <td>{{ item.kind }}</td>
-          <td>{{ 'Enabled' if item.enabled else 'Disabled' }}</td>
-          <td>{{ item.terms_reviewed_at[:19]|replace('T', ' ') if item.terms_reviewed_at else 'Not reviewed' }}</td>
-          <td>{{ item.last_checked_at[:19]|replace('T', ' ') if item.last_checked_at else '—' }}</td>
-          <td>{{ 'OK' if item.latest_ok else 'Failed' if item.latest_ok is not none else 'Not checked' }}{% if item.latest_items is not none %} · {{ item.latest_items }} items{% endif %}</td>
-          <td>{{ item.latest_error or '—' }}</td>
-          <td><button class="btn btn--sm" type="button" data-intelligence-source="{{ item.code }}" data-source-enabled="{{ 'true' if item.enabled else 'false' }}">{{ 'Disable' if item.enabled else 'Enable' }}</button></td>
-        </tr>
-        {% endfor %}
-      </tbody></table></div>
-      {% endif %}
-    </div>
-  </section>
-  {% endif %}
+
+    <section class="bento-grid" id="admin-panel-pairs" data-admin-panel="pairs" role="tabpanel" aria-labelledby="admin-tab-pairs">
+      <article class="bento-card bento-card--12">
+        <header class="bento-card__head">
+          <div><span class="bento-eyebrow">Pairs</span><h2 class="bento-title">Execution pair permissions</h2><div class="bento-meta">Choose which pairs the bot can trade and the lot floor per pair.</div></div>
+          <span class="badge badge--info">{{ selected_execution_symbols|length }} enabled</span>
+        </header>
+        <div class="bento-card__body stack">
+          <div class="button-row">
+            <button class="btn btn--sm is-active" type="button" data-symbol-filter="all">All symbols</button>
+            <button class="btn btn--sm" type="button" data-symbol-filter="favorites">Favorites</button>
+          </div>
+          <div class="symbol-list" id="pair-symbol-list">
+            {% for symbol in dashboard_mt5_symbols %}
+            <div class="symbol-row" data-symbol-row="{{ symbol }}">
+              <label class="badge"><input type="checkbox" data-pair-checkbox value="{{ symbol }}" {% if symbol in selected_execution_symbols %}checked{% endif %}>{{ symbol }}</label>
+              <span class="sparkline" data-symbol="{{ symbol }}"></span>
+              <button class="btn btn--sm favorite-star" type="button" data-favorite-toggle="{{ symbol }}" aria-label="Toggle favorite for {{ symbol }}" aria-pressed="{{ 'true' if symbol in favorite_symbols else 'false' }}">{{ '★' if symbol in favorite_symbols else '☆' }}</button>
+              <button class="btn" type="button" data-volume-adjust="down" data-symbol="{{ symbol }}">−</button>
+              <span class="number" data-volume-value="{{ symbol }}">{{ "%.2f"|format(symbol_execution_volumes.get(symbol, settings.mt5_volume_lots)) }}</span>
+              <button class="btn" type="button" data-volume-adjust="up" data-symbol="{{ symbol }}">+</button>
+            </div>
+            {% endfor %}
+          </div>
+          <div class="button-row"><button class="btn btn--primary" data-action="save-pairs" data-result="#pairs-result">Save pair selection</button></div>
+          <p class="muted" id="favorites-empty" hidden>No favorite symbols yet. Star a symbol to build your watchlist.</p>
+          <div class="result-panel" id="pairs-result" role="status"></div>
+        </div>
+        <footer class="bento-card__foot"><span class="bento-meta">Saved per tenant</span></footer>
+      </article>
+    </section>
+
+    <section class="bento-grid" id="admin-panel-profiles" data-admin-panel="profiles" role="tabpanel" aria-labelledby="admin-tab-profiles" hidden>
+      <article class="bento-card bento-card--8">
+        <header class="bento-card__head">
+          <div><span class="bento-eyebrow">Profiles</span><h2 class="bento-title">MT5 profile intake</h2><div class="bento-meta">Step 1: account. Step 2: connection. Step 3: symbols. Then test, then save.</div></div>
+        </header>
+        <div class="bento-card__body stack">
+          <p class="muted">An MT5 profile connects to your broker to read market data and run signal previews. It does not place trades unless your plan includes live broker execution.</p>
+          {% if profiles_locked %}{{ locked_panel("A second MT5 profile", "Connect one more broker account. Your current profile keeps working on this plan.", ['TRADER','DESK','ENTERPRISE'], plan_names) }}{% endif %}
+          {% if profiles_locked %}<p class="muted" id="profile-intake-locked">Intake is closed because this plan allows one profile. Existing profiles can still be edited, tested, activated or deleted below.</p>{% endif %}
+          <div id="profile-form-wrap" data-profiles-locked="{{ 'true' if profiles_locked else 'false' }}" {% if profiles_locked %}hidden{% endif %}>
+            <form class="form-grid" id="profile-form">
+              <p class="stepper-label">Step 1 · Account</p>
+              <div class="field"><label for="profile-label">Profile label</label><input class="input" id="profile-label" required placeholder="Primary FX account"></div>
+              <div class="field"><label for="profile-login">MT5 login</label><input class="input" id="profile-login" type="number" min="1" required></div>
+              <div class="field"><label for="profile-password">Password (write-only)</label><input class="input" id="profile-password" type="password" autocomplete="new-password" required></div>
+              <p class="stepper-label">Step 2 · Connection</p>
+              <div class="field"><label for="profile-server">Broker server</label><input class="input" id="profile-server" required></div>
+              <div class="field"><label for="profile-terminal">Terminal path (this machine)</label><input class="input" id="profile-terminal" maxlength="255" placeholder="C:\\Program Files\\MetaTrader 5\\terminal64.exe"></div>
+              <p class="stepper-label">Step 3 · Symbols and volume</p>
+              <div class="field"><label for="profile-primary-symbol">Primary broker symbol</label><input class="input" id="profile-primary-symbol" value="{{ dashboard_mt5_primary_symbol }}"></div>
+              <div class="field"><label for="profile-symbols">Allowed symbols</label><input class="input" id="profile-symbols" value="{{ dashboard_mt5_symbols|join(',') }}"></div>
+              <div class="field"><label for="profile-volume">Maximum volume lots</label><input class="input" id="profile-volume" type="number" min="0.01" step="0.01" value="{{ settings.mt5_volume_lots }}"></div>
+            </form>
+            <div class="button-row"><button class="btn" id="profile-test" type="button">Test without saving</button><button class="btn btn--primary" id="profile-save" type="button">Save profile</button><button class="btn" id="profile-cancel-edit" type="button" hidden>Cancel edit</button></div>
+          </div>
+          <div class="result-panel" id="profile-result" role="status"></div>
+        </div>
+      </article>
+
+      <aside class="bento-card bento-card--4">
+        <header class="bento-card__head"><div><span class="bento-eyebrow">Profile actions</span><h2 class="bento-title">What each action does</h2></div></header>
+        <div class="bento-card__body">
+          <ul class="attention-list">
+            <li class="attention-item" data-severity="INFO"><span class="badge badge--info">Test</span><span>Checks the connection. Nothing is saved.</span></li>
+            <li class="attention-item" data-severity="WARNING"><span class="badge badge--warning">Activate</span><span>Uses this profile for trading.</span></li>
+            <li class="attention-item" data-severity="CRITICAL"><span class="badge badge--critical">Delete</span><span>Only inactive profiles can be deleted.</span></li>
+          </ul>
+        </div>
+      </aside>
+
+      <article class="bento-card bento-card--6">
+        <header class="bento-card__head"><div><span class="bento-eyebrow">Account</span><h2 class="bento-title">MT5 account status</h2><div class="bento-meta">Live balance, equity and connection state for the active profile. Refreshes on test.</div></div></header>
+        <div class="bento-card__body"><div class="result-panel is-visible" id="account-status-result" role="status">No active profile tested yet. Click Test on a saved profile to load account details.</div></div>
+      </article>
+
+      <article class="bento-card bento-card--6">
+        <header class="bento-card__head"><div><span class="bento-eyebrow">Safety</span><h2 class="bento-title">Plan limits</h2></div></header>
+        <div class="bento-card__body bento-metric-grid">
+          <div class="bento-tile"><span>Plan</span><b>{{ plan.plan.name }}</b></div>
+          <div class="bento-tile"><span>Max profiles</span><b>{{ plan.limits.max_profiles if plan.limits else '—' }}</b></div>
+          <div class="bento-tile"><span>Live execution</span><b>{{ 'Included' if 'exec.live' in plan.features else 'Not included' }}</b></div>
+          <div class="bento-tile"><span>Encryption</span><b>{{ 'Ready' if mt5_profile_encryption_ready else 'Missing' }}</b></div>
+        </div>
+      </article>
+
+      <article class="bento-card bento-card--12">
+        <header class="bento-card__head"><div><span class="bento-eyebrow">Saved</span><h2 class="bento-title">Saved profiles</h2></div></header>
+        <div class="bento-card__body">
+          <div class="table-shell admin-profiles-table-shell">
+            <table class="data-table">
+              <thead><tr><th>Label</th><th>Login</th><th>Server</th><th>Symbols</th><th>Status</th><th>Algo trading</th><th>Validation</th><th>Actions</th></tr></thead>
+              <tbody>
+                {% for item in mt5_profiles %}
+                <tr>
+                  <td><strong>{{ item.label }}</strong></td>
+                  <td class="mono">{{ item.login }}</td>
+                  <td>{{ item.server }}</td>
+                  <td>{{ item.symbols|join(', ') }}</td>
+                  <td><span class="badge badge--{{ 'active' if item.is_active else 'info' }}">{{ 'Active' if item.is_active else 'Inactive' }}</span></td>
+                  <td><div><span class="badge badge--{{ 'active' if item.algo_trading_enabled == true else 'critical' if item.algo_trading_enabled == false else 'info' }}">{{ 'On' if item.algo_trading_enabled == true else 'Off' if item.algo_trading_enabled == false else 'Unknown' }}</span>{% if item.algo_trading_enabled == false %}<div class="muted">Warning: AutoTrading is off in MT5.</div>{% endif %}</div></td>
+                  <td>{{ 'Passed' if item.last_connection_ok else item.last_connection_error or 'Not tested' }}</td>
+                  <td>
+                    <div class="button-row"><button class="btn" type="button" data-profile-edit="{{ item.id }}">Edit</button><button class="btn" type="button" data-profile-test="{{ item.id }}" {% if item.is_active %}data-profile-active="true"{% endif %}>Test</button><button class="btn" type="button" data-profile-activate="{{ item.id }}" {% if item.is_active %}disabled{% endif %}>Activate</button><button class="btn btn--danger" type="button" data-profile-delete="{{ item.id }}" {% if item.is_active %}disabled{% endif %}>Delete</button></div>
+                    <div class="button-row button-row--stacked">
+                      <select data-signal-engine="{{ item.id }}"><option value="v2" {% if item.signal_engine_key == 'v2' %}selected{% endif %}>v2</option><option value="rsi" {% if item.signal_engine_key == 'rsi' %}selected{% endif %}>RSI</option><option value="ema" {% if item.signal_engine_key == 'ema' %}selected{% endif %}>EMA</option><option value="beacon_v3" {% if item.signal_engine_key == 'beacon_v3' %}selected{% endif %}>Beacon v3</option></select>
+                      <select data-strategy-mode="{{ item.id }}"><option value="all" {% if item.strategy_execution_mode == 'all' %}selected{% endif %}>All 11 strategies</option><option value="single" {% if item.strategy_execution_mode == 'single' %}selected{% endif %}>Single strategy (signal engine)</option></select>
+                      <select data-single-strategy="{{ item.id }}"><option value="" {% if not item.single_strategy_name %}selected{% endif %}>First active</option>{% for name in strategy_catalog_names %}<option value="{{ name }}" {% if item.single_strategy_name == name %}selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+                      <button class="btn btn--sm" type="button" data-signal-save="{{ item.id }}">Save engine</button>
+                      <button class="btn btn--sm" type="button" data-signal-rollback="{{ item.id }}" {% if not item.previous_signal_engine_key and not item.previous_strategy_execution_mode %}disabled{% endif %}>Rollback</button>
+                    </div>
+                  </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="8">{{ empty_state(8, 'No MT5 profiles yet.', 'Add a profile above to start.', 'default') }}</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <footer class="bento-card__foot"><span class="bento-meta">Profiles are tenant-scoped and encrypted</span></footer>
+      </article>
+    </section>
+
+    <section class="bento-grid" id="admin-panel-risk" data-admin-panel="risk" role="tabpanel" aria-labelledby="admin-tab-risk" hidden>
+      <article class="bento-card bento-card--12">
+        <header class="bento-card__head">
+          <div><span class="bento-eyebrow">Risk</span><h2 class="bento-title">Risk limits</h2><div class="bento-meta">Read-only limits from the server. Risk changes require confirmation on any device.</div></div>
+          <span class="badge badge--{{ 'critical' if portfolio_risk.status == 'CRITICAL' else 'warning' if portfolio_risk.status == 'DEGRADED' else 'healthy' }}">{{ portfolio_risk.status }}</span>
+        </header>
+        <div class="bento-card__body stack">
+          <section class="risk-limit-grid" aria-label="Configured risk limits">
+            <article class="risk-limit"><span class="muted">Daily loss</span><strong>{{ portfolio_risk.daily_loss_limit_pct }}%</strong></article>
+            <article class="risk-limit"><span class="muted">Weekly loss</span><strong>{{ portfolio_risk.weekly_loss_limit_pct }}%</strong></article>
+            <article class="risk-limit"><span class="muted">Total drawdown</span><strong>{{ portfolio_risk.drawdown_limit_pct }}%</strong></article>
+            <article class="risk-limit"><span class="muted">Losses in a row</span><strong>{{ portfolio_risk.consecutive_loss_limit }}</strong></article>
+            <article class="risk-limit"><span class="muted">Correlation cap</span><strong>{{ portfolio_risk.correlation_cap }}</strong></article>
+            <article class="risk-limit"><span class="muted">Value at risk limit</span><strong>{{ portfolio_risk.var_limit_pct }}%</strong></article>
+            <article class="risk-limit"><span class="muted">Worst-case loss estimate</span><strong>{{ portfolio_risk.es_limit_pct }}%</strong></article>
+            <article class="risk-limit"><span class="muted">Added risk limit</span><strong>{{ portfolio_risk.marginal_var_limit_pct }}%</strong></article>
+          </section>
+          <div class="button-row">
+            <a class="btn btn--sm" href="/ui/portfolio-risk">Portfolio &amp; Risk</a>
+            <a class="btn btn--sm" href="/ui/trading-settings">Trade management</a>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section class="bento-grid" id="admin-panel-conditions" data-admin-panel="conditions" role="tabpanel" aria-labelledby="admin-tab-conditions" hidden>
+      <article class="bento-card bento-card--12">
+        <header class="bento-card__head"><div><span class="bento-eyebrow">Conditions</span><h2 class="bento-title">FVG sell setup condition</h2><div class="bento-meta">4H sell fair value gap with a new 15m sell gap inside or near it. Off by default for each tenant.</div></div></header>
+        <div class="bento-card__body stack">
+          <label class="badge"><input type="checkbox" id="fvg-sell-setup-enabled"> Enable the FVG sell setup for this tenant</label>
+          <p class="muted">When this is on, the bot checks the execution pairs for the setup and sends an alert. A sell trade also needs auto-trading and the FVG execution toggle on the signal dashboard.</p>
+          <div class="button-row"><button class="btn btn--primary" id="fvg-sell-setup-save" type="button">Save condition</button></div>
+          <div class="result-panel" id="fvg-sell-setup-result" role="status" aria-live="polite"></div>
+        </div>
+      </article>
+    </section>
+
+    <section class="bento-grid" id="admin-panel-integrations" data-admin-panel="integrations" role="tabpanel" aria-labelledby="admin-tab-integrations" hidden>
+      <article class="bento-card bento-card--12">
+        <header class="bento-card__head"><div><span class="bento-eyebrow">Integrations</span><h2 class="bento-title">AI news bias (your own key)</h2><div class="bento-meta">Enter your AI API key, model, and URL. Test the connection, then save. Enable or disable news bias at any time.</div></div></header>
+        <div class="bento-card__body stack">
+          {% if ai_locked %}{{ locked_panel("AI news bias", "Use your own AI key for news bias.", ['PAPER','TRADER','DESK','ENTERPRISE'], plan_names) }}
+          {% else %}
+          <form class="form-grid" id="ai-credentials-form">
+            <div class="field"><label for="ai-api-key">API key (write-only)</label><input class="input" id="ai-api-key" type="password" autocomplete="new-password" placeholder="sk-..."></div>
+            <div class="field"><label for="ai-model-id">Model</label><input class="input" id="ai-model-id" placeholder="gpt-4o-mini"></div>
+            <div class="field"><label for="ai-api-url">API URL</label><input class="input" id="ai-api-url" placeholder="https://api.openai.com/v1/chat/completions"></div>
+            <div class="field"><label><input type="checkbox" id="ai-enabled" checked> Enable news bias</label></div>
+            <div class="field"><label for="ai-headlines">Headlines for news bias (optional)</label><input class="input" id="ai-headlines" placeholder="Comma-separated headlines"></div>
+          </form>
+          <div class="button-row"><button class="btn" id="ai-test" type="button">Test connection</button><button class="btn btn--primary" id="ai-save" type="button">Save</button><button class="btn" id="ai-refresh" type="button">Refresh news bias</button></div>
+          <div class="result-panel is-visible" id="ai-result" role="status">No AI credentials configured. Enter your API key, model, and URL above, then save.</div>
+          {% endif %}
+          <div class="button-row">
+            <a class="btn btn--sm" href="/ui/account">API keys &amp; notices</a>
+            <a class="btn btn--sm" href="/ui/billing">Plan &amp; usage</a>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    {% if intelligence_admin %}
+    <section class="bento-grid" id="admin-panel-intelligence" data-admin-panel="intelligence" role="tabpanel" aria-labelledby="admin-tab-intelligence" hidden>
+      <article class="bento-card bento-card--12">
+        <header class="bento-card__head"><div><span class="bento-eyebrow">Sources</span><h2 class="bento-title">Source health</h2><div class="bento-meta">Registered public sources and the newest poll result. Enabling a source records that you reviewed its terms and licence for metadata use.</div></div><span class="badge-row"><span class="badge badge--evidence">Verified fact</span>{% if intelligence_sources_as_of %}<span class="badge badge--info">As of {{ intelligence_sources_as_of[:19]|replace('T', ' ') }}</span>{% endif %}</span></header>
+        <div class="bento-card__body stack">
+          <div class="button-row"><button class="btn btn--sm" type="button" data-intelligence-refresh>Run refresh pass</button></div>
+          <div class="result-panel" id="intelligence-source-result" role="status"></div>
+          {% if not intelligence_sources %}
+          <p class="muted"><strong>Not available.</strong> No intelligence sources registered.</p>
+          {% else %}
+          <div class="table-shell">
+            <table class="data-table" aria-label="Intelligence source health">
+              <thead><tr><th>Code</th><th>Name</th><th>Kind</th><th>Enabled</th><th>Terms reviewed</th><th>Last check</th><th>Latest result</th><th>Error</th><th>Action</th></tr></thead>
+              <tbody>
+                {% for item in intelligence_sources %}
+                <tr>
+                  <td><strong>{{ item.code }}</strong></td>
+                  <td>{{ item.name }}</td>
+                  <td>{{ item.kind }}</td>
+                  <td>{{ 'Enabled' if item.enabled else 'Disabled' }}</td>
+                  <td>{{ item.terms_reviewed_at[:19]|replace('T', ' ') if item.terms_reviewed_at else 'Not reviewed' }}</td>
+                  <td>{{ item.last_checked_at[:19]|replace('T', ' ') if item.last_checked_at else '—' }}</td>
+                  <td>{{ 'OK' if item.latest_ok else 'Failed' if item.latest_ok is not none else 'Not checked' }}{% if item.latest_items is not none %} · {{ item.latest_items }} items{% endif %}</td>
+                  <td>{{ item.latest_error or '—' }}</td>
+                  <td><button class="btn btn--sm" type="button" data-intelligence-source="{{ item.code }}" data-source-enabled="{{ 'true' if item.enabled else 'false' }}">{{ 'Disable' if item.enabled else 'Enable' }}</button></td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% endif %}
+        </div>
+      </article>
+    </section>
+    {% endif %}
   </div>
 </div>
 {% endblock %}

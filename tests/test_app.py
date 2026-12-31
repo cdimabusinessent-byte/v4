@@ -33,7 +33,7 @@ def provisioned_local_plan():
     The suite checks endpoint behaviour, not the plan gate; a separate file,
     tests/test_plan_gating.py, owns the refusal cases.
     """
-    from app.models import Tenant, TenantEntitlement
+    from app.models import CreditBucket, Tenant, TenantEntitlement
     from app.services.credits import grant_monthly_credits
     from app.services.plans import PLAN_CATALOG
 
@@ -61,7 +61,13 @@ def provisioned_local_plan():
         row.source = "MANUAL_GRANT"
         db.commit()
         # A DESK tenant holds DESK credits; grant them so metered actions work.
+        # Earlier tests in this module spend research credits, so refill the
+        # research bucket for each test instead of depending on test order.
         grant_monthly_credits(db, TEST_PRINCIPAL.tenant_id, "DESK")
+        research = db.get(CreditBucket, {"tenant_id": TEST_PRINCIPAL.tenant_id, "bucket": "research"})
+        if research is not None and int(research.balance or 0) < 5000:
+            research.balance = 5000
+            db.commit()
     finally:
         db.close()
     yield

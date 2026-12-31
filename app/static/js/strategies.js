@@ -293,4 +293,52 @@
     }
   }
 
+  const draftForm = document.querySelector("#strategy-draft-form");
+  const draftText = document.querySelector("#strategy-draft-text");
+  const draftSave = document.querySelector("#strategy-draft-save");
+  const draftStatus = document.querySelector("#strategy-draft-status");
+  let currentDraft = null;
+  if (draftForm && draftText && draftStatus) {
+    draftForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      currentDraft = null;
+      if (draftSave) draftSave.hidden = true;
+      draftStatus.textContent = "Checking draft…";
+      try {
+        const answer = await request("/api/strategy-configs/draft", {
+          method: "POST",
+          body: JSON.stringify({ text: draftText.value }),
+        });
+        currentDraft = answer;
+        draftStatus.textContent = `${answer.name}: ${answer.strategy_names.join(", ")}. ${answer.notice}`;
+        if (draftSave) draftSave.hidden = false;
+      } catch (error) {
+        draftStatus.textContent = error.message || "Could not draft a strategy.";
+      }
+    });
+    if (draftSave) {
+      draftSave.addEventListener("click", async () => {
+        if (!currentDraft) return;
+        draftSave.disabled = true;
+        try {
+          const answer = await request("/api/strategy-configs", {
+            method: "POST",
+            body: JSON.stringify({
+              name: currentDraft.name,
+              strategy_names: currentDraft.strategy_names,
+              parameters: currentDraft.parameters,
+              active: false,
+            }),
+          });
+          draftStatus.textContent = answer.message || "Saved as a paper strategy.";
+          draftSave.hidden = true;
+        } catch (error) {
+          draftStatus.textContent = error.message || "Could not save the draft.";
+        } finally {
+          draftSave.disabled = false;
+        }
+      });
+    }
+  }
+
 })();

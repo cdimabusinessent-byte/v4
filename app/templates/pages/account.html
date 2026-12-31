@@ -252,6 +252,46 @@
   </article>
 </section>
 
+<section class="bento-grid" data-mobile-title="Security" aria-label="Sessions and audit">
+  <article class="bento-card bento-card--6" data-bento-card="sessions">
+    <header class="bento-card__head"><div><span class="bento-eyebrow">Security</span><h2 class="bento-title">Active sessions</h2></div></header>
+    <div class="bento-card__body stack">
+      <div id="session-list" class="stack"></div>
+      <button class="btn btn--sm btn--danger" type="button" id="revoke-other-sessions">Revoke other sessions</button>
+      <p class="muted" id="session-status" role="status" aria-live="polite"></p>
+    </div>
+  </article>
+  <article class="bento-card bento-card--6" data-bento-card="audit">
+    <header class="bento-card__head"><div><span class="bento-eyebrow">Audit</span><h2 class="bento-title">Audit search</h2></div></header>
+    <div class="bento-card__body stack">
+      <form id="audit-filter-form" class="form-grid">
+        <div class="field"><label for="audit-action">Action</label><input class="input" id="audit-action" placeholder="e.g. paper.share_link.create"></div>
+        <div class="field"><label for="audit-resource">Resource type</label><input class="input" id="audit-resource" placeholder="e.g. paper_share_link"></div>
+      </form>
+      <button class="btn btn--sm" type="button" id="audit-search">Search audit</button>
+      <div id="audit-list" class="stack"></div>
+      <p class="muted" id="audit-status" role="status" aria-live="polite"></p>
+    </div>
+  </article>
+</section>
+
+<section class="bento-grid" id="account-goals-section" data-mobile-title="Goals" aria-label="Goals">
+  <article class="bento-card bento-card--12" data-bento-card="goals">
+    <header class="bento-card__head"><div><span class="bento-eyebrow">Goals</span><h2 class="bento-title">Goal tracker</h2><div class="panel-subtitle">Informational only. Goals never override risk limits.</div></div></header>
+    <div class="bento-card__body stack">
+      <form id="goal-form" class="form-grid">
+        <div class="field"><label for="goal-title">Goal</label><input class="input" id="goal-title" maxlength="120" placeholder="Monthly review count"></div>
+        <div class="field"><label for="goal-target">Target</label><input class="input" id="goal-target" type="number" step="any" value="10"></div>
+        <div class="field"><label for="goal-current">Current</label><input class="input" id="goal-current" type="number" step="any" value="0"></div>
+        <div class="field"><label for="goal-unit">Unit</label><input class="input" id="goal-unit" maxlength="24" placeholder="trades"></div>
+      </form>
+      <div class="button-row"><button class="btn btn--sm btn--primary" type="button" id="goal-add">Add goal</button></div>
+      <div id="goal-list" class="stack"></div>
+      <p class="muted" id="goal-status" role="status" aria-live="polite"></p>
+    </div>
+  </article>
+</section>
+
 <section class="bento-grid" data-mobile-title="Privacy" aria-label="Privacy">
   <article class="bento-card bento-card--12" data-bento-card="privacy">
     <header class="bento-card__head">

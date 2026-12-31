@@ -23,21 +23,67 @@
 ) }}
 {% else %}
 <div class="companion-drawer-backdrop" id="companion-drawer-backdrop" hidden></div>
+<section class="bento-grid bento-grid--overview" data-mobile-title="Summary" aria-label="Beacon AI summary">
+  <article class="bento-card bento-card--3" data-bento-card="companion-plan">
+    <header class="bento-card__head"><div><span class="bento-eyebrow">Plan</span><h2 class="bento-title">Access</h2></div><span class="badge badge--info">{{ companion_enabled_usage.plan }}</span></header>
+    <div class="bento-card__body stack">
+      <div class="bento-metric bento-metric--hero">
+        <span class="bento-metric__label">Plan</span>
+        <b class="bento-metric__value">{{ companion_enabled_usage.plan }}</b>
+        <span class="bento-meta">{{ 'Your own API key (BYOK)' if companion_enabled_usage.byok else 'Platform API key in use' }}</span>
+      </div>
+    </div>
+    <footer class="bento-card__foot"><span class="bento-meta">Beacon AI explains; it never trades</span></footer>
+  </article>
+  <article class="bento-card bento-card--3" data-bento-card="companion-messages-today">
+    <header class="bento-card__head"><div><span class="bento-eyebrow">Messages</span><h2 class="bento-title">Today</h2></div><span class="badge badge--info">{{ companion_enabled_usage.messages_left_today }} left</span></header>
+    <div class="bento-card__body stack">
+      <div class="bento-metric bento-metric--hero">
+        <span class="bento-metric__label">Messages left today</span>
+        <b class="bento-metric__value">{{ companion_enabled_usage.messages_left_today }}</b>
+        <span class="bento-meta">of {{ companion_enabled_usage.messages_per_day }} per day</span>
+      </div>
+    </div>
+    <footer class="bento-card__foot"><span class="bento-meta">One notice per hour at most</span></footer>
+  </article>
+  <article class="bento-card bento-card--3" data-bento-card="companion-messages-month">
+    <header class="bento-card__head"><div><span class="bento-eyebrow">Messages</span><h2 class="bento-title">Month</h2></div><span class="badge badge--info">{{ companion_enabled_usage.messages_month }} used</span></header>
+    <div class="bento-card__body stack">
+      <div class="bento-metric bento-metric--hero">
+        <span class="bento-metric__label">Messages this month</span>
+        <b class="bento-metric__value">{{ companion_enabled_usage.messages_month }}</b>
+        <span class="bento-meta">of {{ companion_enabled_usage.messages_per_month }}</span>
+      </div>
+    </div>
+    <footer class="bento-card__foot"><span class="bento-meta">Monthly message quota</span></footer>
+  </article>
+  <article class="bento-card bento-card--3" data-bento-card="companion-tokens-month">
+    <header class="bento-card__head"><div><span class="bento-eyebrow">Tokens</span><h2 class="bento-title">Month</h2></div><span class="badge badge--info">{{ companion_enabled_usage.tokens_month }} used</span></header>
+    <div class="bento-card__body stack">
+      <div class="bento-metric bento-metric--hero">
+        <span class="bento-metric__label">Tokens this month</span>
+        <b class="bento-metric__value">{{ companion_enabled_usage.tokens_month }}</b>
+        <span class="bento-meta">of {{ companion_enabled_usage.tokens_per_month }} (not enforced yet)</span>
+      </div>
+    </div>
+    <footer class="bento-card__foot"><span class="bento-meta">Token limits are informational</span></footer>
+  </article>
+</section>
 <section class="companion-layout" id="companion-app" data-mobile-title="Companion" data-companion-context-url="/api/companion/context" data-companion-symbol="{{ dashboard_mt5_primary_symbol or '' }}" data-companion-available="{{ 'true' if companion_available else 'false' }}" data-companion-voice-available="{{ 'true' if companion_voice_available else 'false' }}">
   <div class="companion-mobile-bar" role="group" aria-label="Companion panels">
     <button class="btn btn--sm" type="button" id="companion-open-conversations" aria-controls="companion-conversations-panel" aria-expanded="false">Conversations</button>
     <button class="btn btn--sm" type="button" id="companion-open-context" aria-controls="companion-context-panel" aria-expanded="false">Context</button>
   </div>
 
-  <aside class="panel companion-sidebar companion-sidebar--left" id="companion-conversations-panel" aria-label="Conversations">
-    <header class="panel-header">
-      <div><h2 class="panel-title">Conversations</h2></div>
+  <aside class="panel bento-card companion-sidebar companion-sidebar--left" id="companion-conversations-panel" aria-label="Conversations">
+    <header class="panel-header bento-card__head">
+      <div><h2 class="panel-title bento-title">Conversations</h2></div>
       <div class="button-row">
         <button class="btn btn--sm companion-drawer-close" type="button" data-companion-drawer-close aria-label="Close conversations">Close</button>
         <button class="btn btn--sm" type="button" id="companion-new">New</button>
       </div>
     </header>
-    <div class="panel-body stack">
+    <div class="panel-body bento-card__body stack">
       <div class="field">
         <label for="companion-mode-filter">Filter conversations by mode</label>
         <select class="select" id="companion-mode-filter">
@@ -53,14 +99,14 @@
     </div>
   </aside>
 
-  <article class="panel companion-transcript-panel" aria-labelledby="companion-ask-title">
-    <header class="panel-header">
+  <article class="panel bento-card companion-transcript-panel" aria-labelledby="companion-ask-title">
+    <header class="panel-header bento-card__head">
       <div>
-        <h2 class="panel-title" id="companion-ask-title">Ask Beacon AI</h2>
+        <h2 class="panel-title bento-title" id="companion-ask-title">Ask Beacon AI</h2>
         <div class="panel-subtitle">Facts come from your own Beacon account, positions and signals.</div>
       </div>
     </header>
-    <div class="panel-body stack">
+    <div class="panel-body bento-card__body stack">
       <div class="companion-presence" id="companion-presence" data-state="{{ 'idle' if companion_available else 'error' }}">
         <canvas class="companion-orb" id="companion-orb" width="288" height="288" role="img" aria-label="Beacon AI presence: {{ 'idle' if companion_available else 'error' }}"></canvas>
         <p class="companion-orb-label" id="companion-orb-label">{{ 'Idle' if companion_available else 'Error' }}</p>
@@ -153,46 +199,46 @@
     </div>
   </article>
 
-  <aside class="panel companion-sidebar companion-sidebar--right companion-context" id="companion-context-panel" aria-labelledby="companion-context-title">
-    <header class="panel-header">
+  <aside class="panel bento-card companion-sidebar companion-sidebar--right companion-context" id="companion-context-panel" aria-labelledby="companion-context-title">
+    <header class="panel-header bento-card__head">
       <div>
-        <h2 class="panel-title" id="companion-context-title">Context</h2>
+        <h2 class="panel-title bento-title" id="companion-context-title">Context</h2>
         <div class="panel-subtitle">Verified data from the context endpoint.</div>
       </div>
       <button class="btn btn--sm companion-drawer-close" type="button" data-companion-drawer-close aria-label="Close context">Close</button>
     </header>
-    <div class="panel-body stack" id="companion-context" aria-live="polite">
+    <div class="panel-body bento-card__body stack" id="companion-context" aria-live="polite">
       <div class="companion-context__summary">
         <span class="badge badge--warning" data-context-overall-stale hidden>Stale</span>
         <span class="muted" data-context-overall-as-of>As of: Loading…</span>
       </div>
       <p class="companion-missing" id="companion-context-status" role="status" aria-live="polite">Loading verified context…</p>
 
-      <section class="companion-fact-card" data-context-block="account" aria-labelledby="companion-context-account">
+      <section class="companion-fact-card bento-card" data-context-block="account" aria-labelledby="companion-context-account">
         <header class="companion-fact-card__head"><h3 id="companion-context-account">Account overview</h3><span class="badge badge--warning" data-context-stale hidden>Stale</span></header>
         <div data-context-body><p class="companion-missing">Loading…</p></div>
         <p class="companion-fact-meta" data-context-meta></p>
       </section>
 
-      <section class="companion-fact-card" data-context-block="positions" aria-labelledby="companion-context-positions">
+      <section class="companion-fact-card bento-card" data-context-block="positions" aria-labelledby="companion-context-positions">
         <header class="companion-fact-card__head"><h3 id="companion-context-positions">Open positions</h3><span class="badge badge--warning" data-context-stale hidden>Stale</span></header>
         <div data-context-body><p class="companion-missing">Loading…</p></div>
         <p class="companion-fact-meta" data-context-meta></p>
       </section>
 
-      <section class="companion-fact-card" data-context-block="risk" aria-labelledby="companion-context-risk">
+      <section class="companion-fact-card bento-card" data-context-block="risk" aria-labelledby="companion-context-risk">
         <header class="companion-fact-card__head"><h3 id="companion-context-risk">Risk exposure</h3><span class="badge badge--warning" data-context-stale hidden>Stale</span></header>
         <div data-context-body><p class="companion-missing">Loading…</p></div>
         <p class="companion-fact-meta" data-context-meta></p>
       </section>
 
-      <section class="companion-fact-card" data-context-block="market" aria-labelledby="companion-context-market">
+      <section class="companion-fact-card bento-card" data-context-block="market" aria-labelledby="companion-context-market">
         <header class="companion-fact-card__head"><h3 id="companion-context-market">Market conditions</h3><span class="badge badge--warning" data-context-stale hidden>Stale</span></header>
         <div data-context-body><p class="companion-missing">Loading…</p></div>
         <p class="companion-fact-meta" data-context-meta></p>
       </section>
 
-      <section class="companion-fact-card" data-context-block="signals" aria-labelledby="companion-context-signals">
+      <section class="companion-fact-card bento-card" data-context-block="signals" aria-labelledby="companion-context-signals">
         <header class="companion-fact-card__head"><h3 id="companion-context-signals">Active signals</h3><span class="badge badge--warning" data-context-stale hidden>Stale</span></header>
         <div data-context-body><p class="companion-missing">Loading…</p></div>
         <p class="companion-fact-meta" data-context-meta></p>
@@ -201,21 +247,33 @@
   </aside>
 </section>
 
-<section class="panel companion-course" id="companion-course" aria-labelledby="companion-course-title" hidden>
-  <header class="panel-header">
+<section class="panel bento-card bento-card--12" id="companion-signal-link" aria-labelledby="companion-signal-link-title">
+  <header class="panel-header bento-card__head"><div><h2 class="panel-title bento-title" id="companion-signal-link-title">Execute a signal</h2><div class="panel-subtitle">Paste an external signal into a ticket. You confirm before anything is sent.</div></div><a class="btn btn--sm" href="/ui/signal-tickets">Open signal tickets</a></header>
+</section>
+
+<section class="panel bento-card bento-card--12 companion-course" id="companion-course" aria-labelledby="companion-course-title" hidden>
+  <header class="panel-header bento-card__head">
     <div>
-      <h2 class="panel-title" id="companion-course-title">Forex course</h2>
+      <h2 class="panel-title bento-title" id="companion-course-title">Forex course</h2>
       <div class="panel-subtitle">Learn general forex step by step. This is education, not advice.</div>
     </div>
+    <div class="bento-radial bento-radial--compact" id="companion-course-ring" style="--bento-value: 0" role="img" aria-label="Course progress 0 percent">
+      <span class="bento-radial__inner"><b id="companion-course-ring-value">0%</b><small>course</small></span>
+    </div>
   </header>
-  <div class="panel-body stack" id="companion-course-body" aria-live="polite">
+  <div class="panel-body bento-card__body stack" id="companion-course-body" aria-live="polite">
     <p class="muted">Loading course…</p>
   </div>
 </section>
 
+<section class="panel bento-card bento-card--12" id="companion-recap" aria-labelledby="companion-recap-title">
+  <header class="panel-header bento-card__head"><div><h2 class="panel-title bento-title" id="companion-recap-title">Weekly recap</h2><div class="panel-subtitle">Paper-only summary from stored rows. Simulated results.</div></div></header>
+  <div class="panel-body bento-card__body stack" id="companion-recap-body" aria-live="polite"><p class="muted">Loading recap…</p></div>
+</section>
+
 <section class="panel">
-  <header class="panel-header"><div><h2 class="panel-title">Usage</h2></div></header>
-  <div class="panel-body stack" id="companion-usage">
+  <header class="panel-header bento-card__head"><div><h2 class="panel-title bento-title">Usage</h2></div></header>
+  <div class="panel-body bento-card__body stack" id="companion-usage">
     <p class="muted">Plan: {{ companion_enabled_usage.plan }}. {% if companion_enabled_usage.byok %}Your own API key (BYOK) is in use. The platform message quota is skipped.{% else %}The platform API key is in use.{% endif %}</p>
     <p class="muted">Messages left today: {{ companion_enabled_usage.messages_left_today }} of {{ companion_enabled_usage.messages_per_day }}.</p>
     <p class="muted">Messages this month: {{ companion_enabled_usage.messages_month }} of {{ companion_enabled_usage.messages_per_month }}.</p>

@@ -106,6 +106,19 @@
       <div class="result-panel" id="backtest-result" role="status"></div>
     </div>
   </article>
+
+  <article class="bento-card bento-card--12" data-bento-card="sweep">
+    <header class="bento-card__head"><div><span class="bento-eyebrow">Parameter sweep</span><h2 class="bento-title">Compare parameter variants</h2></div><span class="badge badge--info">Up to 10 variants</span></header>
+    <div class="bento-card__body stack">
+      <form class="form-grid" id="sweep-form">
+        <div class="field"><label for="sweep-symbol">Market symbol</label><input class="input" id="sweep-symbol" name="symbol" value="{{ dashboard_mt5_primary_symbol }}"></div>
+        <div class="field"><label for="sweep-amounts">Trade amounts (comma-separated)</label><input class="input" id="sweep-amounts" name="amounts" value="25,50,100"></div>
+        <div class="field"><label for="sweep-fees">Fee rates (optional, comma-separated)</label><input class="input" id="sweep-fees" name="fees" placeholder="0.001,0.002"></div>
+      </form>
+      <div class="button-row"><button class="btn btn--primary" type="button" id="sweep-run">Run sweep</button></div>
+      <div class="result-panel" id="sweep-result" role="status" aria-live="polite"></div>
+    </div>
+  </article>
 </section>
 
 <section class="bento-grid" data-mobile-title="Presets" aria-label="Saved presets">

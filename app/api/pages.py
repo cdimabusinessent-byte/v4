@@ -128,6 +128,19 @@ def build_pages_router(
     async def terms_page(request: Request) -> HTMLResponse:
         return templates.TemplateResponse(request=request, name="legal.html", context={"request": request, "settings": request.app.state.settings, "title": "Terms", "body": "Beacon is a private workspace for your own trading records and controls. You are responsible for your broker account, your settings and your live trading decisions. Paper mode is the default. Live execution stays off until you turn it on."})
 
+    @router.get("/share/track-record/{token}", response_class=HTMLResponse, include_in_schema=False)
+    async def shared_track_record(token: str, request: Request, db: Session = Depends(database_dependency)) -> HTMLResponse:
+        from app.services.paper_share import PaperShareService
+
+        summary = PaperShareService().public_track_record(db, token)
+        if summary is None:
+            raise HTTPException(status_code=404, detail="Share link not found or revoked.")
+        return templates.TemplateResponse(
+            request=request,
+            name="pages/track_record_share.html",
+            context={"request": request, "settings": request.app.state.settings, "summary": summary},
+        )
+
     @router.get("/login", response_class=HTMLResponse, include_in_schema=False)
     async def login_page(request: Request) -> HTMLResponse:
         return templates.TemplateResponse(request=request, name="login.html", context={"request": request, "settings": request.app.state.settings})

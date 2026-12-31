@@ -191,14 +191,28 @@
       <div class="risk-limit"><span class="muted">Daily loss usage</span><strong>{{ daily_usage if daily_usage is not none else 'n/a' }}%</strong></div>
       <div class="risk-limit"><span class="muted">Drawdown usage</span><strong>{{ drawdown_usage if drawdown_usage is not none else 'n/a' }}%</strong></div>
     </div>
-    <p class="muted">History builds as cycles run and the risk ledger updates.</p>
+    {% if risk_history %}
+    <div class="table-shell"><table class="data-table"><thead><tr><th>Day</th><th>Daily loss usage</th><th>Drawdown usage</th><th>Equity</th></tr></thead><tbody>{% for point in risk_history %}<tr><td>{{ point.day }}</td><td>{{ '%.2f'|format(point.daily_loss_pct) }}%</td><td>{{ '%.2f'|format(point.drawdown_pct) }}%</td><td>{{ '%.2f'|format(point.equity) }}</td></tr>{% endfor %}</tbody></table></div>
+    <p class="muted">Daily snapshots from the risk ledger. The current day updates as cycles run.</p>
+    {% else %}
+    <p class="muted">No risk history yet. Daily snapshots appear after the next risk evaluation.</p>
+    {% endif %}
   </div>
 </section>
-<section class="panel" id="stress-card" data-total-exposure="{{ portfolio_risk.gross_open_notional }}" data-mobile-title="Stress test">
-  <header class="panel-header"><div><h2 class="panel-title">What-if stress test</h2><div class="panel-subtitle">Estimated impact on current gross exposure.</div></div></header>
+<section class="panel" id="stress-card" data-mobile-title="Stress test">
+  <header class="panel-header"><div><h2 class="panel-title">What-if stress test</h2><div class="panel-subtitle">Estimated impact on current open exposure. The server computes the result.</div></div></header>
   <div class="panel-body stack">
-    <label class="field"><span>Market move %</span><input class="input" id="stress-move" type="number" value="1" step="0.1"></label>
-    <p class="muted" id="stress-result" role="status" aria-live="polite">Estimated impact: -</p>
+    <div class="form-grid">
+      <label class="field"><span>Instrument</span><select class="input" id="stress-symbol"><option value="">All open exposure</option>{% for item in portfolio_exposures %}<option value="{{ item.symbol }}">{{ item.symbol }}</option>{% endfor %}</select></label>
+      <label class="field"><span>Market move % (negative means a fall)</span><input class="input" id="stress-move" type="number" value="-1" step="0.1" min="-50" max="50"></label>
+    </div>
+    <p class="muted" id="stress-result" role="status" aria-live="polite">{{ stress.message if stress is defined and stress else 'Estimated impact: -' }}</p>
+    {% if stress is defined and stress and stress['items'] %}
+    <div class="table-shell"><table class="data-table"><thead><tr><th>Instrument</th><th>Gross exposure</th><th>Signed exposure</th><th>Estimated impact</th></tr></thead><tbody id="stress-rows">{% for item in stress['items'] %}<tr><td><strong>{{ item.symbol }}</strong></td><td class="number">{{ '%.2f'|format(item.gross_notional) }}</td><td class="number">{{ '%.2f'|format(item.signed_notional) }}</td><td class="number">{{ '%.2f'|format(item.estimated_impact) }}</td></tr>{% endfor %}</tbody></table></div>
+    {% else %}
+    <div class="table-shell" hidden><table class="data-table"><thead><tr><th>Instrument</th><th>Gross exposure</th><th>Signed exposure</th><th>Estimated impact</th></tr></thead><tbody id="stress-rows"></tbody></table></div>
+    {% endif %}
+    <p class="muted">This is a simple linear estimate on current exposure. It is not a forecast or a risk-limit override.</p>
   </div>
 </section>
 <script src="{{ static_url('js/risk-stress.js') }}" defer></script>

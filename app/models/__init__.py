@@ -7,9 +7,11 @@ from .mt5 import Mt5Profile, Mt5ExecutionJob, Mt5WorkerLease
 from .users import AppUser, MobileSession, AuthRateLimitEntry
 from .identity import PasswordResetToken, RegistrationInvite
 from .mfa import MfaCredential, MfaChallenge
-from .risk import RiskControlState, RiskControlEvent, AccountRiskLedger, RiskDecisionRecord
+from .risk import RiskControlState, RiskControlEvent, AccountRiskLedger, RiskDecisionRecord, RiskHistorySnapshot
 from .strategy import StrategyConfig, StrategyRegistry, StrategyScorecard, StrategyTradeAttribution, ResearchExperiment, TenantStrategyScorecard
-from .paper import PaperAccount, PaperLedgerEntry
+from .paper import PaperAccount, PaperLedgerEntry, PaperShareLink
+from .goal import TenantGoal
+from .signal_ticket import ExternalSignalTicket
 from .execution import ExecutionRequest, BrokerFillJournal, BrokerPositionJournal, ExecutionCostObservation, ExecutionCostProfile
 from .members import TenantInvite
 from .api_keys import PersonalApiKey
@@ -86,6 +88,7 @@ __all__ = [
     "RiskControlEvent",
     "AccountRiskLedger",
     "RiskDecisionRecord",
+    "RiskHistorySnapshot",
     # Strategy
     "StrategyConfig",
     "TenantStrategyScorecard",
@@ -102,6 +105,9 @@ __all__ = [
     # Paper ledger
     "PaperAccount",
     "PaperLedgerEntry",
+    "PaperShareLink",
+    "TenantGoal",
+    "ExternalSignalTicket",
     # Operations
     "OperationalEvent",
     "DeploymentEvidence",

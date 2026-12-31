@@ -554,6 +554,7 @@ def build_dashboard_router(
 
     pages = {
         "/ui/paper-ledger": ("paper-ledger", "pages/paper_ledger.html"),
+        "/ui/signal-tickets": ("signal-tickets", "pages/signal_tickets.html"),
         "/ui/alerts": ("alerts", "pages/alerts.html"),
         "/ui/companion": ("companion", "pages/companion.html"),
         "/ui/command-center": ("command-center", "pages/command_center.html"),
@@ -678,6 +679,20 @@ def build_dashboard_router(
                         "strategy_catalog_names": strategy_catalog_names(),
                     }
                 )
+        if page_id == "signal-tickets":
+            from app.models import TenantRuntimeState
+
+            tenant_id = context["current_principal"].tenant_id
+            runtime = db.get(TenantRuntimeState, tenant_id)
+            context.update(
+                {
+                    "manual_signal_enabled": bool(getattr(runtime, "manual_signal_enabled", False)),
+                    "manual_signal_flag": bool(getattr(request.app.state.settings, "manual_signal_execution_enabled", False)),
+                    "manual_signal_default_risk": float(getattr(request.app.state.settings, "manual_signal_default_risk_pct", 0.5)),
+                    "manual_signal_ttl": int(getattr(request.app.state.settings, "manual_signal_ticket_ttl_minutes", 5)),
+                    "manual_signal_symbols": list(getattr(request.app.state.settings, "effective_mt5_symbols", []) or []),
+                }
+            )
         if page_id == "paper-ledger":
             scope = context["current_principal"].scope
             from sqlalchemy import select as _select
@@ -713,7 +728,13 @@ def build_dashboard_router(
                 ]
             except Exception:
                 paper_configs = []
-            context.update({"paper_accounts": paper_accounts, "paper_configs": paper_configs})
+            from app.services.paper_share import PaperShareService
+
+            try:
+                share_link = PaperShareService().get_active(db, scope)
+            except Exception:
+                share_link = None
+            context.update({"paper_accounts": paper_accounts, "paper_configs": paper_configs, "share_link": share_link})
         if page_id == "portfolio-risk":
             scope = context["current_principal"].scope
             from sqlalchemy import select as _select
@@ -746,6 +767,31 @@ def build_dashboard_router(
                 "drawdown_pct": max(drawdown_values) if drawdown_values else None,
                 "accounts": len(rows),
             }
+            try:
+                from datetime import UTC, datetime, timedelta
+                from sqlalchemy import select as sa_select
+                from app.models import RiskHistorySnapshot
+
+                since = (datetime.now(UTC) - timedelta(days=14)).date().isoformat()
+                history_rows = db.scalars(
+                    sa_select(RiskHistorySnapshot)
+                    .where(
+                        RiskHistorySnapshot.tenant_id == scope.tenant_id,
+                        RiskHistorySnapshot.day_key >= since,
+                    )
+                    .order_by(RiskHistorySnapshot.day_key.asc(), RiskHistorySnapshot.id.asc())
+                ).all()
+                context["risk_history"] = [
+                    {
+                        "day": item.day_key,
+                        "daily_loss_pct": round(float(item.daily_loss_pct or 0.0), 2),
+                        "drawdown_pct": round(float(item.drawdown_pct or 0.0), 2),
+                        "equity": round(float(item.equity or 0.0), 2),
+                    }
+                    for item in history_rows
+                ]
+            except Exception:
+                context["risk_history"] = []
             from app.services.risk_correlation import measure_correlation
 
             exposure_symbols = [
@@ -766,6 +812,12 @@ def build_dashboard_router(
                     "reason": "Correlation could not be measured from stored candles.",
                 }
             context["correlation"] = correlation
+            try:
+                from app.services.risk_stress import build_stress_test
+
+                context["stress"] = build_stress_test(db, scope.tenant_id, move_pct=-1.0)
+            except Exception:
+                context["stress"] = None
         if page_id == "alerts":
             scope = context["current_principal"].scope
             category = (request.query_params.get("category") or "").strip().lower()
@@ -1132,6 +1184,11 @@ def build_dashboard_router(
     @router.get("/api/stream")
     async def stream(request: Request, _: None = Depends(operator_dependency), db: Session = Depends(database_dependency)):
         tenant_id = request.state.principal.tenant_id
+        symbol = request.query_params.get("symbol") or ""
+        if not symbol:
+            symbols = list(getattr(request.app.state.settings, "effective_mt5_symbols", []) or [])
+            symbol = str(symbols[0]) if symbols else ""
+
         async def events():
             while True:
                 if await request.is_disconnected():
@@ -1146,6 +1203,31 @@ def build_dashboard_router(
                     yield "event: update\ndata: " + json.dumps(payload) + "\n\n"
                 except Exception:
                     yield "event: heartbeat\ndata: {\"ok\": true}\n\n"
+                if symbol:
+                    try:
+                        from sqlalchemy import select as sa_select
+                        from app.models.intelligence import MarketCandleCache
+
+                        row = db.scalar(
+                            sa_select(MarketCandleCache)
+                            .where(MarketCandleCache.symbol == symbol)
+                            .order_by(MarketCandleCache.as_of.desc())
+                            .limit(1)
+                        )
+                        price = None
+                        if row is not None:
+                            bars = json.loads(row.payload_json or "[]")
+                            if bars and isinstance(bars[-1], (list, tuple)) and len(bars[-1]) >= 5:
+                                price = float(bars[-1][4])
+                        if price is not None:
+                            yield "event: price\ndata: " + json.dumps({"symbol": symbol, "price": price, "as_of": row.as_of.isoformat() if row.as_of else None}) + "\n\n"
+                    except Exception:
+                        pass
+                try:
+                    inbox = list_notifications(db, request.state.principal.scope)
+                    yield "event: notifications\ndata: " + json.dumps({"unread_count": inbox.get("unread_count", 0), "items": len(inbox.get("notifications", []))}) + "\n\n"
+                except Exception:
+                    pass
                 await asyncio.sleep(5)
 
         return StreamingResponse(events(), media_type="text/event-stream")

@@ -7,7 +7,7 @@ from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.models import AccountRiskLedger, Trade
+from app.models import AccountRiskLedger, RiskHistorySnapshot, Trade
 from app.services.tenancy import PlatformScope, TenantScope
 
 
@@ -70,6 +70,28 @@ class RiskLedgerService:
         daily_loss = self._loss_pct(row.day_start_equity, equity)
         weekly_loss = self._loss_pct(row.week_start_equity, equity)
         total_drawdown = self._loss_pct(row.high_water_equity, equity)
+        try:
+            snapshot = db.scalar(
+                select(RiskHistorySnapshot).where(
+                    RiskHistorySnapshot.tenant_id == scope.tenant_id,
+                    RiskHistorySnapshot.account_scope == qualified_account_scope,
+                    RiskHistorySnapshot.day_key == day_key,
+                )
+            )
+            if snapshot is None:
+                snapshot = RiskHistorySnapshot(
+                    tenant_id=scope.tenant_id,
+                    account_scope=qualified_account_scope,
+                    day_key=day_key,
+                )
+                db.add(snapshot)
+            snapshot.daily_loss_pct = round(daily_loss, 4)
+            snapshot.drawdown_pct = round(total_drawdown, 4)
+            snapshot.equity = equity
+            snapshot.updated_at = timestamp
+            db.commit()
+        except Exception:
+            db.rollback()
         daily_limit = max(0.0, float(settings.risk_daily_loss_limit_pct))
         kill_limit = max(daily_limit, float(settings.risk_daily_loss_kill_switch_pct))
         weekly_limit = max(0.0, float(settings.risk_weekly_loss_limit_pct))

@@ -1,6 +1,6 @@
 # Beacon — Bento Grid redesign plan and review
 
-**Status:** Plan plus implementation pass on 15 pages (Command Center, Portfolio Risk, Billing, Research, Signals, Paper Journal, Strategies, Market Intelligence, Positions & Execution, Alerts, Account, Trade management, Operations, Members, Administration), 2026-12-31.
+**Status:** Plan plus implementation pass on 16 pages (Command Center, Portfolio Risk, Billing, Research, Signals, Paper Journal, Strategies, Market Intelligence, Positions & Execution, Alerts, Account, Trade management, Operations, Members, Administration, Beacon AI), 2026-12-31.
 **Scope:** Product improvement review with fresh eyes, then the 10 items in the
 "Desktop density and visual hierarchy plan" from `docs/PRODUCT_IMPROVEMENT_ROADMAP.md`,
 implemented as an advanced Bento Grid visual system.
@@ -176,7 +176,7 @@ risk state; it only draws supplied numbers. The SVG helper uses DOM APIs and
   - Overview cards for seats used with a used-share count, free seats, and open invites.
   - Full-width Bento cards for the invite form, the member list with role change and remove hooks, open invites with resend and revoke hooks, and the role permissions table. Kept all member, invite and result hooks.
   - Added `data-mobile-screens-root` so phones get Summary, Invite, Members, Invites and Permissions screens.
-- Added a Bento pass to `Administration` with a single-child mobile-screens root so its own admin tabs keep working; panels got `bento-card` classes. Mobile checked at 424 px with no overflow.
+- Added a full Bento layout to `Administration`: a three-card overview (Profiles, AI news bias, Setup health card), a 12-column grid for each tab panel, and card grids for the profile intake, actions, account status, plan limits and saved profiles. Kept the single-child mobile-screens root so the admin tabs keep working. Desktop checked at 1440 px with no horizontal overflow; the Pairs and Profiles tabs were viewed.
 - Added Bento layouts to `Operations`:
   - Overview cards for database readiness, open incidents, failed alerts and
     deployment stage.
@@ -217,6 +217,7 @@ risk state; it only draws supplied numbers. The SVG helper uses DOM APIs and
 
 ## 7. Open work and checks
 
+- Portfolio Risk now has a server-computed what-if stress card (`GET /api/risk/stress-test`) with a per-instrument exposure table.
 - Browser visual review is done for Command Center, Portfolio Risk, Billing,
   Research, Signals, Paper Journal, Strategies, Market Intelligence,
   Positions & Execution, Alerts, Account, Trade management and Operations at

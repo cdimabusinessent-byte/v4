@@ -224,6 +224,16 @@ def build_companion_router(
             },
         )
 
+    @router.get("/recap")
+    async def weekly_recap(
+        principal: CurrentPrincipal = Depends(operator_dependency),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        require_feature(db, principal.scope, FEATURE)
+        from app.services.companion_recap import weekly_recap as build_recap
+
+        return build_recap(db, principal.scope)
+
     @router.get("/preferences")
     async def preferences(
         principal: CurrentPrincipal = Depends(operator_dependency),

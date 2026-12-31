@@ -102,6 +102,18 @@ def build_strategy_configs_router(
             "catalog": strategy_catalog_names(),
         }
 
+    @router.post("/draft")
+    async def draft_strategy_config(
+        payload: dict[str, Any],
+        principal: CurrentPrincipal = Depends(write_dependency),
+    ) -> dict[str, Any]:
+        from app.services.strategy_draft import draft_paper_strategy
+
+        try:
+            return draft_paper_strategy(str(payload.get("text", "")))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     @router.post("")
     async def create_strategy_config(
         payload: StrategyConfigCreateRequest,

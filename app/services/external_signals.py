@@ -257,3 +257,139 @@ def validate_ticket_fields(
             "raw_text": raw_text,
         },
     }
+
+
+def size_position(
+    *,
+    equity: float,
+    risk_pct: float,
+    entry_price: float,
+    stop_loss: float,
+    quote_to_account_rate: float = 1.0,
+    contract_size: float = 100000.0,
+    lot_step: float = 0.01,
+    min_lot: float = 0.01,
+    max_lot: float = 1.0,
+    max_position_size_quote: float = 0.0,
+) -> dict[str, Any]:
+    """Compute lot size from equity, risk percent and stop distance.
+
+    The lot size is rounded down to the broker lot step. Risk in money is
+    recomputed from the rounded lot size. Nothing is silently enlarged.
+    """
+    errors: list[str] = []
+    if not math.isfinite(float(equity or 0)) or equity <= 0:
+        errors.append("Account equity must be greater than zero.")
+    if not math.isfinite(float(risk_pct or 0)) or risk_pct <= 0:
+        errors.append("Risk percent must be greater than zero.")
+    if not math.isfinite(float(entry_price or 0)) or entry_price <= 0:
+        errors.append("Entry price must be greater than zero.")
+    if not math.isfinite(float(stop_loss or 0)) or stop_loss <= 0:
+        errors.append("Stop loss must be greater than zero.")
+    if stop_loss >= entry_price:
+        errors.append("BUY stop loss must be below the entry price.")
+    if lot_step <= 0 or min_lot <= 0 or max_lot <= 0:
+        errors.append("Broker lot limits are invalid.")
+    if errors:
+        return {"valid": False, "errors": errors, "warnings": [], "lot_size": None, "risk_amount": None}
+
+    risk_amount = round(float(equity) * float(risk_pct) / 100.0, 2)
+    stop_distance = float(entry_price) - float(stop_loss)
+    value_per_lot = stop_distance * float(contract_size) * float(quote_to_account_rate)
+    if value_per_lot <= 0:
+        return {"valid": False, "errors": ["Stop distance gives no risk value."], "warnings": [], "lot_size": None, "risk_amount": risk_amount}
+    raw_lots = risk_amount / value_per_lot
+    stepped = math.floor((raw_lots + 1e-12) / lot_step) * lot_step
+    lot_size = round(stepped, 8)
+    warnings: list[str] = []
+    if lot_size < min_lot:
+        errors.append(f"Computed lot size {lot_size:g} is below broker minimum {min_lot:g}.")
+    if lot_size > max_lot:
+        errors.append(f"Computed lot size {lot_size:g} is above the maximum {max_lot:g}.")
+    notional = lot_size * float(contract_size) * float(entry_price) * float(quote_to_account_rate)
+    if max_position_size_quote > 0 and notional > max_position_size_quote:
+        errors.append(f"Ticket notional {notional:.2f} is above the position size cap {max_position_size_quote:.2f}.")
+    risk_actual = round(lot_size * value_per_lot, 2)
+    if lot_size > 0 and risk_actual > risk_amount + 0.01:
+        errors.append("Rounded lot size risks more than the chosen risk amount.")
+    return {
+        "valid": not errors,
+        "errors": errors,
+        "warnings": warnings,
+        "lot_size": lot_size if lot_size > 0 else 0.0,
+        "risk_amount": risk_actual,
+        "risk_budget": risk_amount,
+        "risk_per_lot": round(value_per_lot, 4),
+        "notional": round(notional, 2),
+        "stop_distance": round(stop_distance, 6),
+    }
+
+
+def preview_ticket(
+    fields: dict[str, Any],
+    *,
+    equity: float | None,
+    entry_price: float | None,
+    allowed_symbols: list[str] | None = None,
+    live: bool = False,
+    default_risk_pct: float = DEFAULT_RISK_PCT,
+    max_risk_pct: float = MAX_RISK_PCT,
+    default_ttl_minutes: int = DEFAULT_TTL_MINUTES,
+    max_ttl_minutes: int = MAX_TTL_MINUTES,
+    quote_to_account_rate: float = 1.0,
+    contract_size: float = 100000.0,
+    lot_step: float = 0.01,
+    min_lot: float = 0.01,
+    max_lot: float = 1.0,
+    max_position_size_quote: float = 0.0,
+) -> dict[str, Any]:
+    """Validate fields and return a complete sizing preview without saving."""
+    checked = validate_ticket_fields(
+        fields,
+        allowed_symbols=allowed_symbols,
+        live=live,
+        default_risk_pct=default_risk_pct,
+        max_risk_pct=max_risk_pct,
+        default_ttl_minutes=default_ttl_minutes,
+        max_ttl_minutes=max_ttl_minutes,
+    )
+    normalized = checked["normalized"]
+    errors = list(checked["errors"])
+    warnings = list(checked["warnings"])
+    price = float(entry_price if entry_price is not None else (normalized.get("reference_price") or 0))
+    if price <= 0:
+        errors.append("A current quote is required for sizing.")
+    if equity is None or float(equity) <= 0:
+        errors.append("Account equity is required for sizing.")
+    sizing: dict[str, Any]
+    if errors:
+        sizing = {"valid": False, "errors": [], "warnings": [], "lot_size": None, "risk_amount": None}
+    else:
+        sizing = size_position(
+            equity=float(equity),
+            risk_pct=float(normalized["risk_pct"]),
+            entry_price=price,
+            stop_loss=float(normalized["stop_loss"]),
+            quote_to_account_rate=quote_to_account_rate,
+            contract_size=contract_size,
+            lot_step=lot_step,
+            min_lot=min_lot,
+            max_lot=max_lot,
+            max_position_size_quote=max_position_size_quote,
+        )
+        errors.extend(sizing.pop("errors", []))
+        warnings.extend(sizing.pop("warnings", []))
+    return {
+        "valid": not errors,
+        "errors": errors,
+        "warnings": warnings,
+        "normalized": normalized,
+        "equity": equity,
+        "entry_price": price,
+        "lot_size": sizing.get("lot_size"),
+        "risk_amount": sizing.get("risk_amount"),
+        "risk_budget": sizing.get("risk_budget"),
+        "risk_per_lot": sizing.get("risk_per_lot"),
+        "notional": sizing.get("notional"),
+        "stop_distance": sizing.get("stop_distance"),
+    }

@@ -109,6 +109,59 @@ def build_research_router(
             consume_credits(db, principal.scope, batch_credit.bucket, batch_credit.cost * len(results), "backtest_single")
         return {"symbols": targets, "results": results, "errors": errors}
 
+    @router.post("/api/backtest/sweep")
+    async def run_parameter_sweep(
+        payload: dict[str, Any],
+        principal: CurrentPrincipal = Depends(operator_dependency),
+        _: None = Depends(write_dependency),
+        trading_service: TradingService = Depends(trading_dependency),
+        db: Session = Depends(database_dependency),
+    ) -> dict[str, Any]:
+        require_write_allowed(db, principal.scope)
+        require_feature(db, principal.scope, "research.backtest")
+        variants = payload.get("variants")
+        if not isinstance(variants, list) or not variants:
+            raise HTTPException(status_code=400, detail="Provide one or more parameter variants.")
+        if len(variants) > 10:
+            raise HTTPException(status_code=400, detail="A sweep can run at most 10 variants.")
+        symbol = str(payload.get("symbol") or "").strip() or None
+        require_quota(db, principal.scope, "research_runs_per_month", amount=len(variants))
+        sweep_credit = cost_for("backtest_single")
+        require_credits(db, principal.scope, sweep_credit.bucket, sweep_credit.cost * len(variants))
+        rows: list[dict[str, Any]] = []
+        for index, raw in enumerate(variants):
+            variant = raw if isinstance(raw, dict) else {}
+            label = str(variant.get("label") or f"Variant {index + 1}")[:80]
+            try:
+                kwargs = {
+                    "history_limit": int(variant.get("history_limit") or 1000),
+                    "initial_balance": float(variant.get("initial_balance") or 1000.0),
+                    "trade_amount": float(variant["trade_amount"]) if variant.get("trade_amount") is not None else None,
+                    "fee_rate": float(variant["fee_rate"]) if variant.get("fee_rate") is not None else None,
+                    "market_data_symbol": symbol,
+                }
+                if _accepts_keyword(trading_service.run_backtest, "db"):
+                    kwargs["db"] = db
+                if _accepts_keyword(trading_service.run_backtest, "tenant_id"):
+                    kwargs["tenant_id"] = principal.scope.tenant_id
+                result = await trading_service.run_backtest(**kwargs)
+                rows.append({
+                    "label": label,
+                    "trade_amount": kwargs["trade_amount"],
+                    "fee_rate": kwargs["fee_rate"],
+                    "net_pnl": result.get("net_pnl"),
+                    "roi_pct": result.get("roi_pct"),
+                    "completed_trades": result.get("completed_trades"),
+                    "win_rate_pct": result.get("win_rate_pct"),
+                    "max_drawdown_pct": result.get("max_drawdown_pct"),
+                })
+            except Exception:
+                rows.append({"label": label, "error": "Backtest failed for this variant."})
+        if rows:
+            consume_quota(db, principal.scope, "research_runs_per_month", amount=len(rows))
+            consume_credits(db, principal.scope, sweep_credit.bucket, sweep_credit.cost * len(rows), "backtest_single")
+        return {"symbol": symbol, "variants": rows}
+
     @router.post("/api/backtest/portfolio")
     async def portfolio_backtest(
         payload: PortfolioBacktestRequest,

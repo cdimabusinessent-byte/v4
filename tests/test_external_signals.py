@@ -5,6 +5,8 @@ from __future__ import annotations
 from app.config import Settings
 from app.services.external_signals import (
     parse_signal_text,
+    preview_ticket,
+    size_position,
     validate_ticket_fields,
 )
 
@@ -234,3 +236,50 @@ def test_manual_signal_settings_default_off_with_safe_limits() -> None:
     assert settings.manual_signal_max_drift_pct == 0.10
     assert settings.manual_signal_default_risk_pct == 0.5
     assert settings.manual_signal_max_lots == 1.0
+
+
+def test_size_position_rounds_down_and_reports_risk() -> None:
+    result = size_position(
+        equity=10000,
+        risk_pct=0.5,
+        entry_price=1.0850,
+        stop_loss=1.0810,
+        lot_step=0.01,
+        min_lot=0.01,
+        max_lot=1.0,
+    )
+    assert result["valid"] is True
+    assert result["lot_size"] == 0.12
+    assert result["risk_amount"] <= result["risk_budget"] + 0.01
+    assert result["notional"] > 0
+
+
+def test_size_position_rejects_stop_above_entry_and_small_lots() -> None:
+    bad_stop = size_position(equity=10000, risk_pct=0.5, entry_price=1.0800, stop_loss=1.0810)
+    assert bad_stop["valid"] is False
+    too_small = size_position(equity=100, risk_pct=0.1, entry_price=1.0850, stop_loss=1.0810, min_lot=0.01)
+    assert too_small["valid"] is False
+    assert any("below broker minimum" in item for item in too_small["errors"])
+
+
+def test_preview_ticket_builds_complete_preview_without_saving() -> None:
+    preview = preview_ticket(
+        {
+            "symbol": "EURUSD",
+            "side": "BUY",
+            "order_type": "MARKET",
+            "reference_price": 1.0850,
+            "stop_loss": 1.0810,
+            "take_profit": 1.0930,
+            "raw_text": "BUY EURUSD",
+        },
+        equity=10000,
+        entry_price=1.0850,
+        allowed_symbols=["EURUSD"],
+        live=False,
+    )
+    assert preview["valid"] is True
+    assert preview["lot_size"] > 0
+    assert preview["risk_amount"] > 0
+    assert preview["notional"] > 0
+    assert preview["entry_price"] == 1.0850

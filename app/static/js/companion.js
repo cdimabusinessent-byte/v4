@@ -825,6 +825,24 @@
           "</fieldset>"
       )
       .join("");
+    const feedback = (result && result.results ? result.results : [])
+      .map((item) => {
+        const question = quiz.find((entry) => entry.id === item.question_id);
+        const prompt = question ? question.prompt : item.question_id;
+        return (
+          '<li class="' +
+          (item.correct ? "quiz-feedback--correct" : "quiz-feedback--wrong") +
+          '"><strong>' +
+          (item.correct ? "Correct" : "Review") +
+          ": " +
+          escapeHtml(prompt) +
+          "</strong><span class=" +
+          '"muted">' +
+          escapeHtml(item.explanation || "") +
+          "</span></li>"
+        );
+      })
+      .join("");
     const resultHtml = result
       ? '<div class="result-panel is-visible ' +
         (result.passed ? "is-success" : "is-error") +
@@ -832,10 +850,15 @@
         (result.passed ? "Module completed." : "Not passed yet.") +
         "</strong> Score: " +
         escapeHtml(String(result.score)) +
-        "%. " +
+        "% (" +
+        escapeHtml(String(result.correct || 0)) +
+        "/" +
+        escapeHtml(String(result.total || quiz.length)) +
+        "). " +
         (result.passed
           ? "The best score is saved. You can retake the quiz at any time."
           : "The pass mark is 70%. Review the lesson and try again.") +
+        (feedback ? '<ul class="quiz-feedback">' + feedback + "</ul>" : "") +
         "</div>"
       : "";
     return (
@@ -888,6 +911,13 @@
     const total = state.course.total_modules || modules.length;
     const completed = state.course.completed_modules || 0;
     const percent = total ? Math.round((completed / total) * 100) : 0;
+    const ring = document.getElementById("companion-course-ring");
+    const ringValue = document.getElementById("companion-course-ring-value");
+    if (ring) {
+      ring.style.setProperty("--bento-value", String(percent));
+      ring.setAttribute("aria-label", "Course progress " + percent + " percent");
+    }
+    if (ringValue) ringValue.textContent = percent + "%";
     const started = (state.course.progress || []).length > 0;
     const intro = started
       ? '<p class="muted">' +
@@ -1256,8 +1286,28 @@
     messageInput.focus();
   }
 
+  const loadRecap = () => {
+    const root = document.getElementById("companion-recap-body");
+    if (!root) return;
+    fetch("/api/companion/recap", { credentials: "same-origin" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        root.replaceChildren();
+        const p = document.createElement("p");
+        p.textContent = data && data.summary ? data.summary : "Weekly recap is not available.";
+        root.appendChild(p);
+      })
+      .catch(() => {
+        root.replaceChildren();
+        const p = document.createElement("p");
+        p.textContent = "Weekly recap is not available.";
+        root.appendChild(p);
+      });
+  };
+
   loadPreferences();
   loadConversations();
   loadContext();
   loadEvents();
+  loadRecap();
 })();

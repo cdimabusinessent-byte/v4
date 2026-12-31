@@ -73,6 +73,8 @@ from app.api.signal_dashboard import build_signal_dashboard_router
 from app.api.trading_settings import build_trading_settings_router
 from app.api.strategy_configs import build_strategy_configs_router
 from app.api.paper_ledger import build_paper_ledger_router
+from app.api.goals import build_goals_router
+from app.api.signal_tickets import build_signal_tickets_router
 from app.config import Settings, get_settings
 from app.database import SessionLocal, ensure_database_schema, get_db
 from app.models import TenantAuditEvent, TenantPrivacyRequest
@@ -492,6 +494,7 @@ def create_app() -> FastAPI:
         build_risk_router(
             database_dependency=get_db,
             trading_dependency=get_trading_service,
+            operator_dependency=require_current_principal,
         )
     )
     app.include_router(
@@ -516,6 +519,21 @@ def create_app() -> FastAPI:
             write_dependency=require_scoped_write("strategies.write"),
             database_dependency=get_db,
             service_dependency=get_paper_ledger_service,
+            trading_dependency=get_trading_service,
+        )
+    )
+    app.include_router(
+        build_goals_router(
+            operator_dependency=require_current_principal,
+            write_dependency=require_scoped_write("strategies.write"),
+            database_dependency=get_db,
+        )
+    )
+    app.include_router(
+        build_signal_tickets_router(
+            operator_dependency=require_current_principal,
+            write_dependency=require_scoped_write("strategies.write"),
+            database_dependency=get_db,
             trading_dependency=get_trading_service,
         )
     )

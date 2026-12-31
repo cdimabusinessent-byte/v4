@@ -212,6 +212,15 @@
   <p class="empty-state bento-card--12">No paper strategies yet. Add one below.</p>
   {% endfor %}
 
+  <form class="bento-card bento-card--12" id="strategy-draft-form" novalidate>
+    <header class="bento-card__head"><div><span class="bento-eyebrow">Draft</span><h2 class="bento-title">Describe a paper strategy</h2></div></header>
+    <div class="bento-card__body stack">
+      <label class="field" for="strategy-draft-text"><span>Plain-English draft</span><textarea class="input" id="strategy-draft-text" rows="3" maxlength="500" placeholder="For example: trend following on EURUSD with a careful entry"></textarea></label>
+      <div class="button-row"><button class="btn btn--sm btn--primary" type="submit">Preview draft</button><button class="btn btn--sm" type="button" id="strategy-draft-save" hidden>Save as paper strategy</button></div>
+      <p class="muted" id="strategy-draft-status" role="status" aria-live="polite"></p>
+    </div>
+  </form>
+
   <form class="bento-card bento-card--12" id="paper-config-form" novalidate>
     <header class="bento-card__head">
       <div><span class="bento-eyebrow">Paper setup</span><h2 class="bento-title" data-form-heading>Add a paper strategy</h2></div>
@@ -245,6 +254,11 @@
     </header>
     <div class="bento-card__body stack">
       <p class="bento-meta">Key metrics for each strategy. Simulated results.</p>
+      {% if paper_configs %}
+      <div class="table-shell"><table class="data-table"><thead><tr><th>Paper config</th><th>Strategy</th><th>Status</th><th>Tests</th><th>Win rate</th><th>Profit factor</th><th>Net</th></tr></thead><tbody>{% for cfg in paper_configs %}<tr><td>{{ cfg.name }}</td><td>{{ cfg.strategy_names|map('strategy_display_name')|join(', ') }}</td><td>{{ 'Active' if cfg.status == 'active' else 'Saved' }}</td><td>{{ cfg.scorecard.sample_size if cfg.scorecard else 0 }}</td><td>{{ cfg.scorecard.win_rate_pct if cfg.scorecard else 'n/a' }}%</td><td>{{ cfg.scorecard.profit_factor if cfg.scorecard else 'n/a' }}</td><td>{{ cfg.scorecard.total_return_pct if cfg.scorecard else 'n/a' }}%</td></tr>{% endfor %}</tbody></table></div>
+      <p class="bento-meta">Compare saved paper configs. <a href="/ui/paper-ledger">Open Paper Ledger</a></p>
+      {% endif %}
+      {% if strategy_catalog_names %}<p class="bento-meta">Available presets: {{ strategy_catalog_names|join(', ') }}</p>{% endif %}
       <div class="bento-metric-grid">
         {% for item in strategies %}
         {% set score = item.latest_scorecard %}

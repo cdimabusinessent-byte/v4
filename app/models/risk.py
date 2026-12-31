@@ -49,6 +49,24 @@ class AccountRiskLedger(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True)
 
 
+class RiskHistorySnapshot(Base):
+    """One daily risk-usage snapshot per tenant account scope."""
+
+    __tablename__ = "risk_history_snapshots"
+    __table_args__ = (
+        __import__("sqlalchemy").UniqueConstraint("tenant_id", "account_scope", "day_key", name="uq_risk_history_day"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    tenant_id: Mapped[str] = mapped_column(String(36), index=True, default="local")
+    account_scope: Mapped[str] = mapped_column(String(160), index=True)
+    day_key: Mapped[str] = mapped_column(String(10), index=True)
+    daily_loss_pct: Mapped[float] = mapped_column(Float, default=0.0)
+    drawdown_pct: Mapped[float] = mapped_column(Float, default=0.0)
+    equity: Mapped[float] = mapped_column(Float, default=0.0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True)
+
+
 class RiskDecisionRecord(Base):
     __tablename__ = "risk_decisions"
 

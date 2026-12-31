@@ -82,6 +82,9 @@ PUBLIC_ROUTES = {
     ("/status", "GET"),
     ("/privacy", "GET"),
     ("/terms", "GET"),
+    # A shared track record uses its unguessable token as the credential and
+    # shows only simulated aggregate values, never tenant identity or raw rows.
+    ("/share/track-record/{token}", "GET"),
 }
 
 

@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Signal tickets · {{ settings.app_name }}{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div><h1>Execute a signal</h1><p class="muted">Paste a signal or fill the form. Nothing is sent until you confirm the ticket.</p></div>
+  <div class="button-row"><span class="badge badge--{{ 'healthy' if manual_signal_flag else 'info' }}">{{ 'Feature flag on' if manual_signal_flag else 'Feature flag off' }}</span></div>
+</header>
+
+<section class="bento-grid">
+  <article class="bento-card bento-card--7" data-bento-card="ticket-input">
+    <header class="bento-card__head"><div><span class="bento-eyebrow">Signal ticket</span><h2 class="bento-title">Paste or type the signal</h2></div></header>
+    <div class="bento-card__body stack">
+      <label class="field" for="signal-raw-text"><span>Signal text</span><textarea class="input" id="signal-raw-text" rows="4" maxlength="2000" placeholder="BUY EURUSD entry 1.0850 stop 1.0810 target 1.0900 risk 0.5%"></textarea></label>
+      <div class="form-grid">
+        <div class="field"><label for="signal-symbol">Pair</label><select class="input" id="signal-symbol">{% for symbol in manual_signal_symbols %}<option value="{{ symbol }}">{{ symbol }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="signal-reference-price">Reference price</label><input class="input" id="signal-reference-price" type="number" step="any"></div>
+        <div class="field"><label for="signal-stop-loss">Stop loss</label><input class="input" id="signal-stop-loss" type="number" step="any"></div>
+        <div class="field"><label for="signal-take-profit">Take profit</label><input class="input" id="signal-take-profit" type="number" step="any"></div>
+        <div class="field"><label for="signal-risk-pct">Risk %</label><input class="input" id="signal-risk-pct" type="number" step="0.1" value="{{ manual_signal_default_risk }}"></div>
+        <div class="field"><label for="signal-source-label">Source label</label><input class="input" id="signal-source-label" maxlength="120" placeholder="Optional"></div>
+      </div>
+      <div class="button-row">
+        <button class="btn btn--sm" type="button" id="signal-parse">Fill from text</button>
+        <button class="btn btn--sm btn--primary" type="button" id="signal-preview">Preview ticket</button>
+        <button class="btn btn--sm" type="button" id="signal-create" disabled>Create draft</button>
+      </div>
+      <label class="field"><span><input type="checkbox" id="signal-opt-in" {% if manual_signal_enabled %}checked{% endif %}> This workspace opts in to manual signal tickets</span></label>
+      <p class="muted" id="signal-status" role="status" aria-live="polite"></p>
+    </div>
+  </article>
+
+  <article class="bento-card bento-card--5" data-bento-card="ticket-preview">
+    <header class="bento-card__head"><div><span class="bento-eyebrow">Preview</span><h2 class="bento-title">No order yet</h2></div></header>
+    <div class="bento-card__body stack" id="signal-preview-card" aria-live="polite"><p class="muted">Preview shows lot size, risk in money, notional and warnings.</p></div>
+    <footer class="bento-card__foot"><button class="btn btn--primary" type="button" id="signal-confirm" disabled>Confirm ticket</button></footer>
+  </article>
+</section>
+
+<section class="bento-grid" data-mobile-title="Tickets">
+  <article class="bento-card bento-card--12">
+    <header class="bento-card__head"><div><span class="bento-eyebrow">History</span><h2 class="bento-title">Signal tickets</h2></div></header>
+    <div class="bento-card__body stack" id="signal-ticket-list" aria-live="polite"><p class="muted">Loading tickets…</p></div>
+  </article>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ static_url('js/signal-tickets.js') }}" defer></script>{% endblock %}

@@ -1,12 +1,12 @@
 # Beacon — Product Improvement Roadmap
 
-**Status:** Recommendation draft, 2026-12-30. Based on a code and document review of `production-readiness` @ `3c33af3` plus the uncommitted PAPER trial and AI Companion work.
+**Status:** Phases 0 to 2 are implemented in code (2026-12-31). Automated checks found one test fixture problem, now fixed; the full suite was not re-run after that fix. The Phase 0 Phase 8 real-device, Lighthouse, contrast and screen-reader checks stay manual and open. Based on a code and document review of `production-readiness`; committed work includes the PAPER trial and AI Companion changes.
 **Scope:** Features, desktop UX, mobile UX, new panels, pricing and growth, and competitor gaps.
 **Related:** `README.md`, `ARCHITECTURE.md`, `SAAS_MEMBERSHIP_PLAN.md`, `SAAS_SECURITY.md`, `docs/AI_COMPANION_PLAN.md`, `docs/MOBILE_REDESIGN_AND_DESKTOP_PARITY_PLAN.md`, `docs/UI_UX_AUDIT.md`, `docs/MARKET_INTELLIGENCE_ENGINE_PLAN.md`, `docs/CREDIT_MEMBERSHIP_PLAN.md`, `docs/REFERRAL_REWARDS_PLAN.md`.
 
 > **Research note.** Live web search and page fetching were unavailable on 2026-12-30 (re-tried during implementation, still unavailable). Competitor strengths below come from public product positioning and known product behavior, not from fresh page reads. Treat prices, tier limits, trial terms and current feature lists as **unverified** until checked on the source URLs. The recommended product lessons do not depend on those numbers.
 >
-> **Implementation pass (2026-12-30):** Phase 0 is complete except the real-device and Lighthouse checks. Paper Ledger was rebuilt with safe DOM rendering, account cards, server-rendered forms and no browser `prompt`/`alert`. Home and Billing show a server-computed trial countdown and PAPER sees a trial entry banner. Chart library `lightweight-charts 4.2.0` is vendored locally and CSP allows same-origin scripts only. Home has a server-derived onboarding checklist (paper account, signal review, Beacon AI question, trial). The topbar inbox shows unread count, kind, time, deep links and mark read / read all. `/ui/alerts` is the Alerts center with category tabs, snooze 1h, mark read and per-category mute stored in `notification_preferences` (migration `20261230_000069_alerts_center`). Signal cards show top strategy reasons and an Ask Beacon AI why deep link that prefills the companion question. Risk gauges read daily loss and drawdown usage from `AccountRiskLedger`; the correlation matrix now shows measured pair correlation from stored candles (`app/services/risk_correlation.py`), with a colour legend and an explicit reason when data is missing or thin. Market Intelligence has a Today strip. Home keeps one emergency halt control; the remaining browser `alert` and `prompt` were removed. Referrals include copy/share actions, the progress ring, terms and the 10% renewal reward (earned at 10 confirmed referrals, applied at checkout, marked used on a paid invoice, expires after 365 days; migration `20261230_000070_referral_rewards`). Phase 1 progress: the Paper Journal now shows an equity curve, P&L calendar, weekly review, and note/tag editing on ledger entries (migration `20261230_000071_paper_journal`). Remaining: automatic refund-window rejection and reward audit events, the rest of Phase 1, and the Phase 8 device/Lighthouse checks.
+> **Implementation pass (2026-12-30):** Phase 0 is complete except the real-device and Lighthouse checks. Paper Ledger was rebuilt with safe DOM rendering, account cards, server-rendered forms and no browser `prompt`/`alert`. Home and Billing show a server-computed trial countdown and PAPER sees a trial entry banner. Chart library `lightweight-charts 4.2.0` is vendored locally and CSP allows same-origin scripts only. Home has a server-derived onboarding checklist (paper account, signal review, Beacon AI question, trial). The topbar inbox shows unread count, kind, time, deep links and mark read / read all. `/ui/alerts` is the Alerts center with category tabs, snooze 1h, mark read and per-category mute stored in `notification_preferences` (migration `20261230_000069_alerts_center`). Signal cards show top strategy reasons and an Ask Beacon AI why deep link that prefills the companion question. Risk gauges read daily loss and drawdown usage from `AccountRiskLedger`; the correlation matrix now shows measured pair correlation from stored candles (`app/services/risk_correlation.py`), with a colour legend and an explicit reason when data is missing or thin. Market Intelligence has a Today strip. Home keeps one emergency halt control; the remaining browser `alert` and `prompt` were removed. Referrals include copy/share actions, the progress ring, terms and the 10% renewal reward (earned at 10 confirmed referrals, applied at checkout, marked used on a paid invoice, expires after 365 days; migration `20261230_000070_referral_rewards`). Phase 1 and Phase 2 are implemented. The referral hub records reward audit events and rejects pending referrals automatically when a paid plan is canceled. The risk what-if stress test is server-computed (`GET /api/risk/stress-test`) with a per-instrument table on Portfolio Risk; the browser does not compute risk. Automated confirmation results and the remaining manual checks are in section 9.1.
 
 ---
 
@@ -383,7 +383,7 @@ Effort: S = under 3 days, M = 1 to 2 weeks, L = 3 to 6 weeks. Order is a recomme
 | Show measured daily loss and drawdown usage; fill or explain correlation matrix | Risk | M | **Done 2026-12-30:** gauges read `AccountRiskLedger` daily loss and drawdown and explain when no row exists; correlation matrix is measured from stored candles with a legend and an explicit reason when data is missing or thin |
 | Unified notification inbox and alert basics | Alerts | M | **Done 2026-12-30:** topbar inbox plus `/ui/alerts` Alerts center with category tabs, unread count, deep links, mark read / read all, snooze 1h and per-category mute stored server-side; automatic rule-based alert builder is Phase 1 |
 | Signal card rationale + Ask Beacon AI why | Signals / AI | M | **Done 2026-12-30:** ticket and cross-pair cards show top strategy reasons; Ask Beacon AI why links to `/ui/companion?symbol=...&ask=...` and prefills/focuses the question |
-| Fix remaining UI audit defects and finish Phase 8 checks | Platform | M | **Partial 2026-12-30:** one Home emergency halt control, browser `prompt`/`alert` removed from the audited pages, auto-trade status moved inline; Phase 8 real-device and Lighthouse checks remain manual checklist items (install, push, offline page, Lighthouse, keyboard, screen reader, contrast) that cannot run in this environment |
+| Fix remaining UI audit defects and finish Phase 8 checks | Platform | M | **Code done 2026-12-31; manual checks open:** one Home emergency halt control, browser `prompt`/`alert` removed from the audited pages, auto-trade status moved inline. Phase 8 real-device and Lighthouse checks remain manual checklist items (install, push, offline page, Lighthouse, keyboard, screen reader, contrast) that cannot run in this environment. |
 | Finish referral hub polish (share actions, progress ring, terms) | Billing | M | **Done 2026-12-30:** progress ring, terms, copy code/link and WhatsApp, Telegram and X share actions are on Billing; the 10% renewal reward is earned at 10 confirmed referrals, applied at checkout and marked used on a paid invoice; reward audit events are recorded for confirmation, rejection, earn, apply and expiry; canceled paid plans reject pending referrals automatically; referral RLS tests pass |
 
 ### Phase 1 — Daily habit loop (30 to 90 days)
@@ -394,7 +394,7 @@ Effort: S = under 3 days, M = 1 to 2 weeks, L = 3 to 6 weeks. Order is a recomme
 | Research Lab result page with charts, comparison and saved presets | Research | L | **Done 2026-12-30:** backtest runs now show summary cards, equity and drawdown charts, an out-of-sample trade list, trust and cost details; stored experiments can be compared side by side; form presets save and load in the browser; focused tests and browser checks pass |
 | Alert builder with price, signal and event alerts plus quiet hours | Alerts | L | **Done 2026-12-30:** Alert rules (price/signal/event) with CRUD API, UI builder, delivery respecting quiet hours; tests cover CRUD, isolation, quiet hours, triggering |
 | Desktop slide-over tickets and saved layout presets | Desktop UX | M | **Done 2026-12-30:** command center now has a slide-over trade ticket that opens without leaving the chart, plus browser-saved layout presets that show or hide watchlist, ticket, and lower dock regions; focused render and JS checks pass |
-| Mobile bottom sheets, indicator sheet, full-screen chart, sticky trade bar | Mobile UX | L | Phase 5 indicator work is complete; device tests pass |
+| Mobile bottom sheets, indicator sheet, full-screen chart, sticky trade bar | Mobile UX | L | **Done in code 2026-12-31:** bottom sheets, indicator sheet with FVG and Volume toggles, full-screen chart, and sticky trade bar exist. Phase 8 real-device checks remain manual and open; device tests are not verified. |
 | Market Intelligence Today strip and calendar reminders | Intelligence | M | **Done 2026-12-30:** Today strip shows next event, currency strength leader/laggard, top anomaly and fresh news; calendar reminders now use per-tenant preferences (enable, importance, lead time), fire automatically during cycles within the lead window, and are configurable via /api/intelligence/preferences and the Market Intelligence page |
 | Annual plan, plan comparison table, credit cost hints and credit ledger | Billing | M | **Done 2026-12-30:** annual plan variants, plan comparison table, credit cost hints and a tenant credit ledger API/UI are added |
 | Referral hub with progress ring, reward rules and terms | Billing | M | **Done 2026-12-30:** progress ring, terms, copy/share actions, 100-credit referral bonus, and 10% renewal reward with earn/apply/expiry audit events and automatic rejection on canceled paid plans are implemented; focused referral tests pass |
@@ -405,15 +405,15 @@ Effort: S = under 3 days, M = 1 to 2 weeks, L = 3 to 6 weeks. Order is a recomme
 
 | Item | Area | Effort | Done when |
 |---|---|---|---|
-| SSE or WebSocket updates for prices, positions and notifications with polling fallback | Platform | L | Updates arrive without refresh and no trade mutations stream |
-| Verified track record share card with privacy control | Trust / Growth | M | Share link is revocable and labels simulated vs live |
-| Strategy library and strategy fact sheet | Strategies | L | Presets and paper configs are browsable and comparable |
-| Companion weekly recap, deep links, course progress ring and richer quizzes | AI / Education | L | Recap is grounded and opt-in; course path is visible on Home |
-| Natural-language paper strategy draft | AI / Research | L | Draft is validated, previewed and saved only on explicit action |
-| Risk history and stress-test card | Risk | M | Historical limit usage and one simple what-if are shown |
-| Parameter sweep and batch results comparison | Research | L | Desk users can compare runs within quota |
+| SSE or WebSocket updates for prices, positions and notifications with polling fallback | Platform | L | **Done 2026-12-31:** `/api/stream` sends summary (`update`), `price` (from stored candles), and `notifications` events; `live-updates.js` updates status, positions, incidents, quote price and unread count, with polling fallback. |
+| Verified track record share card with privacy control | Trust / Growth | M | **Done 2026-12-31:** revocable server share link with create/revoke API and public page `/share/track-record/{token}`; labels simulated results. |
+| Strategy library and strategy fact sheet | Strategies | L | **Done 2026-12-31:** fact sheet shows per-strategy metrics, paper config comparison table, catalog presets and a Paper Ledger link. |
+| Companion weekly recap, deep links, course progress ring and richer quizzes | AI / Education | L | **Done 2026-12-31:** deep links, grounded weekly recap, course progress ring on the Companion page, and quiz per-question feedback with explanations. |
+| Natural-language paper strategy draft | AI / Research | L | **Done 2026-12-31:** deterministic draft validates catalog strategy, previews, and saves only on explicit action. |
+| Risk history and stress-test card | Risk | M | **Done 2026-12-31:** daily snapshots are stored and shown as a 14-day table; the what-if stress test is server-computed per instrument and for all open exposure through `GET /api/risk/stress-test`, with a table on Portfolio Risk and no browser risk math (`tests/test_risk_stress.py`). |
+| Parameter sweep and batch results comparison | Research | L | **Done 2026-12-31:** `/api/backtest/sweep` and a Research Lab form compare up to 10 parameter variants within quota. |
 | Notification preference center and digest email | Platform | M | **Done 2026-12-30:** Account page controls categories, quiet hours and digest; backed by `/api/me/notification-preferences` |
-| Goal tracker and review prompts | Engagement | M | Goals are informational and never override risk limits |
+| Goal tracker and review prompts | Engagement | M | **Done 2026-12-31:** informational tenant goals with account UI; no risk-limit override. |
 
 ### Phase 3 — Consider later
 
@@ -421,6 +421,21 @@ Effort: S = under 3 days, M = 1 to 2 weeks, L = 3 to 6 weeks. Order is a recomme
 - Broker history import/sync for journal completeness, only after security review and provider terms check.
 - More languages and regional payment methods.
 - Webhooks or personal API for alerts (Desk and Enterprise).
+
+### 9.1 Phase 0 to 2 confirmation (2026-12-31)
+
+Status: **Phases 0 to 2 are implemented in code. Automated confirmation is not yet a clean full-suite run.**
+
+What was verified:
+
+- Full suite from `v4/`: 1105 passed, 35 skipped, 1 failed in 707.79 seconds.
+- The failure was `tests/test_app.py::test_backtest_mt5_batch_endpoint_returns_results`. Its shared fixture spent research credits across tests and did not refill them. The fixture now refills the research bucket to 5000 before each test.
+- After the fixture fix, `tests/test_app.py` passed 42 tests. The focused risk stress, route security and web sign-in run passed 15 tests.
+- The full suite was not run again after the fixture fix.
+- The new stress test API and service are covered by `tests/test_risk_stress.py` and `tests/test_route_security_matrix.py`.
+- The Portfolio Risk stress card was not viewed in a browser.
+
+Open manual Phase 0 checks: real-device install, push, offline page, Lighthouse, keyboard, screen reader and contrast. These need real devices and a browser audit.
 
 ## 10. Metrics to watch
 

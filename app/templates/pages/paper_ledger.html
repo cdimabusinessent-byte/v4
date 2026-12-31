@@ -286,8 +286,12 @@
         <div class="bento-tile"><span>Total simulated P&amp;L</span><b>{{ '%.2f'|format(paper_accounts|sum(attribute='balance') - paper_accounts|sum(attribute='initial_balance')) }}</b></div>
       </div>
       <div class="row-between">
-        <label class="field"><span><input type="checkbox" id="share-toggle"> Make summary shareable</span></label>
+        <label class="field"><span><input type="checkbox" id="share-toggle" {% if share_link %}checked{% endif %}> Make summary shareable</span></label>
         <button class="btn btn--sm" type="button" id="copy-track-record">Copy summary</button>
+      </div>
+      <div class="stack" id="share-link-row" {% if not share_link %}hidden{% endif %}>
+        <a class="btn btn--sm" id="share-link-anchor" href="{{ share_link.path if share_link else '#' }}" target="_blank" rel="noopener">Open share link</a>
+        <button class="btn btn--sm btn--danger" type="button" id="revoke-share-link">Revoke link</button>
       </div>
       <p class="muted" id="track-record-status" role="status" aria-live="polite"></p>
     </div>

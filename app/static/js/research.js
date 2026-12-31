@@ -378,6 +378,59 @@
     table.appendChild(body);
     compareResult.appendChild(table);
   };
+  const sweepRun = document.querySelector("#sweep-run");
+  const sweepResult = document.querySelector("#sweep-result");
+  if (sweepRun && sweepResult) {
+    sweepRun.addEventListener("click", async () => {
+      const symbol = document.querySelector("#sweep-symbol")?.value.trim() || "";
+      const amounts = (document.querySelector("#sweep-amounts")?.value || "").split(",").map((v) => v.trim()).filter(Boolean);
+      const fees = (document.querySelector("#sweep-fees")?.value || "").split(",").map((v) => v.trim()).filter(Boolean);
+      if (!amounts.length) { sweepResult.textContent = "Enter at least one trade amount."; return; }
+      const variants = amounts.map((amount, index) => ({
+        label: `Amount ${amount}` + (fees[index] ? ` fee ${fees[index]}` : ""),
+        trade_amount: Number(amount),
+        fee_rate: fees[index] ? Number(fees[index]) : null,
+      }));
+      sweepRun.disabled = true;
+      sweepResult.textContent = "Running sweep…";
+      try {
+        const answer = await window.BeaconApi.request("/api/backtest/sweep", {
+          method: "POST",
+          write: true,
+          body: JSON.stringify({ symbol, variants }),
+        });
+        sweepResult.replaceChildren();
+        const table = document.createElement("table");
+        table.className = "data-table";
+        const head = document.createElement("thead");
+        const headRow = document.createElement("tr");
+        ["Variant", "Net P&L", "ROI %", "Trades", "Win rate", "Drawdown"].forEach((label) => {
+          const th = document.createElement("th");
+          th.textContent = label;
+          headRow.appendChild(th);
+        });
+        head.appendChild(headRow);
+        table.appendChild(head);
+        const body = document.createElement("tbody");
+        (answer.variants || []).forEach((row) => {
+          const tr = document.createElement("tr");
+          [row.label, row.error || fmt(row.net_pnl), row.error || fmt(row.roi_pct), row.error || row.completed_trades, row.error || fmt(row.win_rate_pct), row.error || fmt(row.max_drawdown_pct)].forEach((value) => {
+            const td = document.createElement("td");
+            td.textContent = String(value ?? "—");
+            tr.appendChild(td);
+          });
+          body.appendChild(tr);
+        });
+        table.appendChild(body);
+        sweepResult.appendChild(table);
+      } catch (error) {
+        sweepResult.textContent = error.message || "Could not run the sweep.";
+      } finally {
+        sweepRun.disabled = false;
+      }
+    });
+  }
+
   if (compareButton) {
     compareButton.addEventListener("click", async () => {
       const leftId = document.querySelector("#compare-left")?.value;
