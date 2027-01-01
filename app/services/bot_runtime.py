@@ -445,6 +445,12 @@ async def _background_trading_loop(app: FastAPI) -> None:
 
         db = SessionLocal()
         try:
+            try:
+                from app.services.tenant_runtime import TenantRuntimeService
+
+                TenantRuntimeService().schedule_due_cycles(db)
+            except Exception:
+                pass
             result = await app.state.trading_service.run_auto_cycle(db)
             paper_results = await run_paper_cycles_for_tenants(db, app.state.trading_service)
             app.state.bot_state["last_paper_results"] = paper_results

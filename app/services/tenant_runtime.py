@@ -302,6 +302,73 @@ class TenantRuntimeService:
     def _state(state: TenantRuntimeState) -> dict[str, Any]:
         return {"active_profile_id": state.active_profile_id, "auto_trading_enabled": state.auto_trading_enabled, "emergency_halt_enabled": state.emergency_halt_enabled, "selected_symbols": json.loads(state.selected_symbols_json or "[]"), "symbol_volumes": json.loads(state.symbol_volumes_json or "{}"), "favorite_symbols": json.loads(state.favorite_symbols_json or "[]"), "fvg_sell_setup_enabled": bool(state.fvg_sell_setup_enabled), "version": state.version, "updated_at": state.updated_at.isoformat() if state.updated_at else None}
 
+    def schedule_due_cycles(
+        self,
+        db: Session,
+        *,
+        now: datetime | None = None,
+        interval_seconds: int = 300,
+    ) -> list[int]:
+        """Enqueue RUN_CYCLE commands for tenants that are due to run.
+
+        A tenant runs only when automation is on, the tenant is active, the
+        plan allows live execution, and no emergency halt is active. A tenant
+        with a queued or claimed RUN_CYCLE is skipped so work cannot pile up.
+        """
+        current = now or datetime.now(UTC)
+        bucket = int(current.timestamp() // max(1, int(interval_seconds)))
+        enqueued: list[int] = []
+        try:
+            from app.models import Tenant, TenantEntitlement
+
+            states = db.scalars(
+                select(TenantRuntimeState).where(TenantRuntimeState.auto_trading_enabled.is_(True))
+            ).all()
+        except Exception:
+            return enqueued
+        for state in states:
+            tenant_id = str(state.tenant_id)
+            if state.emergency_halt_enabled:
+                continue
+            tenant = db.get(Tenant, tenant_id)
+            if tenant is None or getattr(tenant, "status", None) != "ACTIVE":
+                continue
+            entitlement = db.get(TenantEntitlement, tenant_id)
+            if entitlement is None or not getattr(entitlement, "live_execution_allowed", False):
+                continue
+            pending = db.scalar(
+                select(TenantCommand).where(
+                    TenantCommand.tenant_id == tenant_id,
+                    TenantCommand.command_type == "RUN_CYCLE",
+                    TenantCommand.status.in_("QUEUED", "CLAIMED"),
+                )
+            )
+            if pending is not None:
+                continue
+            try:
+                set_database_tenant(db, tenant_id)
+                scope = TenantScope(tenant_id=tenant_id, actor_user_id=0)
+                receipt = self.enqueue(
+                    db,
+                    scope,
+                    "RUN_CYCLE",
+                    {},
+                    idempotency_key=f"scheduled-run-cycle:{tenant_id}:{bucket}",
+                )
+                command_id = receipt.get("id") if isinstance(receipt, dict) else None
+                if command_id is not None:
+                    enqueued.append(int(command_id))
+            except Exception:
+                continue
+        return enqueued
+
+    # Backwards-friendly aliases.
+    def enqueue_due_cycles(self, db: Session, *args: Any, **kwargs: Any) -> list[int]:
+        return self.schedule_due_cycles(db, *args, **kwargs)
+
+    def schedule_tenant_cycles(self, db: Session, *args: Any, **kwargs: Any) -> list[int]:
+        return self.schedule_due_cycles(db, *args, **kwargs)
+
     @staticmethod
     def fvg_sell_setup_enabled_for_tenant(db: Session, tenant_id: str) -> bool:
         """Read one tenant's switch without creating a state row."""
