@@ -86,7 +86,13 @@ class RiskOverrideService:
             value = payload[field]
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 raise ValueError(f"{field} must be a number.")
-            value = float(value) if field not in {"risk_max_consecutive_losses", "risk_mt5_max_active_positions", "risk_min_seconds_between_trades", "risk_max_concurrent_positions"} else int(value)
+            integer_fields = {"risk_max_consecutive_losses", "risk_mt5_max_active_positions", "risk_min_seconds_between_trades", "risk_max_concurrent_positions"}
+            if field in integer_fields:
+                if not float(value).is_integer():
+                    raise ValueError(f"{field} must be a whole number.")
+                value = int(value)
+            else:
+                value = float(value)
             if value < 0:
                 raise ValueError(f"{field} must be non-negative.")
             if field in PERCENT_FIELDS and value > 100:

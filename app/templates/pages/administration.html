@@ -220,6 +220,45 @@
           </div>
         </div>
       </article>
+
+      <article class="bento-card bento-card--12">
+        <header class="bento-card__head">
+          <div><span class="bento-eyebrow">Risk overrides</span><h2 class="bento-title">Per-profile risk overrides</h2><div class="bento-meta">Advanced plans only. Values are per MT5 profile. Leave blank to inherit the platform default.</div></div>
+        </header>
+        <div class="bento-card__body stack">
+          {% if plan.plan.code not in ['TRADER','DESK','ENTERPRISE'] %}
+            {{ locked_panel("Risk overrides", "Customize risk limits per MT5 profile.", ['TRADER','DESK','ENTERPRISE'], plan_names) }}
+          {% else %}
+          <div class="field">
+            <label for="risk-override-profile">MT5 profile</label>
+            <select class="input" id="risk-override-profile">
+              <option value="">Select a profile</option>
+              {% for item in mt5_profiles %}<option value="{{ item.id }}">{{ item.label }}</option>{% endfor %}
+            </select>
+          </div>
+          <div id="risk-override-form" hidden>
+            <div class="form-grid">
+              <div class="field"><label for="ro-daily-loss">Daily loss limit %</label><input class="input" id="ro-daily-loss" type="number" min="0" max="100" step="0.1"></div>
+              <div class="field"><label for="ro-kill-switch">Daily loss kill switch %</label><input class="input" id="ro-kill-switch" type="number" min="0" max="100" step="0.1"></div>
+              <div class="field"><label for="ro-weekly-loss">Weekly loss limit %</label><input class="input" id="ro-weekly-loss" type="number" min="0" max="100" step="0.1"></div>
+              <div class="field"><label for="ro-drawdown">Total drawdown limit %</label><input class="input" id="ro-drawdown" type="number" min="0" max="100" step="0.1"></div>
+              <div class="field"><label for="ro-consecutive">Max consecutive losses</label><input class="input" id="ro-consecutive" type="number" min="0" step="1"></div>
+              <div class="field"><label for="ro-per-trade">Per-trade risk %</label><input class="input" id="ro-per-trade" type="number" min="0" max="100" step="0.1"></div>
+              <div class="field"><label for="ro-max-positions">Max active positions</label><input class="input" id="ro-max-positions" type="number" min="0" step="1"></div>
+              <div class="field"><label for="ro-min-seconds">Min seconds between trades</label><input class="input" id="ro-min-seconds" type="number" min="0" step="1"></div>
+              <div class="field"><label for="ro-spread-pct">Max spread %</label><input class="input" id="ro-spread-pct" type="number" min="0" max="100" step="0.1"></div>
+              <div class="field"><label for="ro-slippage">Max slippage %</label><input class="input" id="ro-slippage" type="number" min="0" max="100" step="0.1"></div>
+            </div>
+            <div class="button-row">
+              <button class="btn btn--primary" type="button" id="risk-override-save">Save overrides</button>
+              <button class="btn" type="button" id="risk-override-reset">Reset to platform defaults</button>
+            </div>
+          </div>
+          <div class="result-panel" id="risk-override-result" role="status"></div>
+          {% endif %}
+        </div>
+        <footer class="bento-card__foot"><span class="bento-meta">Stored per profile. Downgrade disables writes and runtime ignores overrides.</span></footer>
+      </article>
     </section>
 
     <section class="bento-grid" id="admin-panel-conditions" data-admin-panel="conditions" role="tabpanel" aria-labelledby="admin-tab-conditions" hidden>

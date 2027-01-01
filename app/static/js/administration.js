@@ -375,4 +375,91 @@
       }
     })();
   }
+
+  // Per-profile risk overrides (advanced plans).
+  const riskResult = document.querySelector('#risk-override-result');
+  const riskProfileSelect = document.querySelector('#risk-override-profile');
+  const riskForm = document.querySelector('#risk-override-form');
+  const riskFieldMap = {
+    'ro-daily-loss': 'risk_daily_loss_limit_pct',
+    'ro-kill-switch': 'risk_daily_loss_kill_switch_pct',
+    'ro-weekly-loss': 'risk_weekly_loss_limit_pct',
+    'ro-drawdown': 'risk_total_drawdown_limit_pct',
+    'ro-consecutive': 'risk_max_consecutive_losses',
+    'ro-per-trade': 'risk_mt5_per_trade_pct',
+    'ro-max-positions': 'risk_mt5_max_active_positions',
+    'ro-min-seconds': 'risk_min_seconds_between_trades',
+    'ro-spread-pct': 'risk_max_spread_pct',
+    'ro-slippage': 'risk_max_slippage_pct',
+  };
+  const loadRiskOverride = async (profileId) => {
+    if (!profileId) { if (riskForm) riskForm.hidden = true; return; }
+    if (riskForm) riskForm.hidden = false;
+    Object.keys(riskFieldMap).forEach((id) => {
+      const input = document.querySelector('#' + id);
+      if (input) input.value = '';
+    });
+    try {
+      const data = await window.BeaconApi.request(`/api/risk-overrides/${profileId}`);
+      const override = data && data.override;
+      if (override) {
+        Object.entries(riskFieldMap).forEach(([inputId, field]) => {
+          const input = document.querySelector('#' + inputId);
+          if (input && override[field] != null) input.value = override[field];
+        });
+      }
+    } catch (error) {
+      if (riskResult) {
+        riskResult.classList.add('is-visible', 'is-error');
+        if (!window.BeaconPlanError || !window.BeaconPlanError.render(riskResult, error)) riskResult.textContent = error.message;
+      }
+    }
+  };
+  riskProfileSelect?.addEventListener('change', () => loadRiskOverride(riskProfileSelect.value));
+  document.querySelector('#risk-override-save')?.addEventListener('click', async () => {
+    const profileId = riskProfileSelect?.value;
+    if (!profileId) return;
+    const overrides = {};
+    Object.entries(riskFieldMap).forEach(([inputId, field]) => {
+      const input = document.querySelector('#' + inputId);
+      const value = input && input.value.trim();
+      if (value !== '') overrides[field] = Number(value);
+    });
+    try {
+      await window.BeaconApi.request(`/api/risk-overrides/${profileId}`, { method: 'PUT', body: { overrides, updated_by: 'administration' }, write: true });
+      if (riskResult) {
+        riskResult.classList.remove('is-error');
+        riskResult.classList.add('is-visible');
+        riskResult.textContent = 'Risk overrides saved. They apply on the next worker poll.';
+      }
+    } catch (error) {
+      if (riskResult) {
+        riskResult.classList.add('is-visible', 'is-error');
+        if (!window.BeaconPlanError || !window.BeaconPlanError.render(riskResult, error)) riskResult.textContent = error.message;
+      }
+    }
+  });
+  document.querySelector('#risk-override-reset')?.addEventListener('click', async () => {
+    const profileId = riskProfileSelect?.value;
+    if (!profileId) return;
+    try {
+      await window.BeaconApi.request(`/api/risk-overrides/${profileId}`, { method: 'DELETE', write: true });
+      Object.keys(riskFieldMap).forEach((id) => {
+        const input = document.querySelector('#' + id);
+        if (input) input.value = '';
+      });
+      if (riskResult) {
+        riskResult.classList.remove('is-error');
+        riskResult.classList.add('is-visible');
+        riskResult.textContent = 'Risk overrides reset to platform defaults.';
+      }
+    } catch (error) {
+      if (riskResult) {
+        riskResult.classList.add('is-visible', 'is-error');
+        if (!window.BeaconPlanError || !window.BeaconPlanError.render(riskResult, error)) riskResult.textContent = error.message;
+      }
+    }
+  });
+  if (riskProfileSelect && riskProfileSelect.value) loadRiskOverride(riskProfileSelect.value);
+
 })();
