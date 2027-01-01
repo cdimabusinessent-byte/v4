@@ -116,6 +116,10 @@ class Settings(BaseSettings):
     # A slow provider must not hold up the page.
     page_snapshot_timeout_seconds: float = 3.0
     fee_rate: float = 0.001
+    # Paper fill simulation (TODO item 19): spread, adverse slippage and swap.
+    paper_spread_bps: float = 5.0
+    paper_slippage_bps: float = 3.0
+    paper_swap_rate_daily: float = 0.00002
     news_sentiment_bias: str = "0"
 
     # Macro fundamental bias (plan point 1). Free sources: US Treasury real

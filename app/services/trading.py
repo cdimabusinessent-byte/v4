@@ -54,6 +54,12 @@ from app.domain.analysis import ProfessionalAnalysisService
 from app.domain.analysis.session_analyzer import SessionAnalyzer
 from app.services.news_calendar import NewsCalendarService
 from app.services.paper_ledger import PAPER_DISCLAIMER, PaperLedgerError, PaperLedgerService
+from app.services.paper_fills import (
+    check_protective_exit,
+    interval_seconds,
+    paper_fill_price,
+    paper_swap,
+)
 from app.services.risk_controls import EmergencyStopService
 from app.services.risk_ledger import RiskLedgerService
 from app.services.strategy_attribution import StrategyAttributionService, StrategyProbabilityCalibrator
@@ -1081,14 +1087,21 @@ class TradingService:
         if not candles:
             return {"closed": False, "reason": f"No price data available for {trade_symbol}."}
         try:
-            price = float(candles[-1]["close"])
+            mid_price = float(candles[-1]["close"])
         except (TypeError, ValueError, IndexError) as exc:
             return {"closed": False, "reason": f"No price data available for {trade_symbol}."}
+        price = paper_fill_price(mid_price, "SELL", self.settings).price
         qty = float(open_trade.quantity)
         entry = float(open_trade.fill_price or open_trade.price)
         fee = float(price * qty * float(self.settings.fee_rate))
         buy_fee = float(open_trade.fee_amount or 0.0)
         realized = (price - entry) * qty - buy_fee - fee
+        swap = paper_swap(
+            open_trade.created_at,
+            datetime.now(UTC),
+            float(price * qty),
+            self.settings,
+        )
         sell = Trade(
             tenant_id=scope.tenant_id,
             symbol=trade_symbol,
@@ -1111,7 +1124,13 @@ class TradingService:
         db.commit()
         db.refresh(sell)
         booked = ledger.record_trade_result(
-            db, scope, account_id, realized_pnl=realized, commission=fee, trade_id=sell.id
+            db,
+            scope,
+            account_id,
+            realized_pnl=realized + fee,
+            commission=fee,
+            swap=swap,
+            trade_id=sell.id,
         )
         return {"closed": True, "trade": {"id": sell.id, "price": price, "quantity": qty, "realized_pnl": realized}, "account": booked["account"], "entries": booked["entries"]}
 
@@ -2493,14 +2512,176 @@ class TradingService:
         account = ledger.get_account_for_config(db, scope, int(config_id))
         if account is None:
             return None
+        entry_trade = db.scalar(
+            select(Trade)
+            .where(
+                Trade.tenant_id == scope.tenant_id,
+                Trade.strategy_config_id == int(config_id),
+                Trade.side == "BUY",
+                Trade.is_dry_run.is_(True),
+                func.coalesce(Trade.signal_symbol, Trade.symbol)
+                == str(sell_trade.signal_symbol or sell_trade.symbol or ""),
+            )
+            .order_by(Trade.created_at.asc(), Trade.id.asc())
+        )
+        swap = paper_swap(
+            entry_trade.created_at if entry_trade is not None else None,
+            sell_trade.created_at,
+            float(sell_trade.quote_amount or 0.0),
+            self.settings,
+        )
+        sell_fee = float(sell_trade.fee_amount or 0.0)
+        # TradeAccounting already subtracts the sell fee. The ledger posts
+        # COMMISSION separately, so add the fee back for the REALIZED_PNL row.
+        ledger_pnl = float(sell_trade.realized_pnl or 0.0) + sell_fee
         return ledger.record_trade_result(
             db,
             scope,
             int(account.id),
-            realized_pnl=float(sell_trade.realized_pnl or 0.0),
-            commission=float(sell_trade.fee_amount or 0.0),
+            realized_pnl=ledger_pnl,
+            commission=sell_fee,
+            swap=swap,
             trade_id=int(sell_trade.id),
         )
+
+    def _paper_open_lots(
+        self,
+        db: Session,
+        tenant_id: str,
+        config_id: int,
+        symbol: str,
+    ) -> list[dict[str, Any]]:
+        """Return open paper BUY lots after FIFO matching against paper sells."""
+        rows = db.scalars(
+            select(Trade)
+            .where(
+                Trade.tenant_id == tenant_id,
+                Trade.strategy_config_id == config_id,
+                Trade.is_dry_run.is_(True),
+                Trade.side.in_(["BUY", "SELL"]),
+                func.coalesce(Trade.signal_symbol, Trade.symbol) == symbol,
+                Trade.status.in_(["FILLED", "SIMULATED"]),
+            )
+            .order_by(Trade.created_at.asc(), Trade.id.asc())
+        ).all()
+        lots: list[dict[str, Any]] = []
+        for row in rows:
+            qty = float(row.quantity or 0.0)
+            if qty <= 0.0:
+                continue
+            if row.side == "BUY":
+                lots.append({"trade": row, "remaining": qty})
+                continue
+            remaining = qty
+            for lot in lots:
+                if lot["remaining"] <= 0.0:
+                    continue
+                matched = min(float(lot["remaining"]), remaining)
+                lot["remaining"] -= matched
+                remaining -= matched
+                if remaining <= 0.0:
+                    break
+        return [lot for lot in lots if float(lot["remaining"]) > 1e-12]
+
+    async def _process_paper_protective_exits(
+        self,
+        db: Session,
+        scope: TenantScope,
+        *,
+        account: Any,
+        active_id: int,
+        symbol: str,
+    ) -> dict[str, Any] | None:
+        """Close an open paper lot when a candle hits its stop or target."""
+        lots = self._paper_open_lots(db, scope.tenant_id, active_id, symbol)
+        if not lots:
+            return None
+        now = datetime.now(UTC)
+        interval = interval_seconds(self.settings.effective_strategy_candle_interval)
+
+        def _age_seconds(lot: dict[str, Any]) -> float:
+            created = getattr(lot["trade"], "created_at", None)
+            if created is None:
+                return float(interval)
+            if created.tzinfo is None:
+                created = created.replace(tzinfo=UTC)
+            return (now - created).total_seconds()
+
+        if not any(_age_seconds(lot) >= interval for lot in lots):
+            return None
+        try:
+            candles = await self.get_market_candles(
+                symbol,
+                self.settings.effective_strategy_candle_interval,
+                limit=200,
+                provider_aware=True,
+            )
+        except Exception:
+            return None
+        if not candles:
+            return None
+        for lot in lots:
+            entry_trade = lot["trade"]
+            exit_info = check_protective_exit(entry_trade, candles, entry_time=entry_trade.created_at)
+            if exit_info is None:
+                continue
+            qty = float(lot["remaining"])
+            fill_price = float(exit_info["price"])
+            quote_amount = fill_price * qty
+            fee = quote_amount * float(self.settings.fee_rate)
+            buy_qty = float(entry_trade.quantity or 0.0) or 1.0
+            unit_cost = (
+                float(entry_trade.quote_amount or 0.0) + float(entry_trade.fee_amount or 0.0)
+            ) / buy_qty
+            realized_pnl = (fill_price - unit_cost) * qty - fee
+            cost_basis = unit_cost * qty
+            realized_pct = (realized_pnl / cost_basis * 100.0) if cost_basis else None
+            trade_symbol = str(entry_trade.signal_symbol or entry_trade.symbol or symbol)
+            sell_trade = Trade(
+                tenant_id=scope.tenant_id,
+                symbol=entry_trade.symbol or trade_symbol,
+                signal_symbol=trade_symbol,
+                execution_symbol=entry_trade.execution_symbol or trade_symbol,
+                side="SELL",
+                quantity=qty,
+                price=fill_price,
+                quote_amount=quote_amount,
+                rsi_value=float(entry_trade.rsi_value or 0.0),
+                signal="SELL",
+                status="SIMULATED",
+                is_dry_run=True,
+                strategy_config_id=active_id,
+                intended_price=fill_price,
+                fill_price=fill_price,
+                slippage_pct=0.0,
+                fee_amount=fee,
+                entry_stop_loss=entry_trade.entry_stop_loss,
+                entry_take_profit=entry_trade.entry_take_profit,
+                strategy_weights=entry_trade.strategy_weights,
+                realized_pnl=realized_pnl,
+                realized_pnl_pct=realized_pct,
+                outcome=self._resolve_trade_outcome_label(realized_pnl),
+                reconciliation_status="SKIPPED",
+                notes=f"Paper {exit_info['reason']} exit" + (" (gap open)" if exit_info.get("gap") else ""),
+            )
+            db.add(sell_trade)
+            db.commit()
+            db.refresh(sell_trade)
+            booked = self._book_paper_close(db, scope, sell_trade=sell_trade)
+            return {
+                "paper": True,
+                "active": True,
+                "action": "SELL",
+                "strategy_config_id": active_id,
+                "strategy_config_track": "user_paper",
+                "trade": trade_to_dict(sell_trade),
+                "paper_account": (booked or {}).get("account") or PaperLedgerService.serialize_account(account),
+                "paper_entries": (booked or {}).get("entries") or [],
+                "exit_reason": exit_info["reason"],
+                "gap_open": bool(exit_info.get("gap")),
+                "disclaimer": PAPER_DISCLAIMER,
+            }
+        return None
 
     async def run_paper_cycle_for_symbol(
         self,
@@ -2517,17 +2698,9 @@ class TradingService:
         """
         tenant_id = scope.tenant_id if scope is not None else "local"
         effective_scope = scope if scope is not None else TenantScope(tenant_id=tenant_id)
-        if self.settings.can_place_live_orders:
-            return {
-                "paper": True,
-                "active": False,
-                "message": "Paper cycle skipped: this service can place live orders.",
-                "strategy_config_id": None,
-                "strategy_config_track": "",
-                "trade": None,
-                "paper_account": None,
-                "disclaimer": PAPER_DISCLAIMER,
-            }
+        # Paper mode is plan-driven: the paper-only service copy below forces
+        # dry_run=True, so it is safe even when this service can place live
+        # orders for a paid tenant.
         update = paper_runtime_update(db, tenant_id)
         if update is None:
             return {
@@ -2554,6 +2727,16 @@ class TradingService:
                 "paper_account": None,
                 "disclaimer": PAPER_DISCLAIMER,
             }
+
+        protected = await self._process_paper_protective_exits(
+            db,
+            effective_scope,
+            account=account,
+            active_id=active_id,
+            symbol=symbol,
+        )
+        if protected is not None:
+            return protected
 
         paper_settings = self._paper_runtime_settings(update)
         paper_service = TradingService(
@@ -3348,7 +3531,10 @@ class TradingService:
                 is_dry_run = False
             else:
                 executed_quantity = float(quantity)
-                average_price = snapshot.latest_price
+                if str(getattr(self.settings, "strategy_config_track", "") or "") == "user_paper":
+                    average_price = paper_fill_price(snapshot.latest_price, "BUY", self.settings).price
+                else:
+                    average_price = snapshot.latest_price
                 cummulative_quote_qty = average_price * executed_quantity
                 status = "SIMULATED"
                 exchange_order_id = None
@@ -3613,7 +3799,10 @@ class TradingService:
                         f"Position {decimal_to_string(sell_quantity)} is below minimum sell quantity {decimal_to_string(rules.min_qty)}."
                     )
                 executed_quantity = float(sell_quantity)
-                average_price = snapshot.latest_price
+                if str(getattr(self.settings, "strategy_config_track", "") or "") == "user_paper":
+                    average_price = paper_fill_price(snapshot.latest_price, "SELL", self.settings).price
+                else:
+                    average_price = snapshot.latest_price
                 cummulative_quote_qty = average_price * executed_quantity
                 status = "SIMULATED"
                 exchange_order_id = None

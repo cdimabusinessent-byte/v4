@@ -1,3 +1,10 @@
+## 2027-01-05 — Paper fill mechanics (TODO item 19)
+
+- Added realistic paper fills: configurable spread (`paper_spread_bps`), adverse slippage (`paper_slippage_bps`), daily swap (`paper_swap_rate_daily`), and commission via `fee_rate`.
+- Paper BUY/SELL fills now use ask/bid plus slippage. Candle high/low stop and target exits run each paper cycle with conservative both-hit handling and gap-open fills.
+- Paper mode is plan-driven: user paper cycles run even when the live service can place orders, using a forced dry-run copy so no broker order is sent.
+- Tests: `tests/test_paper_fills.py`.
+
 ## 2027-01-05 — Intelligence enablement, production migration, terminal path
 
 - Enabled the Market Intelligence Engine in `fly.toml` and added migration `20270105_000086_intelligence_source_terms_approval` to seed, review, and enable all official news sources. The migration also fixed a PostgreSQL-only boolean default bug in migrations `000083` and `000084`. Applied through migration head on the production Supabase database.
