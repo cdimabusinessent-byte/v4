@@ -308,7 +308,13 @@ class Mt5ProfileService:
         # list and do not copy user paper configs into the live engine.
         update.update(live_runtime_update(db, profile.tenant_id))
         self._apply_runtime_update(target_settings, update, trading_service=trading_service)
-        override = RiskOverrideService(self.settings).get_profile_override(db, scope, profile.id)
+        risk_service = RiskOverrideService(self.settings)
+        tenant_defaults = risk_service.get_tenant_risk_defaults(db, scope)
+        if tenant_defaults:
+            for field in RISK_FIELDS:
+                if tenant_defaults.get(field) is not None:
+                    setattr(target_settings, field, tenant_defaults[field])
+        override = risk_service.get_profile_override(db, scope, profile.id)
         if override:
             for field in RISK_FIELDS:
                 if override.get(field) is not None:

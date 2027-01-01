@@ -135,3 +135,51 @@ def test_clearing_field_restores_inheritance():
     preview_settings, _ = ms.build_preview_settings_from_profile(db, p.id, scope)
     assert preview_settings.risk_daily_loss_limit_pct == before
     db.close()
+
+
+def test_tenant_defaults_apply_and_profile_override_precedes():
+    db, _ = _db()
+    _tenant(db)
+    _entitlement(db)
+    p = _profile(db)
+    scope = TenantScope(tenant_id=TENANT_ID)
+    svc = RiskOverrideService()
+    svc.update_tenant_risk_defaults(db, scope, {"risk_daily_loss_limit_pct": 1.2})
+    svc.update_profile_overrides(db, scope, p.id, {"risk_daily_loss_limit_pct": 0.9})
+
+    settings = get_settings().model_copy(update={"mt5_profile_encryption_key": _TEST_KEY})
+    before = settings.risk_daily_loss_limit_pct
+    ms = Mt5ProfileService(settings)
+    preview_settings, _ = ms.build_preview_settings_from_profile(db, p.id, scope)
+    assert preview_settings.risk_daily_loss_limit_pct == 0.9
+
+    # Profile without override inherits tenant default.
+    p2 = _profile(db, "P2")
+    preview2, _ = ms.build_preview_settings_from_profile(db, p2.id, scope)
+    assert preview2.risk_daily_loss_limit_pct == 1.2
+    assert settings.risk_daily_loss_limit_pct == before
+    db.close()
+
+
+def test_tenant_defaults_downgrade_ignored():
+    db, _ = _db()
+    _tenant(db)
+    _entitlement(db)
+    p = _profile(db)
+    scope = TenantScope(tenant_id=TENANT_ID)
+    svc = RiskOverrideService()
+    svc.update_tenant_risk_defaults(db, scope, {"risk_daily_loss_limit_pct": 1.2})
+
+    from app.models import TenantEntitlement
+
+    ent = db.get(TenantEntitlement, TENANT_ID)
+    ent.status = "PAST_DUE"
+    db.commit()
+    svc.downgrade_tenant(db, scope)
+
+    settings = get_settings().model_copy(update={"mt5_profile_encryption_key": _TEST_KEY})
+    before = settings.risk_daily_loss_limit_pct
+    ms = Mt5ProfileService(settings)
+    preview_settings, _ = ms.build_preview_settings_from_profile(db, p.id, scope)
+    assert preview_settings.risk_daily_loss_limit_pct == before
+    db.close()

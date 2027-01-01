@@ -108,6 +108,7 @@ RLS_TENANT_TABLES: tuple[str, ...] = (
     "tenant_notifications",
     "tenant_invites",
     "tenant_privacy_requests",
+    "tenant_risk_defaults",
     "tenant_runtime_state",
     "trades",
     "usage_counters",

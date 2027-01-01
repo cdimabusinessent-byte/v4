@@ -11,7 +11,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.models import Mt5Profile, Mt5ProfileRiskOverride
+from app.models import Mt5Profile, Mt5ProfileRiskOverride, TenantRiskDefault
 from app.services.entitlements import require_advanced_customization
 from app.services.tenancy import TenantScope, record_tenant_audit
 
@@ -65,6 +65,60 @@ class RiskOverrideService:
         if profile is None or profile.tenant_id != scope.tenant_id:
             raise ValueError("Profile not found for this tenant.")
         return profile
+
+    def _tenant_row(self, db: Session, scope: TenantScope) -> TenantRiskDefault | None:
+        return db.scalar(
+            select(TenantRiskDefault).where(TenantRiskDefault.tenant_id == scope.tenant_id)
+        )
+
+    def get_tenant_risk_defaults(self, db: Session, scope: TenantScope) -> dict[str, Any] | None:
+        row = self._tenant_row(db, scope)
+        if row is None or not row.is_active:
+            return None
+        return {field: getattr(row, field) for field in RISK_FIELDS + ["exit_plan_json", "symbol_volume_json", "updated_by", "is_active"]}
+
+    def update_tenant_risk_defaults(self, db: Session, scope: TenantScope, payload: dict[str, Any]) -> dict[str, Any]:
+        require_advanced_customization(db, scope)
+        cleaned = self._validate(payload)
+        row = self._tenant_row(db, scope)
+        if row is None:
+            row = TenantRiskDefault(tenant_id=scope.tenant_id, is_active=True)
+            db.add(row)
+        row.is_active = True
+        for key, value in cleaned.items():
+            setattr(row, key, value)
+        if "updated_by" in payload:
+            row.updated_by = str(payload["updated_by"])[:64]
+        db.flush()
+        record_tenant_audit(
+            db,
+            scope,
+            action="TENANT_RISK_DEFAULTS_UPDATED",
+            resource_type="tenant_risk_default",
+            resource_id=scope.tenant_id,
+            details={"changed_fields": sorted(cleaned.keys())},
+            commit=False,
+        )
+        db.commit()
+        db.refresh(row)
+        return {field: getattr(row, field) for field in RISK_FIELDS + ["exit_plan_json", "symbol_volume_json", "is_active", "updated_by"]}
+
+    def reset_tenant_risk_defaults(self, db: Session, scope: TenantScope) -> None:
+        require_advanced_customization(db, scope)
+        row = self._tenant_row(db, scope)
+        if row is not None:
+            db.delete(row)
+            db.flush()
+        record_tenant_audit(
+            db,
+            scope,
+            action="TENANT_RISK_DEFAULTS_RESET",
+            resource_type="tenant_risk_default",
+            resource_id=scope.tenant_id,
+            details={},
+            commit=False,
+        )
+        db.commit()
 
     def get_profile_override(self, db: Session, scope: TenantScope, profile_id: int) -> dict[str, Any] | None:
         self._profile(db, scope, profile_id)
@@ -180,6 +234,11 @@ class RiskOverrideService:
             .where(Mt5ProfileRiskOverride.tenant_id == scope.tenant_id)
             .values(is_active=False, updated_at=datetime.now(UTC))
         )
+        db.execute(
+            update(TenantRiskDefault)
+            .where(TenantRiskDefault.tenant_id == scope.tenant_id)
+            .values(is_active=False, updated_at=datetime.now(UTC))
+        )
         record_tenant_audit(
             db,
             scope,
@@ -192,11 +251,16 @@ class RiskOverrideService:
 
     def get_effective_risk_settings(self, db: Session, scope: TenantScope, profile_id: int, base_settings: Any) -> Any:
         copy_settings = copy.deepcopy(base_settings)
+        tenant_defaults = self.get_tenant_risk_defaults(db, scope)
+        if tenant_defaults:
+            for field in RISK_FIELDS:
+                value = tenant_defaults.get(field)
+                if value is not None:
+                    setattr(copy_settings, field, value)
         override = self.get_profile_override(db, scope, profile_id)
-        if not override:
-            return copy_settings
-        for field in RISK_FIELDS:
-            value = override.get(field)
-            if value is not None:
-                setattr(copy_settings, field, value)
+        if override:
+            for field in RISK_FIELDS:
+                value = override.get(field)
+                if value is not None:
+                    setattr(copy_settings, field, value)
         return copy_settings

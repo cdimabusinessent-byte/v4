@@ -221,6 +221,36 @@
         </div>
       </article>
 
+      {% if plan.plan.code in ['TRADER','DESK','ENTERPRISE'] %}
+      <article class="bento-card bento-card--12">
+        <header class="bento-card__head">
+          <div><span class="bento-eyebrow">Risk defaults</span><h2 class="bento-title">Tenant risk defaults</h2><div class="bento-meta">Advanced plans only. Applies to all profiles unless a profile override exists. Leave blank to inherit the platform default.</div></div>
+        </header>
+        <div class="bento-card__body stack">
+          <div id="tenant-risk-defaults-form">
+            <div class="form-grid">
+              <div class="field"><label for="td-daily-loss">Daily loss limit %</label><input class="input" id="td-daily-loss" type="number" min="0" max="100" step="0.1"></div>
+              <div class="field"><label for="td-kill-switch">Daily loss kill switch %</label><input class="input" id="td-kill-switch" type="number" min="0" max="100" step="0.1"></div>
+              <div class="field"><label for="td-weekly-loss">Weekly loss limit %</label><input class="input" id="td-weekly-loss" type="number" min="0" max="100" step="0.1"></div>
+              <div class="field"><label for="td-drawdown">Total drawdown limit %</label><input class="input" id="td-drawdown" type="number" min="0" max="100" step="0.1"></div>
+              <div class="field"><label for="td-consecutive">Max consecutive losses</label><input class="input" id="td-consecutive" type="number" min="0" step="1"></div>
+              <div class="field"><label for="td-per-trade">Per-trade risk %</label><input class="input" id="td-per-trade" type="number" min="0" max="100" step="0.1"></div>
+              <div class="field"><label for="td-max-positions">Max active positions</label><input class="input" id="td-max-positions" type="number" min="0" step="1"></div>
+              <div class="field"><label for="td-min-seconds">Min seconds between trades</label><input class="input" id="td-min-seconds" type="number" min="0" step="1"></div>
+              <div class="field"><label for="td-spread-pct">Max spread %</label><input class="input" id="td-spread-pct" type="number" min="0" max="100" step="0.1"></div>
+              <div class="field"><label for="td-slippage">Max slippage %</label><input class="input" id="td-slippage" type="number" min="0" max="100" step="0.1"></div>
+            </div>
+            <div class="button-row">
+              <button class="btn btn--primary" type="button" id="tenant-risk-defaults-save">Save defaults</button>
+              <button class="btn" type="button" id="tenant-risk-defaults-reset">Reset to platform defaults</button>
+            </div>
+          </div>
+          <div class="result-panel" id="tenant-risk-defaults-result" role="status"></div>
+        </div>
+        <footer class="bento-card__foot"><span class="bento-meta">Stored per tenant. Downgrade disables writes and runtime ignores defaults.</span></footer>
+      </article>
+      {% endif %}
+
       <article class="bento-card bento-card--12">
         <header class="bento-card__head">
           <div><span class="bento-eyebrow">Risk overrides</span><h2 class="bento-title">Per-profile risk overrides</h2><div class="bento-meta">Advanced plans only. Values are per MT5 profile. Leave blank to inherit the platform default.</div></div>

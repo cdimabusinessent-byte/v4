@@ -128,6 +128,59 @@ class Mt5ProfileRiskOverride(Base):
     )
 
 
+class TenantRiskDefault(Base):
+    """Tenant-level risk defaults for an advanced (paid) trader.
+
+    Used when a profile has no override row. Every field is nullable:
+    ``NULL`` means inherit the platform default from ``Settings``.
+    """
+
+    __tablename__ = "tenant_risk_defaults"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", name="uq_tenant_risk_defaults_tenant"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    tenant_id: Mapped[str] = mapped_column(String(36), index=True, default="local")
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+
+    risk_daily_loss_limit_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    risk_daily_loss_kill_switch_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    risk_weekly_loss_limit_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    risk_total_drawdown_limit_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    risk_max_consecutive_losses: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    risk_correlation_cap: Mapped[float | None] = mapped_column(Float, nullable=True)
+    risk_portfolio_var_limit_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    risk_portfolio_es_limit_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    risk_max_marginal_var_increase_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    risk_mt5_per_trade_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    risk_max_per_trade_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    risk_mt5_max_active_positions: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    risk_min_seconds_between_trades: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    risk_max_quote_exposure_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    risk_max_loss_per_trade_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    risk_max_position_size_quote: Mapped[float | None] = mapped_column(Float, nullable=True)
+    risk_max_portfolio_exposure_quote: Mapped[float | None] = mapped_column(Float, nullable=True)
+    risk_max_concurrent_positions: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    risk_max_spread_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    risk_max_slippage_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    risk_max_spread_pips: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+    exit_plan_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    symbol_volume_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    updated_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
+        index=True,
+    )
+
+
 class Mt5ExecutionJob(Base):
     __tablename__ = "mt5_execution_jobs"
 

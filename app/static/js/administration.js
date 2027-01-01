@@ -481,4 +481,103 @@
   });
   if (riskProfileSelect && riskProfileSelect.value) loadRiskOverride(riskProfileSelect.value);
 
+  // Tenant-level risk defaults (advanced plans).
+  const tenantDefaultsResult = document.querySelector('#tenant-risk-defaults-result');
+  const tenantDefaultsFieldMap = {
+    'td-daily-loss': 'risk_daily_loss_limit_pct',
+    'td-kill-switch': 'risk_daily_loss_kill_switch_pct',
+    'td-weekly-loss': 'risk_weekly_loss_limit_pct',
+    'td-drawdown': 'risk_total_drawdown_limit_pct',
+    'td-consecutive': 'risk_max_consecutive_losses',
+    'td-per-trade': 'risk_mt5_per_trade_pct',
+    'td-max-positions': 'risk_mt5_max_active_positions',
+    'td-min-seconds': 'risk_min_seconds_between_trades',
+    'td-spread-pct': 'risk_max_spread_pct',
+    'td-slippage': 'risk_max_slippage_pct',
+  };
+  let loadedTenantDefaults = {};
+  const loadTenantRiskDefaults = async () => {
+    const form = document.querySelector('#tenant-risk-defaults-form');
+    if (!form) return;
+    Object.keys(tenantDefaultsFieldMap).forEach((id) => {
+      const input = document.querySelector('#' + id);
+      if (input) input.value = '';
+    });
+    loadedTenantDefaults = {};
+    try {
+      const data = await window.BeaconApi.request('/api/tenant-risk-defaults');
+      const override = data && data.override;
+      if (override) {
+        Object.entries(tenantDefaultsFieldMap).forEach(([inputId, field]) => {
+          const input = document.querySelector('#' + inputId);
+          if (input && override[field] != null) input.value = override[field];
+          loadedTenantDefaults[field] = override[field] == null ? null : override[field];
+        });
+      } else {
+        Object.values(tenantDefaultsFieldMap).forEach((field) => { loadedTenantDefaults[field] = null; });
+      }
+    } catch (error) {
+      if (tenantDefaultsResult) {
+        tenantDefaultsResult.classList.add('is-visible', 'is-error');
+        if (!window.BeaconPlanError || !window.BeaconPlanError.render(tenantDefaultsResult, error)) tenantDefaultsResult.textContent = error.message;
+      }
+    }
+  };
+  document.querySelector('#tenant-risk-defaults-save')?.addEventListener('click', async () => {
+    const overrides = {};
+    Object.entries(tenantDefaultsFieldMap).forEach(([inputId, field]) => {
+      const input = document.querySelector('#' + inputId);
+      const value = input ? input.value.trim() : '';
+      const loaded = loadedTenantDefaults[field];
+      if (value === '') {
+        if (loaded != null) overrides[field] = null;
+      } else {
+        overrides[field] = Number(value);
+      }
+    });
+    if (Object.keys(overrides).length === 0) {
+      if (tenantDefaultsResult) {
+        tenantDefaultsResult.classList.add('is-visible');
+        tenantDefaultsResult.textContent = 'No changes to save.';
+      }
+      return;
+    }
+    try {
+      await window.BeaconApi.request('/api/tenant-risk-defaults', { method: 'PUT', body: { overrides, updated_by: 'administration' }, write: true });
+      if (tenantDefaultsResult) {
+        tenantDefaultsResult.classList.remove('is-error');
+        tenantDefaultsResult.classList.add('is-visible');
+        tenantDefaultsResult.textContent = 'Tenant risk defaults saved. They apply on the next worker poll.';
+      }
+      await loadTenantRiskDefaults();
+    } catch (error) {
+      if (tenantDefaultsResult) {
+        tenantDefaultsResult.classList.add('is-visible', 'is-error');
+        if (!window.BeaconPlanError || !window.BeaconPlanError.render(tenantDefaultsResult, error)) tenantDefaultsResult.textContent = error.message;
+      }
+    }
+  });
+  document.querySelector('#tenant-risk-defaults-reset')?.addEventListener('click', async () => {
+    try {
+      await window.BeaconApi.request('/api/tenant-risk-defaults', { method: 'DELETE', write: true });
+      Object.keys(tenantDefaultsFieldMap).forEach((id) => {
+        const input = document.querySelector('#' + id);
+        if (input) input.value = '';
+      });
+      loadedTenantDefaults = {};
+      Object.values(tenantDefaultsFieldMap).forEach((field) => { loadedTenantDefaults[field] = null; });
+      if (tenantDefaultsResult) {
+        tenantDefaultsResult.classList.remove('is-error');
+        tenantDefaultsResult.classList.add('is-visible');
+        tenantDefaultsResult.textContent = 'Tenant risk defaults reset to platform defaults.';
+      }
+    } catch (error) {
+      if (tenantDefaultsResult) {
+        tenantDefaultsResult.classList.add('is-visible', 'is-error');
+        if (!window.BeaconPlanError || !window.BeaconPlanError.render(tenantDefaultsResult, error)) tenantDefaultsResult.textContent = error.message;
+      }
+    }
+  });
+  loadTenantRiskDefaults();
+
 })();
