@@ -394,6 +394,8 @@
   };
   let loadedRiskOverrides = {};
   let loadedRiskSymbolVolumes = null;
+  let loadedRiskAutoTrading = null;
+  let loadedRiskSessionFilter = null;
   const loadRiskOverride = async (profileId) => {
     if (!profileId) { if (riskForm) riskForm.hidden = true; return; }
     if (riskForm) riskForm.hidden = false;
@@ -414,11 +416,23 @@
         const svInput = document.querySelector('#ro-symbol-volumes');
         if (svInput) svInput.value = override.symbol_volume_json ? (typeof override.symbol_volume_json === 'string' ? override.symbol_volume_json : JSON.stringify(override.symbol_volume_json)) : '';
         loadedRiskSymbolVolumes = override.symbol_volume_json == null ? null : override.symbol_volume_json;
+        const roAtSelect = document.querySelector('#ro-auto-trading');
+        if (roAtSelect) roAtSelect.value = override.auto_trading_enabled == null ? '' : String(override.auto_trading_enabled);
+        loadedRiskAutoTrading = override.auto_trading_enabled == null ? null : override.auto_trading_enabled;
+        const roSfInput = document.querySelector('#ro-session-filter');
+        if (roSfInput) roSfInput.value = override.session_filter_json ? (typeof override.session_filter_json === 'string' ? override.session_filter_json : JSON.stringify(override.session_filter_json)) : '';
+        loadedRiskSessionFilter = override.session_filter_json == null ? null : override.session_filter_json;
       } else {
         Object.values(riskFieldMap).forEach((field) => { loadedRiskOverrides[field] = null; });
         const svInput = document.querySelector('#ro-symbol-volumes');
         if (svInput) svInput.value = '';
         loadedRiskSymbolVolumes = null;
+        const roAtSelect = document.querySelector('#ro-auto-trading');
+        if (roAtSelect) roAtSelect.value = '';
+        loadedRiskAutoTrading = null;
+        const roSfInput = document.querySelector('#ro-session-filter');
+        if (roSfInput) roSfInput.value = '';
+        loadedRiskSessionFilter = null;
       }
     } catch (error) {
       if (riskResult) {
@@ -448,6 +462,20 @@
       if (loadedRiskSymbolVolumes != null) overrides.symbol_volume_json = null;
     } else {
       overrides.symbol_volume_json = svValue;
+    }
+    const roAtSelect = document.querySelector('#ro-auto-trading');
+    const roAtValue = roAtSelect ? roAtSelect.value.trim() : '';
+    if (roAtValue === '') {
+      if (loadedRiskAutoTrading != null) overrides.auto_trading_enabled = null;
+    } else {
+      overrides.auto_trading_enabled = roAtValue === 'true';
+    }
+    const roSfInput = document.querySelector('#ro-session-filter');
+    const roSfValue = roSfInput ? roSfInput.value.trim() : '';
+    if (roSfValue === '') {
+      if (loadedRiskSessionFilter != null) overrides.session_filter_json = null;
+    } else {
+      overrides.session_filter_json = roSfValue;
     }
     if (Object.keys(overrides).length === 0) {
       if (riskResult) {
@@ -484,6 +512,12 @@
       loadedRiskOverrides = {};
       Object.values(riskFieldMap).forEach((field) => { loadedRiskOverrides[field] = null; });
       loadedRiskSymbolVolumes = null;
+      const riskAtSelect = document.querySelector('#ro-auto-trading');
+      if (riskAtSelect) riskAtSelect.value = '';
+      loadedRiskAutoTrading = null;
+      const riskSfInput = document.querySelector('#ro-session-filter');
+      if (riskSfInput) riskSfInput.value = '';
+      loadedRiskSessionFilter = null;
       if (riskResult) {
         riskResult.classList.remove('is-error');
         riskResult.classList.add('is-visible');
@@ -514,6 +548,8 @@
   };
   let loadedTenantDefaults = {};
   let loadedTenantSymbolVolumes = null;
+  let loadedTenantAutoTrading = null;
+  let loadedTenantSessionFilter = null;
   const loadTenantRiskDefaults = async () => {
     const form = document.querySelector('#tenant-risk-defaults-form');
     if (!form) return;
@@ -534,11 +570,23 @@
         const svInput = document.querySelector('#td-symbol-volumes');
         if (svInput) svInput.value = override.symbol_volume_json ? (typeof override.symbol_volume_json === 'string' ? override.symbol_volume_json : JSON.stringify(override.symbol_volume_json)) : '';
         loadedTenantSymbolVolumes = override.symbol_volume_json == null ? null : override.symbol_volume_json;
+        const atSelect = document.querySelector('#td-auto-trading');
+        if (atSelect) atSelect.value = override.auto_trading_enabled == null ? '' : String(override.auto_trading_enabled);
+        loadedTenantAutoTrading = override.auto_trading_enabled == null ? null : override.auto_trading_enabled;
+        const sfInput = document.querySelector('#td-session-filter');
+        if (sfInput) sfInput.value = override.session_filter_json ? (typeof override.session_filter_json === 'string' ? override.session_filter_json : JSON.stringify(override.session_filter_json)) : '';
+        loadedTenantSessionFilter = override.session_filter_json == null ? null : override.session_filter_json;
       } else {
         Object.values(tenantDefaultsFieldMap).forEach((field) => { loadedTenantDefaults[field] = null; });
         const svInput = document.querySelector('#td-symbol-volumes');
         if (svInput) svInput.value = '';
         loadedTenantSymbolVolumes = null;
+        const atSelect = document.querySelector('#td-auto-trading');
+        if (atSelect) atSelect.value = '';
+        loadedTenantAutoTrading = null;
+        const sfInput = document.querySelector('#td-session-filter');
+        if (sfInput) sfInput.value = '';
+        loadedTenantSessionFilter = null;
       }
     } catch (error) {
       if (tenantDefaultsResult) {
@@ -565,6 +613,20 @@
       if (loadedTenantSymbolVolumes != null) overrides.symbol_volume_json = null;
     } else {
       overrides.symbol_volume_json = tdSvValue;
+    }
+    const tdAtSelect = document.querySelector('#td-auto-trading');
+    const tdAtValue = tdAtSelect ? tdAtSelect.value.trim() : '';
+    if (tdAtValue === '') {
+      if (loadedTenantAutoTrading != null) overrides.auto_trading_enabled = null;
+    } else {
+      overrides.auto_trading_enabled = tdAtValue === 'true';
+    }
+    const tdSfInput = document.querySelector('#td-session-filter');
+    const tdSfValue = tdSfInput ? tdSfInput.value.trim() : '';
+    if (tdSfValue === '') {
+      if (loadedTenantSessionFilter != null) overrides.session_filter_json = null;
+    } else {
+      overrides.session_filter_json = tdSfValue;
     }
     if (Object.keys(overrides).length === 0) {
       if (tenantDefaultsResult) {
@@ -600,6 +662,12 @@
       loadedTenantDefaults = {};
       Object.values(tenantDefaultsFieldMap).forEach((field) => { loadedTenantDefaults[field] = null; });
       loadedTenantSymbolVolumes = null;
+      const tdAtSelect = document.querySelector('#td-auto-trading');
+      if (tdAtSelect) tdAtSelect.value = '';
+      loadedTenantAutoTrading = null;
+      const tdSfInput = document.querySelector('#td-session-filter');
+      if (tdSfInput) tdSfInput.value = '';
+      loadedTenantSessionFilter = null;
       if (tenantDefaultsResult) {
         tenantDefaultsResult.classList.remove('is-error');
         tenantDefaultsResult.classList.add('is-visible');

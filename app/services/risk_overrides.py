@@ -411,7 +411,18 @@ class RiskOverrideService:
 
     @staticmethod
     def session_filter_allows(settings: Any, as_of: Any = None) -> bool:
-        """Return True when the current time is inside the configured filter."""
+        """Return True when the current time is inside the configured filter.
+
+        Supported shapes (all optional, combinable):
+        - ``{"allowed_hours": [7, 8, 9]}`` UTC hours that may trade.
+        - ``{"start_hour": 7, "end_hour": 17}`` half-open UTC range,
+          with wrap-around when start > end.
+        - ``{"allowed_sessions": ["London session", ...]}`` named sessions
+          from ``SessionAnalyzer.SESSION_WINDOWS_UTC``.
+        - ``{"allowed_weekdays": [0, 1, 2, 3, 4]}`` Monday=0.
+        - ``{"enabled": false}`` disables trading at all times.
+        An empty object (or missing value) allows every time.
+        """
         raw = getattr(settings, "session_filter_json", None)
         if not raw:
             return True

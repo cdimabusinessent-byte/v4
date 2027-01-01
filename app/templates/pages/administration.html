@@ -241,6 +241,8 @@
               <div class="field"><label for="td-slippage">Max slippage %</label><input class="input" id="td-slippage" type="number" min="0" max="100" step="0.1"></div>
             </div>
             <div class="field"><label for="td-symbol-volumes">Symbol volume overrides (JSON)</label><textarea class="input" id="td-symbol-volumes" rows="3" placeholder='{"EURUSDm": 0.05}'></textarea><p class="muted">Use 0 to disable a symbol. Leave blank to inherit.</p>
+            <div class="field"><label for="td-auto-trading">Auto-trading</label><select class="input" id="td-auto-trading"><option value="">Inherit platform setting</option><option value="true">Enabled</option><option value="false">Disabled</option></select></div>
+            <div class="field"><label for="td-session-filter">Session filter (JSON)</label><textarea class="input" id="td-session-filter" rows="3" placeholder='{"allowed_hours": [7,8,9,10,11,12,13,14,15,16]}'></textarea><p class="muted">Allowed UTC hours or session names. Leave blank to allow all.</p></div>
             <div class="button-row">
               <button class="btn btn--primary" type="button" id="tenant-risk-defaults-save">Save defaults</button>
               <button class="btn" type="button" id="tenant-risk-defaults-reset">Reset to platform defaults</button>
@@ -281,6 +283,8 @@
               <div class="field"><label for="ro-slippage">Max slippage %</label><input class="input" id="ro-slippage" type="number" min="0" max="100" step="0.1"></div>
             </div>
             <div class="field"><label for="ro-symbol-volumes">Symbol volume overrides (JSON)</label><textarea class="input" id="ro-symbol-volumes" rows="3" placeholder='{"EURUSDm": 0.05}'></textarea><p class="muted">Use 0 to disable a symbol. Leave blank to inherit.</p>
+            <div class="field"><label for="ro-auto-trading">Auto-trading</label><select class="input" id="ro-auto-trading"><option value="">Inherit platform setting</option><option value="true">Enabled</option><option value="false">Disabled</option></select></div>
+            <div class="field"><label for="ro-session-filter">Session filter (JSON)</label><textarea class="input" id="ro-session-filter" rows="3" placeholder='{"allowed_hours": [7,8,9,10,11,12,13,14,15,16]}'></textarea><p class="muted">Allowed UTC hours or session names. Leave blank to allow all.</p></div>
             <div class="button-row">
               <button class="btn btn--primary" type="button" id="risk-override-save">Save overrides</button>
               <button class="btn" type="button" id="risk-override-reset">Reset to platform defaults</button>
