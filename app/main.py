@@ -511,6 +511,7 @@ def create_app() -> FastAPI:
             database_dependency=get_db,
             service_dependency=get_strategy_config_service,
             scorecard_service_dependency=get_tenant_scorecard_service,
+            profile_service_dependency=get_mt5_profile_service,
         )
     )
     app.include_router(

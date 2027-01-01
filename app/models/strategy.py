@@ -12,20 +12,24 @@ from .tenancy import Base
 class StrategyConfig(Base):
     """One strategy setup for one tenant.
 
-    Two tracks share this table (see TODO_2026-12-15.md, item 14):
+    Three tracks share this table (see TODO_2026-12-15.md, item 14 and item 21):
 
     * ``beacon_default`` - Beacon's own strategy set. One active row per tenant.
-      It is the only config that can trade live, and the user cannot edit it.
+      It is the only config that can trade live by default, and the user
+      cannot edit it.
     * ``user_paper`` - a strategy config made by the user. It holds exactly
       one catalog strategy. Many may be saved, but only one is active per
       tenant at a time. It runs in the paper ledger only and never sends an
       order to a broker.
+    * ``user_live`` - a paid user strategy bound to one MT5 profile. One
+      active config per profile at a time. The plan gate in
+      ``app.services.entitlements.require_user_live_strategy`` controls it.
     """
 
     __tablename__ = "strategy_configs"
     __table_args__ = (
         UniqueConstraint("tenant_id", "name", name="uq_strategy_configs_tenant_name"),
-        CheckConstraint("track IN ('beacon_default', 'user_paper')", name="ck_strategy_configs_track"),
+        CheckConstraint("track IN ('beacon_default', 'user_paper', 'user_live')", name="ck_strategy_configs_track"),
         CheckConstraint("status IN ('active', 'inactive')", name="ck_strategy_configs_status"),
         Index(
             "uq_strategy_configs_one_active_beacon_default_per_tenant",
@@ -41,10 +45,18 @@ class StrategyConfig(Base):
             postgresql_where=sql_text("track = 'user_paper' AND status = 'active'"),
             sqlite_where=sql_text("track = 'user_paper' AND status = 'active'"),
         ),
+        Index(
+            "uq_strategy_configs_one_active_user_live_per_profile",
+            "mt5_profile_id",
+            unique=True,
+            postgresql_where=sql_text("track = 'user_live' AND status = 'active'"),
+            sqlite_where=sql_text("track = 'user_live' AND status = 'active'"),
+        ),
     )
 
     TRACK_BEACON_DEFAULT = "beacon_default"
     TRACK_USER_PAPER = "user_paper"
+    TRACK_USER_LIVE = "user_live"
     STATUS_ACTIVE = "active"
     STATUS_INACTIVE = "inactive"
 
@@ -56,6 +68,14 @@ class StrategyConfig(Base):
     strategy_names: Mapped[str] = mapped_column(Text, default="[]")
     parameters_json: Mapped[str] = mapped_column(Text, default="{}")
     intelligence_mode: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    # Set on user_live rows only: the MT5 profile that runs this config.
+    mt5_profile_id: Mapped[int | None] = mapped_column(
+        ForeignKey("mt5_profiles.id"), nullable=True, index=True
+    )
+    # Live audit fields on the row (decided in Phase 1); audit events still
+    # carry the full history.
+    live_enabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    live_disabled_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
     version: Mapped[int] = mapped_column(Integer, default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True)
     updated_at: Mapped[datetime] = mapped_column(
@@ -72,12 +92,17 @@ class TenantStrategyScorecard(Base):
     A scorecard is built from closed trades only. It never mixes paper
     trades with live trades and never mixes two configs. The beacon
     default track reads live trades only. A user paper track reads
-    paper trades only and shows the simulated-results disclaimer.
+    paper trades only and shows the simulated-results disclaimer. A
+    user live track reads live trades only and stays apart from the
+    Beacon default scorecard.
     """
 
     __tablename__ = "tenant_strategy_scorecards"
     __table_args__ = (
-        CheckConstraint("track IN ('beacon_default', 'user_paper')", name="ck_tenant_scorecards_track"),
+        CheckConstraint(
+            "track IN ('beacon_default', 'user_paper', 'user_live')",
+            name="ck_tenant_scorecards_track",
+        ),
         UniqueConstraint(
             "tenant_id", "strategy_config_id", "config_version", "track",
             name="uq_tenant_strategy_scorecards_config_version",

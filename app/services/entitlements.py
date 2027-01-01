@@ -83,6 +83,25 @@ def require_write_allowed(db: Session, scope: TenantScope) -> TenantEntitlement 
     return entitlement
 
 
+def require_user_live_strategy(db: Session, scope: TenantScope) -> TenantEntitlement:
+    """Allow a user live strategy only on an active paid plan with live execution.
+
+    Fail closed (docs/USER_STRATEGY_ON_MT5_PLAN.md, Phase 1): the gate passes
+    only when the entitlement row exists, its status is ACTIVE,
+    ``live_execution_allowed`` is true, and ``exec.live`` is in the features.
+    A missing entitlement row is refused here; the local desktop tenant does
+    not get user live strategies.
+    """
+    entitlement = _entitlement(db, scope)
+    if entitlement is None:
+        raise PlanRequired("exec.live", required_plans_for("exec.live"))
+    if str(entitlement.status or "ACTIVE").upper() != "ACTIVE":
+        raise SubscriptionInactive(str(entitlement.status).upper())
+    if not entitlement.live_execution_allowed or not has_feature(entitlement, "exec.live"):
+        raise PlanRequired("exec.live", required_plans_for("exec.live"))
+    return entitlement
+
+
 def require_feature(db: Session, scope: TenantScope, feature: str) -> TenantEntitlement | None:
     """Refuse a locked feature for this tenant's plan."""
     entitlement = _entitlement(db, scope)

@@ -5,7 +5,8 @@ A scorecard is a saved results snapshot built from closed trades only.
 Rules:
 
 * One scorecard per strategy config version. The beacon default track reads
-  live trades only. A user paper track reads paper trades only.
+  live trades only. A user paper track reads paper trades only. A user live
+  track reads live trades only and stays apart from the beacon default.
 * Paper trades and live trades never mix in one scorecard. Two configs never
   mix in one scorecard.
 * Paper scorecards carry the simulated-results disclaimer.
@@ -206,6 +207,7 @@ class TenantScorecardService:
         return {
             "config_name": config.name,
             "strategy_names": names,
+            "track": config.track,
             "minimum_closed_trades": self.minimum_closed_trades,
             "closed_trades": sample_size,
             "simulated": config.track == StrategyConfig.TRACK_USER_PAPER,

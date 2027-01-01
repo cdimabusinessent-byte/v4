@@ -149,6 +149,176 @@
     cancel.addEventListener("click", () => resetForm());
   }
 
+  // --- User live strategies (paid plans only) ----------------------------
+  const liveResult = document.querySelector("#live-configs-result");
+  const liveForm = document.querySelector("#live-config-form");
+  const liveNameInput = document.querySelector("#live-config-name");
+  const livePanel = document.querySelector("#live-activate-panel");
+  const liveProfileSelect = document.querySelector("#live-activate-profile");
+  const liveConfirmInput = document.querySelector("#live-activate-confirm");
+  const liveSubmit = document.querySelector("#live-activate-submit");
+  let pendingLiveId = null;
+
+  const sayLive = (text, isError) => {
+    if (!liveResult) return;
+    liveResult.textContent = text;
+    liveResult.classList.add("is-visible");
+    liveResult.classList.toggle("is-error", Boolean(isError));
+  };
+
+  const reloadAfterLiveMessage = () => {
+    liveResult?.scrollIntoView({ block: "center" });
+    window.setTimeout(() => window.location.reload(), 3000);
+  };
+
+  async function liveRequest(path, method, body) {
+    try {
+      const answer = await request(path, {
+        method,
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      if (answer && answer.message) {
+        sayLive(answer.message);
+      } else {
+        sayLive(method === "DELETE" ? "Deleted." : "Done.");
+      }
+      reloadAfterLiveMessage();
+      return answer;
+    } catch (error) {
+      if (window.BeaconPlanError && window.BeaconPlanError.render(liveResult, error)) return null;
+      sayLive(error.message || "The request failed.", true);
+      return null;
+    }
+  }
+
+  const resetLiveForm = () => {
+    if (!liveForm) return;
+    delete liveForm.dataset.editingId;
+    if (liveNameInput) liveNameInput.value = "";
+    liveForm.querySelectorAll('input[name="live-strategy"]').forEach((input) => {
+      input.checked = false;
+    });
+    const heading = liveForm.querySelector("[data-live-form-heading]");
+    if (heading) heading.textContent = "Add a live strategy";
+  };
+
+  if (liveForm) {
+    liveForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const name = (liveNameInput && liveNameInput.value || "").trim();
+      const picked = liveForm.querySelector('input[name="live-strategy"]:checked');
+      if (!name) {
+        sayLive("Give this live strategy a name first.", true);
+        liveNameInput && liveNameInput.focus();
+        return;
+      }
+      if (!picked) {
+        sayLive("Pick one strategy. A live config holds exactly one strategy.", true);
+        return;
+      }
+      const editingId = liveForm.dataset.editingId;
+      if (editingId) {
+        void liveRequest(`/api/strategy-configs/live/${editingId}`, "PATCH", {
+          name,
+          strategy_names: [picked.value],
+        });
+      } else {
+        void liveRequest("/api/strategy-configs/live", "POST", {
+          name,
+          strategy_names: [picked.value],
+        });
+      }
+    });
+  }
+
+  const closeLivePanel = () => {
+    pendingLiveId = null;
+    if (livePanel) livePanel.hidden = true;
+    if (liveConfirmInput) liveConfirmInput.value = "";
+  };
+
+  document.querySelectorAll("[data-live-activate]").forEach((button) => {
+    button.addEventListener("click", () => {
+      if (!livePanel) return;
+      pendingLiveId = button.dataset.liveActivate;
+      const card = button.closest("[data-live-card]");
+      const name = card ? card.getAttribute("data-live-name") : "";
+      const label = card ? card.getAttribute("data-live-label") : "";
+      const profileId = card ? card.getAttribute("data-live-profile-id") : "";
+      const title = livePanel.querySelector("[data-live-activate-name]");
+      if (title) title.textContent = name || "This live strategy";
+      const warn = livePanel.querySelector("[data-live-activate-label]");
+      if (warn) warn.textContent = label || "";
+      if (liveProfileSelect) liveProfileSelect.value = profileId || "";
+      if (liveConfirmInput) liveConfirmInput.value = "";
+      livePanel.hidden = false;
+      livePanel.scrollIntoView({ block: "center" });
+      liveConfirmInput && liveConfirmInput.focus();
+    });
+  });
+
+  const livePanelCancel = document.querySelector("[data-live-activate-cancel]");
+  if (livePanelCancel) livePanelCancel.addEventListener("click", closeLivePanel);
+
+  if (liveSubmit) {
+    liveSubmit.addEventListener("click", () => {
+      if (!pendingLiveId) return;
+      const profileId = liveProfileSelect ? liveProfileSelect.value : "";
+      const typed = liveConfirmInput ? liveConfirmInput.value.trim() : "";
+      if (!profileId) {
+        sayLive("Choose an MT5 profile first.", true);
+        liveProfileSelect && liveProfileSelect.focus();
+        return;
+      }
+      if (typed !== "ACTIVATE") {
+        sayLive("Type ACTIVATE exactly to confirm this live activation.", true);
+        liveConfirmInput && liveConfirmInput.focus();
+        return;
+      }
+      const id = pendingLiveId;
+      liveSubmit.disabled = true;
+      void liveRequest(`/api/strategy-configs/live/${id}/activate`, "POST", {
+        profile_id: Number(profileId),
+      }).then((answer) => {
+        liveSubmit.disabled = false;
+        if (answer) closeLivePanel();
+      });
+    });
+  }
+
+  document.querySelectorAll("[data-live-deactivate]").forEach((button) => {
+    button.addEventListener("click", () => {
+      void liveRequest(`/api/strategy-configs/live/${button.dataset.liveDeactivate}/deactivate`, "POST");
+    });
+  });
+
+  document.querySelectorAll("[data-live-delete]").forEach((button) => {
+    button.addEventListener("click", () => {
+      void liveRequest(`/api/strategy-configs/live/${button.dataset.liveDelete}`, "DELETE");
+    });
+  });
+
+  document.querySelectorAll("[data-live-edit]").forEach((button) => {
+    button.addEventListener("click", () => {
+      if (!liveForm) return;
+      liveForm.dataset.editingId = button.dataset.liveEdit;
+      const card = button.closest("[data-live-card]");
+      const name = card ? card.querySelector("[data-live-name]")?.textContent.trim() : "";
+      if (liveNameInput) liveNameInput.value = name || "";
+      const strategy = card ? card.getAttribute("data-live-strategy") : "";
+      liveForm.querySelectorAll('input[name="live-strategy"]').forEach((input) => {
+        input.checked = input.value === strategy;
+      });
+      const heading = liveForm.querySelector("[data-live-form-heading]");
+      if (heading) heading.textContent = "Edit this live strategy";
+      liveForm.scrollIntoView({ block: "center" });
+      liveNameInput && liveNameInput.focus();
+    });
+  });
+
+  const liveCancel = document.querySelector("[data-live-cancel]");
+  if (liveCancel) liveCancel.addEventListener("click", resetLiveForm);
+
   // --- Strategy table sort and side drawer -------------------------------
   const strategyTable = document.getElementById("strategy-table");
   if (strategyTable) {

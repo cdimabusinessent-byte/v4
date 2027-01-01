@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.database import tenant_transaction
-from app.models import ExecutionRequest, Mt5ExecutionJob, Mt5Profile, Mt5WorkerLease, Trade, SignalJournal
+from app.models import ExecutionRequest, Mt5ExecutionJob, Mt5Profile, Mt5WorkerLease, SignalJournal, StrategyConfig, Trade
 from app.services.mt5 import Mt5TradingClient
 from app.services.mt5_profiles import Mt5ProfileService
 from app.services.risk_controls import EmergencyStopService
@@ -20,6 +20,10 @@ from app.services.strategy_attribution import StrategyAttributionService
 from app.services.trade_accounting import TradeAccountingService
 from app.services.execution_costs import ExecutionCostService
 from app.services.mt5_workers import Mt5WorkerLeaseService
+from app.services.strategy_runtime import (
+    enforce_user_live_order_gate,
+    get_profile_user_live_config,
+)
 from app.services.tenancy import (
     TenantScope,
     require_entitlement,
@@ -62,6 +66,7 @@ class Mt5ExecutionService:
         execution_request_id: int | None = None,
     ) -> dict[str, Any]:
         if self.execution_mode == "direct":
+            await self._enforce_direct_user_live_gate(db, owner_id)
             result = await self.mt5.place_market_buy(
                 symbol,
                 volume,
@@ -96,6 +101,8 @@ class Mt5ExecutionService:
         execution_request_id: int | None = None,
     ) -> dict[str, Any]:
         if self.execution_mode == "direct":
+            # SELL in this app closes a long position (an exit), so the user
+            # live entry gate must not block it.
             result = await self.mt5.place_market_sell(
                 symbol,
                 volume,
@@ -221,6 +228,26 @@ class Mt5ExecutionService:
         active_profile = db.scalar(select(Mt5Profile).where(Mt5Profile.tenant_id == tenant_id, Mt5Profile.is_active.is_(True)).limit(1))
         if active_profile is None:
             raise ValueError("An active tenant MT5 profile is required before queueing execution.")
+        if action == "BUY":
+            # Resolve the profile's real user live config before the job row is
+            # created, so a base/stale settings object cannot skip the gate.
+            gate_config_id, gate_track = self._resolve_order_gate_config(
+                db,
+                tenant_id,
+                active_profile,
+                execution_request_id=execution_request_id,
+                config_id=getattr(self.settings, "strategy_config_id", None),
+                config_track=getattr(self.settings, "strategy_config_track", "") or "",
+            )
+            gate_reason = enforce_user_live_order_gate(
+                db,
+                TenantScope(tenant_id=tenant_id),
+                active_profile,
+                gate_config_id,
+                config_track=gate_track,
+            )
+            if gate_reason:
+                raise PermissionError(gate_reason)
         normalized_client_order_id = (client_order_id or "").strip()
         if normalized_client_order_id:
             existing = db.scalar(
@@ -395,7 +422,9 @@ class Mt5ExecutionService:
             self.fail_job(db, job, error)
             return {"status": "FAILED", "error": error, "client_order_id": job.client_order_id}
 
-        if job.action in {"BUY", "SELL"}:
+        # Only BUY opens a new position here. SELL is a position-closing exit
+        # and must not be blocked by the plan or user live entry gate.
+        if job.action == "BUY":
             try:
                 require_live_execution(db, scope.tenant_id)
                 require_entitlement(db, scope, capability="live_execution")
@@ -435,6 +464,23 @@ class Mt5ExecutionService:
                     return {"status": "FAILED", "error": error, "client_order_id": job.client_order_id}
                 runtime_settings = profile_service.build_worker_settings(db, profile_id, scope)
 
+        # Resolve the job's user live config after the worker loads runtime
+        # settings. The single entry re-check runs below with the fresh
+        # account facts from the terminal.
+        job_config_id = self._job_strategy_config_id(db, job)
+        gate_track = ""
+        if job_config_id is None and worker_profile is not None:
+            bound = get_profile_user_live_config(
+                db, scope.tenant_id, worker_profile.id, active_only=True
+            ) or get_profile_user_live_config(db, scope.tenant_id, worker_profile.id)
+            if bound is not None:
+                job_config_id = bound.id
+                gate_track = bound.track
+        if job_config_id is None:
+            gate_track = str(getattr(runtime_settings, "strategy_config_track", "") or "")
+            if gate_track == "user_live":
+                job_config_id = getattr(runtime_settings, "strategy_config_id", None)
+
         client = self.mt5_client_factory(runtime_settings)
         max_attempts = max(1, int(getattr(runtime_settings, "mt5_operation_max_retries", 0) or 0) + 1)
         backoff_seconds = max(0.0, float(getattr(runtime_settings, "mt5_operation_retry_backoff_seconds", 0.0) or 0.0))
@@ -442,6 +488,7 @@ class Mt5ExecutionService:
         # Fresh terminal check: prove the account kind again right before
         # the order sends, so a changed login, server, or account kind
         # stops the job even if the stored facts still look clean.
+        fresh_account: dict[str, Any] | None = None
         if worker_profile is not None:
             try:
                 fresh_account = await client.get_account_info()
@@ -454,6 +501,27 @@ class Mt5ExecutionService:
             except PermissionError as exc:
                 self.fail_job(db, job, str(exc))
                 return {"status": "FAILED", "error": str(exc), "client_order_id": job.client_order_id}
+
+        # Single user live entry re-check, after runtime settings and the
+        # fresh account facts are loaded. BUY only; exits are never blocked.
+        if job.action == "BUY":
+            gate_reason = enforce_user_live_order_gate(
+                db,
+                scope,
+                worker_profile,
+                job_config_id,
+                config_track=gate_track,
+                fresh_account=fresh_account,
+            )
+            if gate_reason:
+                self.cancel_job(db, job, gate_reason)
+                return {
+                    "status": "CANCELLED",
+                    "error": gate_reason,
+                    "client_order_id": job.client_order_id,
+                }
+
+        if worker_profile is not None and fresh_account is not None:
             # Refresh the stored facts from this proven login.
             try:
                 worker_profile.verified_trade_mode = int(fresh_account["trade_mode"])
@@ -573,6 +641,120 @@ class Mt5ExecutionService:
             "connection",
         )
         return any(marker in text for marker in markers)
+
+    def _resolve_order_gate_config(
+        self,
+        db: Session,
+        tenant_id: str,
+        profile: Mt5Profile | None,
+        *,
+        execution_request_id: int | None = None,
+        config_id: int | None = None,
+        config_track: str = "",
+    ) -> tuple[int | None, str]:
+        """Return the user live config that must gate an entry order.
+
+        The active config bound to the profile wins, then a bound inactive
+        config (fail closed), then the execution request tag, then settings.
+        """
+        if profile is not None:
+            bound = get_profile_user_live_config(
+                db, tenant_id, profile.id, active_only=True
+            ) or get_profile_user_live_config(db, tenant_id, profile.id)
+            if bound is not None:
+                return int(bound.id), bound.track
+        if execution_request_id is not None:
+            request = db.scalar(
+                select(ExecutionRequest).where(
+                    ExecutionRequest.id == int(execution_request_id),
+                    ExecutionRequest.tenant_id == tenant_id,
+                )
+            )
+            if request is not None and request.strategy_config_id is not None:
+                return int(request.strategy_config_id), ""
+        if config_id is not None:
+            return int(config_id), str(config_track or "")
+        return None, str(config_track or "")
+
+    async def _enforce_direct_user_live_gate(self, db: Session, owner_id: str | None) -> None:
+        """Gate a direct-mode MT5 entry with fresh terminal account facts."""
+        tenant_id = (owner_id or "").strip()
+        if not tenant_id:
+            return
+        scope = TenantScope(tenant_id=tenant_id)
+        set_database_tenant(db, tenant_id)
+        profile = db.scalar(
+            select(Mt5Profile).where(
+                Mt5Profile.tenant_id == tenant_id,
+                Mt5Profile.is_active.is_(True),
+            ).limit(1)
+        )
+        config_id, track = self._resolve_order_gate_config(
+            db,
+            tenant_id,
+            profile,
+            config_id=getattr(self.settings, "strategy_config_id", None),
+            config_track=str(getattr(self.settings, "strategy_config_track", "") or ""),
+        )
+        config = None
+        if config_id is not None:
+            config = db.scalar(
+                select(StrategyConfig).where(
+                    StrategyConfig.id == int(config_id),
+                    StrategyConfig.tenant_id == tenant_id,
+                )
+            )
+        is_user_live = track.strip().lower() == StrategyConfig.TRACK_USER_LIVE or (
+            config is not None and config.track == StrategyConfig.TRACK_USER_LIVE
+        )
+        if not is_user_live:
+            return
+        try:
+            fresh_account = await self.mt5.get_account_info()
+        except Exception as exc:
+            raise PermissionError(f"MT5 account check failed before order: {exc}") from exc
+        reason = enforce_user_live_order_gate(
+            db,
+            scope,
+            profile,
+            config_id,
+            config_track=track,
+            fresh_account=fresh_account,
+        )
+        if reason:
+            raise PermissionError(reason)
+
+    def _job_strategy_config_id(self, db: Session, job: Mt5ExecutionJob) -> int | None:
+        """Return the strategy config id stamped on a queued job."""
+        if job.execution_request_id is not None:
+            request = db.scalar(
+                select(ExecutionRequest).where(
+                    ExecutionRequest.id == job.execution_request_id,
+                    ExecutionRequest.tenant_id == job.tenant_id,
+                )
+            )
+            if request is not None and request.strategy_config_id is not None:
+                return int(request.strategy_config_id)
+        trade = db.scalar(
+            select(Trade).where(
+                Trade.tenant_id == job.tenant_id,
+                Trade.exchange_order_id == self.queue_order_reference(job.id),
+            ).limit(1)
+        )
+        if trade is not None and trade.strategy_config_id is not None:
+            return int(trade.strategy_config_id)
+        return None
+
+    def cancel_job(self, db: Session, job: Mt5ExecutionJob, error: str) -> None:
+        """Cancel a claimed queued job refused by the user live order gate."""
+        with tenant_transaction(db, job.tenant_id):
+            self._assert_active_claim(db, job)
+            job.status = "CANCELLED"
+            job.error = error[:255]
+            job.completed_at = datetime.now(UTC)
+            db.add(job)
+            self._sync_execution_records(db, job, result=None, failed=True)
+            db.flush()
 
     def complete_job(self, db: Session, job: Mt5ExecutionJob, result: dict[str, Any]) -> None:
         with tenant_transaction(db, job.tenant_id):

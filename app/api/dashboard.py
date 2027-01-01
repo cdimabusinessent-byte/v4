@@ -666,17 +666,36 @@ def build_dashboard_router(
                 )
                 live_config = next((row for row in rows if row["track"] == "beacon_default"), None)
                 paper_configs = [row for row in rows if row["track"] == "user_paper"]
+                user_live_configs = [row for row in rows if row["track"] == "user_live"]
                 if scorecard_service is not None:
                     if live_config is not None:
                         live_config["scorecard"] = scorecard_service.get_scorecard(db, scope, int(live_config["id"]))
                     for row in paper_configs:
                         row["scorecard"] = scorecard_service.get_scorecard(db, scope, int(row["id"]))
+                    for row in user_live_configs:
+                        row["scorecard"] = scorecard_service.get_scorecard(db, scope, int(row["id"]))
+                live_profiles = profile_service.list_profiles(db, scope)
+                profiles_by_id = {int(item["id"]): item for item in live_profiles if item.get("id") is not None}
+                for row in user_live_configs:
+                    profile = profiles_by_id.get(int(row["mt5_profile_id"])) if row.get("mt5_profile_id") else None
+                    row["profile"] = profile
+                    row["profile_label"] = profile.get("label") if profile else None
+                    row["profile_trade_mode_label"] = profile.get("verified_trade_mode_label") if profile else None
+                plan_payload = context.get("plan") or {}
+                plan_features = plan_payload.get("features") or []
+                live_allowed = (
+                    "exec.live" in plan_features
+                    and str(plan_payload.get("status") or "ACTIVE").upper() == "ACTIVE"
+                )
                 context.update(
                     {
                         "live_config": live_config,
                         "paper_configs": paper_configs,
+                        "user_live_configs": user_live_configs,
                         "active_paper_config": active_paper,
                         "strategy_catalog_names": strategy_catalog_names(),
+                        "mt5_profiles": live_profiles,
+                        "live_allowed": live_allowed,
                     }
                 )
         if page_id == "signal-tickets":

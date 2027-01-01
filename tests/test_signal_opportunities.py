@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
+from app.config import get_settings
 from app.main import create_app, get_db, get_trading_service
 from app.models import AppUser
 from tests.test_signal_dashboard import (
@@ -13,6 +15,16 @@ from tests.test_signal_dashboard import (
     _database,
     _signed_in_client,
 )
+
+
+@pytest.fixture(autouse=True)
+def _isolate_mt5_symbols(monkeypatch):
+    """Keep local .env MT5 symbol settings out of these tests."""
+    monkeypatch.setenv("MT5_SYMBOL", "")
+    monkeypatch.setenv("MT5_SYMBOLS", "")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
 
 
 def test_signals_opportunities_returns_one_entry_per_pair() -> None:

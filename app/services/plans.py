@@ -272,11 +272,27 @@ def provision_tenant_plan(db: Session, tenant_id: str, plan_code: str = DEFAULT_
 
 
 def apply_plan(db: Session, tenant_id: str, plan_code: str, *, status: str = "ACTIVE", source: str = "PLAN") -> TenantEntitlement:
-    """Move a tenant to a plan and rebuild the snapshot. The caller commits."""
+    """Move a tenant to a plan and rebuild the snapshot. The caller commits.
+
+    If the new state no longer permits user live strategies (downgrade to a
+    plan without ``exec.live``, or a non-ACTIVE status such as READ_ONLY),
+    every active ``user_live`` config for the tenant is deactivated and
+    audited. Upgrades and paid-to-paid changes keep active configs.
+    """
     entitlement, subscription = provision_tenant_plan(db, tenant_id, plan_code)
     entitlement.status = status
     entitlement.source = source
     subscription.status = status
+    if str(status or "").upper() != "ACTIVE":
+        reason: str | None = "plan_inactive"
+    elif not entitlement.live_execution_allowed or not has_feature(entitlement, "exec.live"):
+        reason = "plan_downgrade"
+    else:
+        reason = None
+    if reason is not None:
+        from app.services.strategy_configs import deactivate_user_live_configs_for_tenant
+
+        deactivate_user_live_configs_for_tenant(db, tenant_id, reason=reason)
     return entitlement
 
 

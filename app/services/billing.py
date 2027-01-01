@@ -402,6 +402,10 @@ def _set_entitlement_status(db: Session, tenant_id: str, status: str) -> None:
     if entitlement is not None:
         entitlement.status = status
         db.add(entitlement)
+    if str(status or "").upper() != "ACTIVE":
+        from app.services.strategy_configs import deactivate_user_live_configs_for_tenant
+
+        deactivate_user_live_configs_for_tenant(db, tenant_id, reason="plan_inactive")
 
 
 def _record_invoice(db: Session, tenant_id: str, event: gateways.BillingEvent, now: datetime) -> None:
@@ -490,6 +494,11 @@ def _apply(db: Session, event: gateways.BillingEvent, tenant_id: str, now: datet
         if event.period_end:
             subscription.current_period_end = event.period_end
         db.add(subscription)
+        # Cancellation turns user live strategies off at once, even when the
+        # paid period still runs to its end date. Fail closed.
+        from app.services.strategy_configs import deactivate_user_live_configs_for_tenant
+
+        deactivate_user_live_configs_for_tenant(db, tenant_id, reason="subscription_canceled")
         if not event.period_end or event.period_end <= now:
             _downgrade(db, tenant_id)
         # Automatic refund-window rejection: a canceled paid plan rejects any

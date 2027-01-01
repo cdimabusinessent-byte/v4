@@ -1,6 +1,6 @@
-"""Strategy config endpoints (TODO item 14, Step 8).
+"""Strategy config endpoints (TODO item 14, Step 8; user live Phase 4).
 
-Two tracks per tenant:
+Three tracks per tenant:
 
 * ``beacon_default`` - the tenant's live strategy set. One active row,
   locked: the API lists it but never edits, deactivates, or deletes it.
@@ -8,6 +8,10 @@ Two tracks per tenant:
   exactly one catalog strategy. Many may be saved, but only one is active
   at a time: activating a second one switches the first off at once, and
   the response names both so the page can say so in plain words.
+* ``user_live`` - paid-only user strategy configs for an MT5 profile. Each
+  holds one catalog strategy and binds to one verified tenant profile when
+  activated. Create, update and activate need ``exec.live``; deactivate and
+  delete always stay open. Plan refusals return 402 ``PLAN_REQUIRED``.
 
 Reads need a signed-in principal. Writes need CSRF (``require_csrf``).
 Every row is scoped to the caller's tenant; a config from another tenant
@@ -42,6 +46,35 @@ class StrategyConfigUpdateRequest(BaseModel):
     parameters: dict[str, Any] | None = None
 
 
+class UserLiveConfigCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    strategy_names: list[str] = Field(min_length=1, max_length=20)
+    parameters: dict[str, Any] | None = None
+
+
+class UserLiveConfigActivateRequest(BaseModel):
+    profile_id: int = Field(gt=0)
+
+
+def _account_label(trade_mode_label: str | None) -> str:
+    label = str(trade_mode_label or "").strip().lower()
+    if label == "demo":
+        return "demo account"
+    if label == "real":
+        return "real funds"
+    if label:
+        return f"{label} account"
+    return "account"
+
+
+def _live_config_brief(config: dict[str, Any], profile: dict[str, Any] | None) -> dict[str, Any]:
+    payload = dict(config)
+    payload["profile"] = profile
+    payload["profile_label"] = profile.get("label") if profile else None
+    payload["profile_trade_mode_label"] = profile.get("verified_trade_mode_label") if profile else None
+    return payload
+
+
 def _error(exc: StrategyConfigError) -> HTTPException:
     message = str(exc)
     if "not found" in message.casefold():
@@ -58,8 +91,25 @@ def build_strategy_configs_router(
     database_dependency: Callable[..., Any],
     service_dependency: Callable[..., Any],
     scorecard_service_dependency: Callable[..., Any] | None = None,
+    profile_service_dependency: Callable[..., Any] | None = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/strategy-configs", tags=["strategy-configs"])
+
+    def _no_profile_service() -> None:
+        return None
+
+    profile_dep = profile_service_dependency or _no_profile_service
+
+    def _profiles(db: Session, scope: Any, profile_service: Any) -> list[dict[str, Any]]:
+        if profile_service is None or not hasattr(profile_service, "list_profiles"):
+            return []
+        try:
+            return profile_service.list_profiles(db, scope)
+        except Exception:
+            return []
+
+    def _profiles_by_id(profiles: list[dict[str, Any]]) -> dict[int, dict[str, Any]]:
+        return {int(item["id"]): item for item in profiles if item.get("id") is not None}
 
     def scorecards(request: Any = None) -> TenantScorecardService:
         if scorecard_service_dependency is None or request is None:
@@ -101,6 +151,146 @@ def build_strategy_configs_router(
             "active_user_paper_id": active.id if active is not None else None,
             "catalog": strategy_catalog_names(),
         }
+
+    @router.get("/live")
+    async def list_user_live_configs(
+        principal: CurrentPrincipal = Depends(operator_dependency),
+        db: Session = Depends(database_dependency),
+        service: StrategyConfigService = Depends(service_dependency),
+        profile_service: Any = Depends(profile_dep),
+    ) -> dict[str, Any]:
+        from app.models import TenantEntitlement
+        from app.services.plans import has_feature
+        from app.services.tenancy import set_database_tenant
+
+        scope = principal.scope
+        service.ensure_beacon_default(db, scope)
+        profiles = _profiles(db, scope, profile_service)
+        profiles_by_id = _profiles_by_id(profiles)
+        rows = [row for row in service.list_configs(db, scope) if row["track"] == "user_live"]
+        set_database_tenant(db, scope.tenant_id)
+        entitlement = db.get(TenantEntitlement, scope.tenant_id)
+        live_allowed = bool(
+            entitlement is not None
+            and str(entitlement.status or "ACTIVE").upper() == "ACTIVE"
+            and entitlement.live_execution_allowed
+            and has_feature(entitlement, "exec.live")
+        )
+        return {
+            "configs": [
+                _live_config_brief(row, profiles_by_id.get(int(row["mt5_profile_id"])) if row.get("mt5_profile_id") else None)
+                for row in rows
+            ],
+            "profiles": profiles,
+            "live_allowed": live_allowed,
+        }
+
+    @router.post("/live")
+    async def create_user_live_config(
+        payload: UserLiveConfigCreateRequest,
+        principal: CurrentPrincipal = Depends(write_dependency),
+        db: Session = Depends(database_dependency),
+        service: StrategyConfigService = Depends(service_dependency),
+    ) -> dict[str, Any]:
+        scope = principal.scope
+        try:
+            config = service.create_user_live_config(
+                db,
+                scope,
+                name=payload.name,
+                strategy_names=payload.strategy_names,
+                parameters=payload.parameters,
+            )
+        except StrategyConfigError as exc:
+            raise _error(exc) from exc
+        return {
+            "config": config,
+            "message": "Saved. Activate it on an MT5 profile when you are ready.",
+        }
+
+    @router.patch("/live/{config_id}")
+    async def update_user_live_config(
+        config_id: int,
+        payload: StrategyConfigUpdateRequest,
+        principal: CurrentPrincipal = Depends(write_dependency),
+        db: Session = Depends(database_dependency),
+        service: StrategyConfigService = Depends(service_dependency),
+    ) -> dict[str, Any]:
+        scope = principal.scope
+        fields = payload.model_fields_set
+        try:
+            config = service.update_user_live_config(
+                db,
+                scope,
+                config_id,
+                name=payload.name if "name" in fields else None,
+                strategy_names=payload.strategy_names if "strategy_names" in fields else None,
+                parameters=payload.parameters if "parameters" in fields else None,
+            )
+        except StrategyConfigError as exc:
+            raise _error(exc) from exc
+        return {"config": config, "message": "Saved."}
+
+    @router.post("/live/{config_id}/activate")
+    async def activate_user_live_config(
+        config_id: int,
+        payload: UserLiveConfigActivateRequest,
+        principal: CurrentPrincipal = Depends(write_dependency),
+        db: Session = Depends(database_dependency),
+        service: StrategyConfigService = Depends(service_dependency),
+        profile_service: Any = Depends(profile_dep),
+    ) -> dict[str, Any]:
+        scope = principal.scope
+        try:
+            config = service.activate_user_live_config(db, scope, config_id, payload.profile_id)
+        except StrategyConfigError as exc:
+            raise _error(exc) from exc
+        profile = None
+        if profile_service is not None and hasattr(profile_service, "get_profile"):
+            for item in _profiles(db, scope, profile_service):
+                if int(item.get("id") or 0) == int(payload.profile_id):
+                    profile = item
+                    break
+        enriched = _live_config_brief(config, profile)
+        if profile is not None:
+            message = (
+                f"Live — your strategy on {profile.get('label', 'MT5 profile')} "
+                f"({_account_label(profile.get('verified_trade_mode_label'))}) is now active."
+            )
+        else:
+            message = "Live strategy is now active on the MT5 profile."
+        return {"config": enriched, "message": message}
+
+    @router.post("/live/{config_id}/deactivate")
+    async def deactivate_user_live_config(
+        config_id: int,
+        principal: CurrentPrincipal = Depends(write_dependency),
+        db: Session = Depends(database_dependency),
+        service: StrategyConfigService = Depends(service_dependency),
+    ) -> dict[str, Any]:
+        scope = principal.scope
+        try:
+            config = service.deactivate_user_live_config(db, scope, config_id)
+        except StrategyConfigError as exc:
+            raise _error(exc) from exc
+        return {
+            "config": config,
+            "message": "Live strategy deactivated. No new live orders use it.",
+        }
+
+    @router.delete("/live/{config_id}")
+    async def delete_user_live_config(
+        config_id: int,
+        principal: CurrentPrincipal = Depends(write_dependency),
+        db: Session = Depends(database_dependency),
+        service: StrategyConfigService = Depends(service_dependency),
+    ) -> dict[str, Any]:
+        scope = principal.scope
+        try:
+            service.delete_user_live_config(db, scope, config_id)
+        except StrategyConfigError as exc:
+            raise _error(exc) from exc
+        return {"deleted": True, "id": config_id}
 
     @router.post("/draft")
     async def draft_strategy_config(

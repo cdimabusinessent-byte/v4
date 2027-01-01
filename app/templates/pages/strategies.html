@@ -6,6 +6,7 @@
   <div class="button-row">
     <span class="badge badge--info">{{ strategies|length }} strategies</span>
     <a class="btn btn--sm btn--ghost" href="#paper-track">Paper strategies</a>
+    <a class="btn btn--sm btn--ghost" href="#user-live-track">Live strategies</a>
   </div>
 </header>
 
@@ -23,6 +24,10 @@
 {% set enabled_pct = ((sns.enabled / st_count * 100)|round(0, 'floor')|int) if st_count else 0 %}
 {% set pcount = paper_configs|length %}
 {% set pspan = 12 if pcount == 1 else (6 if pcount == 2 else 4) %}
+{% set lcount = user_live_configs|length %}
+{% set lspan = 12 if lcount == 1 else (6 if lcount == 2 else 4) %}
+{% set active_live = user_live_configs|selectattr('status', 'equalto', 'active')|list|first %}
+{% macro account_label(mode) -%}{{ 'demo account' if mode == 'demo' else ('real funds' if mode == 'real' else ((mode ~ ' account') if mode else 'account')) }}{%- endmacro %}
 
 <section class="bento-grid bento-grid--overview" data-mobile-title="Strategy pulse" aria-label="Strategies overview">
   <article class="bento-card bento-card--4" data-bento-card="catalog">
@@ -77,6 +82,7 @@
       </div>
       <div class="bento-metric-grid">
         <div class="bento-tile"><span>Paper configs</span><b>{{ pcount }}</b></div>
+        <div class="bento-tile"><span>Your live configs</span><b>{{ lcount }}</b></div>
         <div class="bento-tile"><span>Live default</span><b>{{ 'Locked' if live_config else 'Not set' }}</b></div>
         <div class="bento-tile"><span>Min tests</span><b>30</b></div>
       </div>
@@ -160,6 +166,141 @@
   </article>
 </section>
 {% endif %}
+
+<section class="bento-grid" id="user-live-track" data-mobile-title="Live strategies" aria-label="Live — your strategies">
+  <article class="bento-card bento-card--12" data-bento-card="user-live-summary">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Live track</span><h2 class="bento-title" id="user-live-track-title">Live — your strategies</h2></div>
+      {% if live_allowed %}
+      <span class="badge badge--info">{{ lcount }} live config{{ '' if lcount == 1 else 's' }}</span>
+      {% else %}
+      <span class="badge badge--warning">Paid plan only</span>
+      {% endif %}
+    </header>
+    <div class="bento-card__body stack">
+      {% if not live_allowed %}
+      <div class="locked-panel" data-live-locked>
+        <div class="locked-panel__body">
+          <h3>Live strategies need a paid plan</h3>
+          <p>Your current plan does not include live execution. Upgrade to run your own strategy on a live MT5 account with real funds or a demo account.</p>
+        </div>
+        <a class="btn btn--sm btn--primary" href="/ui/billing">Upgrade plan</a>
+      </div>
+      {% else %}
+      <p class="bento-meta">Live execution runs your strategy on one of your MT5 profiles. A profile runs either Beacon default or one of your live strategies. If your plan ends, live strategies are deactivated and queued new entries are cancelled. Exits stay allowed.</p>
+      {% if active_live %}
+      <p><strong>Live — your strategy on {{ active_live.profile_label or 'MT5 profile' }} ({{ account_label(active_live.profile_trade_mode_label) }})</strong> is active.</p>
+      {% else %}
+      <p class="bento-meta">No live strategy is active. Saved live strategies place no new live orders until you activate one on an MT5 profile.</p>
+      {% endif %}
+      <p id="live-configs-result" role="status" aria-live="polite"></p>
+      {% endif %}
+    </div>
+  </article>
+
+  {% if live_allowed %}
+  {% for config in user_live_configs %}
+  {% set mode_label = account_label(config.profile_trade_mode_label) %}
+  {% set live_label = ('Live — your strategy on ' ~ (config.profile_label or 'MT5 profile') ~ ' (' ~ mode_label ~ ')') if config.profile_label else 'Live — not bound to a profile' %}
+  <article class="bento-card bento-card--{{ lspan }}" data-bento-card="user-live-config" data-live-card data-live-id="{{ config.id }}" data-live-name="{{ config.name }}" data-live-strategy="{{ config.strategy_names[0] if config.strategy_names else '' }}" data-live-status="{{ config.status }}" data-live-profile-id="{{ config.mt5_profile_id or '' }}" data-live-label="{{ live_label }}">
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Live strategy</span><h3 class="bento-title"><strong data-live-name>{{ config.name }}</strong></h3></div>
+      <span class="badge badge--{{ 'healthy' if config.status == 'active' else 'info' }}">{{ 'Active' if config.status == 'active' else 'Saved, not active' }}</span>
+    </header>
+    <div class="bento-card__body stack">
+      <div class="bento-meta">{{ config.strategy_names|map('strategy_display_name')|join(", ") }}</div>
+      <div><span class="badge badge--{{ 'warning' if config.profile_trade_mode_label == 'real' else 'info' }}" data-live-label-badge>{{ live_label }}</span></div>
+      {% if config.live_disabled_reason %}
+      <div class="bento-meta">Inactive reason: {{ config.live_disabled_reason }}</div>
+      {% endif %}
+      {% if config.scorecard %}
+      <div class="bento-metric-grid bento-metric-grid--4">
+        <div class="bento-tile"><span>Closed live trades</span><b>{{ config.scorecard.sample_size }}</b></div>
+        <div class="bento-tile"><span>Win rate</span><b>{{ config.scorecard.win_rate_pct }}%</b></div>
+        <div class="bento-tile"><span>Profit factor</span><b>{{ config.scorecard.profit_factor }}</b></div>
+        <div class="bento-tile"><span>Net</span><b>{{ config.scorecard.total_return_pct }}%</b></div>
+      </div>
+      <div class="bento-meta">{% if config.scorecard.has_enough_evidence %}Enough live tests to judge (30 or more).{% else %}Not enough live tests yet. Needs {{ config.scorecard.minimum_closed_trades }} closed live trades.{% endif %}</div>
+      {% endif %}
+    </div>
+    <footer class="bento-card__foot">
+      <div class="button-row">
+        {% if config.status != 'active' %}
+        <button type="button" class="btn btn--sm btn--primary" data-live-activate="{{ config.id }}">Activate on a profile</button>
+        {% else %}
+        <button type="button" class="btn btn--sm" data-live-deactivate="{{ config.id }}">Deactivate</button>
+        {% endif %}
+        <button type="button" class="btn btn--sm" data-live-edit="{{ config.id }}">Edit</button>
+        <button type="button" class="btn btn--sm btn--danger" data-live-delete="{{ config.id }}">Delete</button>
+      </div>
+    </footer>
+  </article>
+  {% else %}
+  <p class="empty-state bento-card--12">No live strategies yet. Add one below.</p>
+  {% endfor %}
+
+  <div class="bento-card bento-card--12" id="live-activate-panel" data-live-activate-panel hidden>
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Activation confirmation</span><h2 class="bento-title">Activate live strategy</h2></div>
+      <span class="badge badge--warning">Risk warning</span>
+    </header>
+    <div class="bento-card__body stack">
+      <p><strong data-live-activate-name>This live strategy</strong> will run on the selected MT5 profile.</p>
+      <p class="bento-meta" data-live-activate-label></p>
+      <div class="locked-panel">
+        <div class="locked-panel__body">
+          <h3>Risk warning</h3>
+          <p>Live execution can place real orders on your MT5 account. You can lose money. Beacon does not guarantee results. Check the profile and account mode before you continue.</p>
+        </div>
+      </div>
+      <label class="field" for="live-activate-profile">
+        <span>MT5 profile</span>
+        <select class="select" id="live-activate-profile">
+          <option value="">Choose a profile</option>
+          {% for profile in mt5_profiles %}
+          <option value="{{ profile.id }}">{{ profile.label }} ({{ account_label(profile.verified_trade_mode_label) }}){{ ' — active' if profile.is_active else '' }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      {% if not mt5_profiles %}
+      <p class="bento-meta">No MT5 profiles yet. Add and verify a profile in Administration first.</p>
+      {% endif %}
+      <label class="field" for="live-activate-confirm">
+        <span>Type ACTIVATE to confirm</span>
+        <input class="input" id="live-activate-confirm" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ACTIVATE">
+      </label>
+      <div class="button-row">
+        <button type="button" class="btn btn--primary btn--danger" id="live-activate-submit">Activate live strategy</button>
+        <button type="button" class="btn" data-live-activate-cancel>Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <form class="bento-card bento-card--12" id="live-config-form" novalidate>
+    <header class="bento-card__head">
+      <div><span class="bento-eyebrow">Live setup</span><h2 class="bento-title" data-live-form-heading>Add a live strategy</h2></div>
+    </header>
+    <div class="bento-card__body stack">
+      <label class="field" for="live-config-name">
+        <span>Name</span>
+        <input class="input" id="live-config-name" name="live-config-name" type="text" maxlength="120" required>
+      </label>
+      <fieldset class="bento-fieldset">
+        <legend>Pick one strategy</legend>
+        <div class="bento-choice-grid">
+          {% for name in strategy_catalog_names %}
+          <label class="bento-choice"><input type="radio" name="live-strategy" value="{{ name }}"> <span>{{ name|strategy_display_name }}</span></label>
+          {% endfor %}
+        </div>
+      </fieldset>
+      <div class="button-row" data-sticky-actions>
+        <button type="submit" class="btn btn--primary">Save live strategy</button>
+        <button type="button" class="btn" data-live-cancel>Cancel edit</button>
+      </div>
+    </div>
+  </form>
+  {% endif %}
+</section>
 
 <section class="bento-grid" id="paper-track" data-mobile-title="Paper track" aria-label="Paper — your strategies">
   <article class="bento-card bento-card--12" data-bento-card="paper-summary">
@@ -258,6 +399,11 @@
       <div class="table-shell"><table class="data-table"><thead><tr><th>Paper config</th><th>Strategy</th><th>Status</th><th>Tests</th><th>Win rate</th><th>Profit factor</th><th>Net</th></tr></thead><tbody>{% for cfg in paper_configs %}<tr><td>{{ cfg.name }}</td><td>{{ cfg.strategy_names|map('strategy_display_name')|join(', ') }}</td><td>{{ 'Active' if cfg.status == 'active' else 'Saved' }}</td><td>{{ cfg.scorecard.sample_size if cfg.scorecard else 0 }}</td><td>{{ cfg.scorecard.win_rate_pct if cfg.scorecard else 'n/a' }}%</td><td>{{ cfg.scorecard.profit_factor if cfg.scorecard else 'n/a' }}</td><td>{{ cfg.scorecard.total_return_pct if cfg.scorecard else 'n/a' }}%</td></tr>{% endfor %}</tbody></table></div>
       <p class="bento-meta">Compare saved paper configs. <a href="/ui/paper-ledger">Open Paper Ledger</a></p>
       {% endif %}
+      {% if user_live_configs %}
+      <div class="table-shell"><table class="data-table"><thead><tr><th>Live config</th><th>Strategy</th><th>Profile</th><th>Status</th><th>Closed live trades</th><th>Win rate</th><th>Profit factor</th><th>Net</th></tr></thead><tbody>{% for cfg in user_live_configs %}<tr><td>{{ cfg.name }}</td><td>{{ cfg.strategy_names|map('strategy_display_name')|join(', ') }}</td><td>{{ cfg.profile_label or 'Not bound' }}</td><td>{{ 'Active' if cfg.status == 'active' else 'Saved' }}</td><td>{{ cfg.scorecard.sample_size if cfg.scorecard else 0 }}</td><td>{{ cfg.scorecard.win_rate_pct if cfg.scorecard else 'n/a' }}%</td><td>{{ cfg.scorecard.profit_factor if cfg.scorecard else 'n/a' }}</td><td>{{ cfg.scorecard.total_return_pct if cfg.scorecard else 'n/a' }}%</td></tr>{% endfor %}</tbody></table></div>
+      <p class="bento-meta">Live scorecards count live trades only and stay apart from paper results and the Beacon default scorecard.</p>
+      {% endif %}
+
       {% if strategy_catalog_names %}<p class="bento-meta">Available presets: {{ strategy_catalog_names|join(', ') }}</p>{% endif %}
       <div class="bento-metric-grid">
         {% for item in strategies %}

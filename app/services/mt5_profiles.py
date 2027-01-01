@@ -14,7 +14,7 @@ from app.domain.strategy.engine import SingleStrategyEngine, StrategyEngine, str
 from app.models import Mt5Profile, TenantEntitlement
 from app.schemas import Mt5ProfileCreateRequest, Mt5ProfileUpdateRequest
 from app.services.mt5 import Mt5TradingClient
-from app.services.strategy_runtime import live_runtime_update
+from app.services.strategy_runtime import live_runtime_update, profile_live_runtime_update
 from app.services.strategy_configs import StrategyConfigService
 from app.services.tenancy import (
     TenantScope,
@@ -437,7 +437,7 @@ class Mt5ProfileService:
         profile = self.get_profile(db, profile_id, scope)
         serialized = self._serialize_profile(profile)
         update = self._build_runtime_update(profile)
-        update.update(live_runtime_update(db, profile.tenant_id))
+        update.update(profile_live_runtime_update(db, profile.tenant_id, profile.id))
         return self.settings.model_copy(update=update), serialized
 
     def capture_runtime_state(self, runtime_settings: Settings | None = None) -> dict[str, Any]:
@@ -465,10 +465,10 @@ class Mt5ProfileService:
     def build_worker_settings(self, db: Session, profile_id: int, scope: TenantScope) -> Settings:
         profile = self.get_profile(db, profile_id, scope)
         update = self._build_runtime_update(profile)
-        # Step 6: the live worker loads the active Beacon default config for
-        # this tenant. A profile may also carry its own strategy_config_id;
-        # it only wins when it is the active Beacon default row.
-        update.update(live_runtime_update(db, profile.tenant_id))
+        # Phase 3: the worker loads the active user live config bound to this
+        # profile when one exists. Otherwise it loads the active Beacon default.
+        # An inactive bound user live config stays in force so orders fail closed.
+        update.update(profile_live_runtime_update(db, profile.tenant_id, profile.id))
         return self.settings.model_copy(update=update)
 
     def _resolve_profile_strategy_config_id(
@@ -685,11 +685,22 @@ class Mt5ProfileService:
         trading_service.settings = target_settings
         trading_service.mt5 = self.mt5_client_factory(target_settings)
         mode = str(getattr(target_settings, "strategy_execution_mode", "all")).lower()
+        import json as _json
+
+        parameters_json = getattr(target_settings, "strategy_parameters_json", "{}")
+        try:
+            parameters = _json.loads(parameters_json or "{}")
+        except ValueError:
+            parameters = {}
+        if not isinstance(parameters, dict):
+            parameters = {}
         # Recreate the engine so single/all mode switches match worker hot reload.
+        # Strategy names come from enabled_strategies; parameters come from the
+        # active config row.
         if mode == "single":
-            new_engine = SingleStrategyEngine(target_settings)
+            new_engine = SingleStrategyEngine(target_settings, strategy_parameters=parameters)
         else:
-            new_engine = StrategyEngine(target_settings)
+            new_engine = StrategyEngine(target_settings, strategy_parameters=parameters)
         trading_service.strategy_engine = new_engine
         engine = new_engine
         engine.settings = target_settings
@@ -704,20 +715,6 @@ class Mt5ProfileService:
                     engine.apply_governance([chosen])
                 except ValueError:
                     pass
-            # Re-apply the resolved config parameters so a runtime switch
-            # does not keep the old engine's strategy modules. The strategy
-            # list itself comes from enabled_strategies, which the update
-            # above already set from the active Beacon default row.
-            parameters_json = getattr(target_settings, "strategy_parameters_json", "{}")
-            if parameters_json and parameters_json != "{}":
-                import json as _json
-
-                try:
-                    parsed = _json.loads(parameters_json)
-                except ValueError:
-                    parsed = {}
-                if isinstance(parsed, dict) and parsed:
-                    engine.apply_strategy_parameters(parsed)
             dependent = getattr(trading_service, "_execution", None)
             if dependent is not None and hasattr(dependent, "strategy_engine"):
                 dependent.strategy_engine = engine

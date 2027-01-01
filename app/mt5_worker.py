@@ -19,6 +19,7 @@ from app.services.tenancy import TenantScope
 from app.services.tenant_runtime import TenantRuntimeService
 from app.domain.strategy.engine import SingleStrategyEngine, StrategyEngine
 from app.domain.strategy.signal_engine import SignalEngine
+from app.services.strategy_runtime import strategy_parameters_from_settings
 from app.services.trading import TradingService
 
 logger = logging.getLogger("beacon.mt5_worker")
@@ -137,6 +138,10 @@ async def run_worker_loop(*, tenant_id: str, profile_id: int, worker_id: str | N
                 if refreshed is not current_settings and (
                     getattr(refreshed, "signal_engine_key", None) != getattr(current_settings, "signal_engine_key", None)
                     or getattr(refreshed, "strategy_execution_mode", None) != getattr(current_settings, "strategy_execution_mode", None)
+                    or getattr(refreshed, "strategy_config_id", None) != getattr(current_settings, "strategy_config_id", None)
+                    or getattr(refreshed, "strategy_config_track", "") != getattr(current_settings, "strategy_config_track", "")
+                    or getattr(refreshed, "strategy_parameters_json", "{}") != getattr(current_settings, "strategy_parameters_json", "{}")
+                    or getattr(refreshed, "enabled_strategies", "") != getattr(current_settings, "enabled_strategies", "")
                 ):
                     current_settings = refreshed
                     trading_service.settings = refreshed
@@ -157,10 +162,11 @@ async def run_worker_loop(*, tenant_id: str, profile_id: int, worker_id: str | N
                         model_path=refreshed.signal_model_path, engine_key=_engine_key, min_confidence=_min_conf
                     )
                     _mode = str(getattr(refreshed, "strategy_execution_mode", "all")).lower()
+                    _parameters = strategy_parameters_from_settings(refreshed)
                     if _mode == "single":
-                        trading_service.strategy_engine = SingleStrategyEngine(refreshed)
+                        trading_service.strategy_engine = SingleStrategyEngine(refreshed, strategy_parameters=_parameters)
                     else:
-                        trading_service.strategy_engine = StrategyEngine(refreshed)
+                        trading_service.strategy_engine = StrategyEngine(refreshed, strategy_parameters=_parameters)
                     if _mode == "single":
                         chosen = str(getattr(refreshed, "single_strategy_name", "") or "").strip()
                         names = list(getattr(trading_service.strategy_engine, "active_strategy_names", []) or [])

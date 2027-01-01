@@ -57,7 +57,7 @@ from app.services.paper_ledger import PAPER_DISCLAIMER, PaperLedgerError, PaperL
 from app.services.risk_controls import EmergencyStopService
 from app.services.risk_ledger import RiskLedgerService
 from app.services.strategy_attribution import StrategyAttributionService, StrategyProbabilityCalibrator
-from app.services.strategy_runtime import paper_runtime_update
+from app.services.strategy_runtime import paper_runtime_update, strategy_parameters_from_settings
 from app.services.trade_accounting import TradeAccountingService
 from app.domain.trading import MarketSnapshot, ExecutionBlockedError
 from app.domain.trading.snapshots import trade_to_dict
@@ -126,10 +126,11 @@ class TradingService:
         self.mt5 = mt5_client or Mt5TradingClient(settings)
         self.mt5_execution = mt5_execution_service or Mt5ExecutionService(settings, mt5_client=self.mt5)
         _mode = str(getattr(settings, "strategy_execution_mode", "all")).lower()
+        _strategy_parameters = strategy_parameters_from_settings(settings)
         if _mode == "single":
-            self.strategy_engine = SingleStrategyEngine(settings)
+            self.strategy_engine = SingleStrategyEngine(settings, strategy_parameters=_strategy_parameters)
         else:
-            self.strategy_engine = StrategyEngine(settings)
+            self.strategy_engine = StrategyEngine(settings, strategy_parameters=_strategy_parameters)
         if _mode == "single":
             chosen = str(getattr(settings, "single_strategy_name", "") or "").strip()
             names = list(getattr(self.strategy_engine, "active_strategy_names", []) or [])
