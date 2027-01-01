@@ -392,6 +392,7 @@
     'ro-spread-pct': 'risk_max_spread_pct',
     'ro-slippage': 'risk_max_slippage_pct',
   };
+  let loadedRiskOverrides = {};
   const loadRiskOverride = async (profileId) => {
     if (!profileId) { if (riskForm) riskForm.hidden = true; return; }
     if (riskForm) riskForm.hidden = false;
@@ -399,6 +400,7 @@
       const input = document.querySelector('#' + id);
       if (input) input.value = '';
     });
+    loadedRiskOverrides = {};
     try {
       const data = await window.BeaconApi.request(`/api/risk-overrides/${profileId}`);
       const override = data && data.override;
@@ -406,7 +408,10 @@
         Object.entries(riskFieldMap).forEach(([inputId, field]) => {
           const input = document.querySelector('#' + inputId);
           if (input && override[field] != null) input.value = override[field];
+          loadedRiskOverrides[field] = override[field] == null ? null : override[field];
         });
+      } else {
+        Object.values(riskFieldMap).forEach((field) => { loadedRiskOverrides[field] = null; });
       }
     } catch (error) {
       if (riskResult) {
@@ -422,9 +427,21 @@
     const overrides = {};
     Object.entries(riskFieldMap).forEach(([inputId, field]) => {
       const input = document.querySelector('#' + inputId);
-      const value = input && input.value.trim();
-      if (value !== '') overrides[field] = Number(value);
+      const value = input ? input.value.trim() : '';
+      const loaded = loadedRiskOverrides[field];
+      if (value === '') {
+        if (loaded != null) overrides[field] = null;
+      } else {
+        overrides[field] = Number(value);
+      }
     });
+    if (Object.keys(overrides).length === 0) {
+      if (riskResult) {
+        riskResult.classList.add('is-visible');
+        riskResult.textContent = 'No changes to save.';
+      }
+      return;
+    }
     try {
       await window.BeaconApi.request(`/api/risk-overrides/${profileId}`, { method: 'PUT', body: { overrides, updated_by: 'administration' }, write: true });
       if (riskResult) {

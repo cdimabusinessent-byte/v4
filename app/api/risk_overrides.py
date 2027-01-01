@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.services.entitlements import PlanRequired, SubscriptionInactive
+from app.services.entitlements import require_advanced_customization
 from app.services.risk_overrides import RISK_FIELDS, RiskOverrideService
 from app.services.tenancy import CurrentPrincipal, TenantScope
 
@@ -57,6 +58,7 @@ def build_risk_overrides_router(
     ) -> dict[str, Any]:
         scope = _scope(request, principal)
         try:
+            require_advanced_customization(db, scope)
             override = service_factory().get_profile_override(db, scope, profile_id)
         except Exception as exc:
             raise _http_error(exc)
