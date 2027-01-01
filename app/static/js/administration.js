@@ -465,6 +465,8 @@
         const input = document.querySelector('#' + id);
         if (input) input.value = '';
       });
+      loadedRiskOverrides = {};
+      Object.values(riskFieldMap).forEach((field) => { loadedRiskOverrides[field] = null; });
       if (riskResult) {
         riskResult.classList.remove('is-error');
         riskResult.classList.add('is-visible');
