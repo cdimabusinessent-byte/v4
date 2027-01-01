@@ -110,6 +110,7 @@ from app.services.bot_runtime import (
     _background_macro_refresh_loop,
     _background_reconciliation_loop,
     _background_trading_loop,
+    _background_tenant_schedule_loop,
     _billing_maintenance_run_lock,
     _configure_http_middleware,
     _log_event,
@@ -182,6 +183,7 @@ async def lifespan(app: FastAPI):
     except Exception:
         pass
     app.state.bot_task = None
+    app.state.tenant_schedule_task = None
     app.state.reconcile_task = None
     app.state.billing_task = None
     app.state.macro_task = None
@@ -273,6 +275,9 @@ async def lifespan(app: FastAPI):
     if startup_runtime_ready and app.state.bot_state.get("auto_trading_enabled") and (not settings.can_place_live_orders or settings.live_trading_enabled):
         app.state.bot_task = asyncio.create_task(_background_trading_loop(app))
 
+    if startup_runtime_ready:
+        app.state.tenant_schedule_task = asyncio.create_task(_background_tenant_schedule_loop(app))
+
     if startup_runtime_ready and settings.reconciliation_enabled and settings.live_trading_enabled:
         app.state.reconcile_task = asyncio.create_task(_background_reconciliation_loop(app))
 
@@ -300,6 +305,11 @@ async def lifespan(app: FastAPI):
             bot_task.cancel()
             with suppress(asyncio.CancelledError):
                 await bot_task
+        tenant_schedule_task = getattr(app.state, "tenant_schedule_task", None)
+        if tenant_schedule_task:
+            tenant_schedule_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await tenant_schedule_task
         reconcile_task = app.state.reconcile_task
         if reconcile_task:
             reconcile_task.cancel()
