@@ -82,6 +82,11 @@ class Settings(BaseSettings):
     exness_gateway_host: str = ""
     execution_provider: str = "binance"
 
+    # AI strategy drafting (item 20). Server-side keys only.
+    ai_api_key: str = ""
+    ai_model_id: str = ""
+    ai_api_url: str = ""
+
     # Trading settings
     trading_symbol: str = "BTCUSDT"
     candle_interval: str = "1h"

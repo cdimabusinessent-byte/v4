@@ -304,6 +304,24 @@ def build_strategy_configs_router(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    @router.post("/draft/ai")
+    async def draft_strategy_config_with_ai(
+        payload: dict[str, Any],
+        request: Request,
+        principal: CurrentPrincipal = Depends(write_dependency),
+    ) -> dict[str, Any]:
+        from app.services.strategy_draft import draft_paper_strategy_with_ai
+
+        settings = getattr(request.app.state, "settings", None)
+        if settings is None:
+            from app.config import get_settings
+
+            settings = get_settings()
+        try:
+            return await draft_paper_strategy_with_ai(str(payload.get("text", "")), settings)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     @router.post("")
     async def create_strategy_config(
         payload: StrategyConfigCreateRequest,
