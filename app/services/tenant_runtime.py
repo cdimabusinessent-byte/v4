@@ -362,13 +362,6 @@ class TenantRuntimeService:
                 continue
         return enqueued
 
-    # Backwards-friendly aliases.
-    def enqueue_due_cycles(self, db: Session, *args: Any, **kwargs: Any) -> list[int]:
-        return self.schedule_due_cycles(db, *args, **kwargs)
-
-    def schedule_tenant_cycles(self, db: Session, *args: Any, **kwargs: Any) -> list[int]:
-        return self.schedule_due_cycles(db, *args, **kwargs)
-
     @staticmethod
     def fvg_sell_setup_enabled_for_tenant(db: Session, tenant_id: str) -> bool:
         """Read one tenant's switch without creating a state row."""
