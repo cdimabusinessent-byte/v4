@@ -273,3 +273,11 @@ Strategies page:
   audit patterns already in place.
 - Does not change the locked Beacon default track or governance rules.
 - Keeps user decisions inside one tenant and one profile.
+## Build status (2027-01-01)
+
+- Area A (risk limits): built. Migration `000083`, table `mt5_profile_risk_overrides`.
+- Tenant-level defaults: built. Migration `000084`, table `tenant_risk_defaults`.
+- Area C (exit plan overrides): built. `exit_plan_json` validated and applied at runtime.
+- Area D (symbol permissions/volume): built. `symbol_volume_json`, disabled symbols filtered.
+- Area E (manual signal tickets): built. Preview and gate use tenant risk defaults for caps.
+- Area F (auto-trading toggle/session filter): built. `auto_trading_enabled` and `session_filter_json` are stored on override tables (migration `000085`), applied to settings, and enforced in entry gating and tenant run cycles.

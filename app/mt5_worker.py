@@ -142,6 +142,8 @@ async def run_worker_loop(*, tenant_id: str, profile_id: int, worker_id: str | N
                     or getattr(refreshed, "strategy_config_track", "") != getattr(current_settings, "strategy_config_track", "")
                     or getattr(refreshed, "strategy_parameters_json", "{}") != getattr(current_settings, "strategy_parameters_json", "{}")
                     or getattr(refreshed, "enabled_strategies", "") != getattr(current_settings, "enabled_strategies", "")
+                    or getattr(refreshed, "auto_trading_enabled", None) != getattr(current_settings, "auto_trading_enabled", None)
+                    or getattr(refreshed, "session_filter_json", None) != getattr(current_settings, "session_filter_json", None)
                 ):
                     current_settings = refreshed
                     trading_service.settings = refreshed

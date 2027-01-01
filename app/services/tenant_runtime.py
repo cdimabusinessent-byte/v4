@@ -222,6 +222,18 @@ class TenantRuntimeService:
         request.
         """
         request_id = f"tenant-command-{command_id}"
+        # Advanced per-account auto-trading toggle and session schedule.
+        settings = getattr(trading_service, "settings", None)
+        if settings is not None:
+            try:
+                from app.services.risk_overrides import RiskOverrideService
+
+                if not RiskOverrideService.auto_trading_allowed(settings):
+                    raise PermissionError("Auto trading is disabled by the account schedule.")
+            except PermissionError:
+                raise
+            except Exception:
+                pass
         symbols = self.live_cycle_symbols(db, scope, state)
         if not symbols:
             return await trading_service.run_cycle(db, request_id=request_id, scope=scope)

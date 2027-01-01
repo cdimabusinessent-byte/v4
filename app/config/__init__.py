@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -98,7 +99,7 @@ class Settings(BaseSettings):
     signal_min_confidence_rsi: float = 0.45
     signal_min_confidence_ema: float = 0.45
 
-    auto_trading_enabled: bool = False
+    auto_trading_enabled: bool | None = None
     poll_interval_seconds: int = 300
     reconciliation_enabled: bool = False
     reconciliation_interval_seconds: int = 120
@@ -234,6 +235,8 @@ class Settings(BaseSettings):
     mt5_live_order_toggle_symbols: str = ""
     mt5_live_order_enabled_symbols: str = ""
     mt5_volume_lots: float = 0.01
+    mt5_symbol_volumes_json: str = "{}"
+    session_filter_json: str = "{}"
     mt5_deviation: int = 20
     mt5_magic: int = 20260318
 
@@ -506,9 +509,33 @@ class Settings(BaseSettings):
     @property
     def effective_mt5_symbols(self) -> list[str]:
         if not self.mt5_symbols.strip():
-            return [self.mt5_symbol]
+            return [self.mt5_symbol] if str(self.mt5_symbol or "").strip() else []
         parsed = [item.strip() for item in self.mt5_symbols.split(",") if item.strip()]
-        return parsed or [self.mt5_symbol]
+        return parsed or ([self.mt5_symbol] if str(self.mt5_symbol or "").strip() else [])
+
+    @property
+    def effective_mt5_symbol_volumes(self) -> dict[str, float]:
+        raw = getattr(self, "mt5_symbol_volumes_json", "") or ""
+        if not str(raw).strip():
+            return {}
+        try:
+            parsed = json.loads(raw) if isinstance(raw, str) else raw
+        except (json.JSONDecodeError, TypeError):
+            return {}
+        if not isinstance(parsed, dict):
+            return {}
+        result: dict[str, float] = {}
+        for key, value in parsed.items():
+            symbol = str(key).strip()
+            if not symbol:
+                continue
+            if value is None or value is False or value == 0:
+                continue
+            try:
+                result[symbol] = float(value)
+            except (TypeError, ValueError):
+                continue
+        return result
 
     @property
     def effective_mt5_execution_mode(self) -> str:

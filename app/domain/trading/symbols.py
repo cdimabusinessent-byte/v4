@@ -94,8 +94,15 @@ class SymbolService:
     def get_symbol_execution_volumes(self) -> dict[str, float]:
         available = self.get_available_execution_symbols()
         default_volume = float(self.settings.mt5_volume_lots)
+        overrides = getattr(self.settings, "effective_mt5_symbol_volumes", {}) or {}
         for symbol in available:
-            self._symbol_execution_volumes.setdefault(symbol, default_volume)
+            if symbol in overrides:
+                try:
+                    self._symbol_execution_volumes[symbol] = float(overrides[symbol])
+                except (TypeError, ValueError):
+                    self._symbol_execution_volumes.setdefault(symbol, default_volume)
+            else:
+                self._symbol_execution_volumes.setdefault(symbol, default_volume)
         return {symbol: float(self._symbol_execution_volumes.get(symbol, default_volume)) for symbol in available}
 
     def set_symbol_execution_volume(self, symbol: str, volume_lots: float) -> dict[str, float]:

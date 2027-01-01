@@ -27,6 +27,17 @@ from app.services.risk_controls import EmergencyStopService
 from app.services.tenancy import TenantScope, set_database_tenant
 
 
+def _effective_settings(db: Session, scope: TenantScope, settings: Any) -> Any:
+    """Apply tenant risk defaults (advanced plans) to a settings copy."""
+    try:
+        from app.services.risk_overrides import RiskOverrideService
+
+        return RiskOverrideService().get_effective_tenant_risk_settings(db, scope, settings)
+    except Exception:
+        return settings
+
+
+
 def latest_cache_price(db: Session, symbol: str) -> tuple[float | None, datetime | None]:
     row = db.scalar(
         select(MarketCandleCache)
@@ -70,6 +81,7 @@ def build_preview(
             price, _ = latest_cache_price(db, parsed_symbol)
         if price is None and fields.get("reference_price") not in (None, ""):
             price = float(fields["reference_price"])
+    settings = _effective_settings(db, scope, settings)
     used_equity = equity if equity is not None else tenant_equity(db, scope)
     live = bool(getattr(settings, "can_place_live_orders", False))
     preview = preview_ticket(
@@ -100,6 +112,7 @@ def manual_buy_gate_errors(
     now: datetime | None = None,
 ) -> list[str]:
     set_database_tenant(db, scope.tenant_id)
+    settings = _effective_settings(db, scope, settings)
     moment = now or datetime.now(UTC)
     errors: list[str] = []
     if not bool(getattr(settings, "manual_signal_execution_enabled", False)):

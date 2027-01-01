@@ -115,6 +115,8 @@ class Mt5ProfileRiskOverride(Base):
 
     exit_plan_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     symbol_volume_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    auto_trading_enabled: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    session_filter_json: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     updated_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
@@ -168,6 +170,8 @@ class TenantRiskDefault(Base):
 
     exit_plan_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     symbol_volume_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    auto_trading_enabled: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    session_filter_json: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     updated_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(

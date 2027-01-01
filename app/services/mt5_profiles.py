@@ -315,12 +315,16 @@ class Mt5ProfileService:
                 if tenant_defaults.get(field) is not None:
                     setattr(target_settings, field, tenant_defaults[field])
             risk_service.apply_symbol_controls(target_settings, tenant_defaults.get("symbol_volume_json"))
+            risk_service.apply_exit_plan(target_settings, tenant_defaults.get("exit_plan_json"))
+            risk_service.apply_auto_trading(target_settings, tenant_defaults.get("auto_trading_enabled"), tenant_defaults.get("session_filter_json"))
         override = risk_service.get_profile_override(db, scope, profile.id)
         if override:
             for field in RISK_FIELDS:
                 if override.get(field) is not None:
                     setattr(target_settings, field, override[field])
             risk_service.apply_symbol_controls(target_settings, override.get("symbol_volume_json"))
+            risk_service.apply_exit_plan(target_settings, override.get("exit_plan_json"))
+            risk_service.apply_auto_trading(target_settings, override.get("auto_trading_enabled"), override.get("session_filter_json"))
 
         return self._serialize_profile(profile)
 
