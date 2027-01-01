@@ -15,6 +15,7 @@ from app.models import Mt5Profile, TenantEntitlement
 from app.schemas import Mt5ProfileCreateRequest, Mt5ProfileUpdateRequest
 from app.services.mt5 import Mt5TradingClient
 from app.services.strategy_runtime import live_runtime_update, profile_live_runtime_update
+from app.services.risk_overrides import RISK_FIELDS, RiskOverrideService
 from app.services.strategy_configs import StrategyConfigService
 from app.services.tenancy import (
     TenantScope,
@@ -307,6 +308,11 @@ class Mt5ProfileService:
         # list and do not copy user paper configs into the live engine.
         update.update(live_runtime_update(db, profile.tenant_id))
         self._apply_runtime_update(target_settings, update, trading_service=trading_service)
+        override = RiskOverrideService(self.settings).get_profile_override(db, scope, profile.id)
+        if override:
+            for field in RISK_FIELDS:
+                if override.get(field) is not None:
+                    setattr(target_settings, field, override[field])
 
         return self._serialize_profile(profile)
 
@@ -438,7 +444,9 @@ class Mt5ProfileService:
         serialized = self._serialize_profile(profile)
         update = self._build_runtime_update(profile)
         update.update(profile_live_runtime_update(db, profile.tenant_id, profile.id))
-        return self.settings.model_copy(update=update), serialized
+        base = self.settings.model_copy(update=update)
+        effective = RiskOverrideService(self.settings).get_effective_risk_settings(db, scope, profile.id, base)
+        return effective, serialized
 
     def capture_runtime_state(self, runtime_settings: Settings | None = None) -> dict[str, Any]:
         target_settings = runtime_settings or self.settings
@@ -469,7 +477,8 @@ class Mt5ProfileService:
         # profile when one exists. Otherwise it loads the active Beacon default.
         # An inactive bound user live config stays in force so orders fail closed.
         update.update(profile_live_runtime_update(db, profile.tenant_id, profile.id))
-        return self.settings.model_copy(update=update)
+        base = self.settings.model_copy(update=update)
+        return RiskOverrideService(self.settings).get_effective_risk_settings(db, scope, profile.id, base)
 
     def _resolve_profile_strategy_config_id(
         self, db: Session, scope: TenantScope, strategy_config_id: int | None

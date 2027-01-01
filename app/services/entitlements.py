@@ -102,6 +102,23 @@ def require_user_live_strategy(db: Session, scope: TenantScope) -> TenantEntitle
     return entitlement
 
 
+def require_advanced_customization(db: Session, scope: TenantScope) -> TenantEntitlement:
+    """Allow advanced per-account customization only on an active paid plan.
+
+    Fail closed (docs/ADVANCED_TRADER_CUSTOMIZATION_PLAN.md): paid plans
+    (TRADER, DESK, ENTERPRISE) with ACTIVE status pass; PAPER and missing or
+    inactive entitlements are refused.
+    """
+    entitlement = _entitlement(db, scope)
+    if entitlement is None:
+        raise PlanRequired("exec.live", required_plans_for("exec.live"))
+    if str(entitlement.status or "ACTIVE").upper() != "ACTIVE":
+        raise SubscriptionInactive(str(entitlement.status).upper())
+    if str(entitlement.plan_code or "").upper() not in {"TRADER", "DESK", "ENTERPRISE"}:
+        raise PlanRequired("exec.live", ["TRADER", "DESK", "ENTERPRISE"])
+    return entitlement
+
+
 def require_feature(db: Session, scope: TenantScope, feature: str) -> TenantEntitlement | None:
     """Refuse a locked feature for this tenant's plan."""
     entitlement = _entitlement(db, scope)

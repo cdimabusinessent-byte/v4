@@ -73,6 +73,7 @@ RLS_TENANT_TABLES: tuple[str, ...] = (
     "intelligence_user_preferences",
     "invoices",
     "mt5_execution_jobs",
+    "mt5_profile_risk_overrides",
     "mt5_profiles",
     "mt5_worker_leases",
     "operational_events",

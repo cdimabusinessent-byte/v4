@@ -3,7 +3,7 @@ from __future__ import annotations
 from .tenancy import Base, Tenant, TenantMembership, TenantAuditEvent, TenantPrivacyRequest, TenantEntitlement, TenantRuntimeState, TenantCommand
 from .billing import BillingWebhookEvent, CreditBucket, CreditPack, CreditTransaction, Invoice, Plan, ReferralAttribution, ReferralCode, ReferralReward, Subscription, UsageCounter
 from .trading import Trade, SignalJournal, PositionManagementState
-from .mt5 import Mt5Profile, Mt5ExecutionJob, Mt5WorkerLease
+from .mt5 import Mt5Profile, Mt5ExecutionJob, Mt5WorkerLease, Mt5ProfileRiskOverride
 from .users import AppUser, MobileSession, AuthRateLimitEntry
 from .identity import PasswordResetToken, RegistrationInvite
 from .mfa import MfaCredential, MfaChallenge
@@ -75,6 +75,7 @@ __all__ = [
     "Mt5Profile",
     "Mt5ExecutionJob",
     "Mt5WorkerLease",
+    "Mt5ProfileRiskOverride",
     # Users
     "AppUser",
     "MobileSession",

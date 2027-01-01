@@ -71,6 +71,7 @@ from app.api.risk import build_risk_router
 from app.api.strategies import build_strategies_router
 from app.api.signal_dashboard import build_signal_dashboard_router
 from app.api.trading_settings import build_trading_settings_router
+from app.api.risk_overrides import build_risk_overrides_router
 from app.api.strategy_configs import build_strategy_configs_router
 from app.api.paper_ledger import build_paper_ledger_router
 from app.api.goals import build_goals_router
@@ -512,6 +513,13 @@ def create_app() -> FastAPI:
             service_dependency=get_strategy_config_service,
             scorecard_service_dependency=get_tenant_scorecard_service,
             profile_service_dependency=get_mt5_profile_service,
+        )
+    )
+    app.include_router(
+        build_risk_overrides_router(
+            operator_dependency=require_current_principal,
+            write_dependency=require_scoped_write("strategies.write"),
+            database_dependency=get_db,
         )
     )
     app.include_router(
