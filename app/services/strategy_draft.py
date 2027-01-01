@@ -36,12 +36,17 @@ ALIASES = {
 }
 
 
-def draft_paper_strategy(text: str) -> dict[str, Any]:
+def _clean_description(text: str) -> str:
     cleaned = " ".join(str(text or "").split())
     if not cleaned:
         raise ValueError("Describe the paper strategy first.")
     if len(cleaned) > 500:
         raise ValueError("Keep the description under 500 characters.")
+    return cleaned
+
+
+def draft_paper_strategy(text: str) -> dict[str, Any]:
+    cleaned = _clean_description(text)
     lowered = cleaned.lower()
     catalog = strategy_catalog_names()
     picked: str | None = None
@@ -72,12 +77,7 @@ def draft_paper_strategy(text: str) -> dict[str, Any]:
 
 
 async def draft_paper_strategy_with_ai(text: str, settings: Settings) -> dict[str, Any]:
-    cleaned = " ".join(str(text or "").split())
-    if not cleaned:
-        raise ValueError("Describe the paper strategy first.")
-    if len(cleaned) > 500:
-        raise ValueError("Keep the description under 500 characters.")
-
+    cleaned = _clean_description(text)
     client = AIClient(
         api_key=getattr(settings, "ai_api_key", ""),
         model_id=getattr(settings, "ai_model_id", ""),
@@ -93,8 +93,8 @@ async def draft_paper_strategy_with_ai(text: str, settings: Settings) -> dict[st
         f"Description: {cleaned}"
     )
     messages = [{"role": "user", "content": prompt}]
-    reply = ""
-    for _ in range(2):
+    data: dict[str, Any] | None = None
+    for attempt in range(2):
         try:
             reply = await client.chat(messages, temperature=0.0, max_tokens=300)
         except AIClientError as exc:
@@ -105,15 +105,16 @@ async def draft_paper_strategy_with_ai(text: str, settings: Settings) -> dict[st
             if cleaned_reply.lower().startswith("json"):
                 cleaned_reply = cleaned_reply[4:].strip()
         try:
-            data = json.loads(cleaned_reply)
-            break
+            parsed = json.loads(cleaned_reply)
+            if isinstance(parsed, dict):
+                data = parsed
+                break
         except json.JSONDecodeError:
-            if _ == 1:
-                raise ValueError("AI draft did not return valid JSON.")
+            pass
+        if attempt == 0:
             messages.append({"role": "assistant", "content": reply})
             messages.append({"role": "user", "content": "Return only valid JSON."})
-            continue
-    else:
+    if data is None:
         raise ValueError("AI draft did not return valid JSON.")
 
     names = [str(item) for item in data.get("strategy_names", []) if str(item) in catalog]

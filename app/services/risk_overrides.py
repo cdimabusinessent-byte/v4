@@ -66,6 +66,23 @@ PERCENT_FIELDS = {
     "risk_portfolio_es_limit_pct",
 }
 
+INTEGER_FIELDS = {
+    "risk_max_consecutive_losses",
+    "risk_mt5_max_active_positions",
+    "risk_min_seconds_between_trades",
+    "risk_max_concurrent_positions",
+}
+
+OVERRIDE_FIELDS = (
+    *RISK_FIELDS,
+    "exit_plan_json",
+    "symbol_volume_json",
+    "auto_trading_enabled",
+    "session_filter_json",
+    "updated_by",
+    "is_active",
+)
+
 
 class RiskOverrideService:
     def __init__(self, settings=None) -> None:
@@ -82,11 +99,15 @@ class RiskOverrideService:
             select(TenantRiskDefault).where(TenantRiskDefault.tenant_id == scope.tenant_id)
         )
 
+    @staticmethod
+    def _serialize(row: Any) -> dict[str, Any]:
+        return {field: getattr(row, field) for field in OVERRIDE_FIELDS}
+
     def get_tenant_risk_defaults(self, db: Session, scope: TenantScope) -> dict[str, Any] | None:
         row = self._tenant_row(db, scope)
         if row is None or not row.is_active:
             return None
-        return {field: getattr(row, field) for field in RISK_FIELDS + ["exit_plan_json", "symbol_volume_json", "auto_trading_enabled", "session_filter_json", "updated_by", "is_active"]}
+        return self._serialize(row)
 
     def update_tenant_risk_defaults(self, db: Session, scope: TenantScope, payload: dict[str, Any]) -> dict[str, Any]:
         require_advanced_customization(db, scope)
@@ -112,7 +133,7 @@ class RiskOverrideService:
         )
         db.commit()
         db.refresh(row)
-        return {field: getattr(row, field) for field in RISK_FIELDS + ["exit_plan_json", "symbol_volume_json", "auto_trading_enabled", "session_filter_json", "is_active", "updated_by"]}
+        return self._serialize(row)
 
     def reset_tenant_risk_defaults(self, db: Session, scope: TenantScope) -> None:
         require_advanced_customization(db, scope)
@@ -141,7 +162,24 @@ class RiskOverrideService:
         )
         if row is None or not row.is_active:
             return None
-        return {field: getattr(row, field) for field in RISK_FIELDS + ["exit_plan_json", "symbol_volume_json", "auto_trading_enabled", "session_filter_json", "updated_by", "is_active"]}
+        return self._serialize(row)
+
+    @staticmethod
+    def _parse_json_object(raw: Any, field_name: str) -> dict[str, Any]:
+        if isinstance(raw, str):
+            try:
+                parsed = json.loads(raw)
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"{field_name} must be valid JSON.") from exc
+        else:
+            parsed = raw
+        if not isinstance(parsed, dict):
+            raise ValueError(f"{field_name} must be a JSON object.")
+        return parsed
+
+    @staticmethod
+    def _json_text(raw: Any, parsed: dict[str, Any]) -> str:
+        return raw if isinstance(raw, str) else json.dumps(parsed)
 
     def _validate(self, payload: dict[str, Any]) -> dict[str, Any]:
         cleaned: dict[str, Any] = {}
@@ -154,8 +192,7 @@ class RiskOverrideService:
                 continue
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 raise ValueError(f"{field} must be a number.")
-            integer_fields = {"risk_max_consecutive_losses", "risk_mt5_max_active_positions", "risk_min_seconds_between_trades", "risk_max_concurrent_positions"}
-            if field in integer_fields:
+            if field in INTEGER_FIELDS:
                 if not float(value).is_integer():
                     raise ValueError(f"{field} must be a whole number.")
                 value = int(value)
@@ -170,24 +207,14 @@ class RiskOverrideService:
                 raise ValueError(f"{field} cannot exceed the platform limit of {cap}.")
             cleaned[field] = value
         if "exit_plan_json" in payload:
-            if payload["exit_plan_json"] is None:
-                cleaned["exit_plan_json"] = None
-            else:
-                cleaned["exit_plan_json"] = self._validate_exit_plan(payload["exit_plan_json"])
+            raw = payload["exit_plan_json"]
+            cleaned["exit_plan_json"] = None if raw is None else self._validate_exit_plan(raw)
         if "symbol_volume_json" in payload:
-            if payload["symbol_volume_json"] is None:
+            raw = payload["symbol_volume_json"]
+            if raw is None:
                 cleaned["symbol_volume_json"] = None
             else:
-                raw = payload["symbol_volume_json"]
-                if isinstance(raw, str):
-                    try:
-                        parsed = json.loads(raw)
-                    except json.JSONDecodeError as exc:
-                        raise ValueError("symbol_volume_json must be valid JSON.") from exc
-                else:
-                    parsed = raw
-                if not isinstance(parsed, dict):
-                    raise ValueError("symbol_volume_json must be a JSON object.")
+                parsed = self._parse_json_object(raw, "symbol_volume_json")
                 for key, value in parsed.items():
                     if not isinstance(key, str) or not key.strip():
                         raise ValueError("symbol_volume_json keys must be symbol names.")
@@ -197,32 +224,20 @@ class RiskOverrideService:
                         raise ValueError("symbol_volume_json values must be numbers or null.")
                     if float(value) < 0:
                         raise ValueError("symbol_volume_json values must be non-negative.")
-                json.dumps(parsed)
-                cleaned["symbol_volume_json"] = payload["symbol_volume_json"] if isinstance(payload["symbol_volume_json"], str) else json.dumps(parsed)
+                cleaned["symbol_volume_json"] = self._json_text(raw, parsed)
         if "auto_trading_enabled" in payload:
             value = payload["auto_trading_enabled"]
-            if value is None:
-                cleaned["auto_trading_enabled"] = None
-            elif isinstance(value, bool):
+            if value is None or isinstance(value, bool):
                 cleaned["auto_trading_enabled"] = value
             else:
                 raise ValueError("auto_trading_enabled must be true or false.")
         if "session_filter_json" in payload:
-            if payload["session_filter_json"] is None:
+            raw = payload["session_filter_json"]
+            if raw is None:
                 cleaned["session_filter_json"] = None
             else:
-                raw = payload["session_filter_json"]
-                if isinstance(raw, str):
-                    try:
-                        parsed = json.loads(raw)
-                    except json.JSONDecodeError as exc:
-                        raise ValueError("session_filter_json must be valid JSON.") from exc
-                else:
-                    parsed = raw
-                if not isinstance(parsed, dict):
-                    raise ValueError("session_filter_json must be a JSON object.")
-                json.dumps(parsed)
-                cleaned["session_filter_json"] = payload["session_filter_json"] if isinstance(payload["session_filter_json"], str) else json.dumps(parsed)
+                parsed = self._parse_json_object(raw, "session_filter_json")
+                cleaned["session_filter_json"] = self._json_text(raw, parsed)
         return cleaned
 
     @staticmethod
@@ -255,11 +270,9 @@ class RiskOverrideService:
         for symbol in current:
             if symbol in parsed:
                 value = parsed[symbol]
-                if value is False or value == 0 or value is None:
-                    # Disabled when 0/false; null keeps enabled with default.
-                    if value is False or value == 0:
-                        continue
-                if value is not None and value is not False and value != 0:
+                if value is False or value == 0:
+                    continue
+                if value is not None:
                     try:
                         numeric = float(value)
                     except (TypeError, ValueError):
@@ -270,27 +283,14 @@ class RiskOverrideService:
         # Apply the filtered symbol list, including the empty case so disabled
         # symbols cannot keep running through a fallback.
         settings.mt5_symbols = ",".join(enabled)
-        if enabled:
-            settings.mt5_symbol = enabled[0]
-        else:
-            settings.mt5_symbol = ""
-        # Record per-symbol volumes for downstream volume application.
-        try:
-            settings.mt5_symbol_volumes_json = json.dumps(volumes, sort_keys=True)
-        except Exception:
-            pass
+        settings.mt5_symbol = enabled[0] if enabled else ""
+        settings.mt5_symbol_volumes_json = json.dumps(volumes, sort_keys=True)
         # Backward-compatible single global volume for the primary symbol.
         primary = str(getattr(settings, "mt5_symbol", "") or "").strip()
         if primary and primary in volumes:
-            try:
-                settings.mt5_volume_lots = float(volumes[primary])
-            except (TypeError, ValueError):
-                pass
+            settings.mt5_volume_lots = float(volumes[primary])
         elif len(volumes) == 1:
-            try:
-                settings.mt5_volume_lots = float(next(iter(volumes.values())))
-            except (TypeError, ValueError):
-                pass
+            settings.mt5_volume_lots = float(next(iter(volumes.values())))
 
     def _validate_exit_plan(self, raw: Any) -> str:
         if isinstance(raw, str):
@@ -375,17 +375,14 @@ class RiskOverrideService:
     @staticmethod
     def apply_auto_trading(settings: Any, auto_trading_enabled: Any, session_filter_json: Any) -> None:
         if auto_trading_enabled is not None:
-            try:
-                setattr(settings, "auto_trading_enabled", bool(auto_trading_enabled))
-            except (TypeError, ValueError):
-                pass
+            settings.auto_trading_enabled = bool(auto_trading_enabled)
         if session_filter_json:
             try:
                 parsed = json.loads(session_filter_json) if isinstance(session_filter_json, str) else session_filter_json
-                if isinstance(parsed, dict):
-                    setattr(settings, "session_filter_json", json.dumps(parsed, sort_keys=True))
             except (json.JSONDecodeError, TypeError):
-                pass
+                return
+            if isinstance(parsed, dict):
+                settings.session_filter_json = json.dumps(parsed, sort_keys=True)
 
     @staticmethod
     def _as_datetime(as_of: Any = None) -> datetime:
@@ -510,7 +507,7 @@ class RiskOverrideService:
         )
         db.commit()
         db.refresh(row)
-        return {field: getattr(row, field) for field in RISK_FIELDS + ["exit_plan_json", "symbol_volume_json", "auto_trading_enabled", "session_filter_json", "is_active", "updated_by"]}
+        return self._serialize(row)
 
     def reset_profile_overrides(self, db: Session, scope: TenantScope, profile_id: int) -> None:
         require_advanced_customization(db, scope)
@@ -556,38 +553,33 @@ class RiskOverrideService:
             commit=True,
         )
 
+    def _apply_overlay(self, settings: Any, overlay: dict[str, Any] | None) -> None:
+        if not overlay:
+            return
+        for field in RISK_FIELDS:
+            value = overlay.get(field)
+            if value is not None:
+                setattr(settings, field, value)
+        self.apply_symbol_controls(settings, overlay.get("symbol_volume_json"))
+        self.apply_exit_plan(settings, overlay.get("exit_plan_json"))
+        self.apply_auto_trading(
+            settings,
+            overlay.get("auto_trading_enabled"),
+            overlay.get("session_filter_json"),
+        )
+
+    def apply_risk_settings(self, db: Session, scope: TenantScope, profile_id: int, settings: Any) -> Any:
+        """Apply tenant defaults and profile overrides to settings in place."""
+        self._apply_overlay(settings, self.get_tenant_risk_defaults(db, scope))
+        self._apply_overlay(settings, self.get_profile_override(db, scope, profile_id))
+        return settings
+
     def get_effective_risk_settings(self, db: Session, scope: TenantScope, profile_id: int, base_settings: Any) -> Any:
         copy_settings = copy.deepcopy(base_settings)
-        tenant_defaults = self.get_tenant_risk_defaults(db, scope)
-        if tenant_defaults:
-            for field in RISK_FIELDS:
-                value = tenant_defaults.get(field)
-                if value is not None:
-                    setattr(copy_settings, field, value)
-            self.apply_symbol_controls(copy_settings, tenant_defaults.get("symbol_volume_json"))
-            self.apply_exit_plan(copy_settings, tenant_defaults.get("exit_plan_json"))
-            self.apply_auto_trading(copy_settings, tenant_defaults.get("auto_trading_enabled"), tenant_defaults.get("session_filter_json"))
-        override = self.get_profile_override(db, scope, profile_id)
-        if override:
-            for field in RISK_FIELDS:
-                value = override.get(field)
-                if value is not None:
-                    setattr(copy_settings, field, value)
-            self.apply_symbol_controls(copy_settings, override.get("symbol_volume_json"))
-            self.apply_exit_plan(copy_settings, override.get("exit_plan_json"))
-            self.apply_auto_trading(copy_settings, override.get("auto_trading_enabled"), override.get("session_filter_json"))
-        return copy_settings
+        return self.apply_risk_settings(db, scope, profile_id, copy_settings)
 
     def get_effective_tenant_risk_settings(self, db: Session, scope: TenantScope, base_settings: Any) -> Any:
         """Return a copy of base settings with tenant-level risk defaults applied."""
-        copy_settings = base_settings.model_copy(update={})
-        tenant_defaults = self.get_tenant_risk_defaults(db, scope)
-        if tenant_defaults:
-            for field in RISK_FIELDS:
-                value = tenant_defaults.get(field)
-                if value is not None:
-                    setattr(copy_settings, field, value)
-            self.apply_symbol_controls(copy_settings, tenant_defaults.get("symbol_volume_json"))
-            self.apply_exit_plan(copy_settings, tenant_defaults.get("exit_plan_json"))
-            self.apply_auto_trading(copy_settings, tenant_defaults.get("auto_trading_enabled"), tenant_defaults.get("session_filter_json"))
+        copy_settings = copy.deepcopy(base_settings)
+        self._apply_overlay(copy_settings, self.get_tenant_risk_defaults(db, scope))
         return copy_settings

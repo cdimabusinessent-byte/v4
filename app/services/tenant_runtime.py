@@ -8,7 +8,7 @@ from uuid import uuid4
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.models import TenantCommand, TenantEntitlement, TenantRuntimeState
+from app.models import Tenant, TenantCommand, TenantEntitlement, TenantRuntimeState
 from app.services.tenancy import TenantScope, record_tenant_audit, set_database_tenant
 
 
@@ -225,15 +225,10 @@ class TenantRuntimeService:
         # Advanced per-account auto-trading toggle and session schedule.
         settings = getattr(trading_service, "settings", None)
         if settings is not None:
-            try:
-                from app.services.risk_overrides import RiskOverrideService
+            from app.services.risk_overrides import RiskOverrideService
 
-                if not RiskOverrideService.auto_trading_allowed(settings):
-                    raise PermissionError("Auto trading is disabled by the account schedule.")
-            except PermissionError:
-                raise
-            except Exception:
-                pass
+            if not RiskOverrideService.auto_trading_allowed(settings):
+                raise PermissionError("Auto trading is disabled by the account schedule.")
         symbols = self.live_cycle_symbols(db, scope, state)
         if not symbols:
             return await trading_service.run_cycle(db, request_id=request_id, scope=scope)
@@ -318,14 +313,9 @@ class TenantRuntimeService:
         current = now or datetime.now(UTC)
         bucket = int(current.timestamp() // max(1, int(interval_seconds)))
         enqueued: list[int] = []
-        try:
-            from app.models import Tenant, TenantEntitlement
-
-            states = db.scalars(
-                select(TenantRuntimeState).where(TenantRuntimeState.auto_trading_enabled.is_(True))
-            ).all()
-        except Exception:
-            return enqueued
+        states = db.scalars(
+            select(TenantRuntimeState).where(TenantRuntimeState.auto_trading_enabled.is_(True))
+        ).all()
         for state in states:
             tenant_id = str(state.tenant_id)
             if state.emergency_halt_enabled:

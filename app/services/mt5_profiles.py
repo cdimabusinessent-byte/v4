@@ -15,7 +15,7 @@ from app.models import Mt5Profile, TenantEntitlement
 from app.schemas import Mt5ProfileCreateRequest, Mt5ProfileUpdateRequest
 from app.services.mt5 import Mt5TradingClient
 from app.services.strategy_runtime import live_runtime_update, profile_live_runtime_update
-from app.services.risk_overrides import RISK_FIELDS, RiskOverrideService
+from app.services.risk_overrides import RiskOverrideService
 from app.services.strategy_configs import StrategyConfigService
 from app.services.tenancy import (
     TenantScope,
@@ -308,24 +308,7 @@ class Mt5ProfileService:
         # list and do not copy user paper configs into the live engine.
         update.update(live_runtime_update(db, profile.tenant_id))
         self._apply_runtime_update(target_settings, update, trading_service=trading_service)
-        risk_service = RiskOverrideService(self.settings)
-        tenant_defaults = risk_service.get_tenant_risk_defaults(db, scope)
-        if tenant_defaults:
-            for field in RISK_FIELDS:
-                if tenant_defaults.get(field) is not None:
-                    setattr(target_settings, field, tenant_defaults[field])
-            risk_service.apply_symbol_controls(target_settings, tenant_defaults.get("symbol_volume_json"))
-            risk_service.apply_exit_plan(target_settings, tenant_defaults.get("exit_plan_json"))
-            risk_service.apply_auto_trading(target_settings, tenant_defaults.get("auto_trading_enabled"), tenant_defaults.get("session_filter_json"))
-        override = risk_service.get_profile_override(db, scope, profile.id)
-        if override:
-            for field in RISK_FIELDS:
-                if override.get(field) is not None:
-                    setattr(target_settings, field, override[field])
-            risk_service.apply_symbol_controls(target_settings, override.get("symbol_volume_json"))
-            risk_service.apply_exit_plan(target_settings, override.get("exit_plan_json"))
-            risk_service.apply_auto_trading(target_settings, override.get("auto_trading_enabled"), override.get("session_filter_json"))
-
+        RiskOverrideService(self.settings).apply_risk_settings(db, scope, profile.id, target_settings)
         return self._serialize_profile(profile)
 
     async def activate_runtime_profile(

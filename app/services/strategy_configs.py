@@ -35,6 +35,7 @@ from app.domain.strategy.engine import normalize_strategy_parameters, strategy_c
 from app.models import ExecutionRequest, Mt5ExecutionJob, Mt5Profile, PaperAccount, StrategyConfig, Trade
 from app.services.entitlements import require_user_live_strategy
 from app.services.paper_ledger import PAPER_DISCLAIMER
+from app.services.strategy_runtime import get_profile_user_live_config
 from app.services.tenancy import TenantScope, record_tenant_audit, set_database_tenant
 
 BEACON_DEFAULT_NAME = "Beacon default"
@@ -234,15 +235,7 @@ class StrategyConfigService:
         self, db: Session, scope: TenantScope, profile_id: int
     ) -> StrategyConfig | None:
         """Return the active user live config bound to one profile, or None."""
-        set_database_tenant(db, scope.tenant_id)
-        return db.scalar(
-            select(StrategyConfig).where(
-                StrategyConfig.tenant_id == scope.tenant_id,
-                StrategyConfig.track == StrategyConfig.TRACK_USER_LIVE,
-                StrategyConfig.status == StrategyConfig.STATUS_ACTIVE,
-                StrategyConfig.mt5_profile_id == profile_id,
-            )
-        )
+        return get_profile_user_live_config(db, scope.tenant_id, profile_id, active_only=True)
 
     def get_active_beacon_default(self, db: Session, scope: TenantScope) -> StrategyConfig | None:
         set_database_tenant(db, scope.tenant_id)
@@ -383,23 +376,25 @@ class StrategyConfigService:
             )
         return self.serialize(config)
 
-    def update_user_paper_config(
+    def _update_config(
         self,
         db: Session,
         scope: TenantScope,
-        config_id: int,
+        config: StrategyConfig,
         *,
-        name: str | None = None,
-        strategy_names: list[str] | None = None,
-        parameters: dict[str, Any] | None = None,
+        name: str | None,
+        strategy_names: list[str] | None,
+        parameters: dict[str, Any] | None,
     ) -> dict[str, Any]:
-        config = self._get_unlocked_config(db, scope, config_id)
+        track = "live" if config.track == StrategyConfig.TRACK_USER_LIVE else "paper"
         if name is not None:
             clean_name = self._validate_name(name)
             self._ensure_name_free(db, scope.tenant_id, clean_name, exclude_id=config.id)
             config.name = clean_name
         if strategy_names is not None:
-            config.strategy_names = json.dumps(self._validate_strategy_names(strategy_names, single=True))
+            config.strategy_names = json.dumps(
+                self._validate_strategy_names(strategy_names, single=True, track=track)
+            )
         current_names = json.loads(config.strategy_names or "[]")
         if parameters is not None:
             config.parameters_json = json.dumps(self._validate_parameters(parameters, current_names))
@@ -421,6 +416,26 @@ class StrategyConfigService:
             details={"track": config.track, "version": config.version},
         )
         return self.serialize(config)
+
+    def update_user_paper_config(
+        self,
+        db: Session,
+        scope: TenantScope,
+        config_id: int,
+        *,
+        name: str | None = None,
+        strategy_names: list[str] | None = None,
+        parameters: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        config = self._get_unlocked_config(db, scope, config_id)
+        return self._update_config(
+            db,
+            scope,
+            config,
+            name=name,
+            strategy_names=strategy_names,
+            parameters=parameters,
+        )
 
     def set_user_config_active(
         self, db: Session, scope: TenantScope, config_id: int, *, active: bool
@@ -513,34 +528,14 @@ class StrategyConfigService:
         set_database_tenant(db, scope.tenant_id)
         require_user_live_strategy(db, scope)
         config = self._get_user_live_config(db, scope, config_id)
-        if name is not None:
-            clean_name = self._validate_name(name)
-            self._ensure_name_free(db, scope.tenant_id, clean_name, exclude_id=config.id)
-            config.name = clean_name
-        if strategy_names is not None:
-            config.strategy_names = json.dumps(
-                self._validate_strategy_names(strategy_names, single=True, track="live")
-            )
-        current_names = json.loads(config.strategy_names or "[]")
-        if parameters is not None:
-            config.parameters_json = json.dumps(self._validate_parameters(parameters, current_names))
-        else:
-            current_parameters = json.loads(config.parameters_json or "{}")
-            config.parameters_json = json.dumps(self._validate_parameters(current_parameters, current_names))
-        config.version += 1
-        config.updated_at = datetime.now(UTC)
-        db.add(config)
-        db.commit()
-        db.refresh(config)
-        record_tenant_audit(
+        return self._update_config(
             db,
             scope,
-            action="STRATEGY_CONFIG_UPDATED",
-            resource_type="STRATEGY_CONFIG",
-            resource_id=config.id,
-            details={"track": StrategyConfig.TRACK_USER_LIVE, "version": config.version},
+            config,
+            name=name,
+            strategy_names=strategy_names,
+            parameters=parameters,
         )
-        return self.serialize(config)
 
     def activate_user_live_config(
         self,

@@ -8,25 +8,15 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.services.entitlements import PlanRequired, SubscriptionInactive
-from app.services.risk_overrides import RISK_FIELDS, RiskOverrideService
-from app.services.tenancy import CurrentPrincipal, TenantScope
+from app.api.risk_overrides import _http_error, _scope
+from app.services.entitlements import require_advanced_customization
+from app.services.risk_overrides import RiskOverrideService
+from app.services.tenancy import CurrentPrincipal
 
 
 class TenantRiskDefaultsUpdateRequest(BaseModel):
     overrides: dict[str, Any] = Field(default_factory=dict)
     updated_by: str | None = None
-
-
-def _http_error(exc: Exception) -> HTTPException:
-    if isinstance(exc, PlanRequired):
-        return HTTPException(status_code=402, detail={"code": "PLAN_REQUIRED", "message": str(exc)})
-    if isinstance(exc, SubscriptionInactive):
-        return HTTPException(status_code=403, detail={"code": "SUBSCRIPTION_INACTIVE", "message": str(exc)})
-    message = str(exc)
-    if "not found" in message.casefold():
-        return HTTPException(status_code=404, detail=message)
-    return HTTPException(status_code=400, detail=message)
 
 
 def build_tenant_risk_defaults_router(
@@ -38,16 +28,6 @@ def build_tenant_risk_defaults_router(
 ) -> APIRouter:
     router = APIRouter(prefix="/api/tenant-risk-defaults", tags=["tenant-risk-defaults"])
 
-    def _scope(request: Request, principal: CurrentPrincipal) -> TenantScope:
-        return TenantScope(
-            tenant_id=principal.tenant_id,
-            actor_user_id=principal.user_id,
-            actor_public_id=principal.user_public_id,
-            session_id=principal.session_id,
-            role=principal.role,
-            request_id=getattr(request.state, "request_id", None),
-        )
-
     @router.get("")
     def get_defaults(
         request: Request,
@@ -56,8 +36,6 @@ def build_tenant_risk_defaults_router(
     ) -> dict[str, Any]:
         scope = _scope(request, principal)
         try:
-            from app.services.entitlements import require_advanced_customization
-
             require_advanced_customization(db, scope)
             override = service_factory().get_tenant_risk_defaults(db, scope)
         except Exception as exc:

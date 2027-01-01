@@ -737,13 +737,10 @@ class TradingService:
 
         # Advanced per-account auto-trading toggle and session schedule (BUY only).
         if snapshot.suggested_action == "BUY":
-            try:
-                from app.services.risk_overrides import RiskOverrideService
+            from app.services.risk_overrides import RiskOverrideService
 
-                if not RiskOverrideService.auto_trading_allowed(self.settings):
-                    return "Auto trading is disabled by the account schedule."
-            except Exception:
-                pass
+            if not RiskOverrideService.auto_trading_allowed(self.settings):
+                return "Auto trading is disabled by the account schedule."
 
         # Signal engine veto.
         veto = self._signal_engine_block_reason(snapshot)

@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.services.entitlements import PlanRequired, SubscriptionInactive
 from app.services.entitlements import require_advanced_customization
-from app.services.risk_overrides import RISK_FIELDS, RiskOverrideService
+from app.services.risk_overrides import RiskOverrideService
 from app.services.tenancy import CurrentPrincipal, TenantScope
 
 
@@ -30,6 +30,17 @@ def _http_error(exc: Exception) -> HTTPException:
     return HTTPException(status_code=400, detail=message)
 
 
+def _scope(request: Request, principal: CurrentPrincipal) -> TenantScope:
+    return TenantScope(
+        tenant_id=principal.tenant_id,
+        actor_user_id=principal.user_id,
+        actor_public_id=principal.user_public_id,
+        session_id=principal.session_id,
+        role=principal.role,
+        request_id=getattr(request.state, "request_id", None),
+    )
+
+
 def build_risk_overrides_router(
     *,
     operator_dependency: Callable,
@@ -38,16 +49,6 @@ def build_risk_overrides_router(
     service_factory: Callable = RiskOverrideService,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/risk-overrides", tags=["risk-overrides"])
-
-    def _scope(request: Request, principal: CurrentPrincipal) -> TenantScope:
-        return TenantScope(
-            tenant_id=principal.tenant_id,
-            actor_user_id=principal.user_id,
-            actor_public_id=principal.user_public_id,
-            session_id=principal.session_id,
-            role=principal.role,
-            request_id=getattr(request.state, "request_id", None),
-        )
 
     @router.get("/{profile_id}")
     def get_override(
