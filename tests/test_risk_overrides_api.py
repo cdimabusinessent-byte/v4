@@ -164,3 +164,23 @@ def test_risk_override_api_rejects_bad_value():
     finally:
         _cleanup()
         db.close()
+
+
+def test_risk_override_api_clears_individual_field():
+    db, profile = _fixture()
+    _overrides(db)
+    try:
+        with TestClient(shared_app) as client:
+            client.put(
+                f"/api/risk-overrides/{profile.id}",
+                json={"overrides": {"risk_daily_loss_limit_pct": 1.5}},
+            )
+            cleared = client.put(
+                f"/api/risk-overrides/{profile.id}",
+                json={"overrides": {"risk_daily_loss_limit_pct": None}},
+            )
+            assert cleared.status_code == 200, cleared.text
+            assert cleared.json()["override"]["risk_daily_loss_limit_pct"] is None
+    finally:
+        _cleanup()
+        db.close()

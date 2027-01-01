@@ -81,9 +81,12 @@ class RiskOverrideService:
     def _validate(self, payload: dict[str, Any]) -> dict[str, Any]:
         cleaned: dict[str, Any] = {}
         for field in RISK_FIELDS:
-            if field not in payload or payload[field] is None:
+            if field not in payload:
                 continue
             value = payload[field]
+            if value is None:
+                cleaned[field] = None
+                continue
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 raise ValueError(f"{field} must be a number.")
             integer_fields = {"risk_max_consecutive_losses", "risk_mt5_max_active_positions", "risk_min_seconds_between_trades", "risk_max_concurrent_positions"}
@@ -101,12 +104,18 @@ class RiskOverrideService:
             if cap is not None and cap > 0 and value > float(cap):
                 raise ValueError(f"{field} cannot exceed the platform limit of {cap}.")
             cleaned[field] = value
-        if "exit_plan_json" in payload and payload["exit_plan_json"] is not None:
-            json.dumps(payload["exit_plan_json"])  # validate serialisable
-            cleaned["exit_plan_json"] = payload["exit_plan_json"] if isinstance(payload["exit_plan_json"], str) else json.dumps(payload["exit_plan_json"])
-        if "symbol_volume_json" in payload and payload["symbol_volume_json"] is not None:
-            json.dumps(payload["symbol_volume_json"])
-            cleaned["symbol_volume_json"] = payload["symbol_volume_json"] if isinstance(payload["symbol_volume_json"], str) else json.dumps(payload["symbol_volume_json"])
+        if "exit_plan_json" in payload:
+            if payload["exit_plan_json"] is None:
+                cleaned["exit_plan_json"] = None
+            else:
+                json.dumps(payload["exit_plan_json"])
+                cleaned["exit_plan_json"] = payload["exit_plan_json"] if isinstance(payload["exit_plan_json"], str) else json.dumps(payload["exit_plan_json"])
+        if "symbol_volume_json" in payload:
+            if payload["symbol_volume_json"] is None:
+                cleaned["symbol_volume_json"] = None
+            else:
+                json.dumps(payload["symbol_volume_json"])
+                cleaned["symbol_volume_json"] = payload["symbol_volume_json"] if isinstance(payload["symbol_volume_json"], str) else json.dumps(payload["symbol_volume_json"])
         return cleaned
 
     def update_profile_overrides(self, db: Session, scope: TenantScope, profile_id: int, payload: dict[str, Any]) -> dict[str, Any]:
