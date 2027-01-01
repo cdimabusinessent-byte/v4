@@ -1473,22 +1473,6 @@ class TradingService:
     def is_auto_trade_symbol_enabled(self, symbol: str) -> bool:
         return str(symbol).strip() not in self._auto_trade_disabled_symbols
 
-    def is_auto_trading_allowed(self, as_of: Any = None) -> bool:
-        try:
-            from app.services.risk_overrides import RiskOverrideService
-
-            return RiskOverrideService.auto_trading_allowed(self.settings, as_of)
-        except Exception:
-            return True
-
-    def is_session_allowed(self, as_of: Any = None) -> bool:
-        try:
-            from app.services.risk_overrides import RiskOverrideService
-
-            return RiskOverrideService.session_filter_allows(self.settings, as_of)
-        except Exception:
-            return True
-
     def _auto_trade_block_reason(self, symbol: str, action: str) -> str | None:
         sym = str(symbol).strip()
         if str(action).upper() != "BUY":

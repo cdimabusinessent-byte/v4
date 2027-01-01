@@ -15,15 +15,6 @@ from app.config import get_settings
 from app.models import Mt5Profile, Mt5ProfileRiskOverride, TenantRiskDefault
 from app.services.entitlements import require_advanced_customization
 from app.services.tenancy import TenantScope, record_tenant_audit
-
-
-def auto_trading_allowed(settings: Any, as_of: Any = None) -> bool:
-    return RiskOverrideService.auto_trading_allowed(settings, as_of)
-
-
-def session_filter_allows(settings: Any, as_of: Any = None) -> bool:
-    return RiskOverrideService.session_filter_allows(settings, as_of)
-
 RISK_FIELDS = [
     "risk_daily_loss_limit_pct",
     "risk_daily_loss_kill_switch_pct",
@@ -395,11 +386,6 @@ class RiskOverrideService:
                     setattr(settings, "session_filter_json", json.dumps(parsed, sort_keys=True))
             except (json.JSONDecodeError, TypeError):
                 pass
-        else:
-            # Keep an explicit empty default so callers can tell that no
-            # session restriction was configured.
-            if not hasattr(settings, "session_filter_json"):
-                setattr(settings, "session_filter_json", "{}")
 
     @staticmethod
     def _as_datetime(as_of: Any = None) -> datetime:
@@ -437,53 +423,44 @@ class RiskOverrideService:
         weekday = now.weekday()
 
         # An explicit disable flag blocks everything.
-        if parsed.get("enabled") is False or parsed.get("allow") is False or parsed.get("auto_trading_enabled") is False:
+        if parsed.get("enabled") is False:
             return False
 
-        # Hour lists.
-        for key in ("allowed_hours", "hours", "allowed_hour", "allowed_utc_hours"):
-            value = parsed.get(key)
+        # All configured filters must pass.
+        if "allowed_hours" in parsed:
+            value = parsed.get("allowed_hours")
             if isinstance(value, (list, tuple)):
                 try:
                     if hour not in {int(item) for item in value}:
                         return False
                 except (TypeError, ValueError):
-                    pass
-                return True
-
-        # Hour range, with wrap-around support.
-        for start_key, end_key in (("start_hour", "end_hour"), ("start", "end"), ("from_hour", "to_hour"), ("from", "to")):
-            if start_key in parsed or end_key in parsed:
-                try:
-                    start = int(parsed.get(start_key, 0))
-                    end = int(parsed.get(end_key, 24))
-                except (TypeError, ValueError):
                     return True
-                if start <= end:
-                    if not (start <= hour < end):
-                        return False
-                else:
-                    if not (hour >= start or hour < end):
-                        return False
-                return True
 
-        # Weekday filter.
-        for key in ("allowed_weekdays", "weekdays"):
-            value = parsed.get(key)
+        if "start_hour" in parsed or "end_hour" in parsed:
+            try:
+                start = int(parsed.get("start_hour", 0))
+                end = int(parsed.get("end_hour", 24))
+            except (TypeError, ValueError):
+                return True
+            if start <= end:
+                if not (start <= hour < end):
+                    return False
+            else:
+                if not (hour >= start or hour < end):
+                    return False
+
+        if "allowed_weekdays" in parsed:
+            value = parsed.get("allowed_weekdays")
             if isinstance(value, (list, tuple)):
                 try:
                     if weekday not in {int(item) for item in value}:
                         return False
                 except (TypeError, ValueError):
-                    pass
-                return True
-
-        # Named session filter. Empty list means no restriction.
-        for key in ("allowed_sessions", "sessions", "session_names", "allowed_session_names"):
-            value = parsed.get(key)
-            if isinstance(value, (list, tuple)):
-                if not value:
                     return True
+
+        if "allowed_sessions" in parsed:
+            value = parsed.get("allowed_sessions")
+            if isinstance(value, (list, tuple)) and value:
                 try:
                     from app.domain.analysis.session_analyzer import SessionAnalyzer
 
@@ -493,9 +470,7 @@ class RiskOverrideService:
                 allowed = {str(item).strip().lower() for item in value}
                 if not any(str(session).strip().lower() in allowed for session in active):
                     return False
-                return True
 
-        # Unknown shape: do not block.
         return True
 
     @staticmethod
@@ -504,14 +479,6 @@ class RiskOverrideService:
             return False
         return RiskOverrideService.session_filter_allows(settings, as_of)
 
-    # Backwards-friendly aliases.
-    @staticmethod
-    def is_auto_trading_allowed(settings: Any, as_of: Any = None) -> bool:
-        return RiskOverrideService.auto_trading_allowed(settings, as_of)
-
-    @staticmethod
-    def is_session_allowed(settings: Any, as_of: Any = None) -> bool:
-        return RiskOverrideService.session_filter_allows(settings, as_of)
     def update_profile_overrides(self, db: Session, scope: TenantScope, profile_id: int, payload: dict[str, Any]) -> dict[str, Any]:
         require_advanced_customization(db, scope)
         self._profile(db, scope, profile_id)
