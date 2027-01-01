@@ -307,7 +307,7 @@ class TenantRuntimeService:
         db: Session,
         *,
         now: datetime | None = None,
-        interval_seconds: int = 300,
+        interval_seconds: int = 60,
     ) -> list[int]:
         """Enqueue RUN_CYCLE commands for tenants that are due to run.
 
