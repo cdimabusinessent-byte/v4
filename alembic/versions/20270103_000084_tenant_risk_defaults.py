@@ -42,7 +42,7 @@ def upgrade() -> None:
         TABLE,
         sa.Column("id", sa.Integer(), primary_key=True, autoincrement=True),
         sa.Column("tenant_id", sa.String(length=36), nullable=False),
-        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.text("1")),
+        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
         sa.Column("risk_daily_loss_limit_pct", sa.Float(), nullable=True),
         sa.Column("risk_daily_loss_kill_switch_pct", sa.Float(), nullable=True),
         sa.Column("risk_weekly_loss_limit_pct", sa.Float(), nullable=True),

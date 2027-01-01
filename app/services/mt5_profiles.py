@@ -752,20 +752,22 @@ class Mt5ProfileService:
         }
 
     def _resolve_terminal_path(self, profile_path: str | None) -> str:
-        """The machine setting wins. A path stored with a profile is only a fallback.
+        """Use the profile's terminal path when it exists on this host.
 
-        A path saved on the old laptop is wrong on the new one, so the value in
-        .env for this machine is preferred whenever that file exists.
+        Tenant profiles can each point at their own terminal folder. The
+        machine setting is the fallback for single-account installs and for a
+        profile whose saved path is missing on the current host.
         """
         machine_path = (self.settings.mt5_terminal_path or "").strip()
         stored_path = (profile_path or "").strip()
-        if machine_path and Path(machine_path).exists():
-            if stored_path and stored_path != machine_path:
-                logger.info("Using the machine MT5 path %s; the profile path %s is ignored.", machine_path, stored_path)
-            return machine_path
         if stored_path and Path(stored_path).exists():
-            logger.warning("MT5_TERMINAL_PATH %s does not exist; using the profile path %s.", machine_path, stored_path)
+            if machine_path and stored_path != machine_path:
+                logger.info("Using the profile MT5 path %s; the machine path %s is ignored.", stored_path, machine_path)
             return stored_path
+        if machine_path and Path(machine_path).exists():
+            if stored_path:
+                logger.warning("The profile MT5 path %s does not exist; using the machine path %s.", stored_path, machine_path)
+            return machine_path
         return machine_path or stored_path
 
     def _build_runtime_update(self, profile: Mt5Profile) -> dict[str, Any]:

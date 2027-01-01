@@ -10,15 +10,15 @@ def _service(machine_path: str) -> Mt5ProfileService:
     return Mt5ProfileService(Settings(database_url="sqlite:///:memory:", mt5_terminal_path=machine_path))
 
 
-def test_machine_path_wins_over_a_stored_profile_path(tmp_path):
+def test_profile_path_wins_over_the_machine_path_when_it_exists(tmp_path):
     machine = tmp_path / "machine" / "terminal64.exe"
     machine.parent.mkdir()
     machine.write_text("stub")
-    stored = tmp_path / "old-laptop" / "terminal64.exe"
+    stored = tmp_path / "tenant-folder" / "terminal64.exe"
     stored.parent.mkdir()
     stored.write_text("stub")
 
-    assert _service(str(machine))._resolve_terminal_path(str(stored)) == str(machine)
+    assert _service(str(machine))._resolve_terminal_path(str(stored)) == str(stored)
 
 
 def test_stored_profile_path_is_used_when_the_machine_path_is_missing(tmp_path):

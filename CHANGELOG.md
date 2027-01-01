@@ -1,3 +1,9 @@
+## 2027-01-05 — Intelligence enablement, production migration, terminal path
+
+- Enabled the Market Intelligence Engine in `fly.toml` and added migration `20270105_000086_intelligence_source_terms_approval` to seed, review, and enable all official news sources. The migration also fixed a PostgreSQL-only boolean default bug in migrations `000083` and `000084`. Applied through migration head on the production Supabase database.
+- Profile terminal path now wins over the machine path when it exists on the host; the machine path stays the fallback. Tests: `tests/test_mt5_terminal_path.py`.
+- `.env.production.example` now leaves `SAAS_CSRF_SIGNING_KEY` blank with a comment so production fails closed until a real key is set.
+- Phase 4 uploaded user strategies stay locked by owner decision.
 - Added a server-computed what-if stress test: `GET /api/risk/stress-test` and a per-instrument table on Portfolio Risk; the browser no longer computes risk impact.
 ## 2026-12-31 — Roadmap depth and doc reconciliation
 
