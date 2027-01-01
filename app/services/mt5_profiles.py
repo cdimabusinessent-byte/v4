@@ -314,11 +314,13 @@ class Mt5ProfileService:
             for field in RISK_FIELDS:
                 if tenant_defaults.get(field) is not None:
                     setattr(target_settings, field, tenant_defaults[field])
+            risk_service.apply_symbol_controls(target_settings, tenant_defaults.get("symbol_volume_json"))
         override = risk_service.get_profile_override(db, scope, profile.id)
         if override:
             for field in RISK_FIELDS:
                 if override.get(field) is not None:
                     setattr(target_settings, field, override[field])
+            risk_service.apply_symbol_controls(target_settings, override.get("symbol_volume_json"))
 
         return self._serialize_profile(profile)
 

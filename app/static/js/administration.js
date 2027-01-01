@@ -393,6 +393,7 @@
     'ro-slippage': 'risk_max_slippage_pct',
   };
   let loadedRiskOverrides = {};
+  let loadedRiskSymbolVolumes = null;
   const loadRiskOverride = async (profileId) => {
     if (!profileId) { if (riskForm) riskForm.hidden = true; return; }
     if (riskForm) riskForm.hidden = false;
@@ -410,8 +411,14 @@
           if (input && override[field] != null) input.value = override[field];
           loadedRiskOverrides[field] = override[field] == null ? null : override[field];
         });
+        const svInput = document.querySelector('#ro-symbol-volumes');
+        if (svInput) svInput.value = override.symbol_volume_json ? (typeof override.symbol_volume_json === 'string' ? override.symbol_volume_json : JSON.stringify(override.symbol_volume_json)) : '';
+        loadedRiskSymbolVolumes = override.symbol_volume_json == null ? null : override.symbol_volume_json;
       } else {
         Object.values(riskFieldMap).forEach((field) => { loadedRiskOverrides[field] = null; });
+        const svInput = document.querySelector('#ro-symbol-volumes');
+        if (svInput) svInput.value = '';
+        loadedRiskSymbolVolumes = null;
       }
     } catch (error) {
       if (riskResult) {
@@ -435,6 +442,13 @@
         overrides[field] = Number(value);
       }
     });
+    const svInput = document.querySelector('#ro-symbol-volumes');
+    const svValue = svInput ? svInput.value.trim() : '';
+    if (svValue === '') {
+      if (loadedRiskSymbolVolumes != null) overrides.symbol_volume_json = null;
+    } else {
+      overrides.symbol_volume_json = svValue;
+    }
     if (Object.keys(overrides).length === 0) {
       if (riskResult) {
         riskResult.classList.add('is-visible');
@@ -465,8 +479,11 @@
         const input = document.querySelector('#' + id);
         if (input) input.value = '';
       });
+      const riskSvInput = document.querySelector('#ro-symbol-volumes');
+      if (riskSvInput) riskSvInput.value = '';
       loadedRiskOverrides = {};
       Object.values(riskFieldMap).forEach((field) => { loadedRiskOverrides[field] = null; });
+      loadedRiskSymbolVolumes = null;
       if (riskResult) {
         riskResult.classList.remove('is-error');
         riskResult.classList.add('is-visible');
@@ -496,6 +513,7 @@
     'td-slippage': 'risk_max_slippage_pct',
   };
   let loadedTenantDefaults = {};
+  let loadedTenantSymbolVolumes = null;
   const loadTenantRiskDefaults = async () => {
     const form = document.querySelector('#tenant-risk-defaults-form');
     if (!form) return;
@@ -513,8 +531,14 @@
           if (input && override[field] != null) input.value = override[field];
           loadedTenantDefaults[field] = override[field] == null ? null : override[field];
         });
+        const svInput = document.querySelector('#td-symbol-volumes');
+        if (svInput) svInput.value = override.symbol_volume_json ? (typeof override.symbol_volume_json === 'string' ? override.symbol_volume_json : JSON.stringify(override.symbol_volume_json)) : '';
+        loadedTenantSymbolVolumes = override.symbol_volume_json == null ? null : override.symbol_volume_json;
       } else {
         Object.values(tenantDefaultsFieldMap).forEach((field) => { loadedTenantDefaults[field] = null; });
+        const svInput = document.querySelector('#td-symbol-volumes');
+        if (svInput) svInput.value = '';
+        loadedTenantSymbolVolumes = null;
       }
     } catch (error) {
       if (tenantDefaultsResult) {
@@ -535,6 +559,13 @@
         overrides[field] = Number(value);
       }
     });
+    const tdSvInput = document.querySelector('#td-symbol-volumes');
+    const tdSvValue = tdSvInput ? tdSvInput.value.trim() : '';
+    if (tdSvValue === '') {
+      if (loadedTenantSymbolVolumes != null) overrides.symbol_volume_json = null;
+    } else {
+      overrides.symbol_volume_json = tdSvValue;
+    }
     if (Object.keys(overrides).length === 0) {
       if (tenantDefaultsResult) {
         tenantDefaultsResult.classList.add('is-visible');
@@ -564,8 +595,11 @@
         const input = document.querySelector('#' + id);
         if (input) input.value = '';
       });
+      const tdSvInput = document.querySelector('#td-symbol-volumes');
+      if (tdSvInput) tdSvInput.value = '';
       loadedTenantDefaults = {};
       Object.values(tenantDefaultsFieldMap).forEach((field) => { loadedTenantDefaults[field] = null; });
+      loadedTenantSymbolVolumes = null;
       if (tenantDefaultsResult) {
         tenantDefaultsResult.classList.remove('is-error');
         tenantDefaultsResult.classList.add('is-visible');

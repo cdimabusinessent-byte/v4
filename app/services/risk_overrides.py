@@ -168,9 +168,57 @@ class RiskOverrideService:
             if payload["symbol_volume_json"] is None:
                 cleaned["symbol_volume_json"] = None
             else:
-                json.dumps(payload["symbol_volume_json"])
-                cleaned["symbol_volume_json"] = payload["symbol_volume_json"] if isinstance(payload["symbol_volume_json"], str) else json.dumps(payload["symbol_volume_json"])
+                raw = payload["symbol_volume_json"]
+                if isinstance(raw, str):
+                    try:
+                        parsed = json.loads(raw)
+                    except json.JSONDecodeError as exc:
+                        raise ValueError("symbol_volume_json must be valid JSON.") from exc
+                else:
+                    parsed = raw
+                if not isinstance(parsed, dict):
+                    raise ValueError("symbol_volume_json must be a JSON object.")
+                for key, value in parsed.items():
+                    if not isinstance(key, str) or not key.strip():
+                        raise ValueError("symbol_volume_json keys must be symbol names.")
+                    if value is None:
+                        continue
+                    if isinstance(value, bool) or not isinstance(value, (int, float)):
+                        raise ValueError("symbol_volume_json values must be numbers or null.")
+                    if float(value) < 0:
+                        raise ValueError("symbol_volume_json values must be non-negative.")
+                json.dumps(parsed)
+                cleaned["symbol_volume_json"] = payload["symbol_volume_json"] if isinstance(payload["symbol_volume_json"], str) else json.dumps(parsed)
         return cleaned
+
+    @staticmethod
+    def apply_symbol_controls(settings: Any, symbol_volume_json: Any) -> None:
+        """Narrow the profile symbol list using a per-symbol volume map.
+
+        A value of ``0`` (or ``false``) disables the symbol. ``null`` keeps it
+        enabled with the default volume. Unknown symbols are left untouched.
+        """
+        if not symbol_volume_json:
+            return
+        try:
+            parsed = json.loads(symbol_volume_json) if isinstance(symbol_volume_json, str) else symbol_volume_json
+        except (json.JSONDecodeError, TypeError):
+            return
+        if not isinstance(parsed, dict):
+            return
+        current = [item.strip() for item in str(getattr(settings, "mt5_symbols", "")).split(",") if item.strip()]
+        if not current:
+            current = [str(getattr(settings, "mt5_symbol", "")).strip()] if getattr(settings, "mt5_symbol", None) else []
+            current = [item for item in current if item]
+        enabled: list[str] = []
+        for symbol in current:
+            if symbol in parsed:
+                value = parsed[symbol]
+                if value is False or value == 0:
+                    continue
+            enabled.append(symbol)
+        if enabled and enabled != current:
+            settings.mt5_symbols = ",".join(enabled)
 
     def update_profile_overrides(self, db: Session, scope: TenantScope, profile_id: int, payload: dict[str, Any]) -> dict[str, Any]:
         require_advanced_customization(db, scope)
@@ -257,10 +305,12 @@ class RiskOverrideService:
                 value = tenant_defaults.get(field)
                 if value is not None:
                     setattr(copy_settings, field, value)
+            self.apply_symbol_controls(copy_settings, tenant_defaults.get("symbol_volume_json"))
         override = self.get_profile_override(db, scope, profile_id)
         if override:
             for field in RISK_FIELDS:
                 value = override.get(field)
                 if value is not None:
                     setattr(copy_settings, field, value)
+            self.apply_symbol_controls(copy_settings, override.get("symbol_volume_json"))
         return copy_settings
