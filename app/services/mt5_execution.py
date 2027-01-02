@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from decimal import Decimal
 from typing import Any
 
@@ -415,6 +416,62 @@ class Mt5ExecutionService:
         job = self.claim_next_job(db, scope, profile_id, worker_id=worker_id, fencing_token=fencing_token)
         if job is None:
             return None
+
+        # Per-job safety checks (fail closed). The worker re-checks these on
+        # every job because a profile, terminal path, or lease can change after
+        # the worker started.
+        _now = datetime.now(UTC)
+        _lease = db.scalar(
+            select(Mt5WorkerLease).where(
+                Mt5WorkerLease.tenant_id == scope.tenant_id,
+                Mt5WorkerLease.profile_id == profile_id,
+            )
+        )
+        _lease_ok = (
+            _lease is not None
+            and _lease.worker_id == worker_id
+            and _lease.fencing_token == fencing_token
+            and (  # expiry check
+                (_lease.expires_at if _lease.expires_at.tzinfo is not None else _lease.expires_at.replace(tzinfo=UTC))
+                > _now
+            )
+        )
+        if not _lease_ok:
+            error = "Queued MT5 execution blocked: worker lease is invalid or expired."
+            self.fail_job(db, job, error)
+            return {"status": "FAILED", "error": error, "client_order_id": job.client_order_id}
+
+        _worker_profile = None
+        if profile_service is not None:
+            try:
+                _worker_profile = profile_service.get_profile(db, profile_id, scope)
+            except Exception as exc:
+                error = f"Queued MT5 execution blocked: {exc}"
+                self.fail_job(db, job, error)
+                return {"status": "FAILED", "error": error, "client_order_id": job.client_order_id}
+
+        # Terminal path must belong to the profile and stay under the root.
+        if _worker_profile is not None:
+            _root = (getattr(runtime_settings, "mt5_terminal_root", "") or "").strip()
+            try:
+                _resolved = profile_service._resolve_terminal_path(
+                    getattr(_worker_profile, "terminal_path", None),
+                    tenant_id=getattr(_worker_profile, "tenant_id", None),
+                    profile_id=getattr(_worker_profile, "id", None),
+                )
+            except Exception as exc:
+                error = f"Queued MT5 execution blocked: {exc}"
+                self.fail_job(db, job, error)
+                return {"status": "FAILED", "error": error, "client_order_id": job.client_order_id}
+            if _root:
+                try:
+                    _under = Path(_resolved).resolve().is_relative_to(Path(_root).resolve())
+                except (ValueError, OSError):
+                    _under = str(Path(_resolved)).startswith(str(Path(_root)))
+                if not _under:
+                    error = "Queued MT5 execution blocked: terminal path is outside MT5_TERMINAL_ROOT."
+                    self.fail_job(db, job, error)
+                    return {"status": "FAILED", "error": error, "client_order_id": job.client_order_id}
 
         emergency_reason = self.emergency_stop.entry_block_reason(db, job.action, scope)
         if emergency_reason:

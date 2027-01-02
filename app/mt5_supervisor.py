@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import subprocess
 import sys
+import threading
 import time
 from uuid import uuid4
 
@@ -19,6 +20,11 @@ from app.models import Mt5Profile
 
 def _running(proc: subprocess.Popen | None) -> bool:
     return proc is not None and proc.poll() is None
+
+
+# Guard so only one background provisioning pass runs at a time.
+_provisioning_lock = threading.Lock()
+_provisioning_thread: threading.Thread | None = None
 
 
 def active_profiles(settings=None) -> list[Mt5Profile]:
@@ -40,6 +46,33 @@ def active_profiles(settings=None) -> list[Mt5Profile]:
         db.close()
 
 
+def _run_provisioning_pass(settings) -> None:
+    """Background pass: provision terminal folders for all profiles on this host."""
+    try:
+        from app.database import WorkerSessionLocal, ensure_database_schema
+        from app.models import Mt5Profile
+        from app.services.mt5_terminal_provisioning import provision_terminal
+
+        ensure_database_schema()
+        db = WorkerSessionLocal()
+        try:
+            host_id = (getattr(settings, "mt5_worker_host_id", "") or "").strip()
+            profiles = db.query(Mt5Profile).all()
+            if host_id:
+                profiles = [p for p in profiles if getattr(p, "worker_host_id", None) == host_id]
+        finally:
+            db.close()
+        for profile in profiles:
+            try:
+                prov = provision_terminal(settings, profile.tenant_id, profile.id)
+                if prov.get("status") not in {"already", "provisioned", "skipped"}:
+                    print(f"Provisioning failed for profile {profile.id}: {prov.get('reason')}")
+            except Exception as exc:
+                print(f"Provisioning error for profile {profile.id}: {exc}")
+    except Exception as exc:
+        print(f"Provisioning pass failed: {exc}")
+
+
 def supervisor_cycle(settings, processes: dict[int, subprocess.Popen]) -> dict[int, subprocess.Popen]:
     """Run one supervisor pass. Returns the updated process map."""
     db = WorkerSessionLocal()
@@ -50,6 +83,26 @@ def supervisor_cycle(settings, processes: dict[int, subprocess.Popen]) -> dict[i
             profiles = [p for p in profiles if getattr(p, "worker_host_id", None) == host_id]
     finally:
         db.close()
+
+    # Auto-provision terminal folders for ALL profiles on this host (active and
+    # inactive) in a background thread, so a copy of a large template cannot
+    # block worker starts. Idempotent; never overwrites an existing
+    # terminal64.exe. Failures are logged only.
+    global _provisioning_thread
+    try:
+        _auto = bool(getattr(settings, "mt5_terminal_auto_provision", True))
+        if _auto:
+            with _provisioning_lock:
+                if _provisioning_thread is None or not _provisioning_thread.is_alive():
+                    _provisioning_thread = threading.Thread(
+                        target=_run_provisioning_pass,
+                        args=(settings,),
+                        daemon=True,
+                        name="mt5-provisioning",
+                    )
+                    _provisioning_thread.start()
+    except Exception:
+        pass
 
     active_ids = {p.id for p in profiles}
     # Stop workers for removed or deactivated profiles.

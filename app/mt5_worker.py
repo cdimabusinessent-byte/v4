@@ -90,12 +90,25 @@ async def run_worker_loop(*, tenant_id: str, profile_id: int, worker_id: str | N
     try:
         lease = lease_service.acquire(db, scope, profile_id, worker_id)
         worker_settings = profile_service.build_worker_settings(db, profile_id, scope)
+        # Auto-provision the per-profile terminal folder when a clean template
+        # is configured. This is idempotent and never overwrites an existing
+        # terminal64.exe.
+        if bool(getattr(base_settings, "mt5_terminal_auto_provision", True)):
+            try:
+                from app.services.mt5_terminal_provisioning import provision_terminal
+
+                prov = provision_terminal(base_settings, tenant_id.strip(), profile_id)
+                logger.info("MT5 terminal provisioning for profile %s: %s", profile_id, prov.get("status"))
+                if prov.get("status") == "failed":
+                    logger.warning("MT5 terminal provisioning failed: %s", prov.get("reason"))
+            except Exception:
+                logger.exception("MT5 terminal provisioning raised an unexpected error")
         # Fail with a readable message before any job runs. A missing terminal
         # is a machine setup problem, not a trading error.
-        validate_mt5_terminal_path(worker_settings.mt5_terminal_path)
+        _root = (getattr(base_settings, "mt5_terminal_root", "") or "").strip()
+        validate_mt5_terminal_path(worker_settings.mt5_terminal_path, terminal_root=_root)
         # Refuse a terminal path shared by another active profile (hosted mode).
         _multi = bool(getattr(base_settings, "saas_multi_tenant", False))
-        _root = (getattr(base_settings, "mt5_terminal_root", "") or "").strip()
         if _multi or _root:
             from app.models import Mt5Profile as _Mt5Profile
             _others = db.query(_Mt5Profile).filter(_Mt5Profile.is_active.is_(True), _Mt5Profile.id != profile_id).all()
@@ -111,18 +124,6 @@ async def run_worker_loop(*, tenant_id: str, profile_id: int, worker_id: str | N
                         "MT5 terminal path is shared by another active profile. "
                         "Each active profile needs its own terminal folder."
                     )
-        # Hosted mode: the resolved path must stay under MT5_TERMINAL_ROOT.
-        _root = (getattr(base_settings, "mt5_terminal_root", "") or "").strip()
-        if _root:
-            try:
-                if not Path(worker_settings.mt5_terminal_path).resolve().is_relative_to(Path(_root).resolve()):
-                    raise RuntimeError(
-                        f"MT5 terminal path {worker_settings.mt5_terminal_path!r} is outside MT5_TERMINAL_ROOT {_root!r}."
-                    )
-            except (ValueError, OSError) as exc:
-                raise RuntimeError(
-                    f"MT5 terminal path {worker_settings.mt5_terminal_path!r} is outside MT5_TERMINAL_ROOT {_root!r}."
-                ) from exc
         # Record the terminal AutoTrading button state for Administration.
         # A failed read leaves it Unknown and does not stop the worker.
         try:
@@ -138,6 +139,32 @@ async def run_worker_loop(*, tenant_id: str, profile_id: int, worker_id: str | N
         if getattr(_profile, "algo_trading_enabled", None) is False:
             raise RuntimeError(
                 "MT5 AutoTrading is off for this profile. Turn on AutoTrading in the terminal and try again."
+            )
+        # Startup connection check: fail closed on login failure or a wrong
+        # account instead of swallowing the error.
+        try:
+            _factory = getattr(profile_service, "mt5_client_factory", None)
+            if _factory is None:
+                from app.services.mt5 import Mt5TradingClient
+                _factory = Mt5TradingClient
+            _client = _factory(worker_settings)
+            _account = await _client.get_account_info()
+        except Exception as exc:
+            raise RuntimeError(
+                "MT5 login failed for this profile. Verify the account credentials, "
+                "broker server, and terminal path, then try again."
+            ) from exc
+        _login = _account.get("login") if isinstance(_account, dict) else None
+        _server = _account.get("server") if isinstance(_account, dict) else None
+        if _login is None or str(_login).strip() != str(_profile.login).strip():
+            raise RuntimeError(
+                "MT5 terminal connected to the wrong account: expected login "
+                f"{_profile.login}, got {_login!r}."
+            )
+        if _server is None or str(_server).strip() != str(_profile.server).strip():
+            raise RuntimeError(
+                "MT5 terminal connected to the wrong server: expected "
+                f"{_profile.server!r}, got {_server!r}."
             )
     except Exception:
         if lease is not None:

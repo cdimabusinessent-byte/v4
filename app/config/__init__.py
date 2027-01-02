@@ -243,6 +243,11 @@ class Settings(BaseSettings):
     # Root folder for per-profile MT5 terminals on one Windows host (TODO item 2).
     # Each active profile gets C:\<root>\<tenant_id>\profile-<profile_id>\terminal64.exe.
     mt5_terminal_root: str = ""
+    # Clean MetaTrader 5 install folder used to provision per-profile terminals.
+    # Copy from a never-logged-in install. Empty disables auto-provisioning.
+    mt5_terminal_template: str = ""
+    # Auto-provision missing terminal folders before a worker starts.
+    mt5_terminal_auto_provision: bool = True
     mt5_worker_host_id: str = ""
     mt5_profile_encryption_key: str = ""
     mt5_runtime_owner_id: str = "local"

@@ -816,10 +816,6 @@ class Mt5ProfileService:
                     Path(terminal_root) / str(tenant_id) / f"profile-{profile_id}" / "terminal64.exe"
                 )
                 if Path(candidate).exists():
-                    if not under_root(candidate):
-                        raise ValueError(
-                            f"MT5 terminal path {candidate!r} is outside MT5_TERMINAL_ROOT {terminal_root!r}."
-                        )
                     return candidate
             # Missing profile path: fail closed.
             raise RuntimeError(
