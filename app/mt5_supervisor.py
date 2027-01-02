@@ -32,7 +32,9 @@ def active_profiles(settings=None) -> list[Mt5Profile]:
         host_id = (getattr(settings, "mt5_worker_host_id", "") or "").strip()
         rows = query.all()
         if host_id:
-            rows = [p for p in rows if getattr(p, "worker_host_id", None) in (None, host_id)]
+            # Strict: only profiles explicitly assigned to this host run here.
+            # Unassigned profiles (None) do not run on any configured host.
+            rows = [p for p in rows if getattr(p, "worker_host_id", None) == host_id]
         return rows
     finally:
         db.close()
@@ -45,7 +47,7 @@ def supervisor_cycle(settings, processes: dict[int, subprocess.Popen]) -> dict[i
         profiles = db.query(Mt5Profile).filter(Mt5Profile.is_active.is_(True)).all()
         host_id = (getattr(settings, "mt5_worker_host_id", "") or "").strip()
         if host_id:
-            profiles = [p for p in profiles if getattr(p, "worker_host_id", None) in (None, host_id)]
+            profiles = [p for p in profiles if getattr(p, "worker_host_id", None) == host_id]
     finally:
         db.close()
 

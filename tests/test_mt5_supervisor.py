@@ -141,7 +141,8 @@ def test_supervisor_host_filter_starts_only_assigned_profiles():
     db = WorkerSessionLocal()
     try:
         from app.services.tenancy import set_database_tenant
-        tenant = "hosttest"
+        import uuid
+        tenant = f"hosttest-{uuid.uuid4().hex[:6]}"
         set_database_tenant(db, tenant)
         profile = Mt5Profile(tenant_id=tenant, owner_id=tenant, label="hosted", login=1, password_encrypted="x", server="s", is_active=True, worker_host_id="host-a")
         db.add(profile)

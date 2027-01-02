@@ -122,6 +122,7 @@
               <p class="stepper-label">Step 2 · Connection</p>
               <div class="field"><label for="profile-server">Broker server</label><input class="input" id="profile-server" required></div>
               <div class="field"><label for="profile-terminal">Terminal path (this machine)</label><input class="input" id="profile-terminal" maxlength="255" placeholder="C:\\Program Files\\MetaTrader 5\\terminal64.exe"></div>
+              <div class="field"><label for="profile-worker-host">Worker host id (optional)</label><input class="input" id="profile-worker-host" maxlength="64" placeholder="host-a"></div>
               <p class="stepper-label">Step 3 · Symbols and volume</p>
               <div class="field"><label for="profile-primary-symbol">Primary broker symbol</label><input class="input" id="profile-primary-symbol" value="{{ dashboard_mt5_primary_symbol }}"></div>
               <div class="field"><label for="profile-symbols">Allowed symbols</label><input class="input" id="profile-symbols" value="{{ dashboard_mt5_symbols|join(',') }}"></div>

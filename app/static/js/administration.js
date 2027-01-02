@@ -8,6 +8,7 @@
       login: Number(profileField("#profile-login").value),
       server: profileField("#profile-server").value.trim(),
       terminal_path: profileField("#profile-terminal")?.value.trim() || null,
+      worker_host_id: profileField("#profile-worker-host")?.value.trim() || null,
       primary_symbol: profileField("#profile-primary-symbol").value.trim(),
       symbols: profileField("#profile-symbols").value.split(",").map((item) => item.trim()).filter(Boolean),
       volume_lots: Number(profileField("#profile-volume").value),
@@ -54,6 +55,7 @@
     setInput("#profile-password", "");
     setInput("#profile-server", profile.server);
     setInput("#profile-terminal", profile.terminal_path || "");
+    setInput("#profile-worker-host", profile.worker_host_id || "");
     setInput("#profile-primary-symbol", profile.primary_symbol || "");
     setInput("#profile-symbols", (profile.symbols || []).join(","));
     setInput("#profile-volume", profile.volume_lots);
