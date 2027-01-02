@@ -110,6 +110,7 @@ class Mt5ProfileCreateRequest(BaseModel):
     password: str = Field(min_length=1, max_length=255)
     server: str = Field(min_length=1, max_length=100)
     terminal_path: str | None = Field(default=None, max_length=255)
+    worker_host_id: str | None = Field(default=None, max_length=64)
     primary_symbol: str | None = Field(default=None, max_length=32)
     symbols: list[str] = Field(default_factory=list)
     volume_lots: float = Field(default=0.01, gt=0)
@@ -128,6 +129,7 @@ class Mt5ProfileUpdateRequest(BaseModel):
     password: str | None = Field(default=None, min_length=1, max_length=255)
     server: str | None = Field(default=None, min_length=1, max_length=100)
     terminal_path: str | None = Field(default=None, max_length=255)
+    worker_host_id: str | None = Field(default=None, max_length=64)
     primary_symbol: str | None = Field(default=None, max_length=32)
     symbols: list[str] | None = None
     volume_lots: float | None = Field(default=None, gt=0)

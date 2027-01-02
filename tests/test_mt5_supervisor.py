@@ -133,3 +133,34 @@ def test_supervisor_deleting_stops_worker():
         settings = Settings(database_url="sqlite:///./beacon.db")
         mt5_supervisor.supervisor_cycle(settings, processes)
         assert pid in processes
+
+
+def test_supervisor_host_filter_starts_only_assigned_profiles():
+    from app.database import WorkerSessionLocal, ensure_database_schema
+    ensure_database_schema()
+    db = WorkerSessionLocal()
+    try:
+        from app.services.tenancy import set_database_tenant
+        tenant = "hosttest"
+        set_database_tenant(db, tenant)
+        profile = Mt5Profile(tenant_id=tenant, owner_id=tenant, label="hosted", login=1, password_encrypted="x", server="s", is_active=True, worker_host_id="host-a")
+        db.add(profile)
+        db.commit()
+        db.refresh(profile)
+        pid = profile.id
+    finally:
+        db.close()
+
+    settings = Settings(database_url="sqlite:///./beacon.db", mt5_worker_host_id="host-b")
+    with patch("app.mt5_supervisor.subprocess.Popen") as popen:
+        popen.return_value.poll.return_value = None
+        processes = {}
+        mt5_supervisor.supervisor_cycle(settings, processes)
+        assert pid not in processes
+
+    settings2 = Settings(database_url="sqlite:///./beacon.db", mt5_worker_host_id="host-a")
+    with patch("app.mt5_supervisor.subprocess.Popen") as popen:
+        popen.return_value.poll.return_value = None
+        processes = {}
+        mt5_supervisor.supervisor_cycle(settings2, processes)
+        assert pid in processes

@@ -40,6 +40,7 @@ class Mt5Profile(Base):
     password_encrypted: Mapped[str] = mapped_column(Text)
     server: Mapped[str] = mapped_column(String(100), index=True)
     terminal_path: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    worker_host_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     strategy_config_id: Mapped[int | None] = mapped_column(ForeignKey("strategy_configs.id"), nullable=True, index=True)
     signal_engine_key: Mapped[str] = mapped_column(String(32), default="v2")
     strategy_execution_mode: Mapped[str] = mapped_column(String(16), default="all")

@@ -178,6 +178,7 @@ class Mt5ProfileService:
             password_encrypted=fernet.encrypt(payload.password.encode("utf-8")).decode("utf-8"),
             server=payload.server.strip(),
             terminal_path=(payload.terminal_path or "").strip() or None,
+            worker_host_id=(getattr(payload, "worker_host_id", None) or "").strip() or None,
             symbols_csv=",".join(normalized_symbols),
             volume_lots=float(payload.volume_lots),
             is_active=bool(payload.set_active),
@@ -227,6 +228,8 @@ class Mt5ProfileService:
         if "terminal_path" in fields:
             profile.terminal_path = (payload.terminal_path or "").strip() or None
             credential_changed = True
+        if "worker_host_id" in fields:
+            profile.worker_host_id = (payload.worker_host_id or "").strip() or None
         if "primary_symbol" in fields or "symbols" in fields:
             current_symbols = (profile.symbols_csv or "").split(",") if profile.symbols_csv else []
             current_primary = next((item.strip() for item in current_symbols if item.strip()), None)
@@ -863,6 +866,7 @@ class Mt5ProfileService:
             "server": profile.server,
             "terminal_configured": bool(profile.terminal_path),
             "terminal_path": profile.terminal_path,
+            "worker_host_id": profile.worker_host_id,
             "algo_trading_enabled": profile.algo_trading_enabled,
             "primary_symbol": primary_symbol,
             "symbols": normalized_symbols,
