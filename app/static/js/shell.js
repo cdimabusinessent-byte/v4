@@ -61,9 +61,11 @@
         const system = health.system_health || health.system || {};
         const state = system.emergency_halt
           ? "Entry halt is active. New exposure is blocked; protective exits remain available."
-          : system.live_armed
+          : system.can_place_live_orders
             ? "Live execution is armed. Capital-impacting actions may reach the broker."
-            : "Live execution is disarmed. No control exceptions are active.";
+            : system.live_armed
+              ? "Live execution is armed, but dry run is on, so no live orders are placed."
+              : "Live execution is disarmed. No control exceptions are active.";
         const lines = [
           state,
           `Environment: ${system.environment || "—"}`,

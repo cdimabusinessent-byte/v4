@@ -39,6 +39,7 @@ class SystemHealthSummary(ProjectionBase):
     environment: str
     execution_mode: str
     live_armed: bool
+    can_place_live_orders: bool
     auto_trading: bool
     emergency_halt: bool
     market_data_provider: str
@@ -262,6 +263,7 @@ class UiProjectionService:
             environment=str(settings.environment).upper(),
             execution_mode=str(bot_state.get("mode") or "UNKNOWN"),
             live_armed=bool(settings.live_trading_armed),
+            can_place_live_orders=bool(settings.can_place_live_orders),
             auto_trading=bool(bot_state.get("auto_trading_enabled")),
             emergency_halt=bool(emergency["enabled"]),
             market_data_provider=settings.effective_market_data_provider,
@@ -386,6 +388,7 @@ class UiProjectionService:
             environment=str(settings.environment).upper(),
             execution_mode=str(bot_state.get("mode") or "UNKNOWN"),
             live_armed=bool(settings.live_trading_armed),
+            can_place_live_orders=bool(settings.can_place_live_orders),
             auto_trading=bool(bot_state.get("auto_trading_enabled")),
             emergency_halt=bool(emergency["enabled"]),
             market_data_provider=settings.effective_market_data_provider,
