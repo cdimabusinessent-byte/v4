@@ -458,6 +458,7 @@ intelligence_analysis_pair_timeout_seconds: float = 4.0
 intelligence_analysis_budget_seconds: float = 45.0
 intelligence_analysis_max_pairs: int = 28
 intelligence_news_sources: str = ""   # comma list of source codes
+intelligence_user_agent_contact: str = "ops@beacon.local"  # contact shown in collector User-Agent
 ```
 
 Secrets stay in env only: `INTELLIGENCE_CALENDAR_API_KEY` if a provider needs

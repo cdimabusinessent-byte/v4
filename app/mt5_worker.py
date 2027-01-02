@@ -5,6 +5,7 @@ import asyncio
 import json
 import logging
 import os
+from pathlib import Path
 import socket
 import time
 from typing import Any
@@ -92,6 +93,36 @@ async def run_worker_loop(*, tenant_id: str, profile_id: int, worker_id: str | N
         # Fail with a readable message before any job runs. A missing terminal
         # is a machine setup problem, not a trading error.
         validate_mt5_terminal_path(worker_settings.mt5_terminal_path)
+        # Refuse a terminal path shared by another active profile (hosted mode).
+        _multi = bool(getattr(base_settings, "saas_multi_tenant", False))
+        _root = (getattr(base_settings, "mt5_terminal_root", "") or "").strip()
+        if _multi or _root:
+            from app.models import Mt5Profile as _Mt5Profile
+            _others = db.query(_Mt5Profile).filter(_Mt5Profile.is_active.is_(True), _Mt5Profile.id != profile_id).all()
+            for _other in _others:
+                try:
+                    _other_path = profile_service._resolve_terminal_path(
+                        _other.terminal_path, tenant_id=_other.tenant_id, profile_id=_other.id
+                    )
+                except Exception:
+                    _other_path = ""
+                if _other_path and _other_path == worker_settings.mt5_terminal_path:
+                    raise RuntimeError(
+                        "MT5 terminal path is shared by another active profile. "
+                        "Each active profile needs its own terminal folder."
+                    )
+        # Hosted mode: the resolved path must stay under MT5_TERMINAL_ROOT.
+        _root = (getattr(base_settings, "mt5_terminal_root", "") or "").strip()
+        if _root:
+            try:
+                if not Path(worker_settings.mt5_terminal_path).resolve().is_relative_to(Path(_root).resolve()):
+                    raise RuntimeError(
+                        f"MT5 terminal path {worker_settings.mt5_terminal_path!r} is outside MT5_TERMINAL_ROOT {_root!r}."
+                    )
+            except (ValueError, OSError) as exc:
+                raise RuntimeError(
+                    f"MT5 terminal path {worker_settings.mt5_terminal_path!r} is outside MT5_TERMINAL_ROOT {_root!r}."
+                ) from exc
         # Record the terminal AutoTrading button state for Administration.
         # A failed read leaves it Unknown and does not stop the worker.
         try:
@@ -102,6 +133,11 @@ async def run_worker_loop(*, tenant_id: str, profile_id: int, worker_id: str | N
                 tenant_id,
                 profile_id,
                 exc_info=True,
+            )
+        _profile = profile_service.get_profile(db, profile_id, scope)
+        if getattr(_profile, "algo_trading_enabled", None) is False:
+            raise RuntimeError(
+                "MT5 AutoTrading is off for this profile. Turn on AutoTrading in the terminal and try again."
             )
     except Exception:
         if lease is not None:

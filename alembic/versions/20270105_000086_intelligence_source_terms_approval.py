@@ -41,13 +41,22 @@ def upgrade() -> None:
             "UPDATE intelligence_sources "
             "SET terms_reviewed_at = :reviewed_at, "
             "terms_note = :terms_note, "
-            "enabled = :enabled"
+            "enabled = :enabled "
+            "WHERE kind IN ('rss', 'atom')"
         ),
         {
             "reviewed_at": _REVIEWED_AT,
             "terms_note": _TERMS_NOTE,
             "enabled": True,
         },
+    )
+    bind.execute(
+        sa.text(
+            "UPDATE intelligence_sources "
+            "SET enabled = :enabled "
+            "WHERE kind NOT IN ('rss', 'atom')"
+        ),
+        {"enabled": False},
     )
 
 

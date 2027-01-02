@@ -31,6 +31,8 @@ from .intelligence import (
     MarketNews,
 )
 from .ai_credentials import AiCredential
+from .strategy_assistant import StrategyAssistantConversation, StrategyAssistantMessage
+from .leaderboard import LeaderboardEntry
 from .ai_companion import (
     AiConversation,
     AiCourseProgress,
@@ -141,4 +143,8 @@ __all__ = [
     "AiLearningProgress",
     "AiQuizResult",
     "AiCourseProgress",
+    # Strategy assistant
+    "StrategyAssistantConversation",
+    "StrategyAssistantMessage",
+    "LeaderboardEntry",
 ]

@@ -511,4 +511,284 @@
     }
   }
 
+  const assistantCard = document.querySelector("#strategy-assistant-card");
+  const assistantConversations = document.querySelector("#strategy-assistant-conversations");
+  const assistantMessages = document.querySelector("#strategy-assistant-messages");
+  const assistantText = document.querySelector("#strategy-assistant-text");
+  const assistantSend = document.querySelector("#strategy-assistant-send");
+  const assistantSave = document.querySelector("#strategy-assistant-save");
+  const assistantStatus = document.querySelector("#strategy-assistant-status");
+  let assistantConversationId = null;
+  let assistantDraft = null;
+
+  function renderAssistantMessage(message) {
+    if (!assistantMessages) return;
+    const bubble = document.createElement("div");
+    bubble.className = `bento-card bento-card--12 assistant-message assistant-message--${message.role || "assistant"}`;
+    const role = document.createElement("span");
+    role.className = "bento-eyebrow";
+    role.textContent = message.role === "user" ? "You" : "Assistant";
+    const text = document.createElement("p");
+    text.textContent = message.content || "";
+    bubble.append(role, text);
+    assistantMessages.append(bubble);
+    if (message.draft) {
+      assistantDraft = message.draft;
+      if (assistantSave) assistantSave.hidden = false;
+      if (assistantStatus) assistantStatus.textContent = `${message.draft.name}: ${message.draft.strategy_names.join(", ")}. ${message.draft.notice}`;
+    }
+  }
+
+  async function loadAssistantConversation(id) {
+    try {
+      const data = await request(`/api/strategy-assistant/conversations/${encodeURIComponent(id)}`, { method: "GET" });
+      assistantConversationId = id;
+      assistantDraft = null;
+      if (assistantSave) assistantSave.hidden = true;
+      if (assistantMessages) assistantMessages.replaceChildren();
+      for (const message of data.messages || []) renderAssistantMessage(message);
+      if (assistantStatus) assistantStatus.textContent = "";
+    } catch (error) {
+      if (assistantStatus) assistantStatus.textContent = error.message || "Could not load the chat history.";
+    }
+  }
+
+  async function loadAssistant() {
+    if (!assistantCard) return;
+    try {
+      const data = await request("/api/strategy-assistant/conversations", { method: "GET" });
+      const usage = data.usage || {};
+      assistantCard.hidden = !usage.configured;
+      if (!usage.configured) return;
+      if (!assistantConversations) return;
+      assistantConversations.replaceChildren();
+      const fresh = document.createElement("button");
+      fresh.type = "button";
+      fresh.className = "btn btn--sm";
+      fresh.textContent = "New chat";
+      fresh.addEventListener("click", () => {
+        assistantConversationId = null;
+        assistantDraft = null;
+        if (assistantSave) assistantSave.hidden = true;
+        if (assistantMessages) assistantMessages.replaceChildren();
+        if (assistantStatus) assistantStatus.textContent = "";
+      });
+      assistantConversations.append(fresh);
+      for (const conversation of data.conversations || []) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "btn btn--sm";
+        button.textContent = conversation.title || "Untitled chat";
+        button.addEventListener("click", () => loadAssistantConversation(conversation.id));
+        assistantConversations.append(button);
+      }
+      if (usage.daily_left !== null && usage.daily_left !== undefined && assistantStatus) {
+        assistantStatus.textContent = `${usage.daily_left} messages left today.`;
+      }
+    } catch (error) {
+      assistantCard.hidden = true;
+    }
+  }
+
+  if (assistantSend && assistantText && assistantStatus) {
+    assistantSend.addEventListener("click", async () => {
+      const text = assistantText.value.trim();
+      if (!text) {
+        assistantStatus.textContent = "Write a message first.";
+        return;
+      }
+      assistantSend.disabled = true;
+      assistantStatus.textContent = "Sending…";
+      try {
+        const payload = { text };
+        if (assistantConversationId !== null) payload.conversation_id = assistantConversationId;
+        const answer = await request("/api/strategy-assistant/messages", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        assistantConversationId = answer.conversation_id;
+        assistantText.value = "";
+        renderAssistantMessage(answer.user_message);
+        renderAssistantMessage(answer.message);
+        const usage = answer.usage || {};
+        assistantStatus.textContent = usage.daily_left !== null && usage.daily_left !== undefined
+          ? `${usage.daily_left} messages left today.`
+          : "Reply received.";
+        loadAssistant();
+      } catch (error) {
+        assistantStatus.textContent = error.message || "Could not send the message.";
+      } finally {
+        assistantSend.disabled = false;
+      }
+    });
+  }
+
+  if (assistantSave) {
+    assistantSave.addEventListener("click", async () => {
+      if (!assistantDraft) return;
+      assistantSave.disabled = true;
+      try {
+        const answer = await request("/api/strategy-configs", {
+          method: "POST",
+          body: JSON.stringify({
+            name: assistantDraft.name,
+            strategy_names: assistantDraft.strategy_names,
+            parameters: assistantDraft.parameters,
+            active: false,
+          }),
+        });
+        if (assistantStatus) assistantStatus.textContent = answer.message || "Saved as a paper strategy.";
+        assistantSave.hidden = true;
+      } catch (error) {
+        if (assistantStatus) assistantStatus.textContent = error.message || "Could not save the draft.";
+      } finally {
+        assistantSave.disabled = false;
+      }
+    });
+  }
+
+  loadAssistant();
+
+  const leaderboardCard = document.querySelector("#leaderboard-card");
+  const leaderboardConfig = document.querySelector("#leaderboard-config");
+  const leaderboardPseudonym = document.querySelector("#leaderboard-pseudonym");
+  const leaderboardConsent = document.querySelector("#leaderboard-consent");
+  const leaderboardConsentText = document.querySelector("#leaderboard-consent-text");
+  const leaderboardOptIn = document.querySelector("#leaderboard-opt-in");
+  const leaderboardStatus = document.querySelector("#leaderboard-status");
+  const leaderboardMine = document.querySelector("#leaderboard-mine");
+  const leaderboardPublic = document.querySelector("#leaderboard-public");
+  let leaderboardConsentVersion = "";
+
+  function renderLeaderboardPublic(board) {
+    if (!leaderboardPublic) return;
+    leaderboardPublic.replaceChildren();
+    if (!board.entries || !board.entries.length) {
+      const note = document.createElement("p");
+      note.className = "bento-meta";
+      note.textContent = board.hidden_reason || "No entries yet.";
+      leaderboardPublic.append(note);
+      return;
+    }
+    const table = document.createElement("table");
+    table.className = "data-table";
+    const head = document.createElement("thead");
+    head.innerHTML = "<tr><th>Rank</th><th>Pseudonym</th><th>Strategy</th><th>Closed trades</th><th>Win rate</th><th>Profit factor</th><th>Return</th><th>Max drawdown</th></tr>";
+    const body = document.createElement("tbody");
+    for (const entry of board.entries) {
+      const row = document.createElement("tr");
+      const cells = [
+        entry.rank,
+        entry.pseudonym,
+        entry.strategy_name,
+        entry.sample_size,
+        `${entry.win_rate_pct}%`,
+        entry.profit_factor,
+        `${entry.total_return_pct}%`,
+        `${entry.max_drawdown_pct}%`,
+      ];
+      for (const value of cells) {
+        const cell = document.createElement("td");
+        cell.textContent = String(value);
+        row.append(cell);
+      }
+      body.append(row);
+    }
+    table.append(head, body);
+    const disclaimer = document.createElement("p");
+    disclaimer.className = "bento-meta";
+    disclaimer.textContent = board.disclaimer || "Simulated results. Not real trading results.";
+    leaderboardPublic.append(table, disclaimer);
+  }
+
+  async function loadLeaderboard() {
+    if (!leaderboardCard) return;
+    try {
+      const board = await request("/api/leaderboard", { method: "GET" });
+      renderLeaderboardPublic(board);
+    } catch (error) {
+      if (leaderboardStatus) leaderboardStatus.textContent = error.message || "Could not load the leaderboard.";
+    }
+    try {
+      const mine = await request("/api/leaderboard/me", { method: "GET" });
+      const consent = mine.consent || {};
+      leaderboardConsentVersion = consent.consent_version || "";
+      if (leaderboardConsentText) leaderboardConsentText.textContent = consent.consent_text || "";
+      if (!leaderboardMine) return;
+      leaderboardMine.replaceChildren();
+      for (const entry of mine.entries || []) {
+        const row = document.createElement("div");
+        row.className = "button-row";
+        const label = document.createElement("span");
+        label.textContent = `${entry.pseudonym} · ${entry.strategy_name} · ${entry.period} · ${entry.public_visible ? "Public" : "Hidden"}`;
+        row.append(label);
+        if (entry.opted_in) {
+          const refresh = document.createElement("button");
+          refresh.type = "button";
+          refresh.className = "btn btn--sm";
+          refresh.textContent = "Refresh";
+          refresh.addEventListener("click", async () => {
+            try {
+              await request(`/api/leaderboard/${encodeURIComponent(entry.id)}/refresh`, { method: "POST" });
+              if (leaderboardStatus) leaderboardStatus.textContent = "Paper scorecard snapshot updated.";
+              loadLeaderboard();
+            } catch (error) {
+              if (leaderboardStatus) leaderboardStatus.textContent = error.message || "Could not refresh.";
+            }
+          });
+          const withdraw = document.createElement("button");
+          withdraw.type = "button";
+          withdraw.className = "btn btn--sm btn--danger";
+          withdraw.textContent = "Withdraw";
+          withdraw.addEventListener("click", async () => {
+            try {
+              await request(`/api/leaderboard/${encodeURIComponent(entry.id)}/withdraw`, { method: "POST" });
+              if (leaderboardStatus) leaderboardStatus.textContent = "Withdrawn. The entry is off the public board.";
+              loadLeaderboard();
+            } catch (error) {
+              if (leaderboardStatus) leaderboardStatus.textContent = error.message || "Could not withdraw.";
+            }
+          });
+          row.append(refresh, withdraw);
+        }
+        leaderboardMine.append(row);
+      }
+    } catch (error) {
+      if (leaderboardStatus) leaderboardStatus.textContent = error.message || "Could not load your entries.";
+    }
+  }
+
+  if (leaderboardOptIn) {
+    leaderboardOptIn.addEventListener("click", async () => {
+      if (!leaderboardConfig || !leaderboardConfig.value) {
+        if (leaderboardStatus) leaderboardStatus.textContent = "Create a paper strategy first.";
+        return;
+      }
+      if (!leaderboardConsent || !leaderboardConsent.checked) {
+        if (leaderboardStatus) leaderboardStatus.textContent = "Read and accept the consent first.";
+        return;
+      }
+      leaderboardOptIn.disabled = true;
+      try {
+        const payload = {
+          strategy_config_id: Number(leaderboardConfig.value),
+          consent_version: leaderboardConsentVersion,
+        };
+        const pseudonym = leaderboardPseudonym ? leaderboardPseudonym.value.trim() : "";
+        if (pseudonym) payload.pseudonym = pseudonym;
+        const answer = await request("/api/leaderboard/opt-in", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        if (leaderboardStatus) leaderboardStatus.textContent = answer.message || "Joined the paper leaderboard.";
+        loadLeaderboard();
+      } catch (error) {
+        if (leaderboardStatus) leaderboardStatus.textContent = error.message || "Could not join the leaderboard.";
+      } finally {
+        leaderboardOptIn.disabled = false;
+      }
+    });
+  }
+
+  loadLeaderboard();
 })();

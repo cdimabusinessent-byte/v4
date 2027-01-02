@@ -30,6 +30,8 @@ from app.api.billing import build_billing_router
 from app.api.members import build_members_router
 from app.api.keys import build_keys_router
 from app.api.ai_credentials import build_ai_credentials_router
+from app.api.strategy_assistant import build_strategy_assistant_router
+from app.api.leaderboard import build_leaderboard_router
 from app.api.companion import build_companion_router
 from app.api.pages import build_pages_router
 from app.api.push import build_push_router
@@ -615,6 +617,22 @@ def create_app() -> FastAPI:
         build_ai_credentials_router(
             operator_dependency=require_current_principal,
             write_dependency=require_write_role,
+            database_dependency=get_db,
+            settings=settings,
+        )
+    )
+    app.include_router(
+        build_strategy_assistant_router(
+            operator_dependency=require_current_principal,
+            write_dependency=require_scoped_write("strategies.write"),
+            database_dependency=get_db,
+            settings=settings,
+        )
+    )
+    app.include_router(
+        build_leaderboard_router(
+            operator_dependency=require_current_principal,
+            write_dependency=require_scoped_write("strategies.write"),
             database_dependency=get_db,
             settings=settings,
         )

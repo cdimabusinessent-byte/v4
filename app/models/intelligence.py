@@ -35,6 +35,7 @@ class IntelligenceSource(Base):
     enabled: Mapped[bool] = mapped_column(default=False, index=True)
     poll_seconds: Mapped[int] = mapped_column(Integer, default=900)
     terms_reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    automated_access_permission_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     terms_note: Mapped[str] = mapped_column(Text, default="")
     last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

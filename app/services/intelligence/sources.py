@@ -23,6 +23,10 @@ class SourceNotReviewedError(ValueError):
     """Raised when a source is enabled before its access terms are reviewed."""
 
 
+class SourcePermissionRequiredError(SourceNotReviewedError):
+    """Raised when RBNZ automated access is enabled without recorded permission."""
+
+
 # Official publishers first. Aggregators are not added here.
 OFFICIAL_SOURCES: tuple[dict[str, Any], ...] = (
     {
@@ -46,26 +50,26 @@ OFFICIAL_SOURCES: tuple[dict[str, Any], ...] = (
     {
         "code": "bank_of_japan",
         "name": "Bank of Japan",
-        "kind": "html",
-        "url": "https://www.boj.or.jp/en/",
+        "kind": "rss",
+        "url": "https://www.boj.or.jp/en/rss/whatsnew.xml",
     },
     {
         "code": "bank_of_canada",
         "name": "Bank of Canada",
-        "kind": "html",
-        "url": "https://www.bankofcanada.ca/press/",
+        "kind": "rss",
+        "url": "https://bankofcanada.ca/content_type/press/feed/",
     },
     {
         "code": "rba",
         "name": "Reserve Bank of Australia",
-        "kind": "html",
-        "url": "https://www.rba.gov.au/media-releases/",
+        "kind": "rss",
+        "url": "https://www.rba.gov.au/rss/rss-cb-media-releases.xml",
     },
     {
         "code": "snb",
         "name": "Swiss National Bank",
-        "kind": "html",
-        "url": "https://www.snb.ch/en/",
+        "kind": "rss",
+        "url": "https://www.snb.ch/public/rss/en/news",
     },
     {
         "code": "rbnz",
@@ -76,32 +80,32 @@ OFFICIAL_SOURCES: tuple[dict[str, Any], ...] = (
     {
         "code": "us_bls",
         "name": "US Bureau of Labor Statistics",
-        "kind": "html",
-        "url": "https://www.bls.gov/",
+        "kind": "rss",
+        "url": "https://www.bls.gov/feed/bls_latest.rss",
     },
     {
         "code": "us_bea",
         "name": "US Bureau of Economic Analysis",
-        "kind": "html",
-        "url": "https://www.bea.gov/",
+        "kind": "rss",
+        "url": "https://apps.bea.gov/rss/rss.xml",
     },
     {
         "code": "us_census",
         "name": "US Census Bureau",
-        "kind": "html",
-        "url": "https://www.census.gov/",
+        "kind": "rss",
+        "url": "https://www.census.gov/content/census/en/newsroom/press-releases.xml",
     },
     {
         "code": "eurostat",
         "name": "Eurostat",
-        "kind": "html",
-        "url": "https://ec.europa.eu/eurostat",
+        "kind": "atom",
+        "url": "https://ec.europa.eu/eurostat/en/search?p_p_id=estatsearchportlet_WAR_estatsearchportlet&p_p_lifecycle=2&p_p_state=maximized&p_p_mode=view&p_p_resource_id=atom&_estatsearchportlet_WAR_estatsearchportlet_collection=CAT_PREREL",
     },
     {
         "code": "uk_ons",
         "name": "UK Office for National Statistics",
-        "kind": "html",
-        "url": "https://www.ons.gov.uk/",
+        "kind": "rss",
+        "url": "https://www.ons.gov.uk/releasecalendar?rss",
     },
 )
 
@@ -172,6 +176,11 @@ def set_source_enabled(
     reviewed_at: datetime | None = None,
     terms_note: str | None = None,
     poll_seconds: int | None = None,
+    automated_access_permission_at: datetime | None = None,
+    permission_recorded_at: datetime | None = None,
+    written_permission_at: datetime | None = None,
+    automated_access_permission_recorded_at: datetime | None = None,
+    permission_at: datetime | None = None,
 ) -> IntelligenceSource:
     """Enable or disable one source. Enabling needs a recorded terms review."""
     source = get_source(db, code)
@@ -179,6 +188,15 @@ def set_source_enabled(
         raise LookupError(f"Unknown intelligence source: {code}")
     if reviewed_at is not None:
         source.terms_reviewed_at = _aware(reviewed_at)
+    permission_value = (
+        automated_access_permission_at
+        or permission_recorded_at
+        or written_permission_at
+        or automated_access_permission_recorded_at
+        or permission_at
+    )
+    if permission_value is not None:
+        source.automated_access_permission_at = _aware(permission_value)
     if terms_note is not None:
         source.terms_note = str(terms_note)
     if poll_seconds is not None:
@@ -186,6 +204,14 @@ def set_source_enabled(
     if enabled and source.terms_reviewed_at is None:
         raise SourceNotReviewedError(
             f"Source {source.code} needs a recorded terms review before it can be enabled."
+        )
+    if (
+        enabled
+        and str(code).strip().lower() == "rbnz"
+        and getattr(source, "automated_access_permission_at", None) is None
+    ):
+        raise SourcePermissionRequiredError(
+            "Source rbnz needs recorded prior written permission before automated access can be enabled."
         )
     source.enabled = bool(enabled)
     db.add(source)
@@ -204,11 +230,20 @@ def is_due(source: IntelligenceSource, now: datetime | None = None) -> bool:
     return checked + timedelta(seconds=max(30, int(source.poll_seconds or 900))) <= _now(now)
 
 
+SUPPORTED_COLLECTOR_KINDS = {"rss", "atom"}
+
+
+def _collector_supported(source: IntelligenceSource) -> bool:
+    return str(getattr(source, "kind", "")).strip().lower() in SUPPORTED_COLLECTOR_KINDS
+
+
 def due_sources(db: Session, now: datetime | None = None) -> list[IntelligenceSource]:
     """Enabled sources whose poll interval and backoff both allow a poll."""
     current = _now(now)
     due: list[IntelligenceSource] = []
     for source in list_sources(db, enabled=True):
+        if not _collector_supported(source):
+            continue
         if not is_due(source, current):
             continue
         latest = db.scalar(
@@ -256,6 +291,19 @@ def record_health(
     source.last_success_at = success_at
     db.add(health)
     db.add(source)
+    db.flush()
+    if not ok:
+        recent = list(
+            db.scalars(
+                select(IntelligenceSourceHealth)
+                .where(IntelligenceSourceHealth.source_id == source.id)
+                .order_by(IntelligenceSourceHealth.checked_at.desc(), IntelligenceSourceHealth.id.desc())
+                .limit(3)
+            ).all()
+        )
+        if len(recent) >= 3 and all(not bool(row.ok) for row in recent):
+            source.enabled = False
+            db.add(source)
     db.commit()
     db.refresh(health)
     return health
@@ -290,6 +338,11 @@ def source_status(db: Session) -> list[dict[str, Any]]:
                 "kind": source.kind,
                 "enabled": bool(source.enabled),
                 "terms_reviewed_at": _aware(source.terms_reviewed_at).isoformat() if source.terms_reviewed_at else None,
+                "automated_access_permission_at": (
+                    _aware(source.automated_access_permission_at).isoformat()
+                    if getattr(source, "automated_access_permission_at", None)
+                    else None
+                ),
                 "last_checked_at": _aware(source.last_checked_at).isoformat() if source.last_checked_at else None,
                 "last_success_at": _aware(source.last_success_at).isoformat() if source.last_success_at else None,
                 "url": source.url,
@@ -307,7 +360,9 @@ def source_status(db: Session) -> list[dict[str, Any]]:
 
 __all__ = [
     "OFFICIAL_SOURCES",
+    "SUPPORTED_COLLECTOR_KINDS",
     "SourceNotReviewedError",
+    "SourcePermissionRequiredError",
     "due_sources",
     "get_source",
     "health_history",

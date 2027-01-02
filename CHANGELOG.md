@@ -1,3 +1,17 @@
+## 2027-01-01 — Opt-in paper leaderboard (TODO item 16)
+
+- Added `leaderboard_entries` (migration `20270107_000088_leaderboard_entries`) with RLS policies: public read for opted-in paper rows only, tenant-only writes.
+- Added `/api/leaderboard` public board plus authenticated consent, opt-in, refresh, withdraw and own-entry routes. Opt-in starts off and requires consent version `2027-01-v1`. Default identity is a random pseudonym.
+- Paper scorecards only. The board hides until minimum entries and minimum closed paper trades are met. Snapshots are monthly and old periods stay frozen. Withdrawal hides an entry at once. Privacy export/delete now cover leaderboard rows.
+- Added opt-in and public board panel on `strategies.html`. Tests: `tests/test_leaderboard.py`.
+
+## 2027-01-01 — Strategy assistant chat (TODO item 20)
+
+- Added tenant-owned strategy assistant chat history (`strategy_assistant_conversations`, `strategy_assistant_messages`, migration `20270106_000087_strategy_assistant_chat`) with RLS policies and manifest entries.
+- Added `app/services/strategy_assistant.py` and `/api/strategy-assistant/*` routes: history list/detail/archive, message send, usage. Uses the tenant's encrypted BYOK key when enabled (server AI settings as fallback), enforces a daily message limit and a one-minute rate limit, and writes audit events without secrets.
+- The assistant returns a validated paper strategy draft only. It never saves a config and never places an order.
+- Added a strategy assistant panel on `strategies.html` that stays hidden when no provider key is configured. Tests: `tests/test_strategy_assistant.py`.
+
 ## 2027-01-05 — Paper fill mechanics (TODO item 19)
 
 - Added realistic paper fills: configurable spread (`paper_spread_bps`), adverse slippage (`paper_slippage_bps`), daily swap (`paper_swap_rate_daily`), and commission via `fee_rate`.

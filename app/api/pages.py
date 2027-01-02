@@ -122,7 +122,7 @@ def build_pages_router(
 
     @router.get("/privacy", response_class=HTMLResponse, include_in_schema=False)
     async def privacy_page(request: Request) -> HTMLResponse:
-        return templates.TemplateResponse(request=request, name="legal.html", context={"request": request, "settings": request.app.state.settings, "title": "Privacy", "body": "Beacon keeps each workspace separate. Your MT5 profiles, trades and records are never shared with another workspace. You can export your data or ask for deletion from your account page. Beacon stores broker passwords only in encrypted form, and only on the execution host."})
+        return templates.TemplateResponse(request=request, name="legal.html", context={"request": request, "settings": request.app.state.settings, "title": "Privacy", "body": "Beacon keeps each workspace separate. Your MT5 profiles, trades and records are never shared with another workspace. You can export your data or ask for deletion from your account page. Beacon stores broker passwords only in encrypted form, and only on the execution host. The paper leaderboard is opt-in. It shows only a pseudonym and paper scorecard metrics. It never shows your email or live results. You can withdraw at any time."})
 
     @router.get("/terms", response_class=HTMLResponse, include_in_schema=False)
     async def terms_page(request: Request) -> HTMLResponse:

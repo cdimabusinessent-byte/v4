@@ -34,14 +34,16 @@ from .event_study import (
     save_reactions,
 )
 from .feeds import parse_feed
-from .news import collect_due_sources, collect_source, news_dedupe_hash
+from .news import build_user_agent, collect_due_sources, collect_source, news_dedupe_hash
 from .notifications import notify_high_impact_events
 from .refresh import candle_cache_enabled, refresh_enabled, refresh_once
 from .retention import purge_intelligence_data
 from .signal_context import VALID_MODES, build_signal_context, resolve_intelligence_mode
 from .sources import (
     OFFICIAL_SOURCES,
+    SUPPORTED_COLLECTOR_KINDS,
     SourceNotReviewedError,
+    SourcePermissionRequiredError,
     due_sources,
     get_source,
     health_history,
@@ -79,13 +81,16 @@ __all__ = [
     "import_calendar_csv",
     "load_candles",
     "log_return",
+    "build_user_agent",
     "news_dedupe_hash",
     "notify_high_impact_events",
     "overlapping_event_times",
     "parse_feed",
     "purge_intelligence_data",
     "OFFICIAL_SOURCES",
+    "SUPPORTED_COLLECTOR_KINDS",
     "SourceNotReviewedError",
+    "SourcePermissionRequiredError",
     "due_sources",
     "get_source",
     "health_history",

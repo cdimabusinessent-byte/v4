@@ -295,3 +295,42 @@ async def test_switched_off_paper_config_keeps_its_open_trade_but_gets_no_new_bu
     finally:
         db.close()
         engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_closed_paper_lot_cannot_be_sold_twice():
+    engine, db = _db()
+    try:
+        _tenant(db, "cycle-twice")
+        config = _paper_config(db, "cycle-twice")
+        account = _paper_account(db, "cycle-twice", config["id"], initial_balance=1_000.0)
+        service = _trading_service(_settings(), [100.0] * 40)
+        scope = _scope("cycle-twice")
+
+        buy_snapshot = _snapshot(action="BUY", price=100.0, position=0.0, config_id=config["id"])
+        sell_snapshot = _snapshot(action="SELL", price=110.0, position=0.5, config_id=config["id"])
+        calls = {"n": 0}
+        original_build = TradingService.build_snapshot_for_symbol
+
+        async def build_for_symbol(self_, db_, symbol, request_id=None, scope=None):
+            calls["n"] += 1
+            return buy_snapshot if calls["n"] == 1 else sell_snapshot
+
+        TradingService.build_snapshot_for_symbol = build_for_symbol  # type: ignore[method-assign]
+        try:
+            buy_result = await service.run_paper_cycle_for_symbol(db, "BTCUSDT", scope=scope)
+            assert buy_result["trade"]["side"] == "BUY"
+
+            first_sell = await service.run_paper_cycle_for_symbol(db, "BTCUSDT", scope=scope)
+            assert first_sell["trade"]["side"] == "SELL"
+
+            second_sell = await service.run_paper_cycle_for_symbol(db, "BTCUSDT", scope=scope)
+            assert second_sell.get("execution_block") == "No open paper trade to close."
+        finally:
+            TradingService.build_snapshot_for_symbol = original_build  # type: ignore[method-assign]
+
+        sells = list(db.scalars(select(Trade).where(Trade.side == "SELL")))
+        assert len(sells) == 1
+    finally:
+        db.close()
+        engine.dispose()

@@ -19,6 +19,7 @@ from app.models import (
     ExecutionCostObservation,
     ExecutionCostProfile,
     ExecutionRequest,
+    LeaderboardEntry,
     MobileSession,
     Mt5ExecutionJob,
     Mt5Profile,
@@ -71,6 +72,7 @@ _TENANT_TABLES: tuple[Any, ...] = (
     TenantCommand,
     TenantRuntimeState,
     TenantEntitlement,
+    LeaderboardEntry,
 )
 
 # Fields that must never leave the server in an export.
@@ -250,6 +252,8 @@ class PrivacyService:
     def _delete_tenant_data(self, db: Session, scope: TenantScope) -> None:
         tenant_id = scope.tenant_id
         # Order matters: child rows first, then the profiles they point at.
+        # Leaderboard entries must leave the public board at once.
+        db.execute(delete(LeaderboardEntry).where(LeaderboardEntry.tenant_id == tenant_id))
         ordered = (
             StrategyTradeAttribution,
             PositionManagementState,

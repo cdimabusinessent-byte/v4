@@ -38,6 +38,7 @@ from app.services.intelligence.dashboard import (
 )
 from app.services.intelligence.sources import (
     SourceNotReviewedError,
+    SourcePermissionRequiredError,
     set_source_enabled,
     source_status,
 )
@@ -206,6 +207,15 @@ def build_intelligence_router(
             raise HTTPException(status_code=400, detail="A JSON object is required.")
         try:
             reviewed_at = _parse_review_date(payload.get("terms_reviewed_at", payload.get("reviewed_at")))
+            permission_at = _parse_review_date(
+                payload.get(
+                    "automated_access_permission_at",
+                    payload.get(
+                        "permission_recorded_at",
+                        payload.get("written_permission_at", payload.get("permission_at")),
+                    ),
+                )
+            )
             poll_seconds = payload.get("poll_seconds")
             if poll_seconds is not None:
                 poll_seconds = int(poll_seconds)
@@ -216,10 +226,13 @@ def build_intelligence_router(
                 reviewed_at=reviewed_at,
                 terms_note=payload.get("terms_note"),
                 poll_seconds=poll_seconds,
+                automated_access_permission_at=permission_at,
             )
         except LookupError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except SourceNotReviewedError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except SourcePermissionRequiredError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except (TypeError, ValueError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc

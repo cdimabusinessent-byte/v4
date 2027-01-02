@@ -362,6 +362,32 @@
     </div>
   </form>
 
+  <section class="bento-card bento-card--12" id="strategy-assistant-card" hidden>
+    <header class="bento-card__head"><div><span class="bento-eyebrow">Assistant</span><h2 class="bento-title">Strategy assistant</h2></div></header>
+    <div class="bento-card__body stack">
+      <p class="muted">The assistant explains ideas and drafts a paper strategy. It never places orders or saves a strategy for you.</p>
+      <div class="button-row" id="strategy-assistant-conversations" aria-label="Chat history"></div>
+      <div class="stack" id="strategy-assistant-messages" aria-live="polite"></div>
+      <label class="field" for="strategy-assistant-text"><span>Message</span><textarea class="input" id="strategy-assistant-text" rows="3" maxlength="2000" placeholder="Ask about a strategy or describe a paper setup"></textarea></label>
+      <div class="button-row"><button class="btn btn--sm btn--primary" type="button" id="strategy-assistant-send">Send</button><button class="btn btn--sm" type="button" id="strategy-assistant-save" hidden>Save draft as paper strategy</button></div>
+      <p class="muted" id="strategy-assistant-status" role="status" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <section class="bento-card bento-card--12" id="leaderboard-card">
+    <header class="bento-card__head"><div><span class="bento-eyebrow">Leaderboard</span><h2 class="bento-title">Paper leaderboard (opt-in)</h2></div></header>
+    <div class="bento-card__body stack">
+      <p class="muted">Only paper scorecards join. The board is off until you agree. It shows only your pseudonym, strategy name and paper metrics. Withdraw at any time.</p>
+      <label class="field" for="leaderboard-config"><span>Paper strategy</span><select class="input" id="leaderboard-config">{% for config in paper_configs %}<option value="{{ config.id }}">{{ config.name }}</option>{% endfor %}</select></label>
+      <label class="field" for="leaderboard-pseudonym"><span>Pseudonym (optional)</span><input class="input" id="leaderboard-pseudonym" type="text" maxlength="24" placeholder="Leave blank for a random pseudonym"></label>
+      <label class="bento-choice"><input type="checkbox" id="leaderboard-consent"><span id="leaderboard-consent-text">Loading consent…</span></label>
+      <div class="button-row"><button class="btn btn--sm btn--primary" type="button" id="leaderboard-opt-in">Join paper leaderboard</button></div>
+      <p class="muted" id="leaderboard-status" role="status" aria-live="polite"></p>
+      <div class="stack" id="leaderboard-mine"></div>
+      <div class="table-shell" id="leaderboard-public"></div>
+    </div>
+  </section>
+
   <form class="bento-card bento-card--12" id="paper-config-form" novalidate>
     <header class="bento-card__head">
       <div><span class="bento-eyebrow">Paper setup</span><h2 class="bento-title" data-form-heading>Add a paper strategy</h2></div>

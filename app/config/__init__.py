@@ -73,6 +73,19 @@ class Settings(BaseSettings):
     okx_http_trust_env: bool = True
     market_data_provider: str = "auto"
     market_data_symbol: str = ""
+
+    # Market data licence confirmation (TODO item 9). Each provider stays off
+    # in multi-tenant use until its licence is confirmed. Single-tenant use
+    # keeps the current behaviour. The legal review itself is a human task.
+    saas_multi_tenant: bool = False
+    market_data_multi_tenant: bool | None = None
+    market_data_licence_fail_closed: bool = True
+    market_data_licence_confirmed_binance: bool = False
+    market_data_licence_confirmed_coinbase: bool = False
+    market_data_licence_confirmed_kraken: bool = False
+    market_data_licence_confirmed_okx: bool = False
+    market_data_licence_confirmed_mt5: bool = False
+    market_data_licence_confirmed_exness: bool = False
     # Exness Trader API (market data). The API key must have the "Trading"
     # scope and the account must be linked to it, otherwise requests fail
     # with 403 AUTH_PERMISSION_DENIED.
@@ -175,6 +188,11 @@ class Settings(BaseSettings):
     intelligence_analysis_max_pairs: int = 28
     intelligence_news_sources: str = ""
     intelligence_calendar_api_key: str = ""
+    intelligence_user_agent_contact: str = "ops@beacon.local"
+    intelligence_contact_email: str = ""
+    intelligence_contact: str = ""
+    intelligence_collector_contact: str = ""
+    intelligence_user_agent: str = ""
 
     # Position exit plan. These values are read when a position opens and saved
     # in position_management_state.policy_json. An open position keeps the values
@@ -222,6 +240,10 @@ class Settings(BaseSettings):
 
     # MT5 settings
     mt5_terminal_path: str = r"C:\Program Files\MetaTrader 5\terminal64.exe"
+    # Root folder for per-profile MT5 terminals on one Windows host (TODO item 2).
+    # Each active profile gets C:\<root>\<tenant_id>\profile-<profile_id>\terminal64.exe.
+    mt5_terminal_root: str = ""
+    mt5_worker_host_id: str = ""
     mt5_profile_encryption_key: str = ""
     mt5_runtime_owner_id: str = "local"
     mt5_execution_mode: str = "direct"
@@ -335,6 +357,17 @@ class Settings(BaseSettings):
     risk_var_lookback_candles: int = 120
     risk_volatility_target_pct: float = 0.0
     risk_vol_lookback_candles: int = 30
+
+    # Strategy assistant (chat history, BYOK through AiCredentialService).
+    # The assistant can propose a paper draft but never places orders.
+    strategy_assistant_daily_messages: int = 50
+    strategy_assistant_rate_limit_per_minute: int = 10
+    strategy_assistant_history_turns: int = 10
+    strategy_assistant_max_chars: int = 2000
+
+    # Opt-in paper leaderboard (TODO item 16). Off until explicit consent.
+    leaderboard_min_closed_trades: int = 30
+    leaderboard_min_entries: int = 5
 
     # AI news bias settings (OpenAI-compatible endpoint).
     ai_news_bias_enabled: bool = False
@@ -486,6 +519,52 @@ class Settings(BaseSettings):
     @property
     def effective_market_data_provider(self) -> str:
         return self.market_data_provider.lower().strip() or "auto"
+
+    @property
+    def multi_tenant(self) -> bool:
+        """True when this deployment serves more than one tenant."""
+        if self.market_data_multi_tenant is not None:
+            return bool(self.market_data_multi_tenant)
+        return bool(self.saas_multi_tenant)
+
+    @property
+    def is_multi_tenant(self) -> bool:
+        return self.multi_tenant
+
+    def market_data_licence_confirmed(self, provider: str) -> bool:
+        """Return True when a provider licence has been confirmed."""
+        key = str(provider or "").strip().lower()
+        field = f"market_data_licence_confirmed_{key}"
+        return bool(getattr(self, field, False))
+
+    def is_market_data_provider_allowed(self, provider: str, *, multi_tenant: bool | None = None) -> bool:
+        """Fail closed in multi-tenant use unless the licence is confirmed."""
+        key = str(provider or "").strip().lower()
+        if key in {"", "auto", "none"}:
+            return True
+        if multi_tenant is None:
+            multi_tenant = self.multi_tenant
+        if not bool(multi_tenant):
+            return True
+        if not bool(getattr(self, "market_data_licence_fail_closed", True)):
+            return True
+        return self.market_data_licence_confirmed(key)
+
+    def require_market_data_licence(self, provider: str, *, multi_tenant: bool | None = None) -> None:
+        """Raise when a provider may not be used in this deployment."""
+        if self.is_market_data_provider_allowed(provider, multi_tenant=multi_tenant):
+            return
+        try:
+            from app.services.market_data_licence import MarketDataLicenceError
+        except Exception:  # pragma: no cover - defensive import
+            MarketDataLicenceError = ValueError  # type: ignore[misc]
+        raise MarketDataLicenceError(
+            f"Market data provider {provider!r} is not licensed for multi-tenant use. "
+            "Confirm its licence before enabling it."
+        )
+
+    market_data_provider_licensed = is_market_data_provider_allowed
+    is_market_data_provider_licensed = is_market_data_provider_allowed
 
     @property
     def effective_market_data_symbol(self) -> str:

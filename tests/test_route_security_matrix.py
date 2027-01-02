@@ -85,6 +85,9 @@ PUBLIC_ROUTES = {
     # A shared track record uses its unguessable token as the credential and
     # shows only simulated aggregate values, never tenant identity or raw rows.
     ("/share/track-record/{token}", "GET"),
+    # The public leaderboard shows only opted-in pseudonyms and paper metrics,
+    # never tenant ids, emails, or live results.
+    ("/api/leaderboard", "GET"),
 }
 
 

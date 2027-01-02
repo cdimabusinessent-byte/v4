@@ -2480,20 +2480,30 @@ class TradingService:
         )
 
     def _paper_open_config_id(self, db: Session, signal_symbol: str, tenant_id: str) -> int | None:
-        """The paper config that owns the open paper trade for this symbol."""
-        statement = (
-            select(Trade.strategy_config_id)
+        """The paper config that owns an open (not yet closed) paper trade."""
+        rows = db.scalars(
+            select(Trade)
             .where(
                 func.coalesce(Trade.signal_symbol, Trade.symbol) == signal_symbol,
-                Trade.side == "BUY",
                 Trade.status.in_(["FILLED", "SIMULATED"]),
                 Trade.is_dry_run.is_(True),
                 Trade.tenant_id == tenant_id,
                 Trade.strategy_config_id.is_not(None),
             )
             .order_by(Trade.created_at.asc(), Trade.id.asc())
-        )
-        return db.scalar(statement)
+        ).all()
+        seen: set[int] = set()
+        config_ids: list[int] = []
+        for row in rows:
+            config_id = int(row.strategy_config_id)
+            if config_id in seen:
+                continue
+            seen.add(config_id)
+            config_ids.append(config_id)
+        for config_id in config_ids:
+            if self._paper_open_lots(db, tenant_id, config_id, signal_symbol):
+                return config_id
+        return None
 
     def _book_paper_close(
         self,
@@ -2512,18 +2522,16 @@ class TradingService:
         account = ledger.get_account_for_config(db, scope, int(config_id))
         if account is None:
             return None
-        entry_trade = db.scalar(
-            select(Trade)
-            .where(
-                Trade.tenant_id == scope.tenant_id,
-                Trade.strategy_config_id == int(config_id),
-                Trade.side == "BUY",
-                Trade.is_dry_run.is_(True),
-                func.coalesce(Trade.signal_symbol, Trade.symbol)
-                == str(sell_trade.signal_symbol or sell_trade.symbol or ""),
-            )
-            .order_by(Trade.created_at.asc(), Trade.id.asc())
+        open_lots = self._paper_open_lots(
+            db,
+            scope.tenant_id,
+            int(config_id),
+            str(sell_trade.signal_symbol or sell_trade.symbol or ""),
+            exclude_trade_id=int(sell_trade.id),
         )
+        entry_trade = open_lots[0]["trade"] if open_lots else None
+        if entry_trade is None:
+            return None
         swap = paper_swap(
             entry_trade.created_at if entry_trade is not None else None,
             sell_trade.created_at,
@@ -2550,6 +2558,8 @@ class TradingService:
         tenant_id: str,
         config_id: int,
         symbol: str,
+        *,
+        exclude_trade_id: int | None = None,
     ) -> list[dict[str, Any]]:
         """Return open paper BUY lots after FIFO matching against paper sells."""
         rows = db.scalars(
@@ -2564,6 +2574,8 @@ class TradingService:
             )
             .order_by(Trade.created_at.asc(), Trade.id.asc())
         ).all()
+        if exclude_trade_id is not None:
+            rows = [row for row in rows if int(row.id) != int(exclude_trade_id)]
         lots: list[dict[str, Any]] = []
         for row in rows:
             qty = float(row.quantity or 0.0)

@@ -29,7 +29,7 @@ from app.services.tenancy import (
 logger = logging.getLogger("beacon.mt5_profiles")
 
 
-def validate_mt5_terminal_path(path: str) -> str:
+def validate_mt5_terminal_path(path: str, *, terminal_root: str | None = None) -> str:
     """Return the terminal path when the file exists, or raise a readable error."""
     resolved = (path or "").strip()
     if not resolved:
@@ -41,6 +41,17 @@ def validate_mt5_terminal_path(path: str) -> str:
             f"MT5 terminal not found at {resolved}. Install MetaTrader 5 on this machine, "
             "log in once, then set MT5_TERMINAL_PATH in .env and start the worker again."
         )
+    root = (terminal_root or "").strip()
+    if root:
+        try:
+            if not Path(resolved).resolve().is_relative_to(Path(root).resolve()):
+                raise RuntimeError(
+                    f"MT5 terminal path {resolved!r} is outside MT5_TERMINAL_ROOT {root!r}."
+                )
+        except (ValueError, OSError) as exc:
+            raise RuntimeError(
+                f"MT5 terminal path {resolved!r} is outside MT5_TERMINAL_ROOT {root!r}."
+            ) from exc
     return resolved
 
 
@@ -735,13 +746,13 @@ class Mt5ProfileService:
             if mt5_position_management is not None:
                 mt5_position_management.settings = target_settings
 
-    def _build_payload_runtime_update(self, payload: Mt5ProfileCreateRequest) -> dict[str, Any]:
+    def _build_payload_runtime_update(self, payload: Mt5ProfileCreateRequest, tenant_id: Any = None) -> dict[str, Any]:
         primary_symbol, normalized_symbols = self._resolve_primary_symbol(payload.primary_symbol, payload.symbols)
         market_data_symbol = self.settings.market_data_symbol
         if self.settings.effective_market_data_provider == "mt5":
             market_data_symbol = primary_symbol or self.settings.mt5_symbol
         return {
-            "mt5_terminal_path": self._resolve_terminal_path(payload.terminal_path),
+            "mt5_terminal_path": self._resolve_terminal_path(payload.terminal_path, tenant_id=tenant_id),
             "mt5_login": int(payload.login),
             "mt5_password": payload.password,
             "mt5_server": payload.server.strip(),
@@ -751,15 +762,69 @@ class Mt5ProfileService:
             "mt5_volume_lots": float(payload.volume_lots),
         }
 
-    def _resolve_terminal_path(self, profile_path: str | None) -> str:
-        """Use the profile's terminal path when it exists on this host.
+    def _resolve_terminal_path(
+        self,
+        profile_path: Any = None,
+        *,
+        tenant_id: Any = None,
+        profile_id: Any = None,
+        multi_tenant: bool | None = None,
+        terminal_root: str | None = None,
+    ) -> str:
+        """Resolve the terminal path for one profile.
 
-        Tenant profiles can each point at their own terminal folder. The
-        machine setting is the fallback for single-account installs and for a
-        profile whose saved path is missing on the current host.
+        In hosted (multi-tenant) mode the profile's own folder wins and the
+        shared machine path is never used as a fallback. In legacy single-user
+        mode the machine path keeps winning as before.
         """
         machine_path = (self.settings.mt5_terminal_path or "").strip()
-        stored_path = (profile_path or "").strip()
+        stored_path = ""
+        if isinstance(profile_path, str):
+            stored_path = profile_path.strip()
+        elif profile_path is not None:
+            stored_path = str(profile_path).strip()
+
+        if multi_tenant is None:
+            multi_tenant = bool(getattr(self.settings, "saas_multi_tenant", False))
+        if terminal_root is None:
+            terminal_root = (getattr(self.settings, "mt5_terminal_root", "") or "").strip()
+        else:
+            terminal_root = str(terminal_root).strip()
+
+        def under_root(candidate: str) -> bool:
+            if not terminal_root:
+                return True
+            try:
+                return Path(candidate).resolve().is_relative_to(Path(terminal_root).resolve())
+            except (ValueError, OSError):
+                return str(Path(candidate)).startswith(str(Path(terminal_root)))
+
+        # Hosted / multi-tenant mode: fail closed, never fall back to the
+        # shared machine terminal.
+        if multi_tenant:
+            if stored_path and Path(stored_path).exists():
+                if terminal_root and not under_root(stored_path):
+                    raise ValueError(
+                        f"MT5 terminal path {stored_path!r} is outside MT5_TERMINAL_ROOT {terminal_root!r}."
+                    )
+                return stored_path
+            if terminal_root and tenant_id is not None and profile_id is not None:
+                candidate = str(
+                    Path(terminal_root) / str(tenant_id) / f"profile-{profile_id}" / "terminal64.exe"
+                )
+                if Path(candidate).exists():
+                    if not under_root(candidate):
+                        raise ValueError(
+                            f"MT5 terminal path {candidate!r} is outside MT5_TERMINAL_ROOT {terminal_root!r}."
+                        )
+                    return candidate
+            # Missing profile path: fail closed.
+            raise RuntimeError(
+                "MT5 terminal path is not set for this profile. "
+                "Set a per-profile terminal path under MT5_TERMINAL_ROOT."
+            )
+
+        # Legacy single-user mode: keep the old behaviour.
         if stored_path and Path(stored_path).exists():
             if machine_path and stored_path != machine_path:
                 logger.info("Using the profile MT5 path %s; the machine path %s is ignored.", stored_path, machine_path)
@@ -776,7 +841,7 @@ class Mt5ProfileService:
         if self.settings.effective_market_data_provider == "mt5":
             market_data_symbol = primary_symbol or self.settings.mt5_symbol
         return {
-            "mt5_terminal_path": self._resolve_terminal_path(profile.terminal_path),
+            "mt5_terminal_path": self._resolve_terminal_path(profile.terminal_path, tenant_id=profile.tenant_id, profile_id=profile.id),
             "mt5_login": int(profile.login),
             "mt5_password": self._decrypt_password(profile.password_encrypted),
             "mt5_server": profile.server,

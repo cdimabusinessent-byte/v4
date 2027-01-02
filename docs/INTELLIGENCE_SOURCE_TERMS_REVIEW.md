@@ -40,8 +40,8 @@ A source stays disabled until its review date and note are recorded.
 
 - Source: Bank of Japan
   - Code: bank_of_japan
-  - URL: https://www.boj.or.jp/en/
-  - Kind: html
+  - URL: https://www.boj.or.jp/en/rss/whatsnew.xml
+  - Kind: rss
   - Reviewed at: 2027-01-01
   - Reviewer: administrator
   - Terms note: Bank of Japan site content may be copied or reproduced for non-commercial purposes when the Bank of Japan is credited as the source. Commercial use, marked materials, and graphics or illustrations need permission in advance. Content may not be altered without permission. Store metadata, a short permitted excerpt, and the original URL only. Do not store or redistribute graphics or illustrations without permission. Cite the Bank of Japan as the source.
@@ -51,8 +51,8 @@ A source stays disabled until its review date and note are recorded.
 
 - Source: Bank of Canada
   - Code: bank_of_canada
-  - URL: https://www.bankofcanada.ca/press/
-  - Kind: html
+  - URL: https://bankofcanada.ca/content_type/press/feed/
+  - Kind: rss
   - Reviewed at: 2027-01-01
   - Reviewer: administrator
   - Terms note: Bank of Canada website content may be freely used, copied, distributed, and transmitted with attribution to the Bank and a note of changes. For paid services or documents for sale, buyers must be told before distribution or sale that the content came from the Bank and is free on the website. Bank note images, the Bank logo and wordmark, and third-party licensed content need separate permission. Do not circumvent request limits or overburden the site. Store metadata, a short permitted excerpt, and the original URL only. Cite the Bank of Canada as the source.
@@ -62,8 +62,8 @@ A source stays disabled until its review date and note are recorded.
 
 - Source: Reserve Bank of Australia
   - Code: rba
-  - URL: https://www.rba.gov.au/media-releases/
-  - Kind: html
+  - URL: https://www.rba.gov.au/rss/rss-cb-media-releases.xml
+  - Kind: rss
   - Reviewed at: 2027-01-01
   - Reviewer: administrator
   - Terms note: Most RBA material is under CC BY 4.0. Financial data is covered by section 5 and may be used for personal or commercial purposes with attribution in the form "Source: Reserve Bank of Australia [year]" or "Source: RBA [year]". Do not imply RBA endorsement. Do not charge for access without telling users the RBA publishes the data free of charge. Third-party material needs that party's consent. The RBA logo may be used only under the logo guidelines. Store metadata, a short permitted excerpt, and the original URL only. Cite the RBA as the source.
@@ -73,8 +73,8 @@ A source stays disabled until its review date and note are recorded.
 
 - Source: Swiss National Bank
   - Code: snb
-  - URL: https://www.snb.ch/en/
-  - Kind: html
+  - URL: https://www.snb.ch/public/rss/en/news
+  - Kind: rss
   - Reviewed at: 2027-01-01
   - Reviewer: administrator
   - Terms note: SNB information and data may be saved, translated with source attribution, transmitted, or used in other ways for non-commercial purposes compatible with the purpose of the information. Links are allowed if they do not create a false or misleading impression of a connection with the SNB. Third-party rights must be respected and separate permission obtained from those sources. Market operations data may be used for commercial purposes only with prior SNB consent. Store metadata, a short permitted excerpt, and the original URL only. Cite the SNB as the source.
@@ -95,8 +95,8 @@ A source stays disabled until its review date and note are recorded.
 
 - Source: US Bureau of Labor Statistics
   - Code: us_bls
-  - URL: https://www.bls.gov/
-  - Kind: html
+  - URL: https://www.bls.gov/feed/bls_latest.rss
+  - Kind: rss
   - Reviewed at: 2027-01-01
   - Reviewer: administrator
   - Terms note: BLS material is in the public domain unless otherwise stated. Cite BLS as the source. Excessive automated retrieval is prohibited and BLS may block robots that degrade service or do not identify a contact. Photographs are protected by copyright and need permission from the copyright holder. Do not modify or falsely represent content and still cite BLS. Store metadata, a short permitted excerpt, and the original URL only. Do not store photographs without permission.
@@ -106,8 +106,8 @@ A source stays disabled until its review date and note are recorded.
 
 - Source: US Bureau of Economic Analysis
   - Code: us_bea
-  - URL: https://www.bea.gov/
-  - Kind: html
+  - URL: https://apps.bea.gov/rss/rss.xml
+  - Kind: rss
   - Reviewed at: 2027-01-01
   - Reviewer: administrator
   - Terms note: BEA information is in the public domain unless otherwise stated and may be used or reproduced without specific permission. Cite BEA as the source, for example "Source: U.S. Bureau of Economic Analysis". Do not imply endorsement. Do not modify or falsely represent content. The BEA logo may be used only to establish link identity. API use requires registration and acceptance of API terms and may be subject to limits. Store metadata, a short permitted excerpt, and the original URL only.
@@ -117,8 +117,8 @@ A source stays disabled until its review date and note are recorded.
 
 - Source: US Census Bureau
   - Code: us_census
-  - URL: https://www.census.gov/
-  - Kind: html
+  - URL: https://www.census.gov/content/census/en/newsroom/press-releases.xml
+  - Kind: rss
   - Reviewed at: 2027-01-01
   - Reviewer: administrator
   - Terms note: Census Bureau materials are in the public domain and may be used or reused without user fees, site licenses, or special agreements. Cite the Census Bureau as the source. API use requires acceptance of API terms and may be subject to limits; do not modify or falsely represent content. Media assets such as audio, photographs, and videos are free for news media and public information products, are not licensed for commercial or advertising use, and cannot be sold. Store metadata, a short permitted excerpt, and the original URL only. Do not store media assets for commercial use.
@@ -128,8 +128,8 @@ A source stays disabled until its review date and note are recorded.
 
 - Source: Eurostat
   - Code: eurostat
-  - URL: https://ec.europa.eu/eurostat
-  - Kind: html
+  - URL: https://ec.europa.eu/eurostat/en/search?p_p_id=estatsearchportlet_WAR_estatsearchportlet&p_p_lifecycle=2&p_p_state=maximized&p_p_mode=view&p_p_resource_id=atom&_estatsearchportlet_WAR_estatsearchportlet_collection=CAT_PREREL
+  - Kind: atom
   - Reviewed at: 2027-01-01
   - Reviewer: administrator
   - Terms note: Eurostat editorial content is licensed under CC BY 4.0. Statistical data, metadata, publications, and dissemination tools may be reused for commercial or non-commercial purposes when the source is acknowledged. State any changes made. Logos and trademarks are excluded. Third-party material such as photos and illustrations needs permission from the relevant copyright holder. Data for countries other than EU, EFTA, and official EU acceding and candidate countries may be used only for non-commercial purposes. Store metadata, a short permitted excerpt, and the original URL only. Cite Eurostat as the source.
@@ -139,8 +139,8 @@ A source stays disabled until its review date and note are recorded.
 
 - Source: UK Office for National Statistics
   - Code: uk_ons
-  - URL: https://www.ons.gov.uk/
-  - Kind: html
+  - URL: https://www.ons.gov.uk/releasecalendar?rss
+  - Kind: rss
   - Reviewed at: 2027-01-01
   - Reviewer: administrator
   - Terms note: Most ONS content is available under the Open Government Licence v3.0. Third-party copyright material such as photographs, illustrations, and videos is not covered by the OGL and needs permission. Bots, crawlers, and scrapers must follow the fair use policy and technical guidance, identify themselves with a user agent and contact details, and may be restricted or blocked for excessive access. Store metadata, a short permitted excerpt, and the original URL only. Cite the ONS as the source.
